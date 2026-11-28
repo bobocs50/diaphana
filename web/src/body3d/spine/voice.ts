@@ -22,14 +22,17 @@ const OPERATION = /\b(?:micro-?\s?)?discectom\w*\b|\b(?:remov\w*|take\w* out|too
 /** Staying active and an exercise programme, as the pack's first option says it, and physiotherapy. */
 const ACTIVE = /\b(?:physio\w*|physical therap\w*|rehab\w*|exercise (?:programme|program|plan|routine)s?|stay(?:s|ing)? active|keep(?:s|ing)? (?:active|moving)|normal activit\w*)\b/i;
 /**
- * An operation named in order to rule it out: "no surgery for now", "we do not need to operate", "not a
- * candidate for surgery", "the operation is not needed". "Don't" counts, which the knee's rule misses.
+ * An operation named in order to rule it out, within one clause: "no surgery for now", "we do not need to
+ * operate", "not a candidate for surgery", "the operation is not needed". "Don't" counts, which the knee's
+ * rule misses.
  */
 const RULED_OUT = new RegExp(
-  "(?:\\b(?:no|not|never|without|avoid\\w*|instead of|rather than|hold off on)\\b|n't\\b)[^.!?]{0,40}\\b(?:surgery|surgical|operat\\w*|(?:micro-?\\s?)?discectom\\w*|remov\\w*)" +
-    "|\\b(?:surgery|operation|(?:micro-?\\s?)?discectomy)\\b[^.!?]{0,30}\\b(?:is not|isn't|not needed|not necessary|unnecessary)\\b",
+  "(?:\\b(?:no|not|never|without|avoid\\w*|instead of|rather than|hold off on)\\b|n't\\b)[^.!?,;:]{0,40}\\b(?:surgery|surgical|operat\\w*|(?:micro-?\\s?)?discectom\\w*|remov\\w*)" +
+    "|\\b(?:surgery|operation|(?:micro-?\\s?)?discectomy)\\b[^.!?,;:]{0,30}\\b(?:is not|isn't|not needed|not necessary|unnecessary)\\b",
   "i",
 );
+/** "If that does not help, ..." is a condition, not a ruling out: its "not" belongs to what may fail. */
+const FAILS = /\b(?:not|never)\s+(?:help|work|improv|get(?:ting)? better|settl|eas|go(?:es)? away|clear)\w*|n't\s+(?:help|work|improv|get(?:ting)? better|settl|eas|go(?:es)? away|clear)\w*/gi;
 
 /**
  * The option of the spine pack a sentence of the doctor names, or null. As the knee's treatmentFromText
@@ -38,7 +41,7 @@ const RULED_OUT = new RegExp(
  * finding never picks a treatment (D-028).
  */
 export function spineTreatmentFromText(text: string, current: Choice | null = null): Choice | null {
-  const ruledOut = RULED_OUT.test(text);
+  const ruledOut = RULED_OUT.test(text.replace(FAILS, ","));
   if (OPERATION.test(text) && !ruledOut) return { treatment: "lumbar-microdiscectomy", variant: null, heard: text };
   if (!ACTIVE.test(text)) return null;
   if (current?.treatment === "lumbar-microdiscectomy" && !ruledOut) return null;

@@ -49,6 +49,16 @@ describe("spineTreatmentFromText", () => {
     expect(spineTreatmentFromText("Instead of a microdiscectomy, an exercise programme.")).toMatchObject({ treatment: "lumbar-exercise" });
   });
 
+  it("hears an operation discussed for when exercise fails, which rules nothing out", () => {
+    for (const line of [
+      "If that does not help, we could talk about a microdiscectomy to remove the disc fragment.",
+      "If it does not get better we could do a microdiscectomy",
+      "If the exercises don't work, a discectomy is an option.",
+      "Don't worry, a microdiscectomy can remove the fragment.",
+    ]) expect(spineTreatmentFromText(line), line).toMatchObject({ treatment: "lumbar-microdiscectomy" });
+    expect(spineTreatmentFromText("We will not operate unless it does not get better.")).toBeNull();
+  });
+
   it("names no operation of the back on 'surgery' alone: the app does not pick which one (D-028)", () => {
     expect(spineTreatmentFromText("Surgery is one option.")).toBeNull();
     expect(spineTreatmentFromText("We could operate.")).toBeNull();
