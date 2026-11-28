@@ -112,6 +112,8 @@
 }
 /* With no column on the right, the left one can be wide enough for a structure's full name and its status on one row */
 .stage[data-phase="mark"] .phase, .stage[data-phase="live"] .phase { grid-template-columns: minmax(240px, 304px) minmax(0, 1fr) minmax(0, 200px); }
+/* With the treatment panel up, the right column is a column again: wide enough for a sentence and its source (TreatmentPanel.tsx) */
+.stage[data-phase="live"] .phase.withTreatment { grid-template-columns: minmax(240px, 304px) minmax(0, 1fr) minmax(240px, 296px); }
 /* Mark: the knee drawing as a sheet of paper between the two columns, the body dimmed behind it */
 .stage[data-phase="mark"] .body { opacity: .32; }
 .body { transition: opacity var(--duration-slow) var(--ease); }
