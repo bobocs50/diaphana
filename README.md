@@ -32,7 +32,7 @@ It is a clickable reference for the flow and the look. The stage has three views
 |---|---|---|
 | F13 | Generates every diagram as vector graphics | Connected: live through `server/server.mjs`, with saved drawings as fallback |
 | Gemini | Turns the diagnosis into the affected body part and writes the three explanation levels | Not connected |
-| Vonage | Sends the phone code that opens the patient's link | Not connected |
+| Vonage | Sends the phone code that opens the patient's link | Connected in `server/server.mjs` (send and check); not yet tried on a real phone |
 | ClickHouse | Stores visits and every patient tap and question | Not connected |
 | Tavily | Finds trusted patient sources for each explanation | Not connected |
 | Gradium | Reads the explanation aloud | Not connected |
