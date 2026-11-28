@@ -9,6 +9,7 @@ import { loadBodyPack } from "./bodyPack";
 import { loadFullBody } from "./fullBody";
 import { leaderTo, spreadLabels } from "./labels";
 import type { ViewAngle } from "./cameraView";
+import type { ImplantAsk } from "./implants";
 import type { MotionName } from "./motions";
 import { SceneStand } from "./SceneStand";
 import { StageScene, type MarkKind, type Picked } from "./stageScene";
@@ -56,6 +57,11 @@ export interface StageBodyProps {
   stand?: { content: ReactNode; width: number } | null;
   /** How far the open region is pulled apart: 0 assembled, 1 every structure on its own. */
   apart?: number;
+  /**
+   * What a treatment adds to the open knee and takes from it: the tunnels, graft, screws and button to draw
+   * (implants.ts), and the structures that are gone. null when no treatment is shown.
+   */
+  treatment?: { implants: readonly ImplantAsk[]; gone: readonly string[] } | null;
   /** Draw the eye to the region: its structures glow softly, in and out, while this is on. */
   nudge?: boolean;
   /** true on the home screen: arriving there puts the camera back on the whole body, undoing any turn or zoom. */
@@ -114,7 +120,7 @@ function wantsFullBody(): boolean {
 /** The body meshes a detailed pack can stand in for, over all regions (regions.json). */
 const REPLACEABLE = new Set(Object.values(ATLAS.regions).flatMap((r) => r.bodyParts));
 
-export function StageBody({ formed, region = null, zoomed = false, marks, bodyMarks, bodyContext, hiddenGroups, keep, only = null, look = null, focus = null, stand = null, atHome = false, shift = 0, apart = 0, nudge = false, anchors, onPick, onHover, className, ref }: StageBodyProps & { ref?: Ref<StageBodyHandle> }) {
+export function StageBody({ formed, region = null, zoomed = false, marks, bodyMarks, bodyContext, hiddenGroups, keep, only = null, look = null, focus = null, stand = null, atHome = false, shift = 0, apart = 0, treatment = null, nudge = false, anchors, onPick, onHover, className, ref }: StageBodyProps & { ref?: Ref<StageBodyHandle> }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const anchorsRef = useRef<HTMLDivElement>(null);
@@ -268,6 +274,11 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
   useEffect(() => {
     sceneRef.current?.setNudge(nudge);
   }, [nudge, ready]);
+  const treatmentKey = JSON.stringify(treatment);
+  useEffect(() => {
+    const on = JSON.parse(treatmentKey) as { implants: ImplantAsk[]; gone: string[] } | null;
+    sceneRef.current?.setTreatment(on?.implants ?? [], on?.gone ?? []);
+  }, [treatmentKey, solid]);
 
   const cls = [styles.host, className].filter(Boolean).join(" ");
   if (!webgl) return <div className={cls}><p className={styles.note}>This browser cannot show the 3D body.</p></div>;

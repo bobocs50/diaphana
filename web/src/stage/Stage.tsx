@@ -19,6 +19,7 @@ import { ReportPhase } from "./ReportPhase";
 import { SAMPLE_PATIENT, SAMPLE_SCRIPT, SAMPLE_VISIT_CODE } from "./sample";
 import { StageApiContext, createTapHub, type StageApi } from "./stageApi";
 import { segmentsOf, wordsOf, type Topic } from "./summary";
+import { STEP_SECONDS, pictureOf, treatmentFor, treatmentFromText, type Choice, type GraftId, type Played, type TreatmentId } from "./treatment";
 import { useSummary } from "./useSummary";
 import { EMPTY_SKETCH, linkMarks, sketchReduce, withSketch, type Sketch, type SketchAction } from "./sketch";
 import { VisitMenu } from "./VisitMenu";
@@ -96,6 +97,12 @@ export function Stage() {
   const [sketches, setSketches] = useState<Sketch[]>([]);
   const sketch = sketches[sketches.length - 1] ?? EMPTY_SKETCH;
   const draw = (action: SketchAction) => setSketches((h) => sketchReduce(h, action));
+  // What happens next (D-028 chapter 3): the treatment the doctor picked or named, its steps from the server,
+  // the step that is up, and whether the steps move on by themselves.
+  const [choice, setChoice] = useState<Choice | null>(null);
+  const [played, setPlayed] = useState<{ of: Choice; steps: Played | null } | null>(null);
+  const [stepAt, setStepAt] = useState(0);
+  const [auto, setAuto] = useState(false);
   const [date] = useState(() => new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }));
   const patient = SAMPLE_PATIENT;
   const speech = useSpeech("en-US");
@@ -114,15 +121,36 @@ export function Stage() {
     return () => window.clearInterval(id);
   }, [running]);
 
+  // The treatment that is up, also where a sentence that has just been said can read it.
+  const choiceRef = useRef<Choice | null>(null);
+  const pick = useCallback((next: Choice | null) => {
+    choiceRef.current = next;
+    setChoice(next);
+    setStepAt(0);
+    setAuto(next !== null);
+  }, []);
   const say = useCallback((text: string, at?: number) => {
     setVisit((v) => ({ ...v, bubbles: [...v.bubbles, { id: v.bubbles.length, at: at ?? clockRef.current, text }] }));
-  }, []);
+    // A sentence that names a treatment starts it, as if the doctor had pressed its button: the steps load,
+    // begin at the first and move on by themselves. Plain rules, read once per sentence (treatment.ts).
+    const named = treatmentFromText(text, choiceRef.current);
+    if (named) pick(named);
+  }, [pick]);
 
   // Finished phrases from the microphone become transcript sentences.
   const heard = useRef(0);
   useEffect(() => {
     for (; heard.current < speech.segments.length; heard.current++) say(speech.segments[heard.current]);
   }, [speech.segments, say]);
+
+  useEffect(() => {
+    if (!choice) return;
+    const ctrl = new AbortController();
+    void treatmentFor(choice, ctrl.signal).then((steps) => {
+      if (!ctrl.signal.aborted) setPlayed({ of: choice, steps });
+    });
+    return () => ctrl.abort();
+  }, [choice]);
 
   // A pinch on a trackpad arrives as ctrl + wheel. Over the body it zooms the camera; anywhere else it
   // would zoom the whole page and push the stage off its edges, so the page itself never zooms.
@@ -148,6 +176,8 @@ export function Stage() {
     setVisit(EMPTY_VISIT);
     setTurns([]);
     setRoute(null);
+    pick(null);
+    setPlayed(null);
     setPlaying(true);
     const plan = samplePlan(SAMPLE_SCRIPT, SAMPLE_PACE);
     timers.current = [
@@ -237,7 +267,12 @@ export function Stage() {
   const onProfile = phase === "profile";
   const shownFindings = useMemo(() => (phase === "menu" ? [] : onProfile ? (mriRead?.findings ?? []) : onBody ? elsewhere : mergeFindings(mriRead?.findings ?? [], findings)), [phase, onProfile, onBody, elsewhere, mriRead, findings]);
   // What a board is about is lit too, in the colour of a part worth pointing at; the doctor's own mark on it stays.
-  const lit = phase === "report" ? spot : NONE;
+  // The treatment's steps, once they are the ones of the choice that is up, and the picture of the step shown.
+  const treating = phase === "live" && !!region && !onBody && choice !== null;
+  const steps = treating && played?.of === choice ? played.steps : null;
+  const pages = steps ? steps.steps.length + (steps.tradeoffs.length ? 1 : 0) : 0;
+  const picture = useMemo(() => (steps ? pictureOf(steps.steps, Math.min(stepAt, steps.steps.length - 1)) : null), [steps, stepAt]);
+  const lit = phase === "report" ? spot : picture ? picture.lit : NONE;
   const marks = useMemo(() => ({ ...Object.fromEntries(lit.map((id) => [id, "important"] as [string, MarkKind])), ...Object.fromEntries(shownFindings.filter((f) => f.pack === "knee").map((f) => [f.id, f.kind] as [string, MarkKind])) }), [shownFindings, lit]);
   const bodyMarks = useMemo(() => Object.fromEntries(elsewhere.map((f) => [f.id, f.kind] as [string, MarkKind])), [elsewhere]);
   // While the menu's "Case" row is focused, the case shows on the body: a ring on the knee it is about
@@ -268,7 +303,36 @@ export function Stage() {
   const toggleGroup = (group: string) => setHiddenGroups((h) => (h.includes(group) ? h.filter((g) => g !== group) : [...h, group]));
   // The camera frames what was marked last, unless the user has asked to look at something else.
   const lastMarked = shownFindings.length ? shownFindings[shownFindings.length - 1].id : null;
-  const autoLook: Picked | null = zoomed && lastMarked && !onBody ? { pack: "knee", id: lastMarked } : null;
+  // While a treatment plays the camera follows its steps, not the last mark.
+  const autoLook: Picked | null = zoomed && lastMarked && !onBody && !picture ? { pack: "knee", id: lastMarked } : null;
+
+  // Each step turns the camera to what it is about, or plays its movement, which frames the knee itself.
+  const lookKey = picture ? picture.look.join(" ") : null, stepMotion = picture?.motion ?? null;
+  useEffect(() => {
+    if (lookKey === null) return;
+    if (stepMotion) bodyRef.current?.playMotion(stepMotion);
+    else bodyRef.current?.setCameraView(lookKey ? lookKey.split(" ") : []);
+  }, [lookKey, stepMotion, stepAt]);
+  // Playing: the next step comes by itself, and the last page stays.
+  useEffect(() => {
+    if (!auto || !steps || stepAt >= pages - 1) return;
+    const id = window.setTimeout(() => setStepAt((n) => n + 1), STEP_SECONDS * 1000);
+    return () => window.clearTimeout(id);
+  }, [auto, steps, stepAt, pages]);
+  const choose = (treatment: TreatmentId) => {
+    // Pressing the treatment that is up starts it over; a graft named earlier stays with the reconstruction.
+    const was = choiceRef.current;
+    pick({ treatment, variant: treatment === "acl-reconstruction" && was?.treatment === treatment ? was.variant : null, heard: null });
+    setApart(0);
+  };
+  const chooseGraft = (variant: GraftId) => {
+    if (choiceRef.current) pick({ ...choiceRef.current, variant });
+  };
+  const endTreatment = () => {
+    pick(null);
+    setPlayed(null);
+    bodyRef.current?.setCameraView([]);
+  };
 
   // The camera steps aside so the knee keeps the left of the picture and a board has the right; with no
   // board it goes back to the knee alone. The pulled-apart knee closes first: the scene does not fly while it is open.
@@ -354,6 +418,7 @@ export function Stage() {
     setFocus(null);
     setMoved(false);
     setDraft("");
+    setAuto(false);
   };
   const close = () => {
     leave();
@@ -362,6 +427,8 @@ export function Stage() {
     setSources([]);
     setRoute(null);
     setSketches([]);
+    pick(null);
+    setPlayed(null);
     setZoomedOut(false);
     setHiddenGroups(SYSTEM_LOOK.hidden);
     clockRef.current = 0;
@@ -458,6 +525,7 @@ export function Stage() {
         atHome={phase === "menu"}
         shift={phase === "report" && !narrow ? REPORT_SHIFT : 0}
         apart={(phase === "live" || phase === "report") && zoomed ? apart : 0}
+        treatment={picture ? { implants: picture.implants, gone: picture.gone } : null}
         nudge={phase === "profile" && nudge}
         anchors={anchors}
         onPick={(p) => {
@@ -539,6 +607,25 @@ export function Stage() {
             onGroup={toggleGroup}
             apart={zoomed ? apart : undefined}
             onApart={setApart}
+            treatment={zoomed && !onBody ? {
+              choice,
+              played: steps,
+              loading: choice !== null && played?.of !== choice,
+              index: stepAt,
+              playing: auto && stepAt < pages - 1,
+              onChoose: choose,
+              onGraft: chooseGraft,
+              onStep: (n) => {
+                setAuto(false);
+                setStepAt(Math.max(0, Math.min(pages - 1, n)));
+              },
+              // Play from the last page starts over.
+              onPlay: (on) => {
+                if (on && stepAt >= pages - 1) setStepAt(0);
+                setAuto(on);
+              },
+              onClose: endTreatment,
+            } : undefined}
             onPrev={() => turn("prev")}
             onNext={() => step("next")}
           />

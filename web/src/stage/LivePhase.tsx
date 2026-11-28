@@ -2,6 +2,7 @@ import { DataCard, GlassList } from "../kit";
 import { Enter } from "./Enter";
 import type { Patient } from "./profile";
 import { TopBar } from "./TopBar";
+import { TreatmentPanel, type TreatmentPanelProps } from "./TreatmentPanel";
 import type { Visit } from "./visit";
 import styles from "./Stage.module.css";
 
@@ -15,13 +16,16 @@ export type LivePhaseProps = {
   /** How far the open region is pulled apart, 0 to 1; undefined while there is no region to pull apart. */
   apart?: number;
   onApart: (amount: number) => void;
+  /** "What happens next": the treatment the doctor picked or named, and its steps. Only while the knee is open. */
+  treatment?: TreatmentPanelProps;
   onPrev: () => void;
   onNext: () => void;
 };
 
 // The Live phase: the body in the middle and to the right; on the left what the doctor named, the switches
 // for what is shown in the knee and the pull-apart slider. What is said stands above the voice line at the
-// foot of the stage (VoiceBand), which the stage keeps up across this step and the drawing before it.
+// foot of the stage (VoiceBand), which the stage keeps up across this step and the drawing before it. On
+// the right, what happens next: the treatment, shown in the knee step by step (D-028 chapter 3).
 export function LivePhase(p: LivePhaseProps) {
   return (
     <div className={styles.phase}>
@@ -64,6 +68,11 @@ export function LivePhase(p: LivePhaseProps) {
           </Enter>
         )}
       </section>
+      {p.treatment && (
+        <section className={styles.right} data-keeps-clear aria-label="What happens next">
+          <Enter from="right" order={2}><TreatmentPanel {...p.treatment} /></Enter>
+        </section>
+      )}
     </div>
   );
 }
