@@ -18,3 +18,13 @@
 /* Anchors follow a structure of the body: the scene writes their place every frame */
 .anchors { position: absolute; inset: 0; pointer-events: none; }
 .anchor { position: absolute; left: 0; top: 0; visibility: hidden; will-change: transform; }
+
+.aclButton { display:none; position:absolute; left:50%; bottom:14%; transform:translateX(-50%); z-index:2; padding:6px; border-radius:14px; background:rgba(255,255,255,.95); color:#383265; font:600 15px/1.4 system-ui,sans-serif; cursor:pointer; }
+:global([data-phase="live"]) .aclButton { display:flex; gap:4px; flex-wrap:wrap; justify-content:center; }
+.aclDialog { width:min(92vw,47rem); max-height:92dvh; padding:0; border:0; border-radius:16px; overflow:auto; }
+.aclDialog::backdrop { background:rgba(24,22,41,.65); }
+.closeLesson { margin:12px 0 0 16px; min-height:44px; padding:4px 12px; background:white; border:1px solid #b5afcc; border-radius:18px; cursor:pointer; }
+@media(max-width:760px){.aclButton{bottom:6px; white-space:nowrap;}}
+
+.aclButton button { background:white; color:#383265; min-height:44px; border:1px solid #b5afcc; border-radius:16px; padding:4px 12px; cursor:pointer; }
+.aclButton small { width:100%; text-align:center; }
