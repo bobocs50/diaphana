@@ -1,5 +1,5 @@
 import { useEffect, useRef, type CSSProperties } from "react";
-import { ClipboardList, MonitorPlay, User } from "lucide-react";
+import { ClipboardList, MonitorPlay, Upload, User } from "lucide-react";
 import { motion } from "motion/react";
 import { DURATION, EASE_ENTER, GlassMenu, type GlassMenuRow } from "../kit";
 import { MENU_ROWS, menuCounter, type MenuRow } from "./machine";
@@ -28,6 +28,8 @@ const LEAVE = { initial: false, exit: { opacity: 0, transition: { duration: DURA
 
 export type VisitMenuProps = {
   patient: Patient;
+  /** What stands on the "Submit an MRI" row's right: "Reading…" while a sent scan is read, or why it failed. */
+  submitNote?: string;
   focused: MenuRow;
   /** true when the menu is come back to after a visit: it arrives at once instead of as an opening. */
   quick?: boolean;
@@ -37,7 +39,7 @@ export type VisitMenuProps = {
 
 // The first thing on the stage (docs/FRONTEND.md 3.1 "First visit", frontend_references/12 and 20): one
 // line on the left, the body in the middle, the menu that starts a visit on the right.
-export function VisitMenu({ patient, focused, quick = false, onFocus, onTake }: VisitMenuProps) {
+export function VisitMenu({ patient, submitNote, focused, quick = false, onFocus, onTake }: VisitMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
   // The keyboard works without a click first: Enter takes the focused row straight away.
   useEffect(() => {
@@ -47,6 +49,7 @@ export function VisitMenu({ patient, focused, quick = false, onFocus, onTake }: 
     { id: "patient", icon: <User {...ICON} />, label: "Patient", value: patient.name },
     { id: "case", icon: <ClipboardList {...ICON} />, label: "Case", value: patient.caseLabel },
     { id: "demo", icon: <MonitorPlay {...ICON} />, label: "Try the demo instead", apart: true },
+    { id: "submit", icon: <Upload {...ICON} />, label: "Submit an MRI", value: submitNote },
   ];
   return (
     <div className={styles.home} ref={ref} data-quick={quick}>

@@ -12,7 +12,8 @@ import type { Deck } from "./ReportPhase";
 import { HomeLight } from "./HomeLight";
 import { DragKnee } from "./DragKnee";
 import { LivePhase, type AnimState, type LivePart } from "./LivePhase";
-import { loadMriCase, readMri, type MriCase, type MriRead } from "./mri";
+import { loadMriCase, readMri, submitMri, type MriCase, type MriRead, type SentScan as Sent } from "./mri";
+import { SentScan } from "./SentScan";
 import { INITIAL, reduce, regionOpen } from "./machine";
 import { OpenPhase } from "./OpenPhase";
 import { ProfilePhase } from "./ProfilePhase";
@@ -115,6 +116,17 @@ export function Stage() {
   const [returned, setReturned] = useState(false);
   const [mri, setMri] = useState<MriCase | null>(null);
   const [mriRead, setMriRead] = useState<MriRead | null>(null);
+  // A scan sent in from the home screen instead of taking the sample patient (D-027): the answer, and the note on the menu row.
+  const [sent, setSent] = useState<Sent | null>(null);
+  const [submitNote, setSubmitNote] = useState("");
+  const fileRef = useRef<HTMLInputElement>(null);
+  const sendScan = async (file: File) => {
+    setSubmitNote("Reading…");
+    const answer = await submitMri(file);
+    if ("error" in answer) return setSubmitNote(answer.error);
+    setSubmitNote("");
+    setSent(answer);
+  };
   // What happens next (D-028 chapter 3): the treatment the doctor named (or the one shown when none was),
   // its steps from the server, and the animated step that is up.
   const [choice, setChoice] = useState<Choice | null>(null);
@@ -851,6 +863,28 @@ export function Stage() {
     return () => body?.setCompare(damagedId, null);
   }, [damagedId, healthy, phase]);
 
+  // A sent scan takes the body for itself while it is shown: its region opens and the reader's places to look are
+  // marked, in the colour of a part worth pointing at and labelled as a pre-read, never as a finding (D-027, R3).
+  const sentView = useMemo(() => {
+    if (!sent || phase !== "menu") return {};
+    const items = sent.pre.items.filter((p) => p.rank === 1 || p.flagged);
+    const onKnee = items.some((p) => p.pack === "knee") || /knee$/.test(sent.region);
+    const sentMarks = Object.fromEntries(items.map((p) => [p.id, "important"] as [string, MarkKind]));
+    const sentAnchors: Anchor[] = items.map((p) => ({
+      key: `sent-${p.id}`, pack: p.pack, id: p.id,
+      content: (
+        <div className={styles.markerLabel} data-kind="important">
+          <strong>{p.label}</strong>
+          <span>AI pre-read · for the doctor to confirm</span>
+          <i className={styles.leader} aria-hidden="true" />
+        </div>
+      ),
+    }));
+    return onKnee
+      ? { region: regionFor("right", "knee"), zoomed: true, marks: sentMarks, bodyMarks: undefined, bodyContext: undefined, keep: sent.pre.context, look: items[0] ? { pack: "knee" as const, id: items[0].id } : null, atHome: false, anchors: sentAnchors }
+      : { region: null, zoomed: false, marks: {}, bodyMarks: sentMarks, bodyContext: sent.pre.context, look: null, atHome: false, anchors: sentAnchors };
+  }, [sent, phase]);
+
   return (
     <main className={styles.stage} data-fracture={fracture || undefined} data-fracture-step={tibiaActive ? tibiaSteps[fractureAt].id : undefined} data-phase={phase} data-part={phase === "live" ? part : undefined} data-overview={allSlides || undefined} style={kneeAt} {...holdFrame} {...letLook}>
       <div className={styles.field} aria-hidden="true">
@@ -859,6 +893,11 @@ export function Stage() {
         <span className={styles.blobTop} />
         <HomeLight on={phase === "menu"} />
       </div>
+      <input ref={fileRef} type="file" hidden accept=".mha,.nii,.gz,.npy,.pck" onChange={(e) => {
+        const file = e.target.files?.[0];
+        e.target.value = "";
+        if (file) void sendScan(file);
+      }} />
       <StageBody
         ref={bodyRef}
         tibia={tibiaActive && tibia.model ? { model: tibia.model, time: tibia.time } : null}
@@ -882,6 +921,7 @@ export function Stage() {
         treatment={shownPicture || (hides && (hiddenParts.length || lifted.length)) ? { implants: shownPicture?.implants ?? [], gone: [...(shownPicture?.gone ?? []), ...(hides ? [...hiddenParts, ...lifted] : [])] } : null}
         nudge={phase === "profile" && nudge}
         anchors={anchors}
+        {...sentView}
         onPick={(p) => {
           setPicked(p);
           // In the live visit a click on a knee structure makes it what the talk is about (D-025).
@@ -921,16 +961,21 @@ export function Stage() {
           </motion.div>
         )}
       </AnimatePresence>
+      {phase === "menu" && sent && <SentScan sent={sent} onBack={() => setSent(null)} />}
       <StageApiContext value={api}>
       <AnimatePresence mode="wait">
-        {phase === "menu" && (
+        {phase === "menu" && !sent && (
           <VisitMenu
             key="menu"
             patient={patient}
+            submitNote={submitNote}
             focused={state.menuRow}
             quick={returned}
             onFocus={(row) => dispatch({ type: "menu.focus", row })}
-            onTake={(row) => dispatch({ type: "menu.take", row })}
+            onTake={(row) => {
+              if (row === "submit") fileRef.current?.click();
+              dispatch({ type: "menu.take", row });
+            }}
           />
         )}
         {phase === "profile" && (
