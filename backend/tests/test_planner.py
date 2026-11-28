@@ -124,7 +124,9 @@ async def test_mock_plan_is_labelled_sample():
     p = plan.pictures[0]
     assert p.model_dump() == {"id": "p1", "kind": "diagram", "request": "What is the ACL?, labelled", "labels": True,
                               "language": "fr", "photo": False, "make_3d": True, "structures": [],
-                              "purpose": "Sample plan made without Gemini"}
+                              "purpose": "Sample plan made without Gemini", "view": "front",
+                              "side_of": None}
+    assert len(plan.pictures) == 1  # no side view without Gemini (D-016)
     long = await make_plan("knee " * 99)
     assert len(long.pictures[0].request) <= 400
 
@@ -155,3 +157,52 @@ async def test_settings_key_fallback_and_cors():
     d = config.load_settings({})
     assert d.mock_f13 and d.cors_origins == ("http://localhost:5173", "http://127.0.0.1:5173")
     assert d.cache_dir == config.REPO_ROOT / ".cache" / "f13"
+
+
+# -- side views (D-016) -----------------------------------------------------------------
+SIDE = "lateral view of the human knee joint, labelled"
+
+
+async def test_side_view_request_becomes_extra_picture():
+    fake = FakeGemini(answer(pic(request="anterior view of the human knee joint, labelled",
+                                 side_view_request=SIDE),
+                             pic("chart", "flowchart of knee healing", make_3d=False)))
+    plan = await make_plan("q", "de", client=fake, model="m", side_views=True)
+    assert [p.id for p in plan.pictures] == ["p1", "p2", "p3"]
+    s = plan.pictures[2]
+    assert (s.kind, s.request, s.view, s.side_of, s.make_3d, s.labels, s.language) == \
+        ("diagram", SIDE, "side", "p1", False, True, "de")
+    assert s.purpose == "Side view, used to measure depth"
+    assert plan.pictures[0].view == "front" and plan.pictures[0].side_of is None
+    assert "lateral (side) view" in fake.calls[0]["config"].system_instruction
+
+
+async def test_side_view_dropped_when_cap_is_full():
+    fake = FakeGemini(answer(pic(side_view_request=SIDE), *[pic(request=f"diagram {i}") for i in range(3)]))
+    plan = await make_plan("q", client=fake, model="m", side_views=True)
+    assert len(plan.pictures) == 4 and all(p.view == "front" for p in plan.pictures)
+    assert plan.pictures[3].request == "diagram 2"
+
+
+async def test_side_view_only_for_first_3d_picture():
+    fake = FakeGemini(answer(pic("chart", "timeline of healing", make_3d=False, side_view_request="x"),
+                             pic(side_view_request=SIDE), pic(request="a knee brace", side_view_request="y")))
+    plan = await make_plan("q", client=fake, model="m", side_views=True)
+    sides = [p for p in plan.pictures if p.view == "side"]
+    assert len(sides) == 1 and sides[0].side_of == "p2" and sides[0].request == SIDE
+
+
+async def test_plan_with_side_view_round_trips_through_api_models():
+    from app.main import JobRequest
+    from app.jobs import normalise_plan
+    fake = FakeGemini(answer(pic(side_view_request=SIDE)))
+    plan = await make_plan("q", client=fake, model="m", side_views=True)
+    body = JobRequest.model_validate({"plan": plan.model_dump()})
+    pics = normalise_plan(body.plan.model_dump())["pictures"]
+    assert pics[1]["view"] == "side" and pics[1]["side_of"] == "p1"
+
+
+async def test_side_view_is_off_unless_asked_for():
+    fake = FakeGemini(answer(pic(side_view_request=SIDE)))
+    plan = await make_plan("q", client=fake, model="m")
+    assert [p.view for p in plan.pictures] == ["front"]

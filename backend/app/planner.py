@@ -13,6 +13,8 @@ MAX_REQUEST = 400
 MAX_PICTURES = 4
 NO_3D_KINDS = {"chart", "map"}
 Kind = Literal["diagram", "drawing", "chart", "map"]
+View = Literal["front", "side"]
+SIDE_PURPOSE = "Side view, used to measure depth"
 
 
 class PlannerError(Exception):
@@ -29,6 +31,8 @@ class Picture(BaseModel):
     make_3d: bool = False
     structures: list[str] = Field(default_factory=list)
     purpose: str = ""
+    view: View = "front"
+    side_of: str | None = None  # id of the front picture this is the side view of (D-016)
 
 
 class Plan(BaseModel):
@@ -46,6 +50,8 @@ class _DraftPicture(BaseModel):
     make_3d: bool
     structures: list[str]
     purpose: str
+    # Optional so an answer without it still validates; empty means no side view (D-016).
+    side_view_request: str = ""
 
 
 class _DraftPlan(BaseModel):
@@ -80,6 +86,11 @@ request is written in, so write chart requests in the user's language (language 
 real thing would clearly help.
 - purpose: one short sentence saying what the picture explains, in the user's language.
 - topic: a short title for the whole question, in the user's language.
+- side_view_request: for the one main anatomical picture, if a lateral (side) view of the same \
+subject is a standard textbook diagram, also give a request for it, worded like the main request \
+but as a lateral view; otherwise leave it empty. Leave it empty for every other picture. When you \
+give one, word the main request as the view it is, for example "anterior view of the human knee \
+joint, labelled" with side_view_request "lateral view of the human knee joint, labelled".
 
 Requests that are known to work:
 - "the human heart, labelled"
@@ -118,8 +129,9 @@ def _check_text(text: str) -> str:
     return text
 
 
-def normalise(draft: _DraftPlan, language: str, *, mock: bool = False) -> Plan:
+def normalise(draft: _DraftPlan, language: str, *, mock: bool = False, side_views: bool = False) -> Plan:
     pictures = []
+    side: tuple[Picture, str] | None = None
     for d in draft.pictures:
         request = _trim(d.request, MAX_REQUEST)
         if not request:
@@ -131,10 +143,22 @@ def normalise(draft: _DraftPlan, language: str, *, mock: bool = False) -> Plan:
             structures=[s.strip()[:80] for s in d.structures if s and s.strip()][:30],
             purpose=_trim(d.purpose, 500),
         ))
+        side_request = _trim(d.side_view_request or "", MAX_REQUEST)
+        # Only the first 3D picture gets one: it is measured for depth, nothing else uses it (D-016).
+        if side is None and side_request and pictures[-1].make_3d:
+            side = (pictures[-1], side_request)
         if len(pictures) == MAX_PICTURES:
             break
     if not pictures:
         raise PlannerError("Gemini returned no usable pictures")
+    # The side view counts inside the cap and is the one dropped when the plan is full (D-016).
+    if side_views and side is not None and len(pictures) < MAX_PICTURES:
+        main, side_request = side
+        pictures.append(Picture(
+            id=f"p{len(pictures) + 1}", kind=main.kind, request=side_request, labels=main.labels,
+            language=language, photo=False, make_3d=False, structures=[], purpose=SIDE_PURPOSE,
+            view="side", side_of=main.id,
+        ))
     return Plan(topic=_trim(draft.topic, 500), mock=mock, pictures=pictures)
 
 
@@ -185,7 +209,10 @@ async def _generate(client, model: str, contents: str, cfg) -> str:
     return text
 
 
-async def make_plan(text: str, language: str = "en", *, client=None, model: str | None = None) -> Plan:
+async def make_plan(text: str, language: str = "en", *, client=None, model: str | None = None,
+                    side_views: bool | None = None) -> Plan:
+    if side_views is None:
+        side_views = config.settings.plan_side_views
     text = _check_text(text)
     if client is None:
         if config.settings.mock_planner:
@@ -202,7 +229,7 @@ async def make_plan(text: str, language: str = "en", *, client=None, model: str 
     for _ in range(2):  # one retry: structured output still very occasionally breaks
         raw = await _generate(client, model or "", text, cfg)
         try:
-            return normalise(_DraftPlan.model_validate(json.loads(raw)), language)
+            return normalise(_DraftPlan.model_validate(json.loads(raw)), language, side_views=side_views)
         except (ValueError, ValidationError, PlannerError) as exc:
             last = type(exc).__name__
     raise PlannerError(f"Gemini returned an invalid plan twice ({last})")

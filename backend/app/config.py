@@ -30,6 +30,9 @@ class Settings:
     cache_dir: Path = REPO_ROOT / ".cache" / "f13"
     f13_log_path: Path = REPO_ROOT / "logs" / "f13_calls.jsonl"
     cors_origins: tuple[str, ...] = field(default=DEFAULT_CORS)
+    # Off by default: in the live ACL run the side view cost about 13 s of waiting and could not be
+    # measured, because F13 named its parts differently from the front view (D-016)
+    plan_side_views: bool = False
 
     @property
     def mock_f13(self) -> bool:
@@ -65,6 +68,7 @@ def load_settings(env: Mapping[str, str] | None = None, *, dotenv_path: Path | N
         cache_dir=Path(_get(env, "F13_CACHE_DIR") or REPO_ROOT / ".cache" / "f13"),
         f13_log_path=Path(_get(env, "F13_LOG_PATH") or REPO_ROOT / "logs" / "f13_calls.jsonl"),
         cors_origins=origins or DEFAULT_CORS,
+        plan_side_views=_get(env, "PLAN_SIDE_VIEWS").lower() in ("1", "true", "yes"),
     )
 
 
