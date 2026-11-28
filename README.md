@@ -1,18 +1,31 @@
-# Body Explained
+<p align="center"><img src="assets/diaphana.svg" width="120" alt="diaphana icon"></p>
 
-A doctor marks a diagnosis on a diagram, and the patient explores it at home at their own level.
+# diaphana
 
-Built at Big Berlin Hack, 28 to 29 November 2026, in the F13 track.
+*Greek* diaphanes, *"transparent".* Doctors explain once. Patients see through, at their own pace and their own level.
 
-## The flow
+A doctor marks a diagnosis on a live diagram, and the patient explores it at home at their own level. Built at Big Berlin Hack, 28 to 29 November 2026, in the F13 track. Working title: Body Explained.
 
-1. The doctor enters the diagnosis and the patient's age group. A labelled vector diagram is generated.
-2. The doctor taps the affected part to mark it red and sends a link.
-3. The patient opens the link with a code sent to their phone.
-4. The patient sees the diagram, explained for their age: child, adult or senior.
-5. The patient taps a part, or asks "Why?" or "Simpler please", and gets a new diagram.
-6. One tap returns to the doctor's original diagram.
-7. The doctor sees what the patient tapped and asked, which shows what was not understood.
+## What we do, step by step
+
+**At the visit (live mode)**
+
+1. **Talk.** The doctor explains the diagnosis as usual. A live transcript runs beside them; typing the diagnosis also works.
+2. **Draw.** The transcript becomes an F13 request. F13 draws a vector diagram of exactly this problem, with every structure (ACL, meniscus, femur...) as its own named, tappable part.
+3. **Light up.** The parts the doctor talked about glow red in a 3D particle body; everything else fades and the camera turns to them.
+4. **Mark.** The doctor taps parts red (damaged) or yellow (important), circles a spot or pins a note. 2D and 3D stay in sync.
+5. **Send.** One tap gives the patient a link or QR code.
+
+**At home (exploration mode)**
+
+6. **Open.** The patient opens the link with a code sent to their phone and finds the doctor's own diagram, marks and 3D view.
+7. **Choose a level.** A slider restyles the same diagram from picture book (kid) to plain adult to senior.
+8. **Ask.** "Why did this happen?", "What happens now?", "Simpler please", or tap a part. Each opens a new diagram, planned, drawn by F13 and checked before it is shown.
+9. **Find the way back.** A board map shows every diagram opened; one tap returns home.
+
+**Back to the doctor**
+
+10. **See what stayed unclear.** The doctor sees which parts were tapped and where the patient kept asking "simpler", ready for the next visit.
 
 ## Try the prototype
 
