@@ -23,10 +23,10 @@ One stage, no page changes. Section numbers point to the detail below.
 7. The body flies to the knee: the Human Atlas knee bones turn solid, the rest fades to particles (6.3).
 8. The F13 knee model fades in between the bones; tapping "ACL tear" opens the F13 drawing, which draws itself (section 8).
 9. The doctor draws a red circle around the ACL: red in 2D and glowing red in 3D at the same moment.
-10. Send to patient: a glass sheet with QR code and link.
+10. **Next**: a white pill `NEXT →` moves the same stage on to the patient's canvas. No link, QR or phone code for now (decided by Philipp; verification later).
 
-**At home (Home, 3.3)**
-11. Maria opens the link and enters the phone code.
+**Patient canvas (Home, 3.3)**
+11. The stage stays; the doctor's tools fade out and the ask box rises.
 12. Her knee exactly as the doctor left it: the red ACL glows, "From your visit" card right, topics "not opened" left.
 
 **Her open questions (Ask, 3.4)**
@@ -47,10 +47,10 @@ Focus (D-017): the knee MRI result talk at the orthopaedist or sports doctor. Kn
 
 ## 2. One stage, no pages, no links
 
-One URL, one stage. The phases flow into each other like a pipeline: the body, the cards and the camera carry over and transition in place. No route changes, no new tabs, no slides or carousels (ref 22). The only link is the one the doctor sends; it opens the same stage at the Home phase.
+One URL, one stage. The phases flow into each other like a pipeline: the body, the cards and the camera carry over and transition in place. No route changes, no new tabs, no slides or carousels (ref 22). No links for now: a `NEXT →` pill moves Live into Home on the same stage. Sending a link with a phone code comes later.
 
 ```
- Profile ──"Start visit"──▶ Live ──"Send"──▶ (link / QR) ──▶ Home ──▶ Ask ⟲ (zoom in / out)
+ Profile ──"Start visit"──▶ Live ──"Next"──▶ Home ──▶ Ask ⟲ (zoom in / out)
     ▲                                                                   │
     └──────────────── still-unclear questions flow back ────────────────┘
 ```
@@ -59,7 +59,7 @@ One URL, one stage. The phases flow into each other like a pipeline: the body, t
 |---|---|---|
 | Profile (start) | Doctor; or patient via the MRI report | Name + case, particle body with rings, topic cards left, stat cards right |
 | Live | Doctor drives, patient watches | Audio ribbon + transcript, topic cards fill, zoom to knee, F13 drawing, red circle, QR |
-| Home | Patient, from the link | Same stage with the doctor's marks, ask box |
+| Home | Patient, after Next | Same stage with the doctor's marks, ask box |
 | Ask | Patient | Camera flies to the asked part, answer caption in place, breadcrumb back out |
 
 Two ways in (D-017): the doctor's live visit, or "I have my MRI report" in the Profile phase (pasted text) which runs the same flow with `source: "report"` (CONTRACTS.md).
@@ -82,11 +82,10 @@ Two ways in (D-017): the doctor's live visit, or "I have my MRI report" in the P
 4. **Zoom** (section 6.3): on the first knee mention, the camera flies to the knee and the F13 knee model appears.
 5. **The drawing**: tapping a topic card expands it in place into the F13 SVG (white card, radius 22, the drawing draws itself, section 8). Tabs on top of the card for other views when the backend returns them (front / side).
 6. **Red circle**: the doctor draws freehand with the cursor (pen icon pill to arm it). The stroke is #e23d2d, 3 px, round caps, slight smoothing; on release the loop closes and every `data-part` whose box centre lies inside it is marked damaged: red fill in 2D and a red glow on the same part in 3D. Tap a part = toggle red / amber / off. Undo pill.
-7. **Send**: the pill `Send to patient` opens a liquid-glass sheet over the stage: QR code (white on glass), the link, `Copy`, "Opens with a code sent to the phone". Closing it returns to the same stage.
+7. **Next**: the pill `NEXT →` (pale, white arrow chip) ends the live part: the ribbon sinks, the marking tools fade, and the stage carries on into Home with everything in place. Later (not now): Send to patient with QR, link and phone code.
 
-### 3.3 Home (the link)
-- The link opens the stage after the phone code (a liquid-glass code card, 6 boxes, mono digits).
-- The body assembles (section 6.2), flies straight to the doctor's view of the knee, the doctor's red marks glow. Left: the topic cards with "Not opened". Right: a "From your visit" card with the doctor's 2-3 key sentences (from the transcript) and the visit date.
+### 3.3 Home (after Next)
+- Same stage, no reload: the camera eases to the doctor's view of the knee, the doctor's red marks keep glowing. Left: the topic cards with "Not opened". Right: a "From your visit" card with the doctor's 2-3 key sentences (from the transcript) and the visit date.
 - At the bottom the ask box (3.4).
 
 ### 3.4 Ask (ref 21 for the box, ref 22 for the rule)
@@ -181,8 +180,8 @@ Never invent anatomy labels or medical facts; every sample text is labelled samp
 |---|---|---|
 | 1 | **Stage + look.** Violet field, liquid-glass kit restyled (section 4), the Profile phase (3.1) on sample data, the particle body with the assemble transition and knee rings (6.2). Replace the scaffold's link list in `web/src/App.tsx` with the one stage. | The stage opens, the body assembles from empty → cloud → formed, cards slide in, rings glow; 60 fps on a laptop; reduced motion = fade |
 | 2 | **Zoom.** Body → atlas knee → F13 knee GLB (6.3), driven by a phase change, no navigation | "Start live visit" plays it with no keys |
-| 3 | **Live phase on the knee.** Move `web/src/live` + `web/src/doctor` from heart to knee; audio ribbon + transcript (7); topic cards fill from the sample transcript; topic card → F13 drawing with draw-in (8); red circle marks 2D + 3D; QR sheet | The knee visit runs end to end on sample data |
-| 4 | **Home + Ask in one space.** Phone code card, the doctor's marks, ask box, camera to the answered part, caption, breadcrumb (3.3, 3.4) | One typed question flies to the kneecap and answers in place |
+| 3 | **Live phase on the knee.** Move `web/src/live` + `web/src/doctor` from heart to knee; audio ribbon + transcript (7); topic cards fill from the sample transcript; topic card → F13 drawing with draw-in (8); red circle marks 2D + 3D; NEXT pill | The knee visit runs end to end on sample data |
+| 4 | **Home + Ask in one space.** NEXT carries the stage on, the doctor's marks, ask box, camera to the answered part, caption, breadcrumb (3.3, 3.4) | One typed question flies to the kneecap and answers in place |
 | 5 | **MRI report way in.** "I have my MRI report" → paste → same flow (`source: report`) | A pasted sample report opens the marked knee |
 | 6 | **Real APIs** as Vitor's lane ships them (9) | Sample fallbacks still work with no keys |
 
