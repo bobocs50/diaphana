@@ -27,6 +27,7 @@ Every fact has one owner; others point at it. When two disagree, the owner is ri
 | [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) | Undecided things and the act that settles each | Settled choices | A question opens or is settled |
 | [PLATFORM_CONSTRAINTS.md](PLATFORM_CONSTRAINTS.md) | Vendor facts, VERIFIED or ASSERTED | What we decided | A vendor fact is learned or checked |
 | [PLANS.md](PLANS.md) | Work that spans sessions and its log | Rules and decisions | A step moves |
+| [LANES.md](LANES.md) | Who owns which task and which files | Request shapes (CONTRACTS) | A task or a file changes owner |
 
 ## 3. Aikido
 

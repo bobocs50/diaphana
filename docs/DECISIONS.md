@@ -49,3 +49,7 @@ Source: user, 2026-11-28 · Decided: 2026-11-28 · Supersedes: the typed diagnos
 ## D-011 — Aikido target: 100+ fixed findings in 24h, stretch 200+; a red agent plants, a blue agent fixes, through Aikido's MCP, CLI and dashboard
 Rationale: "we have 24h, around 100+ fixed would be perfect" and "agent would all the fixes and other agent makes mistakes", fixing "on the dashboard as well, or if we can access through cli" , then "or if possible we do 200+" (user, 2026-11-28). Scales D-006 from 10 rounds to ~10 batches of ~10. Plan: docs/AIKIDO_STRATEGY.md
 Source: user, 2026-11-28 · Decided: 2026-11-28
+
+## D-012 — Four lanes with one owner each: frontend and Aikido (Philipp), F13 to 3D (Artem), transcript to F13 request (Vitor), keys and accounts (Amina)
+Rationale: "everyone wants to split the tasks … push everything so each takes their piece and works within it … a doc with everyone's responsibilities, so that our Claudes read it and each works on its own task" (user, 2026-11-28, translated)
+Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: LANES.md

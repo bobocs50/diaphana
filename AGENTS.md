@@ -11,6 +11,12 @@ Big Berlin Hack, Nov 28–29 2026. F13 track (D-001), Aikido side track (D-002).
 Track brief and workflow: docs/F13_TRACK.md. Rules: docs/REQUIREMENTS.md. Deadline Sun 14:00, aim 13:45 (R4).
 Research: notes/ (F13.md, AIKIDO_*.md, EVENT.md). Contracts between screens and services: docs/CONTRACTS.md.
 
+# Lanes
+
+The work is split by owner (D-012). Before anything else, find out whose agent you are and read that lane in docs/LANES.md.
+Edit only the files that lane owns. For anything else, add a request row in docs/LANES.md and keep working inside your lane.
+`prototype/` is a frozen reference: read it, copy from it, do not edit it.
+
 # Citation
 
 Code cites the register: write `(R3)`, `(D-002)`, `(Q-001)` at the end of the clause it governs.
