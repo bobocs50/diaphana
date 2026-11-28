@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type PointerEvent, type WheelEvent } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
 import { AnimatePresence } from "motion/react";
 import { Glass } from "../kit";
 import { ATLAS, KNEE_IDS, kneeGroups, regionFor } from "../body3d/atlas";
@@ -167,19 +167,11 @@ export function Stage() {
   const onProfile = phase === "profile";
   const shownFindings = useMemo(() => (phase === "menu" ? [] : onProfile ? (mriRead?.findings ?? []) : mergeFindings(mriRead?.findings ?? [], findings)), [phase, onProfile, mriRead, findings]);
   const marks = useMemo(() => Object.fromEntries(shownFindings.map((f) => [f.id, f.kind] as [string, MarkKind])), [shownFindings]);
-  // On the home screen the case shows on the body before the visit starts: a ring on the knee it is about
-  // (D-017). Of the bones the region names, the kneecap is the one that sits on the joint itself.
-  const caseBone = phase === "menu" ? regionFor(patient.side, patient.region)?.bodyParts.find((id) => id.endsWith("_patella")) : undefined;
+  // While the menu's "Case" row is focused, the case shows on the body: a ring on the knee it is about
+  // (D-017), and nothing else. Of the bones the region names, the kneecap is the one that sits on the joint.
+  const caseBone = phase === "menu" && state.menuRow === "case" ? regionFor(patient.side, patient.region)?.bodyParts.find((id) => id.endsWith("_patella")) : undefined;
   const caseAnchor: Anchor[] = caseBone
-    ? [{
-        key: "case", pack: "body", id: caseBone,
-        content: (
-          <div className={home.knee} data-live={state.menuRow === "case"}>
-            <i className={home.kneeRing} aria-hidden="true" />
-            <span className={home.kneeLabel}>{patient.caseLabel}</span>
-          </div>
-        ),
-      }]
+    ? [{ key: "case", pack: "body", id: caseBone, content: <i className={home.kneeRing} aria-hidden="true" /> }]
     : [];
   const anchors: Anchor[] = zoomed
     ? shownFindings.map((f) => ({
@@ -254,21 +246,21 @@ export function Stage() {
   // zoom. A scroll or a second finger over the canvas is held back here, before the scene hears of it.
   const finger = useRef<number | null>(null);
   const holdFrame = phase !== "menu" ? {} : {
-    onWheelCapture: (e: WheelEvent<HTMLElement>) => {
+    onWheelCapture: (e: ReactWheelEvent<HTMLElement>) => {
       if (e.target instanceof HTMLCanvasElement) e.stopPropagation();
     },
-    onPointerDownCapture: (e: PointerEvent<HTMLElement>) => {
+    onPointerDownCapture: (e: ReactPointerEvent<HTMLElement>) => {
       if (e.pointerType !== "touch" || !(e.target instanceof HTMLCanvasElement)) return;
       if (finger.current === null) finger.current = e.pointerId;
       else if (finger.current !== e.pointerId) e.stopPropagation();
     },
-    onPointerMoveCapture: (e: PointerEvent<HTMLElement>) => {
+    onPointerMoveCapture: (e: ReactPointerEvent<HTMLElement>) => {
       if (e.pointerType === "touch" && finger.current !== null && finger.current !== e.pointerId) e.stopPropagation();
     },
-    onPointerUpCapture: (e: PointerEvent<HTMLElement>) => {
+    onPointerUpCapture: (e: ReactPointerEvent<HTMLElement>) => {
       if (finger.current === e.pointerId) finger.current = null;
     },
-    onPointerCancelCapture: (e: PointerEvent<HTMLElement>) => {
+    onPointerCancelCapture: (e: ReactPointerEvent<HTMLElement>) => {
       if (finger.current === e.pointerId) finger.current = null;
     },
   };
