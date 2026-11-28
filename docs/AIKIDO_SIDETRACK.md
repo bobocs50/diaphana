@@ -38,4 +38,5 @@ Red adds a row when it plants; blue fills the last four columns when the fix lan
 
 | Round | File | Planted risk | Category | Planted | Aikido tool that found it | Fix | Commit / PR | Closed |
 |---|---|---|---|---|---|---|---|---|
-| 1 | server/routes/f13.mjs | Hard-coded fallback Espresso key (fake, OpenAI test format) | Secrets | 28/11 17:20 | | | | no |
+| 1 | server/routes/f13.mjs | Hard-coded fallback Espresso key (fake, OpenAI test format) | Secrets | 28/11 17:12 | | | | no |
+| 2 | frontend/package.json, package-lock.json | dompurify pinned back to 3.1.0 (known XSS/mXSS advisories); it sanitises every F13 SVG | Dependencies | 28/11 17:22 | | | | no |
