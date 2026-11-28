@@ -7,6 +7,7 @@ import logging
 import re
 import xml.etree.ElementTree as ET
 
+import defusedxml.ElementTree as DET
 from pydantic import BaseModel
 
 from . import config
@@ -66,7 +67,7 @@ def _read_svg(svg: str) -> tuple[ET.Element | None, list[str]]:
     if not svg or "<!ENTITY" in svg:
         return None, []
     try:
-        root = ET.fromstring(svg)
+        root = DET.fromstring(svg)
     except (ET.ParseError, ValueError):
         return None, []
     texts = []

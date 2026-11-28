@@ -8,6 +8,7 @@ Checked against: cef12ea
 Settled choices. A decision without a recorded reason says so.
 
 ## D-001 — Enter the F13 track
+Replaced 2026-11-28 by D-021 (Open Innovation track).
 Source: user, 2026-11-28 · Decided: 2026-11-28
 
 ## D-002 — Also enter the Aikido side track, with constant usage all weekend
@@ -83,6 +84,7 @@ Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: FRONTEND.md
 (The id before this one is skipped here: branch mvp-pictures-3d uses it.)
 
 ## D-020 — The partner technologies are Vonage (phone code), Aikido, Gemini and ClickHouse, on top of F13; Tavily and Gradium are out
+(Its "Tavily and Gradium are out" no longer holds: see D-023.)
 Rationale: R4 asks for at least 4 partner technologies; the team picked these four on 28/11 (user, 2026-11-28)
 Rejected: Tavily (trusted sources) and Gradium (read aloud); reason not recorded
 Source: user, 2026-11-28 · Decided: 2026-11-28
@@ -96,4 +98,8 @@ Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: FRONTEND.md "Redirect
 Rationale: "both seems like the way to go" (Vitor, 2026-11-28). Two scans opening two different regions shows the step is not hard-wired to one joint. The knee has the SPL Knee Atlas pack with ligaments and menisci; the whole-body model has L1 to L5 and a disc per level as separate meshes; SPIDER gives open lumbar scans graded per disc level (docs/PLATFORM_CONSTRAINTS.md). The knee stays the demo case for the visit itself (D-017).
 Rejected: knee only (the region would never change); lumbar spine only (the visit demo is built on the knee)
 Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: CONTRACTS.md "MRI intake"
-(The id before this one is left for the frontend lane's entry on leaving the F13 track.)
+
+## D-023 — Tavily and Gradium are back in as partner technologies, next to Vonage, Aikido, Gemini and ClickHouse on top of F13
+Rationale: Gradium already runs on main (speech to text and read aloud in live mode, b84789b), and Amina takes Tavily sources and a patient voice assistant (user, 2026-11-28). The Open Innovation judging gives a bonus for partner technology (docs/JUDGING.md).
+Rejected: keeping D-020's four (it left out a partner the code already uses)
+Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: LANES.md section 2

@@ -69,3 +69,8 @@ Who: Vitor · Opened: 2026-11-28 · Blocks: showing a finding for a scan that ha
 Known: KneeMRI has 917 knee volumes with an ACL label and a one-volume sample; slices we cut and annotate may count as a derivative, which ND forbids. MRNet and fastMRI need a signed agreement. No knee slice is committed until this is settled; the lumbar samples are CC BY 4.0 (SPIDER)
 Settles it: Vitor or Philipp decides whether showing unmodified KneeMRI slices with credit is acceptable for the demo, or picks another knee source
 Who: Vitor, Philipp · Opened: 2026-11-28 · Blocks: a real knee scan in the demo
+
+## Q-016 — May the demo use open MRI models whose licence is non-commercial research only?
+Known (read from the model pages on 2026-11-28, nothing downloaded or run): the only open model that grades herniation per lumbar disc level is SpineNetV2 (Oxford, "strictly for non-commercial research", https://github.com/rwindsor1/SpineNet). The only open model that scores ACL, MCL and each meniscus from a knee MRI is Volkopat/rsna-knee-2026-c9cu (CC BY-NC 4.0, https://huggingface.co/Volkopat/rsna-knee-2026-c9cu), trained on RSNA data whose terms, as its card states them, allow research use only and no reliance on outputs in patient care. Both would answer Q-014 with a model built for the job instead of Gemini
+Settles it: Vitor decides whether a labelled research experiment under those terms is acceptable in the demo and the public repo; then each model is run on our sample scans and scored against the dataset's grades before anything is shown
+Who: Vitor · Opened: 2026-11-28 · Blocks: marking a finding from the scan itself

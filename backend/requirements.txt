@@ -4,6 +4,7 @@ uvicorn[standard]>=0.30
 google-genai>=1.0
 httpx>=0.27
 svgelements>=1.9
+defusedxml>=0.7.1
 shapely>=2.0
 numpy>=2.5.3
 scipy>=1.18.1

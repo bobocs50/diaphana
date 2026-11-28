@@ -13,6 +13,7 @@ Every note has one owner topic. VERIFIED = read on a page or in a repo; ASSERTED
 | [DESIGN_SURVEY.md](DESIGN_SURVEY.md) | Per-repo design evidence from glendonC repos | Our chosen look (docs/DESIGN.md) | A repo is re-read |
 | [HUMAN_ATLAS.md](HUMAN_ATLAS.md) | The 3D viewer we fork: stack, files, how we use it | Our architecture (docs/ARCHITECTURE.md) | We read more of its code |
 | [F13.md](F13.md) | F13 company, API, model options, limits | Our use of it (docs/F13_TRACK.md) | The API changes |
+| [LIVE_PROMPT_F13_STUDY.md](LIVE_PROMPT_F13_STUDY.md) | Measured knee requests to F13: fast wordings, their exact `data-part` names, what tips into freehand, label language | The route's prompt (server/routes/live.mjs) | F13 is measured again |
 | [AIKIDO_BODY_EXPLAINED.md](AIKIDO_BODY_EXPLAINED.md) | Aikido research applied to this app | The loop (docs/AIKIDO_STRATEGY.md) | A feature is tried |
 | [AIKIDO_PLAN.md](AIKIDO_PLAN.md) | **Start here.** The plan: verified facts, the bar to beat, the hour-0 setup, the loop, the pitch | Raw sources (the notes below) | A fact is verified or a step changes |
 | [TECTUM_WINNER.md](TECTUM_WINNER.md) | The previous Big Berlin Aikido winner: their proof, commits, gaps (VERIFIED) | Our plan | Your friend answers Q-008 or Q-008 |

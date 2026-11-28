@@ -49,7 +49,8 @@ def main():
     a = ROOT / "AGENTS.md"
     ok &= expect("AGENTS.md <= 8192 bytes", a.exists() and a.stat().st_size <= 8192)
     # 3. no secrets, model weights or env files tracked (AGENTS.md Gates)
-    bad = sorted(f for f in git_files("--cached") if f == ".env" or f.endswith((".gguf", ".safetensors")))
+    env_like = lambda name: name == ".env" or (name.startswith(".env.") and name != ".env.example")  # nested and .env.local too
+    bad = sorted(f for f in git_files("--cached") if env_like(Path(f).name) or f.endswith((".gguf", ".safetensors")))
     ok &= expect("no .env or model weights tracked", not bad, bad)
     print("\nALL PASSED" if ok else "\nSOME FAILED")
     raise SystemExit(0 if ok else 1)

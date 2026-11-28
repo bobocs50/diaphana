@@ -1,0 +1,1276 @@
+[
+ {
+  "id": "femur",
+  "name": "femur",
+  "label": "Femur",
+  "color": "#e9e4d8",
+  "kind": "region",
+  "centroid": [
+   0.00796,
+   0.14151,
+   0.04124
+  ],
+  "bbox": [
+   [
+    -0.46317,
+    -0.21544,
+    -0.31799
+   ],
+   [
+    0.43046,
+    0.64925,
+    0.39302
+   ]
+  ],
+  "group": "bone",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "tibia",
+  "name": "tibia",
+  "label": "Tibia",
+  "color": "#e9e4d8",
+  "kind": "region",
+  "centroid": [
+   0.11582,
+   -0.32204,
+   -0.03901
+  ],
+  "bbox": [
+   [
+    -0.34362,
+    -0.64754,
+    -0.3516
+   ],
+   [
+    0.53653,
+    -0.13554,
+    0.28525
+   ]
+  ],
+  "group": "bone",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "fibula",
+  "name": "fibula",
+  "label": "Fibula",
+  "color": "#e9e4d8",
+  "kind": "region",
+  "centroid": [
+   0.45606,
+   -0.45853,
+   -0.30787
+  ],
+  "bbox": [
+   [
+    0.29653,
+    -0.64904,
+    -0.44715
+   ],
+   [
+    0.6132,
+    -0.29154,
+    -0.14835
+   ]
+  ],
+  "group": "bone",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "patella",
+  "name": "patella",
+  "label": "Patella",
+  "color": "#e9e4d8",
+  "kind": "region",
+  "centroid": [
+   0.11951,
+   0.25538,
+   0.47054
+  ],
+  "bbox": [
+   [
+    -0.11015,
+    0.04916,
+    0.36529
+   ],
+   [
+    0.3743,
+    0.47879,
+    0.61134
+   ]
+  ],
+  "group": "bone",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "femoral_cartilage",
+  "name": "femoral_cartilage",
+  "label": "Femoral cartilage",
+  "color": "#cfe3f5",
+  "kind": "region",
+  "centroid": [
+   0.01123,
+   -0.03109,
+   0.03099
+  ],
+  "bbox": [
+   [
+    -0.43356,
+    -0.23956,
+    -0.34105
+   ],
+   [
+    0.41731,
+    0.21586,
+    0.41163
+   ]
+  ],
+  "group": "cartilage",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "lateral_tibial_cartilage",
+  "name": "lateral_tibial_cartilage",
+  "label": "Lateral tibial cartilage",
+  "color": "#cfe3f5",
+  "kind": "region",
+  "centroid": [
+   0.27967,
+   -0.17681,
+   -0.10366
+  ],
+  "bbox": [
+   [
+    0.02836,
+    -0.2654,
+    -0.33003
+   ],
+   [
+    0.4971,
+    -0.1241,
+    0.13395
+   ]
+  ],
+  "group": "cartilage",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "medial_tibial_cartilage",
+  "name": "medial_tibial_cartilage",
+  "label": "Medial tibial cartilage",
+  "color": "#cfe3f5",
+  "kind": "region",
+  "centroid": [
+   -0.18511,
+   -0.2449,
+   -0.02
+  ],
+  "bbox": [
+   [
+    -0.353,
+    -0.30419,
+    -0.23641
+   ],
+   [
+    -0.03829,
+    -0.18713,
+    0.22526
+   ]
+  ],
+  "group": "cartilage",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "patellar_cartilage",
+  "name": "patellar_cartilage",
+  "label": "Patellar cartilage",
+  "color": "#cfe3f5",
+  "kind": "region",
+  "centroid": [
+   0.1219,
+   0.27205,
+   0.4039
+  ],
+  "bbox": [
+   [
+    -0.11658,
+    0.10521,
+    0.33191
+   ],
+   [
+    0.36771,
+    0.46356,
+    0.56283
+   ]
+  ],
+  "group": "cartilage",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "lateral_meniscus",
+  "name": "lateral_meniscus",
+  "label": "Lateral meniscus",
+  "color": "#5fb3c9",
+  "kind": "region",
+  "centroid": [
+   0.3046,
+   -0.13267,
+   -0.07533
+  ],
+  "bbox": [
+   [
+    0.03948,
+    -0.17189,
+    -0.28115
+   ],
+   [
+    0.4825,
+    -0.06235,
+    0.09728
+   ]
+  ],
+  "group": "meniscus",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "medial_meniscus",
+  "name": "medial_meniscus",
+  "label": "Medial meniscus",
+  "color": "#5fb3c9",
+  "kind": "region",
+  "centroid": [
+   -0.15534,
+   -0.21568,
+   0.07036
+  ],
+  "bbox": [
+   [
+    -0.34896,
+    -0.27627,
+    -0.18642
+   ],
+   [
+    0.1211,
+    -0.16982,
+    0.28038
+   ]
+  ],
+  "group": "meniscus",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "anterior_cruciate_ligament",
+  "name": "anterior_cruciate_ligament",
+  "label": "Anterior cruciate ligament",
+  "color": "#f2b233",
+  "kind": "region",
+  "centroid": [
+   0.03135,
+   -0.06569,
+   -0.03006
+  ],
+  "bbox": [
+   [
+    -0.04531,
+    -0.20536,
+    -0.16949
+   ],
+   [
+    0.09715,
+    0.16176,
+    0.13603
+   ]
+  ],
+  "group": "ligament",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "posterior_cruciate_ligament",
+  "name": "posterior_cruciate_ligament",
+  "label": "Posterior cruciate ligament",
+  "color": "#f2b233",
+  "kind": "region",
+  "centroid": [
+   -0.02561,
+   -0.144,
+   -0.11591
+  ],
+  "bbox": [
+   [
+    -0.14203,
+    -0.36327,
+    -0.28593
+   ],
+   [
+    0.11359,
+    0.02963,
+    0.07554
+   ]
+  ],
+  "group": "ligament",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "fibular_collateral_ligament",
+  "name": "fibular_collateral_ligament",
+  "label": "Fibular collateral ligament",
+  "color": "#f2b233",
+  "kind": "region",
+  "centroid": [
+   0.45372,
+   -0.0328,
+   -0.207
+  ],
+  "bbox": [
+   [
+    0.297,
+    -0.43312,
+    -0.34207
+   ],
+   [
+    0.604,
+    0.25091,
+    -0.01637
+   ]
+  ],
+  "group": "ligament",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "tibial_collateral_ligament",
+  "name": "tibial_collateral_ligament",
+  "label": "Tibial collateral ligament",
+  "color": "#f2b233",
+  "kind": "region",
+  "centroid": [
+   -0.36079,
+   -0.17775,
+   0.06651
+  ],
+  "bbox": [
+   [
+    -0.4791,
+    -0.45718,
+    -0.11615
+   ],
+   [
+    -0.20783,
+    0.13964,
+    0.20954
+   ]
+  ],
+  "group": "ligament",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "patellar_ligament",
+  "name": "patellar_ligament",
+  "label": "Patellar ligament",
+  "color": "#f2b233",
+  "kind": "region",
+  "centroid": [
+   0.22289,
+   -0.13535,
+   0.40438
+  ],
+  "bbox": [
+   [
+    -0.00189,
+    -0.6106,
+    0.17404
+   ],
+   [
+    0.40879,
+    0.21312,
+    0.58255
+   ]
+  ],
+  "group": "ligament",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "iliotibial_tract",
+  "name": "iliotibial_tract",
+  "label": "Iliotibial tract",
+  "color": "#f2b233",
+  "kind": "region",
+  "centroid": [
+   0.44205,
+   0.4943,
+   0.05627
+  ],
+  "bbox": [
+   [
+    0.4051,
+    0.3234,
+    -0.11323
+   ],
+   [
+    0.48337,
+    0.64749,
+    0.20326
+   ]
+  ],
+  "group": "ligament",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "adductor_magnus_tendon",
+  "name": "adductor_magnus_tendon",
+  "label": "Adductor magnus tendon",
+  "color": "#e8c27a",
+  "kind": "region",
+  "centroid": [
+   -0.29956,
+   0.32633,
+   1e-05
+  ],
+  "bbox": [
+   [
+    -0.45935,
+    0.16363,
+    -0.08969
+   ],
+   [
+    -0.20933,
+    0.63842,
+    0.13515
+   ]
+  ],
+  "group": "tendon",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "biceps_femoris_tendon",
+  "name": "biceps_femoris_tendon",
+  "label": "Biceps femoris tendon",
+  "color": "#e8c27a",
+  "kind": "region",
+  "centroid": [
+   0.47168,
+   0.0032,
+   -0.3346
+  ],
+  "bbox": [
+   [
+    0.31674,
+    -0.48076,
+    -0.44359
+   ],
+   [
+    0.6232,
+    0.64331,
+    -0.18653
+   ]
+  ],
+  "group": "tendon",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "popliteus_tendon",
+  "name": "popliteus_tendon",
+  "label": "Popliteus tendon",
+  "color": "#e8c27a",
+  "kind": "region",
+  "centroid": [
+   0.32595,
+   -0.1447,
+   -0.26084
+  ],
+  "bbox": [
+   [
+    0.17329,
+    -0.36796,
+    -0.35924
+   ],
+   [
+    0.46128,
+    0.07436,
+    -0.04486
+   ]
+  ],
+  "group": "tendon",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "soleus_tendon",
+  "name": "soleus_tendon",
+  "label": "Soleus tendon",
+  "color": "#e8c27a",
+  "kind": "region",
+  "centroid": [
+   0.39423,
+   -0.50547,
+   -0.37436
+  ],
+  "bbox": [
+   [
+    0.20212,
+    -0.64992,
+    -0.45111
+   ],
+   [
+    0.54763,
+    -0.40048,
+    -0.23072
+   ]
+  ],
+  "group": "tendon",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "semitendinosus_tendon",
+  "name": "semitendinosus_tendon",
+  "label": "Semitendinosus tendon",
+  "color": "#e8c27a",
+  "kind": "region",
+  "centroid": [
+   -0.24086,
+   0.07284,
+   -0.29648
+  ],
+  "bbox": [
+   [
+    -0.3594,
+    -0.63988,
+    -0.42407
+   ],
+   [
+    -0.09262,
+    0.65008,
+    0.05859
+   ]
+  ],
+  "group": "tendon",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "gracilis_tendon",
+  "name": "gracilis_tendon",
+  "label": "Gracilis tendon",
+  "color": "#e8c27a",
+  "kind": "region",
+  "centroid": [
+   -0.35904,
+   -0.14066,
+   -0.05033
+  ],
+  "bbox": [
+   [
+    -0.4885,
+    -0.50029,
+    -0.20555
+   ],
+   [
+    -0.20247,
+    0.64165,
+    0.08268
+   ]
+  ],
+  "group": "tendon",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "vastus_lateralis_muscle",
+  "name": "vastus_lateralis_muscle",
+  "label": "Vastus lateralis muscle",
+  "color": "#e67d7d",
+  "kind": "region",
+  "centroid": [
+   0.3537,
+   0.55185,
+   0.08003
+  ],
+  "bbox": [
+   [
+    0.19682,
+    0.38179,
+    -0.05808
+   ],
+   [
+    0.44366,
+    0.64793,
+    0.24394
+   ]
+  ],
+  "ghost": true,
+  "group": "muscle",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "vastus_medialis_muscle",
+  "name": "vastus_medialis_muscle",
+  "label": "Vastus medialis muscle",
+  "color": "#e67d7d",
+  "kind": "region",
+  "centroid": [
+   -0.22423,
+   0.48817,
+   0.29934
+  ],
+  "bbox": [
+   [
+    -0.45771,
+    0.18509,
+    0.04163
+   ],
+   [
+    0.02612,
+    0.64774,
+    0.57096
+   ]
+  ],
+  "ghost": true,
+  "group": "muscle",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "biceps_femoris_muscle",
+  "name": "biceps_femoris_muscle",
+  "label": "Biceps femoris muscle",
+  "color": "#e67d7d",
+  "kind": "region",
+  "centroid": [
+   0.36626,
+   0.29335,
+   -0.28784
+  ],
+  "bbox": [
+   [
+    0.16666,
+    -0.25666,
+    -0.4291
+   ],
+   [
+    0.52169,
+    0.64768,
+    -0.0914
+   ]
+  ],
+  "ghost": true,
+  "group": "muscle",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "semimembranosus_muscle",
+  "name": "semimembranosus_muscle",
+  "label": "Semimembranosus muscle",
+  "color": "#e67d7d",
+  "kind": "region",
+  "centroid": [
+   -0.18223,
+   0.28109,
+   -0.2787
+  ],
+  "bbox": [
+   [
+    -0.39522,
+    -0.35924,
+    -0.43872
+   ],
+   [
+    0.11379,
+    0.64844,
+    -0.04704
+   ]
+  ],
+  "ghost": true,
+  "group": "muscle",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "semitendinosus_muscle",
+  "name": "semitendinosus_muscle",
+  "label": "Semitendinosus muscle",
+  "color": "#e67d7d",
+  "kind": "region",
+  "centroid": [
+   -0.1727,
+   0.56655,
+   -0.39268
+  ],
+  "bbox": [
+   [
+    -0.23382,
+    0.40267,
+    -0.43033
+   ],
+   [
+    -0.09833,
+    0.65001,
+    -0.35084
+   ]
+  ],
+  "ghost": true,
+  "group": "muscle",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "gracilis_muscle",
+  "name": "gracilis_muscle",
+  "label": "Gracilis muscle",
+  "color": "#e67d7d",
+  "kind": "region",
+  "centroid": [
+   -0.41762,
+   0.52054,
+   -0.16088
+  ],
+  "bbox": [
+   [
+    -0.45431,
+    0.30979,
+    -0.20889
+   ],
+   [
+    -0.35351,
+    0.64989,
+    -0.10329
+   ]
+  ],
+  "ghost": true,
+  "group": "muscle",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "sartorius_muscle",
+  "name": "sartorius_muscle",
+  "label": "Sartorius muscle",
+  "color": "#e67d7d",
+  "kind": "region",
+  "centroid": [
+   -0.43548,
+   0.05511,
+   -0.01863
+  ],
+  "bbox": [
+   [
+    -0.5879,
+    -0.47941,
+    -0.22504
+   ],
+   [
+    -0.19636,
+    0.64906,
+    0.15187
+   ]
+  ],
+  "ghost": true,
+  "group": "muscle",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "medial_head_gastrocnemius_muscle",
+  "name": "medial_head_gastrocnemius_muscle",
+  "label": "Medial head gastrocnemius muscle",
+  "color": "#e67d7d",
+  "kind": "region",
+  "centroid": [
+   -0.05159,
+   -0.26479,
+   -0.36703
+  ],
+  "bbox": [
+   [
+    -0.35772,
+    -0.64748,
+    -0.60895
+   ],
+   [
+    0.10866,
+    0.20625,
+    -0.06252
+   ]
+  ],
+  "ghost": true,
+  "group": "muscle",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "lateral_head_gastrocnemius_muscle",
+  "name": "lateral_head_gastrocnemius_muscle",
+  "label": "Lateral head gastrocnemius muscle",
+  "color": "#e67d7d",
+  "kind": "region",
+  "centroid": [
+   0.24658,
+   -0.27959,
+   -0.44346
+  ],
+  "bbox": [
+   [
+    0.02312,
+    -0.64816,
+    -0.61118
+   ],
+   [
+    0.56103,
+    0.20744,
+    -0.28352
+   ]
+  ],
+  "ghost": true,
+  "group": "muscle",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "popliteus_muscle",
+  "name": "popliteus_muscle",
+  "label": "Popliteus muscle",
+  "color": "#e67d7d",
+  "kind": "region",
+  "centroid": [
+   0.11935,
+   -0.46391,
+   -0.23829
+  ],
+  "bbox": [
+   [
+    -0.12612,
+    -0.64744,
+    -0.36134
+   ],
+   [
+    0.32192,
+    -0.23014,
+    -0.0148
+   ]
+  ],
+  "ghost": true,
+  "group": "muscle",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "soleus_muscle",
+  "name": "soleus_muscle",
+  "label": "Soleus muscle",
+  "color": "#e67d7d",
+  "kind": "region",
+  "centroid": [
+   0.30348,
+   -0.53653,
+   -0.37911
+  ],
+  "bbox": [
+   [
+    0.03886,
+    -0.64984,
+    -0.45881
+   ],
+   [
+    0.55687,
+    -0.38743,
+    -0.26101
+   ]
+  ],
+  "ghost": true,
+  "group": "muscle",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "tibialis_anterior_muscle",
+  "name": "tibialis_anterior_muscle",
+  "label": "Tibialis anterior muscle",
+  "color": "#e67d7d",
+  "kind": "region",
+  "centroid": [
+   0.45618,
+   -0.52572,
+   -0.01059
+  ],
+  "bbox": [
+   [
+    0.36404,
+    -0.64868,
+    -0.15433
+   ],
+   [
+    0.53275,
+    -0.37385,
+    0.14706
+   ]
+  ],
+  "ghost": true,
+  "group": "muscle",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "extensor_digitorum_longus_muscle",
+  "name": "extensor_digitorum_longus_muscle",
+  "label": "Extensor digitorum longus muscle",
+  "color": "#e67d7d",
+  "kind": "region",
+  "centroid": [
+   0.51219,
+   -0.52757,
+   -0.11259
+  ],
+  "bbox": [
+   [
+    0.43157,
+    -0.6482,
+    -0.19523
+   ],
+   [
+    0.56341,
+    -0.37286,
+    -0.04442
+   ]
+  ],
+  "ghost": true,
+  "group": "muscle",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "peroneus_longus_muscle",
+  "name": "peroneus_longus_muscle",
+  "label": "Peroneus longus muscle",
+  "color": "#e67d7d",
+  "kind": "region",
+  "centroid": [
+   0.56913,
+   -0.55898,
+   -0.23258
+  ],
+  "bbox": [
+   [
+    0.47854,
+    -0.6486,
+    -0.37523
+   ],
+   [
+    0.63037,
+    -0.40467,
+    -0.12944
+   ]
+  ],
+  "ghost": true,
+  "group": "muscle",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "popliteal_artery",
+  "name": "popliteal_artery",
+  "label": "Popliteal artery",
+  "color": "#fd6347",
+  "kind": "region",
+  "centroid": [
+   0.10887,
+   0.02662,
+   -0.26028
+  ],
+  "bbox": [
+   [
+    -0.02315,
+    -0.64842,
+    -0.40721
+   ],
+   [
+    0.25917,
+    0.64966,
+    -0.01681
+   ]
+  ],
+  "ghost": true,
+  "group": "vessel",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "popliteal_vein",
+  "name": "popliteal_vein",
+  "label": "Popliteal vein",
+  "color": "#29a6ff",
+  "kind": "region",
+  "centroid": [
+   0.14915,
+   -0.10663,
+   -0.32989
+  ],
+  "bbox": [
+   [
+    0.0327,
+    -0.6483,
+    -0.49021
+   ],
+   [
+    0.31971,
+    0.64837,
+    -0.06214
+   ]
+  ],
+  "ghost": true,
+  "group": "vessel",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "superior_medial_genicular_artery",
+  "name": "superior_medial_genicular_artery",
+  "label": "Superior medial genicular artery",
+  "color": "#fd6347",
+  "kind": "region",
+  "centroid": [
+   -0.07757,
+   0.42209,
+   0.14764
+  ],
+  "bbox": [
+   [
+    -0.26519,
+    0.32774,
+    -0.15048
+   ],
+   [
+    0.08256,
+    0.53939,
+    0.3326
+   ]
+  ],
+  "ghost": true,
+  "group": "vessel",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "superior_lateral_genicular_artery",
+  "name": "superior_lateral_genicular_artery",
+  "label": "Superior lateral genicular artery",
+  "color": "#fd6347",
+  "kind": "region",
+  "centroid": [
+   0.22843,
+   0.43112,
+   0.04701
+  ],
+  "bbox": [
+   [
+    0.06529,
+    0.28675,
+    -0.1795
+   ],
+   [
+    0.32667,
+    0.53717,
+    0.3255
+   ]
+  ],
+  "ghost": true,
+  "group": "vessel",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "middle_genicular_artery",
+  "name": "middle_genicular_artery",
+  "label": "Middle genicular artery",
+  "color": "#fd6347",
+  "kind": "region",
+  "centroid": [
+   0.00131,
+   0.20639,
+   -0.12691
+  ],
+  "bbox": [
+   [
+    -0.04495,
+    0.06762,
+    -0.17699
+   ],
+   [
+    0.05126,
+    0.28704,
+    -0.09754
+   ]
+  ],
+  "ghost": true,
+  "group": "vessel",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "great_saphenous_vein",
+  "name": "great_saphenous_vein",
+  "label": "Great saphenous vein",
+  "color": "#29a6ff",
+  "kind": "region",
+  "centroid": [
+   -0.51145,
+   0.00289,
+   -0.05147
+  ],
+  "bbox": [
+   [
+    -0.63073,
+    -0.64254,
+    -0.10129
+   ],
+   [
+    -0.29072,
+    0.64723,
+    0.01009
+   ]
+  ],
+  "ghost": true,
+  "group": "vessel",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "small_saphenous_vein",
+  "name": "small_saphenous_vein",
+  "label": "Small saphenous vein",
+  "color": "#29a6ff",
+  "kind": "region",
+  "centroid": [
+   0.06614,
+   -0.37915,
+   -0.52727
+  ],
+  "bbox": [
+   [
+    0.03642,
+    -0.63535,
+    -0.57801
+   ],
+   [
+    0.11351,
+    -0.0641,
+    -0.43091
+   ]
+  ],
+  "ghost": true,
+  "group": "vessel",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "peroneus_nerve",
+  "name": "peroneus_nerve",
+  "label": "Peroneus nerve",
+  "color": "#f5e110",
+  "kind": "region",
+  "centroid": [
+   0.40113,
+   -0.1245,
+   -0.3989
+  ],
+  "bbox": [
+   [
+    0.16447,
+    -0.64567,
+    -0.48871
+   ],
+   [
+    0.5878,
+    0.6437,
+    -0.23458
+   ]
+  ],
+  "ghost": true,
+  "group": "nerve",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "tibialis_nerve",
+  "name": "tibialis_nerve",
+  "label": "Tibialis nerve",
+  "color": "#f5e110",
+  "kind": "region",
+  "centroid": [
+   0.1232,
+   -0.14178,
+   -0.35701
+  ],
+  "bbox": [
+   [
+    0.04891,
+    -0.64449,
+    -0.44877
+   ],
+   [
+    0.18461,
+    0.64721,
+    -0.197
+   ]
+  ],
+  "ghost": true,
+  "group": "nerve",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "muscular_branches_tibialis_nerve",
+  "name": "muscular_branches_tibialis_nerve",
+  "label": "Muscular branches tibialis nerve",
+  "color": "#f5e110",
+  "kind": "region",
+  "centroid": [
+   0.11341,
+   -0.00946,
+   -0.45805
+  ],
+  "bbox": [
+   [
+    0.05472,
+    -0.08962,
+    -0.49875
+   ],
+   [
+    0.15543,
+    0.16795,
+    -0.40707
+   ]
+  ],
+  "ghost": true,
+  "group": "nerve",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "medial_sural_cutaneous_nerve",
+  "name": "medial_sural_cutaneous_nerve",
+  "label": "Medial sural cutaneous nerve",
+  "color": "#f5e110",
+  "kind": "region",
+  "centroid": [
+   0.09259,
+   -0.18891,
+   -0.51331
+  ],
+  "bbox": [
+   [
+    0.04078,
+    -0.6296,
+    -0.595
+   ],
+   [
+    0.14252,
+    0.16582,
+    -0.4192
+   ]
+  ],
+  "ghost": true,
+  "group": "nerve",
+  "source": "SPL Knee Atlas"
+ },
+ {
+  "id": "infrapatellar_fat_body",
+  "name": "infrapatellar_fat_body",
+  "label": "Infrapatellar fat body",
+  "color": "#e1e696",
+  "kind": "region",
+  "centroid": [
+   0.15403,
+   -0.08683,
+   0.28559
+  ],
+  "bbox": [
+   [
+    -0.33717,
+    -0.43171,
+    -0.14341
+   ],
+   [
+    0.50353,
+    0.18512,
+    0.55741
+   ]
+  ],
+  "ghost": true,
+  "group": "fat",
+  "source": "SPL Knee Atlas"
+ }
+]
