@@ -8,7 +8,7 @@ The winning point is not having the most secure repo. It is showing **many fixes
 2. **Find**: wait for the Aikido scan (or trigger a rescan / run the CLI or IDE plugin). Screenshot the finding.
 3. **Triage**: read Aikido's reason, use AutoTriage / reachability, decide: fix, AutoFix, or ignore with a written reason.
 4. **Fix** (blue agent): prefer Aikido AutoFix (PR), else a manual fix citing the Aikido issue. Subject `fix: <risk> via aikido <tool> (round N)`. Push.
-5. **Log** the row in docs/aikido-sidetrack.md: round, planted risk, Aikido tool that found it, how it was fixed, commit/PR link, screenshot.
+5. **Log** the row in docs/AIKIDO_SIDETRACK.md: round, planted risk, Aikido tool that found it, how it was fixed, commit/PR link, screenshot.
 
 ## Tool rotation: use a different Aikido tool each round
 

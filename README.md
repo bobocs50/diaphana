@@ -48,7 +48,7 @@ web/         the app: doctor screen, code step, patient screen, 3D body   (to be
 server/      one small API that talks to the partner services             (to be added)
 ```
 
-`docs/contracts.md` describes what each service step receives and returns. The screens can be built against sample answers in that shape while each real service is connected behind it.
+`docs/CONTRACTS.md` describes what each service step receives and returns. The screens can be built against sample answers in that shape while each real service is connected behind it.
 
 ## Keys
 

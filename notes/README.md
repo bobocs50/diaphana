@@ -21,11 +21,10 @@ Every note has one owner topic. VERIFIED = read on a page or in a repo; ASSERTED
 | [AIKIDO_CHALLENGES.md](AIKIDO_CHALLENGES.md) | Other Aikido hackathon challenges (Copenhagen, Tectonic) | Big Berlin (TECTUM_WINNER, VERIFIED_WINS) | New challenges are found |
 | [SECURITY_PLAYBOOK.md](SECURITY_PLAYBOOK.md) | Hardening checklist, outside grades, pitch charts (ASSERTED) | Aikido specifics | A tool is run |
 | [TAVILY.md](TAVILY.md) | Tavily reference, Aikido + Tavily ideas | — | — |
-| OLD_STRATEGY.md, OLD_PAST_WINS.md, OLD_EVENT_WEB.md | First drafts, superseded by AIKIDO_PLAN / VERIFIED_WINS / EVENT | Anything current | Never; kept for history |
+| AIKIDO_OLD_STRATEGY.md, AIKIDO_PAST_WINS.md, EVENT_WEB.md | First drafts, superseded by AIKIDO_PLAN / VERIFIED_WINS / EVENT | Anything current | Never; kept for history |
 
 ## Owned elsewhere (point, don't restate)
 | Topic | Owner |
 |---|---|
-| Distil track: official repo, teacher/judge model, the 9 example tasks to avoid, past Distil winners (AI Hack Night podium), on-site staff | [../docs/PAST_SPONSORSHIPS.md](../docs/PAST_SPONSORSHIPS.md), [../docs/JUDGING.md](../docs/JUDGING.md) |
 | Track choice, rules, schedule, side-prize amounts | [../docs/JUDGING.md](../docs/JUDGING.md), [../docs/SIDETRACKS.md](../docs/SIDETRACKS.md) |
 | Plan, decisions, open questions for the build | [../docs/PLANS.md](../docs/PLANS.md), [../docs/DECISIONS.md](../docs/DECISIONS.md), [../docs/OPEN_QUESTIONS.md](../docs/OPEN_QUESTIONS.md) |

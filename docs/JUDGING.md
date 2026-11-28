@@ -1,6 +1,5 @@
 # Judging: Big Berlin Hack
 
-> Distil jury details: see JUDGES.md. Official brief: $200 credits (not $50+$150), ~350M models for classification, 4B for voice/long answers. Bonus: Vibes.
 
 Source: team game-plan board (screenshot). Names of individual judges were **not** on the board, so ask the organisers on site.
 

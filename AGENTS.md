@@ -8,8 +8,8 @@
 # Context
 
 Big Berlin Hack, Nov 28–29 2026. F13 track (D-001), Aikido side track (D-002). Idea: Body Explained (D-003).
-Track brief and workflow: docs/f13-track.md. Rules: docs/REQUIREMENTS.md. Deadline Sun 14:00, aim 13:45 (R4).
-Research: notes/ (F13.md, AIKIDO_*.md, EVENT.md). Contracts between screens and services: docs/contracts.md.
+Track brief and workflow: docs/F13_TRACK.md. Rules: docs/REQUIREMENTS.md. Deadline Sun 14:00, aim 13:45 (R4).
+Research: notes/ (F13.md, AIKIDO_*.md, EVENT.md). Contracts between screens and services: docs/CONTRACTS.md.
 
 # Citation
 
@@ -30,7 +30,7 @@ Paid calls (F13, LLMs) need no approval (D-005). Never commit `.env` or real pat
 # Aikido
 
 Keep Aikido connected and scanning the whole weekend (D-002). Every finding gets triaged with a reason:
-fix, autofix PR, or ignore with why. Log each one in docs/aikido-sidetrack.md.
+fix, autofix PR, or ignore with why. Log each one in docs/AIKIDO_SIDETRACK.md.
 Run the plant → find → fix loop from docs/AIKIDO_STRATEGY.md (D-006): many fixes, many Aikido tools, all weekend.
 
 # Working loop

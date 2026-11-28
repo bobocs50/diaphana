@@ -17,11 +17,9 @@ Every fact has one owner; others point at it. When two disagree, the owner is ri
 | Document | Owns | Does not own | Update when |
 |---|---|---|---|
 | [JUDGING.md](JUDGING.md) | Track brief, criteria, rules, schedule | Judge profiles | Organisers change the rules |
-| [JUDGES.md](JUDGES.md) | Who judges (from Distil prep; F13 judges TBD) and how to pitch to them | Past event results | We learn who judges |
-| [f13-track.md](f13-track.md) | F13 brief, workflow, build priority, demo | Rules | The plan moves |
-| [aikido-sidetrack.md](aikido-sidetrack.md) | Aikido plan and findings log | Aikido research | A finding is fixed |
-| [contracts.md](contracts.md) | API shapes between screens and services | Vendor facts | An API changes |
-| [PAST_SPONSORSHIPS.md](PAST_SPONSORSHIPS.md) | Past distil labs events and their winners | Tech:Europe winners | A new result is found |
+| [F13_TRACK.md](F13_TRACK.md) | F13 brief, workflow, build priority, demo | Rules | The plan moves |
+| [AIKIDO_SIDETRACK.md](AIKIDO_SIDETRACK.md) | Aikido plan and findings log | Aikido research | A finding is fixed |
+| [CONTRACTS.md](CONTRACTS.md) | API shapes between screens and services | Vendor facts | An API changes |
 | [PAST_WINS.md](PAST_WINS.md) | Past Tech:Europe winners and patterns | Distil-specific events | — |
 | [SIDETRACKS.md](SIDETRACKS.md) | Side prizes and partner tech fit | Aikido detail (notes/) | A side prize is confirmed |
 | [../notes/](../notes/) | F13, Aikido, Tavily and event research | Our decisions | That research continues |

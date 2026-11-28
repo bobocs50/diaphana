@@ -25,7 +25,7 @@ Builds on: AIKIDO_PLAN.md, AIKIDO_PRODUCT.md, AIKIDO_FEATURES.md, AIKIDO_CHALLEN
 | AutoFix PR flow, CLI `@aikidosec/ci-api-client`, Claude Code plugin, Safe Chain | see AIKIDO_PRODUCT.md / AIKIDO_FEATURES.md | - |
 
 ## Mapping the user's notes to actions
-1. **Clean, constant usage.** Connect the GitHub repo in hour 0 (GitHub App, select only this repo). Turn on every scanner, IDE plugin and the Claude Code plugin (`/aikido:setup`). Rescan by hand after every merge, because the free plan only rescans every 3 days. Keep a `docs/aikido-sidetrack.md` row (per AGENTS.md) per cycle: time, finding, severity, fix route, PR link.
+1. **Clean, constant usage.** Connect the GitHub repo in hour 0 (GitHub App, select only this repo). Turn on every scanner, IDE plugin and the Claude Code plugin (`/aikido:setup`). Rescan by hand after every merge, because the free plan only rescans every 3 days. Keep a `docs/AIKIDO_SIDETRACK.md` row (per AGENTS.md) per cycle: time, finding, severity, fix route, PR link.
 2. **Issue, then AutoFix, then PR.** For each finding, click AutoFix in the issue view so Aikido opens the PR. Review it, let CI run, merge, rescan. The free plan gives 10 AutoFixes a month, so spend them on the highest-severity findings and ask the Aikido booth for a trial (ASSERTED that they hand them out). Fix the rest through agent-made PRs that quote the Aikido issue ID.
 3. **Triaging AutoFix.** Do not merge an AutoFix PR blindly. Record its confidence (High/Medium/Low), and close Low-confidence ones with a comment explaining why. Judges see that the output was triaged, not rubber-stamped.
 4. **Reasons.** Never ignore a finding silently. Every ignore or snooze gets a written reason, for example "devDependency only, not shipped in the bundle", "unreachable: function not imported" (backed by reachability) or "SVG sanitised by DOMPurify at L42". Also screenshot Aikido's own auto-ignored items with their reasons.
@@ -42,7 +42,7 @@ Builds on: AIKIDO_PLAN.md, AIKIDO_PRODUCT.md, AIKIDO_FEATURES.md, AIKIDO_CHALLEN
    - B, SAST/XSS: the React/Three.js/SVG rendering paths.
    - C, the API: zod, rate limiting, timeouts, the host allowlist, Zen.
    - D, secrets and config: gitleaks, `.env.example`, security headers and CSP on the deploy.
-   - E, triage clerk: writes the ignore reasons, keeps docs/aikido-sidetrack.md, takes screenshots.
+   - E, triage clerk: writes the ignore reasons, keeps docs/AIKIDO_SIDETRACK.md, takes screenshots.
    - Rule: an agent may only start from an Aikido issue ID and must link it in the PR body. That keeps the "issue → fix → PR" trail clean.
 
 ## Timeline (condensed; full loop in AIKIDO_PLAN.md)

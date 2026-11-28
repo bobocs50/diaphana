@@ -1,6 +1,6 @@
 # Plans
 
-Build order and demo: docs/f13-track.md ("Build priority", "Demo script").
+Build order and demo: docs/F13_TRACK.md ("Build priority", "Demo script").
 
 ## Log
 

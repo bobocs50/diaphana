@@ -3,10 +3,10 @@
 What the submission must do. Ids are permanent; never renumber.
 
 ## R1 — The experience is built on F13's vector model and benefits from embedding the graphics (live SVG, not a flat image)
-Source: F13 brief, docs/f13-track.md · Since: 2026-11-28
+Source: F13 brief, docs/F13_TRACK.md · Since: 2026-11-28
 
 ## R2 — Judged on creativity (70%) and solving a real problem (30%)
-Source: F13 brief, docs/f13-track.md · Since: 2026-11-28
+Source: F13 brief, docs/F13_TRACK.md · Since: 2026-11-28
 
 ## R3 — Explanations are labelled as not medical advice and never contradict the doctor's diagnosis
 Source: README "Not medical advice" · Since: 2026-11-28
