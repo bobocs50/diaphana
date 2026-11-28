@@ -9,6 +9,7 @@ const envFile = path.join(ROOT, ".env");
 if (existsSync(envFile)) {
   for (const line of readFileSync(envFile, "utf8").split("\n")) {
     const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
-    if (m && m[2] && process.env[m[1]] === undefined) process.env[m[1]] = m[2];
+    // KEY="value with spaces" works too: eval drops the quotes and turns \n escapes into newlines
+    if (m && m[2] && process.env[m[1]] === undefined) process.env[m[1]] = /^["'].*["']$/.test(m[2]) ? eval(m[2]) : m[2];
   }
 }
