@@ -132,6 +132,37 @@ The phone number and the patient's name are not stored in ClickHouse.
 - `source` is `gemini`, or `sample` when no Gemini key is set: then the region is read from the report's own words.
 - Volume files (DICOM, `.mha`) are not read by this route. The sample scans are cut into slices beforehand by `tools/mri_slices.py`.
 
+## AI pre-read of a scan (D-027)
+
+`GET /api/mri/samples` lists the demo scans on this machine: `{ "samples": [{ "id": "spider-4", "region": "lumbar-spine", "title": "", "ready": true }] }`. `ready` is false until that reader's `mri/<reader>/setup.sh` has run.
+
+`POST /api/mri/read` with `{ "sample": "spider-4" }` runs the reader for that region on the whole volume.
+
+```json
+{
+  "sample": "spider-4",
+  "region": "lumbar-spine",
+  "pack": "body",
+  "preRead": [
+    { "id": "intervertebral_disk_of_third_lumbar_vertebra", "label": "L3-L4 disc", "kind": "suggested", "rank": 1, "score": 0.83,
+      "note": "look here first: disc reaches 3.9 mm behind the vertebral line", "flagged": true, "measurements": { "protrusion_mm": 3.9 } }
+  ],
+  "reader": "spine-geometry-v1",
+  "maskSource": "expert",
+  "seconds": 4.2,
+  "caveats": [""],
+  "notice": "AI pre-read for the doctor to confirm. Not a diagnosis and not medical advice.",
+  "source": "model"
+}
+```
+
+- `preRead` is separate from the report's `findings` of the MRI intake and is drawn in its own colour. `kind` is always `suggested`. Ids follow the manifest rule of the MRI intake.
+- Lumbar spine: up to three disc levels, ranked. The reader ranks where to look first; it cannot say that nothing is wrong, so there is always a first level and never a clean result. `flagged` says the score also passed the reader's own threshold.
+- Knee: the anterior cruciate ligament only, and only when the reader's score is in its `possible` or `likely` band; otherwise the list is empty. The model's other scores are not returned.
+- `score` is a ranking, not a probability. `maskSource` is `expert` (the dataset's own outline) or `totalspineseg` (outlined by the segmenter).
+- Errors: 404 `no_sample`, 503 `not_installed`, 504 `timeout`, 502 `reader_error`. The first read of a knee takes about ten seconds; answers are cached per sample.
+- A scan the patient uploads is not read yet: the readers take whole volumes, and `POST /api/mri` takes slices.
+
 ## Transcript to the structures to point at (LLM, D-022)
 
 `POST /api/live/prompt`. While the doctor speaks, the transcript so far goes in and the structures the 3D model should point at come out.

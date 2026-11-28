@@ -42,6 +42,9 @@ Vendor facts. VERIFIED has a source link; ASSERTED does not yet.
 | SPIDER | Lumbar spine MRI, 218 patients, CC BY 4.0, no login; `.mha` volumes, masks, and grades per disc level (herniation, bulging, narrowing, Pfirrmann) | VERIFIED | https://zenodo.org/records/10159290 |
 | SPIDER | Disc and vertebra numbers count upward from the sacrum: disc 1 is the lowest (L5-S1 in a spine with five lumbar vertebrae) | VERIFIED on patient 4's mask, 2026-11-28 | https://zenodo.org/records/10159290 |
 | KneeMRI (Rijeka) | 917 knee volumes with an ACL label (healthy, partial, ruptured); CC BY-NC-ND 4.0; Python pickle files | ASSERTED (read by a teammate's agent, not re-checked) | https://zenodo.org/records/14789903 |
+| rsna-knee-2026-c9cu | Open knee MRI model, 12 exam-level scores; code and weights CC BY-NC 4.0; trained on RSNA research-only data; card says not for clinical use | ASSERTED (read on the model card by an agent, 2026-11-28) | https://huggingface.co/Volkopat/rsna-knee-2026-c9cu |
+| TotalSpineSeg | Spine segmenter, LGPL-3.0 code; licence of its weights not stated | ASSERTED (read on the repository by an agent, 2026-11-28) | https://github.com/neuropoly/totalspineseg |
+| SpineNetV2 | Grades lumbar discs incl. herniation; "strictly for non-commercial research", weights included; tested and not used (D-027) | ASSERTED (read on the repository by an agent, 2026-11-28) | https://github.com/rwindsor1/SpineNet |
 
 **Clash to resolve:** the rows about `api.f13.com` (`POST /v1/generations`, streaming, the `diagram` frame, `parentAssetId` edits) describe a different API from the one our hackathon key works on. Our key was issued for Espresso and every call we made went to Espresso. Build against the Espresso rows.
 
