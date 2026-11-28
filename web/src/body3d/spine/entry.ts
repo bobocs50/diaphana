@@ -32,11 +32,11 @@ function step(id: string, text: string, partIds: string[], claim: Claim): Step {
 }
 
 const problemSteps = [
-  step("hernia", "The sample MRI grades the L3-L4 disc as herniated.", [herniated], grading),
+  step("hernia", "The MRI findings show a herniation at L3-L4.", [herniated], grading),
   step("bulging", "The two discs below it, L4-L5 and L5-S1, are graded as bulging.", bulging, { ...grading, quote: "Disc bulging" }),
 ];
 const treatmentSteps = [
-  step("activity", "An example of non-surgical care is staying active with advice tailored to what the person can do.", [herniated], activity),
+  step("activity", "A clinician may suggest staying active, with advice tailored to what the person can do.", [herniated], activity),
   step("exercise", "A clinician can help choose an exercise programme that suits the person's needs, preferences and abilities.", [], exercise),
 ];
 
@@ -53,7 +53,7 @@ export const spineEntry: LibraryEntry = {
 
 export function spineBoard(treatment: boolean): Explainer {
   const id = treatment ? "lumbar-care" : "lumbar-mri";
-  const title = treatment ? "Example care option" : "The lumbar MRI";
+  const title = treatment ? "Activity and exercise" : "The lumbar MRI";
   const steps = treatment ? treatmentSteps : problemSteps;
   return { key: id, title, headline: title, steps: steps.map(({ text, partIds }) => ({ text, partIds })),
     partIds: steps.flatMap((s) => s.partIds), source: "demo", askDoctor: false };
