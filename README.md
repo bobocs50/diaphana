@@ -31,14 +31,16 @@
 
 ---
 
-diaphana is for the knee MRI result talk at the orthopaedist or sports doctor: ACL tear, meniscus (D-017). Patients hear "partial ACL tear" once and go home with questions; diaphana shows them their knee, marked by their doctor, and answers what they did not understand. The patient's own MRI report is a second way in.
+diaphana is for orthopaedics: it helps patients understand what their doctor found in their own body. They hear the result once and go home with questions; diaphana shows them the body part, marked by their doctor, and answers what they did not understand.
+
+Our demo and test case is the knee MRI result talk at the orthopaedist or sports doctor (D-017): a patient hears "partial ACL tear". The patient's own MRI report is a second way in.
 
 The doctor explains it once, on a live diagram of exactly this problem; the patient then explores the same stage and keeps asking.
 Every diagram is real vector graphics with named parts, so it can be tapped, marked and lit up in 3D. This is not medical advice and it does not diagnose.
 
 ## What we do, step by step
 
-This is the product we are building. In `web/` the first phase, the profile, is on sample data; [docs/FRONTEND.md](docs/FRONTEND.md) has the full walkthrough and the build steps. There is one stage with no page changes.
+This is the product we are building, shown here on the knee demo case. In `web/` the first phase, the profile, is on sample data; [docs/FRONTEND.md](docs/FRONTEND.md) has the full walkthrough and the build steps. There is one stage with no page changes.
 
 **At the visit (live mode)**
 
@@ -70,11 +72,11 @@ node server/server.mjs
 
 Then open http://localhost:8787. The server has no dependencies to install (Node 20 or newer). With `F13_API_KEY` in `.env`, the Generate button asks F13 for a fresh drawing; without a key the app shows the F13 drawings saved in `prototype/`. Opening `prototype/index.html` directly as a file also works, but only with the flat diagram: the 3D heart needs the page to be served.
 
-It is a clickable reference for the flow and the look, built before the knee focus (D-017), so its example cases are about the heart. The stage has three views. **Diagram** is a real F13 drawing: every part is its own named shape, so it can be tapped and marked. **3D body** is real anatomy (see credits below). **Both** shows them side by side: marking a part in one marks it in the other, matched by part name. Drag to rotate, tap a part, use X-ray to see the valves inside the 3D body and Explode to pull the parts apart. The rest is still sample data: the texts are prewritten, any six digits pass the code step, and the voice is the browser's own. Gradium voice is not part of the prototype; it is in the live mode page, which the same server serves at http://localhost:8787/live/.
+It is a clickable reference for the flow and the look, built before the orthopaedic focus, so its example cases are about the heart. The stage has three views. **Diagram** is a real F13 drawing: every part is its own named shape, so it can be tapped and marked. **3D body** is real anatomy (see credits below). **Both** shows them side by side: marking a part in one marks it in the other, matched by part name. Drag to rotate, tap a part, use X-ray to see the valves inside the 3D body and Explode to pull the parts apart. The rest is still sample data: the texts are prewritten, any six digits pass the code step, and the voice is the browser's own. Gradium voice is not part of the prototype; it is in the live mode page, which the same server serves at http://localhost:8787/live/.
 
 ## Pictures to 3D pipeline (D-014)
 
-Type a question about the human body; our focus is the knee, for example "explain a torn ACL" (D-017). Gemini plans the pictures that explain it, F13 Espresso draws each one as an SVG, and anatomy pictures are inflated into a 3D model in which every body part is its own named, clickable mesh.
+Type a question about the human body, for example "explain a torn ACL" from our knee demo case (D-017). Gemini plans the pictures that explain it, F13 Espresso draws each one as an SVG, and anatomy pictures are inflated into a 3D model in which every body part is its own named, clickable mesh.
 
 ```mermaid
 flowchart LR
