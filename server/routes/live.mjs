@@ -306,7 +306,7 @@ async function liveAnswer(req, res) {
   const looking = typeof b.partId === "string" ? byKey.get(idKey(b.partId)) ?? null : null;
   try {
     const out = await generateJson({
-      system: ANSWER_SYSTEM + `\nAnswer language: ${language}. Reading level: ${LEVEL_STYLE[level]}.` + `\nThe patient asks: ${question}`,
+      system: ANSWER_SYSTEM + `\nAnswer language: ${language}. Reading level: ${LEVEL_STYLE[level]}.`,
       user: JSON.stringify({
         visit: { region: ctx.region, text: ctx.text, marks: ctx.marks, facts: ctx.facts, parts: ctx.parts },
         question, lookingAt: looking,
