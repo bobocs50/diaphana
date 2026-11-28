@@ -6,7 +6,7 @@ const params = new URLSearchParams(location.search);
 const visitId = params.get("visit") || "sample";
 const ATLAS = /^http:\/\/(localhost|127\.0\.0\.1):\d{2,5}$/.test(params.get("atlas") || "") ? params.get("atlas") : "http://localhost:3016";
 
-let record = null, labels = new Map(), atlasReady = false, pending = null;
+let record = null, labels = new Map(), atlasReady = false, pending = null, focusedPart = null;
 
 // Common names people and doctors use, so "ACL" in a sentence links like "anterior cruciate ligament" does
 const ALIASES = {
@@ -77,6 +77,7 @@ function show(r) {
   if (r.diagrams[0]) showDiagram(r.diagrams[0]);
   loadSources(r);
   loadAtlas();
+  setupAsk();
 }
 
 function fillList(sel, items) {
@@ -127,6 +128,7 @@ function focusPart(id, link) {
   document.querySelectorAll("a.part.active").forEach((a) => a.classList.remove("active"));
   document.querySelectorAll(`a.part[data-part="${id}"]`).forEach((a) => a.classList.add("active"));
   $("#bodyHint").textContent = `Showing: ${label(id)}`;
+  focusedPart = id;
   sendCase(id);
   highlightDiagram(id);
   const frame = $(".body-card");
@@ -166,6 +168,54 @@ async function loadSources(r) {
     for (const s of items) { const li = el("li"), a = el("a", "", s.title || s.url); a.href = s.url; a.target = "_blank"; a.rel = "noopener"; li.append(a); ul.append(li); }
     $("#sourcesCard").hidden = false;
   } catch { /* sources are a bonus; the page works without them */ }
+}
+
+// ---- ask out loud: Gradium hears the question, the assistant answers about this case, Gradium reads it back.
+// POST /api/assistant is Amina's route (docs/CONTRACTS.md); until it is on the server the button stays hidden.
+async function setupAsk() {
+  try {
+    const probe = await fetch("/api/assistant", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    if (probe.status === 404 || probe.status === 405) return;
+  } catch { return; }
+  $("#ask").hidden = false;
+  let rec = null;
+  $("#askBtn").addEventListener("click", async () => {
+    if (rec) { const pcm = await rec.stop(); rec = null; ask(pcm); return; }
+    try { rec = await record24k(); } catch { $("#askState").textContent = "The microphone is blocked. Allow it in the browser and try again."; return; }
+    $("#askBtn").textContent = "Stop and send"; $("#askBtn").classList.add("rec"); $("#askState").textContent = "Listening";
+  });
+}
+async function ask(pcm) {
+  $("#askBtn").textContent = "Ask a question out loud"; $("#askBtn").classList.remove("rec"); $("#askBtn").disabled = true;
+  try {
+    $("#askState").textContent = "Writing down your question";
+    const heard = await getJson("/api/transcribe", { method: "POST", headers: { "Content-Type": "audio/pcm" }, body: pcm });
+    if (!heard.text) throw new Error("I did not catch that. Try again a little closer to the microphone.");
+    $("#askState").textContent = `You asked: "${heard.text}"`;
+    const a = await getJson("/api/assistant", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ visitId, question: heard.text, partId: (focusedPart || record.marks[0]?.id || "").replace(/_/g, "-"), diagnosis: record.diagnosis, level: "adult", language: "en" }) });
+    $("#ansHead").textContent = a.head || ""; $("#ansBody").textContent = a.body || ""; $("#ansDoctor").hidden = !a.askDoctor;
+    const ul = $("#ansSources"); ul.innerHTML = "";
+    for (const s of (a.sources || []).filter((x) => /^https:\/\//.test(x.url))) { const li = el("li"), l = el("a", "", s.title || s.url); l.href = s.url; l.target = "_blank"; l.rel = "noopener"; li.append(l); ul.append(li); }
+    $("#answer").hidden = false;
+    if (a.speech) { const r = await fetch("/api/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: a.speech }) }); if (r.ok) new Audio(URL.createObjectURL(await r.blob())).play().catch(() => {}); }
+  } catch (e) { $("#askState").textContent = e.message || "The question could not be answered."; }
+  $("#askBtn").disabled = false;
+}
+// 24 kHz 16-bit mono PCM, what /api/transcribe takes; at most 15 seconds
+async function record24k() {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+  const ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+  const src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(4096, 1, 1), chunks = [];
+  proc.onaudioprocess = (e) => { if (chunks.length * 4096 < ctx.sampleRate * 15) chunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
+  src.connect(proc); proc.connect(ctx.destination);
+  return { stop: async () => {
+    proc.disconnect(); src.disconnect(); stream.getTracks().forEach((t) => t.stop()); const rate = ctx.sampleRate; await ctx.close();
+    const n = chunks.reduce((s, c) => s + c.length, 0), step = rate / 24000, out = new Int16Array(Math.floor(n / step));
+    let k = 0; const all = new Float32Array(n); for (const c of chunks) { all.set(c, k); k += c.length; }
+    for (let i = 0; i < out.length; i++) { const v = Math.max(-1, Math.min(1, all[Math.floor(i * step)])); out[i] = v < 0 ? v * 0x8000 : v * 0x7fff; }
+    return out.buffer;
+  } };
 }
 
 // ---- small helpers
