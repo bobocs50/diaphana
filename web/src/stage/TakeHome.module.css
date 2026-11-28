@@ -73,15 +73,19 @@
 }
 @keyframes sweep { from { background-position: 110% 0; } to { background-position: -110% 0; } }
 
-/* Explore: the deck on the right, as large as its side allows, and the ask box right under it. The side is
-   wider than for the visit's page: a slide is a picture to read. */
-.report.report[data-tab="explore"] { grid-template-columns: minmax(0, 1fr) min(46%, 620px); }
-.deck { grid-column: 2; grid-row: 2 / 4; display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-3); min-height: 0; container-type: size; pointer-events: none; }
-/* As wide as the side, or as wide as its height allows with the open ask box under it (238 px). The slide
-   itself keeps its own pixels and is scaled into this box (ReportPhase sets --k). */
-.slot { position: relative; flex: none; width: min(100cqw, (100cqh - 238px) * 520 / 430); aspect-ratio: 520 / 430; pointer-events: auto; }
-.slide { position: absolute; left: 0; top: 0; transform: scale(var(--k, 1)); transform-origin: 0 0; }
-.under { display: flex; flex-direction: column; gap: var(--space-2); width: min(100cqw, (100cqh - 238px) * 520 / 430); pointer-events: auto; }
+/* Explore: the knee keeps the left half; on the right half stands the deck, turned a little towards the
+   knee as a board stands in a room, with the depth that gives it; at the foot of the stage, in the middle,
+   the ask box. The slide keeps its own pixels and is scaled into its place (ReportPhase sets --k). */
+.report.report[data-tab="explore"] { grid-template-columns: minmax(0, 1fr) min(48%, 660px); }
+.deck { grid-column: 2; grid-row: 2; display: grid; place-items: center; min-height: 0; container-type: size; perspective: 1600px; pointer-events: none; }
+/* As wide as its half, or as wide as the height there allows */
+.slot { position: relative; width: min(100cqw, 100cqh * 560 / 440); aspect-ratio: 560 / 440; transform: rotateY(-8deg); pointer-events: auto; }
+/* Zoomed, not scaled: the slide is laid out again at its shown size, so its handwriting stays sharp when turned */
+.slide { position: absolute; left: 0; top: 0; zoom: var(--k, 1); }
+/* The ask box keeps its place at the foot whatever it shows: it opens upwards over the stage and moves nothing */
+.asking { position: relative; z-index: 2; grid-column: 1 / -1; grid-row: 3; justify-self: center; width: min(640px, 100%); height: 100px; pointer-events: none; }
+.asking > form { position: absolute; left: 0; right: 0; bottom: 28px; pointer-events: auto; }
+.asking > p { position: absolute; left: 0; right: 0; bottom: 0; text-align: center; }
 
 .note { padding: 0 var(--space-2); font-size: 12.5px; line-height: 1.4; color: var(--ink-80); text-shadow: var(--text-lift); }
 
@@ -93,13 +97,14 @@
   .tabs button:not([aria-selected="true"]):hover { color: var(--ink); background: color-mix(in srgb, var(--pill-white) 50%, transparent); }
 }
 
-/* Narrow screens: one column, the page or the deck under the body */
+/* Narrow screens: one column, the page or the deck under the body, the deck flat */
 @media (max-width: 900px) {
   .report.report, .report.report[data-tab="explore"] { grid-template-columns: minmax(0, 1fr); }
   .home { grid-column: 1; grid-row: auto; margin-top: 56vh; }
   .page { max-height: none; overflow: visible; }
-  .deck { grid-column: 1; grid-row: auto; align-items: stretch; margin-top: 56vh; container-type: inline-size; }
-  .slot, .under { width: 100%; }
+  .deck { grid-column: 1; grid-row: auto; margin-top: 56vh; container-type: inline-size; perspective: none; }
+  .slot { width: 100%; transform: none; }
+  .asking { grid-row: auto; margin-top: var(--space-3); }
 }
 
 @media (prefers-reduced-motion: reduce) {

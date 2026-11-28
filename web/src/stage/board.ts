@@ -5,7 +5,7 @@
 // the doctor's own sentences; nothing is written here (R3).
 import { KNEE_IDS } from "../body3d/atlas";
 import { findingsFromText } from "../body3d/findings.js";
-import { motionSeconds, type MotionName } from "../body3d/motions";
+import type { MotionName } from "../body3d/motions";
 import { kneeIdFor } from "./sketch";
 import type { Digest, Topic } from "./summary";
 import type { Asked, BoardStep, Bubble } from "./visit";
@@ -29,7 +29,7 @@ export interface Explainer {
 
 export const MAX_STEPS = 4;
 /** A slide's size in its own pixels; on the page it is scaled to the room the deck has. */
-export const BOARD = { width: 520, height: 430 };
+export const BOARD = { width: 560, height: 440 };
 
 /** Sentences of a text, each with its closing mark and any closing quote. */
 export function sentencesOf(text: string): string[] {
@@ -125,18 +125,8 @@ export function actionFor(step: BoardStep): StepAction {
   return { motion, compare: AS_IT_IS.test(text) ? "yours" : HEALTHY.test(text) ? "healthy" : null };
 }
 
-/** The pen draws a box in about this long. */
+/** The pen draws a box in about this long; only then is the way on to the next slide offered. */
 export const DRAW_SECONDS = 1.5;
-
-/**
- * How long a box has the board before the next one is drawn: the time to draw it and to read its sentence,
- * or, if longer, the time its movement takes to play after the camera has arrived.
- */
-export function stepSeconds(step: BoardStep, glideSeconds: number): number {
-  const read = Math.min(7, Math.max(2.4, step.text.length * 0.055));
-  const motion = actionFor(step).motion;
-  return Math.max(DRAW_SECONDS + read, motion ? glideSeconds + motionSeconds(motion) + 0.6 : 0);
-}
 
 /** The structures the 3D shows alone while a box is told: the box's own, or the board's when it names none. */
 export function stepParts(explainer: Explainer, at: number): string[] {

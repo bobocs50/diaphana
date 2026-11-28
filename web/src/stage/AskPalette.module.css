@@ -1,5 +1,6 @@
-/* The ask box under the deck (frontend_references/21, the ask palette, in the stage's lilac glass): one line
-   at rest; with the keyboard in it, numbered questions to take and the keys that work. Tokens only. */
+/* The ask box at the foot of the stage (frontend_references/21, the ask palette, in the stage's lilac glass):
+   one line at rest; with the keyboard in it, numbered questions to take and the keys that work, opening
+   upwards over the box. Tokens only. */
 .palette {
   display: flex; flex-direction: column;
   border-radius: var(--glass-radius);
@@ -21,11 +22,11 @@
 .send:not(:disabled):active { transform: scale(var(--press-scale)); }
 .send:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 
-/* Opens downwards: a row that grows from nothing to its own height */
+/* Opens upwards: a row over the box that grows from nothing to its own height, the box staying in place */
 .more { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--duration-base) var(--ease-enter); }
 .more > div { min-height: 0; overflow: hidden; }
 .palette[data-open="true"] .more { grid-template-rows: 1fr; }
-.offers { display: flex; flex-direction: column; gap: 2px; padding: var(--space-2); border-top: 1px solid var(--hairline); }
+.offers { display: flex; flex-direction: column; gap: 2px; padding: var(--space-2); border-bottom: 1px solid var(--hairline); }
 .offers button { display: flex; align-items: baseline; gap: var(--space-3); width: 100%; min-height: var(--control); padding: 7px var(--space-3); border: 0; border-radius: var(--radius-small); background: transparent; font-family: var(--font-sans); font-size: var(--text-body); line-height: 1.3; color: var(--soft-ink); text-align: left; cursor: pointer; transition: transform var(--duration-fast) var(--ease-enter); }
 .offers button:disabled { opacity: .5; cursor: default; }
 .offers button:not(:disabled):active { transform: scale(var(--press-scale)); }
@@ -34,7 +35,7 @@
 .number { flex: none; font-family: var(--font-mono); font-size: var(--text-mono); font-weight: var(--weight-medium); letter-spacing: .04em; color: var(--soft-muted); }
 .offers li[aria-selected="true"] .number { color: color-mix(in srgb, var(--live-ink) 70%, transparent); }
 
-.hints { display: flex; align-items: center; gap: var(--space-4); padding: 8px 20px 10px; border-top: 1px solid var(--hairline); font-size: 12.5px; color: var(--soft-muted); }
+.hints { display: flex; align-items: center; gap: var(--space-4); padding: 10px 20px 8px; border-bottom: 1px solid var(--hairline); font-size: 12.5px; color: var(--soft-muted); }
 .hints span { display: inline-flex; align-items: center; gap: 5px; }
 .hints span:first-child { margin-right: auto; }
 .hints kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 5px; background: color-mix(in srgb, var(--on-solid) 9%, transparent); font-family: var(--font-mono); font-size: 10px; font-weight: var(--weight-medium); color: var(--soft-ink-80); }

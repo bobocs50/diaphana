@@ -6,7 +6,7 @@ import { StageBody, type Anchor, type MarkKind, type Part, type Picked, type Sta
 import { useSpeech } from "../live/useSpeech";
 import { useMicLevel } from "./useMicLevel";
 import { answerFor, routeFindings, sourcesFor, type RouteFindings } from "./api";
-import { actionFor, boardOfAnswer, boardOfSample, boardOfTopic, boardOfVisit, stepParts, stepSeconds, type Explainer } from "./board";
+import { actionFor, boardOfAnswer, boardOfSample, boardOfTopic, boardOfVisit, stepParts, type Explainer } from "./board";
 import type { Deck } from "./ReportPhase";
 import { HomeLight } from "./HomeLight";
 import { LivePhase } from "./LivePhase";
@@ -44,7 +44,7 @@ const NARROW = 900;
  */
 function reportShift(width: number, tab: Tab): number {
   const row = width - 2 * 56 - 28;
-  const column = tab === "explore" ? Math.min(0.46 * row, 620) : Math.max(340, row / 3);
+  const column = tab === "explore" ? Math.min(0.48 * row, 660) : Math.max(340, row / 3);
   return -(column + 56 + 12) / (2 * width);
 }
 /** The sample visit's sentences as the transcript holds them. */
@@ -64,8 +64,8 @@ export function Stage() {
   const [visitId] = useState(() => `stage-${crypto.randomUUID()}`);
   const [seconds, setSeconds] = useState(0);
   const [playing, setPlaying] = useState(false);
-  // The take-home's page: the summary and what was said stand before the whole body, Explore goes into the knee.
-  const [tab, setTab] = useState<Tab>("visit");
+  // The take-home's page. It opens on Explore, in the knee; the visit's own page stands before the whole body.
+  const [tab, setTab] = useState<Tab>("explore");
   // The groups the user has switched off. Only the switches change this: a finding never does.
   const [hiddenGroups, setHiddenGroups] = useState<string[]>(SYSTEM_LOOK.hidden);
   const [picked, setPicked] = useState<Part | null>(null);
@@ -80,9 +80,9 @@ export function Stage() {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [pending, setPending] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
-  // The slide the deck shows: which turn it draws (null with `waiting` while an answer is on its way), which
-  // of its boxes is being told, and whether it goes on to the next one by itself.
-  const [board, setBoard] = useState<{ turn: number | null; explainer: Explainer | null; waiting: string | null; step: number; playing: boolean } | null>(null);
+  // The slide the deck shows: which turn it draws (null with `waiting` while an answer is on its way), and
+  // which of its boxes is the newest on it.
+  const [board, setBoard] = useState<{ turn: number | null; explainer: Explainer | null; waiting: string | null; step: number } | null>(null);
   // The damaged structure shown as a healthy one looks, instead of as it is: only a box of a board asks for it.
   const [healthy, setHealthy] = useState(false);
   // Where the camera was sent for the slide, and the structures the knee shows alone for it.
@@ -298,51 +298,29 @@ export function Stage() {
   // One box of an explanation is told: its slide draws it, the camera goes to what it is about and the knee
   // shows that alone, and what its own words call for is shown: a movement of the knee, the damaged
   // structure healthy or as it is (board.ts, actionFor).
-  const tell = (turn: number, explainer: Explainer, at: number, playing: boolean) => {
+  const tell = (turn: number, explainer: Explainer, at: number) => {
     const step = explainer.steps[at];
     if (!step) return;
     const act = actionFor(step);
-    setBoard({ turn, explainer, waiting: null, step: at, playing });
+    setBoard({ turn, explainer, waiting: null, step: at });
     frame(stepParts(explainer, at));
     setHealthy(act.compare === "healthy");
     window.clearTimeout(moving.current);
     // The movement starts when the camera has arrived, so it is seen from where the slide sent it.
     if (act.motion) moving.current = window.setTimeout(() => api.playMotion(act.motion!), GLIDE_SECONDS * 1000 + 200);
   };
-  // The deck goes on by itself through one explanation: when a box has had its time the next one is drawn;
-  // after the last it rests, and the patient goes on to the next explanation by hand.
-  const told = board?.explainer ? `${board.explainer.key}:${board.step}:${board.playing}` : "";
-  const next = useRef<() => void>(() => undefined);
-  useEffect(() => {
-    next.current = () => {
-      if (!board?.explainer || board.turn === null) return;
-      if (board.step + 1 < board.explainer.steps.length) tell(board.turn, board.explainer, board.step + 1, true);
-      else setBoard({ ...board, playing: false });
-    };
-  });
-  const lasts = board?.explainer?.steps[board.step] ? stepSeconds(board.explainer.steps[board.step], GLIDE_SECONDS) : 0;
-  useEffect(() => {
-    if (phase !== "report" || !told || !told.endsWith(":true")) return;
-    const id = window.setTimeout(() => next.current(), lasts * 1000);
-    return () => window.clearTimeout(id);
-  }, [told, lasts, phase]);
+  // The patient goes through the deck a slide at a time: nothing moves on by itself.
   const toStep = (at: number) => {
-    if (board?.explainer && board.turn !== null) tell(board.turn, board.explainer, Math.min(Math.max(0, at), board.explainer.steps.length - 1), false);
+    if (board?.explainer && board.turn !== null) tell(board.turn, board.explainer, Math.min(Math.max(0, at), board.explainer.steps.length - 1));
   };
   // One slide back or on, through every explanation of the deck.
   const go = (by: number) => {
     const here = deck.findIndex((t) => t.id === board?.turn);
     if (!board?.explainer || here < 0) return;
     const at = board.step + by;
-    if (at >= 0 && at < board.explainer.steps.length) return tell(deck[here].id, board.explainer, at, false);
+    if (at >= 0 && at < board.explainer.steps.length) return tell(deck[here].id, board.explainer, at);
     const other = deck[here + by];
-    if (other) tell(other.id, other.explainer, by > 0 ? 0 : other.explainer.steps.length - 1, false);
-  };
-  const pause = (paused: boolean) => {
-    if (!board?.explainer || board.turn === null) return;
-    // Going on from the last box starts the explanation over.
-    if (!paused && board.step >= board.explainer.steps.length - 1) return tell(board.turn, board.explainer, 0, true);
-    setBoard({ ...board, playing: !paused });
+    if (other) tell(other.id, other.explainer, by > 0 ? 0 : other.explainer.steps.length - 1);
   };
   // What the deck shows, for the slide and its controls.
   const before = deck.slice(0, Math.max(0, deck.findIndex((t) => t.id === board?.turn))).reduce((n, t) => n + t.explainer.steps.length, 0);
@@ -351,7 +329,7 @@ export function Stage() {
     step: board?.step ?? 0,
     waitingFor: board?.waiting ?? null,
     at: board?.explainer && board.turn !== null
-      ? { at: before + board.step + 1, total: deck.reduce((n, t) => n + t.explainer.steps.length, 0), playing: board.playing, seconds: lasts, illustration: actionFor(board.explainer.steps[board.step] ?? { text: "", partIds: [] }).motion !== null }
+      ? { at: before + board.step + 1, total: deck.reduce((n, t) => n + t.explainer.steps.length, 0), illustration: actionFor(board.explainer.steps[board.step] ?? { text: "", partIds: [] }).motion !== null }
       : null,
   };
 
@@ -367,7 +345,7 @@ export function Stage() {
       setVisit((v) => ({ ...v, asked: [...v.asked, { question: title, head: from.headline, body: from.steps.map((x) => x.text).join(" "), askDoctor: false, sample: true, lookAt: turn.explainer.partIds, board: null, sources: [] }] }));
       setTurns((all) => [...all, turn]);
       setPending(null);
-      tell(turn.id, turn.explainer, 0, true);
+      tell(turn.id, turn.explainer, 0);
     };
     if (ready && !modelOn) return drawReady(ready);
     // Until the route exists or answers: only the doctor's own sentences, labelled as a sample.
@@ -375,7 +353,7 @@ export function Stage() {
     const lookingAt = spot[0] ?? null;
     window.clearTimeout(moving.current);
     setPending(title);
-    setBoard({ turn: null, explainer: null, waiting: title, step: 0, playing: false });
+    setBoard({ turn: null, explainer: null, waiting: title, step: 0 });
     setHealthy(false);
     frame(fallback.lookAt);
     void answerFor(visitId, question, lookingAt).then((live) => {
@@ -390,7 +368,7 @@ export function Stage() {
       setTurns((all) => [...all, turn]);
       setPending(null);
       // The newest explanation opens: its first slide is drawn at once.
-      tell(turn.id, turn.explainer, 0, true);
+      tell(turn.id, turn.explainer, 0);
     });
   };
   // A topic of the visit, tapped on its page: Explore opens and the deck draws it.
@@ -398,20 +376,19 @@ export function Stage() {
     const had = turns.find((t) => t.kind === "topic" && t.explainer.key === `topic-${topic.key}`);
     const turn: Turn = had ?? { id: ++serial.current, kind: "topic", explainer: boardOfTopic(topic, wordsOf(topic, said), digest.source === "summary" ? "summary" : digest.source === "demo" ? "demo" : "doctor", `topic-${topic.key}`) };
     if (!had) setTurns((all) => [...all, turn]);
-    tell(turn.id, turn.explainer, 0, true);
+    tell(turn.id, turn.explainer, 0);
   };
   // The other page of the take-home. Explore opens on the deck where it was left, or on the visit's own
   // explanation; away from it the knee closes and the body stands whole again.
   const toTab = (to: Tab) => {
     if (to === "explore") {
       const left = deck.find((t) => t.id === board?.turn) ?? deck[0];
-      if (left && pending === null) return tell(left.id, left.explainer, left.id === board?.turn ? board.step : 0, true);
+      if (left && pending === null) return tell(left.id, left.explainer, left.id === board?.turn ? board.step : 0);
     } else {
       window.clearTimeout(moving.current);
       setFocus(null);
       setSpot([]);
       setHealthy(false);
-      if (board) setBoard({ ...board, playing: false });
     }
     setTab(to);
   };
@@ -442,7 +419,7 @@ export function Stage() {
     setHealthy(false);
     setFocus(null);
     setDraft("");
-    setTab("visit");
+    setTab("explore");
   };
   const close = () => {
     leave();
@@ -493,6 +470,19 @@ export function Stage() {
     },
   };
 
+  // The take-home opens on Explore with the deck on the visit's own explanation: its first slide is drawn
+  // as soon as the phase is there.
+  const openDeck = useRef<() => void>(() => undefined);
+  useEffect(() => {
+    openDeck.current = () => {
+      if (phase === "report" && tab === "explore" && !board && pending === null && deck[0]) tell(deck[0].id, deck[0].explainer, 0);
+    };
+  });
+  useEffect(() => {
+    if (phase !== "report") return;
+    const id = window.setTimeout(() => openDeck.current(), 450);
+    return () => window.clearTimeout(id);
+  }, [phase]);
   // The arrow keys go through the deck, unless someone is typing or on a control that uses them.
   const turnPage = useRef(go);
   useEffect(() => {
@@ -663,7 +653,6 @@ export function Stage() {
             onTopic={openTopic}
             onGo={go}
             onStep={toStep}
-            onPause={pause}
             onPrev={() => step("prev")}
             onClose={close}
           />

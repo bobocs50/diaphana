@@ -1,19 +1,16 @@
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, Pause, Play } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { partOf } from "../body3d/atlas";
 import { sanitizeSvg } from "../live/svg";
 import { BOARD, DRAW_SECONDS, partsOnDrawing, stepParts, type BoardSource, type Explainer } from "./board";
 import { roughArrow, roughLine, roughLoop, roughRect } from "./rough";
 import styles from "./Explainer.module.css";
 
-/** Where the deck is: the slide shown, of how many in all, and whether it goes on by itself. */
+/** Where the deck is: the slide shown, of how many in all. */
 export interface DeckAt {
   /** The slide shown, counted from 1 over every explanation in the deck. */
   at: number;
   total: number;
-  playing: boolean;
-  /** How long the slide has before the next one is drawn, in seconds. */
-  seconds: number;
   /** The 3D is playing one of the knee's fixed movements for this slide. */
   illustration: boolean;
 }
@@ -34,7 +31,6 @@ export type ExplainerBoardProps = {
   onGo: (by: number) => void;
   /** To a box of the explanation that is shown. */
   onStep: (step: number) => void;
-  onPause: (paused: boolean) => void;
 };
 
 const FROM: Record<BoardSource, string> = {
@@ -66,7 +62,7 @@ function Written({ text, at, lasts }: { text: string; at: number; lasts: number 
 }
 
 /** A hand-drawn frame as big as the element it lies in, whatever its text wraps to. */
-function Frame({ seed, at, lasts, children, className, current, long }: { seed: number; at: number; lasts: number; children: ReactNode; className: string; current?: boolean; /** A long sentence is written smaller. */ long?: "m" | "l" }) {
+function Frame({ seed, at, lasts, children, className }: { seed: number; at: number; lasts: number; children: ReactNode; className: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   useLayoutEffect(() => {
@@ -78,7 +74,7 @@ function Frame({ seed, at, lasts, children, className, current, long }: { seed: 
     return () => observer.disconnect();
   }, []);
   return (
-    <div ref={ref} className={className} data-current={current || undefined} data-long={long}>
+    <div ref={ref} className={className}>
       {size && (
         <svg className={styles.frame} width={size.w} height={size.h} viewBox={`0 0 ${size.w} ${size.h}`} aria-hidden="true">
           <Ink d={roughRect(size.w, size.h, seed)} at={at} lasts={lasts} />
@@ -145,19 +141,25 @@ function KneeSketch({ drawing, mirrored, names, label, at }: { drawing: string; 
   );
 }
 
-// One slide of the deck: paper with dots, the question, a handwritten headline, then the boxes drawn so far
-// joined by arrows, the one of this slide written out in full, and the knee drawing with the part in
-// question circled. Everything is drawn in, stroke by stroke, and every word of the explanation is on the
-// slide. The way through the deck is on the slide too. Its size is fixed and the deck scales it (ReportPhase).
-export function ExplainerBoard({ explainer, step, waitingFor, deck, drawing, mirrored, onGo, onStep, onPause }: ExplainerBoardProps) {
+// One slide of the deck, in the look of the first board (captain, 2026-11-28): white paper with dots, the
+// question in a drawn box, a handwritten headline with a line under it, then the boxes of the explanation
+// joined by arrows, one more box on every slide, and the knee drawing with the part in question circled
+// red. Everything is drawn in, stroke by stroke, the newest box last and its sentence written out as it is
+// drawn. Only when the pen has finished is the way on offered: `Next`. Every word of the explanation is
+// on the slide. Its size is fixed and the deck scales and turns it (ReportPhase).
+export function ExplainerBoard({ explainer, step, waitingFor, deck, drawing, mirrored, onGo, onStep }: ExplainerBoardProps) {
   const onDrawing = useMemo(() => partsOnDrawing(drawing), [drawing]);
   const steps = explainer?.steps ?? [];
   const at = Math.min(step, steps.length - 1);
   const circled = explainer ? stepParts(explainer, at).find((id) => onDrawing.has(id)) ?? explainer.partIds.find((id) => onDrawing.has(id)) : undefined;
+  // Every box on the slide is written in full, so a slide with much on it is written smaller.
+  const letters = steps.slice(0, at + 1).reduce((n, x) => n + x.text.length, 0);
+  // The first box waits for the question and the headline; a later one is drawn as soon as its slide comes.
+  const from = at === 0 ? START + 0.6 : 0.15;
   return (
     <article className={styles.sheet} style={{ width: BOARD.width, height: BOARD.height }} aria-label={explainer ? `Slide: ${explainer.headline}` : "Slides"}>
       {explainer ? (
-        <div key={explainer.key} className={styles.sketch} data-alone={!circled}>
+        <div key={explainer.key} className={styles.sketch} data-alone={!circled} data-dense={letters > 330 ? "l" : letters > 220 ? "m" : "s"}>
           <header className={styles.top}>
             <Frame className={styles.tag} seed={1} at={START} lasts={0.25}><span>{explainer.title}</span></Frame>
             {deck && <span className={styles.count} aria-label={`Slide ${deck.at} of ${deck.total}`}>{deck.at} / {deck.total}</span>}
@@ -168,19 +170,15 @@ export function ExplainerBoard({ explainer, step, waitingFor, deck, drawing, mir
           </h2>
           <div className={styles.columns}>
             <ol className={styles.steps} aria-live="polite">
-              {steps.slice(0, at + 1).map((s, i) => {
-                // The first box waits for the headline; a later one is drawn as soon as its slide comes.
-                const from = i === 0 ? START + 0.6 : 0.1;
-                return (
-                  <li key={i} className={styles.step}>
-                    {i > 0 && <svg className={styles.arrow} width="20" height="14" viewBox="0 0 20 14" aria-hidden="true"><Ink d={roughArrow(14, 20 + i)} at={0} lasts={0.16} /></svg>}
-                    <Frame className={styles.box} seed={30 + i} at={from} lasts={0.4} current={i === at} long={s.text.length > 190 ? "l" : s.text.length > 110 ? "m" : undefined}>
-                      <Written text={s.text} at={from + 0.15} lasts={Math.min(DRAW_SECONDS - 0.4, 0.3 + s.text.length * 0.012)} />
-                    </Frame>
-                  </li>
-                );
-              })}
-              {explainer.askDoctor && <li className={styles.doctor}><Written text="Ask your doctor at your next visit." at={START + 1.2} lasts={0.5} /><span>Saved under “For my doctor” in Your visit</span></li>}
+              {steps.slice(0, at + 1).map((s, i) => (
+                <li key={i} className={styles.step}>
+                  {i > 0 && <svg className={styles.arrow} width="20" height="16" viewBox="0 0 20 16" aria-hidden="true"><Ink d={roughArrow(16, 20 + i)} at={0} lasts={0.18} /></svg>}
+                  <Frame className={styles.box} seed={30 + i} at={from} lasts={0.4}>
+                    <Written text={s.text} at={from + 0.15} lasts={Math.min(DRAW_SECONDS - 0.5, 0.3 + s.text.length * 0.012)} />
+                  </Frame>
+                </li>
+              ))}
+              {explainer.askDoctor && <li className={styles.doctor}><Written text="Ask your doctor at your next visit." at={from + 0.9} lasts={0.5} /><span>Saved under “For my doctor” in Your visit</span></li>}
             </ol>
             {circled && <KneeSketch drawing={drawing} mirrored={mirrored} names={onDrawing.get(circled) ?? []} label={partOf("knee", circled)?.label ?? circled} at={START + 0.5} />}
           </div>
@@ -192,15 +190,13 @@ export function ExplainerBoard({ explainer, step, waitingFor, deck, drawing, mir
                   {steps.map((_, i) => <button key={i} type="button" aria-label={`Step ${i + 1}`} aria-current={i === at ? "step" : undefined} onClick={() => onStep(i)} />)}
                 </div>
                 <button type="button" className={styles.round} aria-label="Back" disabled={deck.at <= 1} onClick={() => onGo(-1)}><ArrowLeft size={14} strokeWidth={2.2} aria-hidden="true" /></button>
-                <button type="button" className={styles.round} aria-label={deck.playing ? "Pause" : "Play"} onClick={() => onPause(deck.playing)}>
-                  {deck.playing ? <Pause size={13} strokeWidth={2.4} aria-hidden="true" /> : <Play size={13} strokeWidth={2.4} aria-hidden="true" />}
-                </button>
-                <button type="button" className={styles.round} aria-label="Next" disabled={deck.at >= deck.total} onClick={() => onGo(1)}><ArrowRight size={14} strokeWidth={2.2} aria-hidden="true" /></button>
+                {/* The way on comes when the pen has finished this slide, not before. */}
+                {deck.at < deck.total && (
+                  <button key={at} type="button" className={styles.next} style={when(from + DRAW_SECONDS, 0.3)} onClick={() => onGo(1)}>Next<ArrowRight size={15} strokeWidth={2.2} aria-hidden="true" /></button>
+                )}
               </div>
             )}
           </footer>
-          {/* A thin line along the foot of the slide: how long it still has before the next one is drawn */}
-          {deck?.playing && <i key={`${at}`} className={styles.progress} style={{ "--for": `${deck.seconds.toFixed(2)}s` } as CSSProperties} aria-hidden="true" />}
         </div>
       ) : waitingFor ? (
         <div key="waiting" className={styles.sketch}>
@@ -210,7 +206,8 @@ export function ExplainerBoard({ explainer, step, waitingFor, deck, drawing, mir
         </div>
       ) : (
         <div key="empty" className={styles.sketch}>
-          <p className={styles.waiting}>Your slides appear here.</p>
+          {/* Said only if the deck stays empty: on the way in, the first slide is a moment away. */}
+          <p className={`${styles.waiting} ${styles.late}`}>Your slides appear here.</p>
         </div>
       )}
     </article>
