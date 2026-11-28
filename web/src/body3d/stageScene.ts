@@ -22,7 +22,7 @@ const FOV = 30;
 const SEED = 20261128;
 const DUST_POINTS = 900;
 const FADE_SECONDS = 0.32; // reduced motion: a fade the length of a UI entrance, no flight
-const SOLID_SECONDS = 1.1; // particles hand over to the solid body
+const SOLID_SECONDS = 0.7; // the particles dissolve away as the solid body comes up, and are gone for good
 const FLIGHT_SECONDS = 1.5; // camera moves take 900-1800 ms (docs/FRONTEND.md 4)
 /** Seconds a structure takes to fade or change colour: nothing on the stage snaps. */
 const FADE = 0.4;
@@ -667,6 +667,7 @@ export class StageScene {
       // The particles are the opening only: once the body is solid nothing sparkles on it or around it.
       u.uDrift.value = this.reduced ? 0 : 1;
       u.uOpacity.value = l.opacity * (l.dust ? 1 : this.opacity * (1 - this.solid));
+      l.points.visible = l.dust || this.solid < 1;
     }
     const pulse = 0.5 + 0.5 * Math.sin((this.time * 2 * Math.PI) / 1.6);
     // An even fade over FADE seconds, whatever the distance: toggles, marks and the x-ray all cross-fade.

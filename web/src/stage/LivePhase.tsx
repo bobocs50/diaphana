@@ -1,6 +1,8 @@
+import { useLayoutEffect, useRef, useState } from "react";
 import { DataCard } from "../kit";
 import { Enter } from "./Enter";
 import type { Patient } from "./profile";
+import { Ribbon } from "./Ribbon";
 import { TopBar } from "./TopBar";
 import { Transcript } from "./Transcript";
 import type { Visit } from "./visit";
@@ -13,6 +15,8 @@ export type LivePhaseProps = {
   groups: { group: string; count: number; shown: boolean }[];
   onGroup: (group: string) => void;
   seconds: number;
+  /** 0-1 loudness of the doctor's voice, for the ribbon. */
+  level: number;
   listening: boolean;
   micSupported: boolean;
   micError: string;
@@ -27,16 +31,28 @@ export type LivePhaseProps = {
 // The Live phase: the body in the middle; on the left what the doctor named and the switches for what is
 // shown in the knee; on the right, quietly, the transcript and the controls to listen.
 export function LivePhase(p: LivePhaseProps) {
+  // The transcript column stands exactly as tall as the box on the left: same top edge, same bottom edge.
+  const left = useRef<HTMLElement>(null);
+  const [height, setHeight] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const el = left.current;
+    if (!el) return;
+    const measure = () => setHeight(el.getBoundingClientRect().height);
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
   return (
     <div className={styles.phase}>
       <TopBar patient={p.patient} label="live visit" back={{ label: "Back to profile", onClick: p.onPrev }} primary={{ label: "Finish visit", onClick: p.onNext }} />
-      <section className={styles.left} aria-label="Findings and what is shown">
+      <section ref={left} className={styles.left} aria-label="Findings and what is shown">
         <Enter from="left"><h2 className={styles.columnTitle}>Named in the visit</h2></Enter>
         {p.visit.findings.length === 0 && (
           <Enter from="left" order={1}><DataCard dashed><p className={styles.cardNote}>Nothing yet. It fills in as the doctor talks.</p></DataCard></Enter>
         )}
         {p.visit.findings.map((f) => (
-          <Enter key={f.id} from="left">
+          <Enter key={f.id} calm>
             <DataCard>
               <p className={styles.cardTitle}><span className={styles.dot} style={{ background: `var(--mark-${f.kind})` }} />{f.label}</p>
               <p className={styles.cardNote}>{f.note || (f.kind === "damaged" ? "The problem" : "Named in the visit")}</p>
@@ -58,7 +74,7 @@ export function LivePhase(p: LivePhaseProps) {
           </DataCard>
         </Enter>
       </section>
-      <section className={styles.liveRight} aria-label="Transcript">
+      <section className={styles.liveRight} style={height ? { height } : undefined} aria-label="Transcript">
         <Transcript
           bubbles={p.visit.bubbles}
           hint={p.micError || (p.micSupported ? "Press Listen and talk, or play the sample visit." : "This browser has no speech-to-text. Play the sample visit.")}
@@ -71,6 +87,7 @@ export function LivePhase(p: LivePhaseProps) {
           onSample={p.onSample}
         />
       </section>
+      <div className={styles.liveBand}><Ribbon doctor={p.level} /></div>
     </div>
   );
 }

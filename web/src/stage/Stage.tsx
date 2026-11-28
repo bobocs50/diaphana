@@ -4,6 +4,7 @@ import { Glass } from "../kit";
 import { ATLAS, KNEE_IDS, kneeGroups, regionFor } from "../body3d/atlas";
 import { StageBody, type Anchor, type MarkKind, type Part, type Picked } from "../body3d/StageBody";
 import { useSpeech } from "../live/useSpeech";
+import { useMicLevel } from "./useMicLevel";
 import { answerFor, routeFindings, type RouteFindings } from "./api";
 import { HomeLight } from "./HomeLight";
 import { LivePhase } from "./LivePhase";
@@ -49,6 +50,7 @@ export function Stage() {
   const [date] = useState(() => new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }));
   const patient = SAMPLE_PATIENT;
   const speech = useSpeech("en-US");
+  const level = useMicLevel(speech.listening);
   const { phase } = state;
   const running = speech.listening || playing;
 
@@ -297,6 +299,7 @@ export function Stage() {
             groups={groups}
             onGroup={toggleGroup}
             seconds={seconds}
+            level={playing ? 0.5 : level}
             listening={speech.listening}
             micSupported={speech.supported}
             micError={speech.error}
