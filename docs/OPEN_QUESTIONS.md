@@ -9,6 +9,7 @@ Undecided things and the act that would settle them.
 
 ## Q-001 — How fast is F13 per diagram, and does it keep stable named <g> groups per part?
 Settle: run a test call with "partial ACL tear, left knee" and inspect the SVG (build priority 1)
+Known: the two heart samples in samples/ carry part names. A drawing has one `component-N` group per part, named by a comment. A diagram has `data-part` groups and `data-label` on its labels. Speed is still unmeasured
 
 ## Q-002 — Which LLM runs planner/checker and explanations (Gemini per CONTRACTS.md, or other)?
 Settle: team picks; record as D-

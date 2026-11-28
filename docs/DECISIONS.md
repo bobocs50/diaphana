@@ -41,3 +41,11 @@ Source: user, 2026-11-28 · Decided: 2026-11-28
 ## D-009 — Two modes: a live doctor dashboard during the visit, then exploration mode at home
 Rationale: "doctor explaining live to the dashboard, where he can draw around the problems in the svg, then it generates 3d where he can show an example how it looks like, and other side information in the dashboard. and then exploration mode when you take it home" (user, 2026-11-28)
 Source: user, 2026-11-28 · Decided: 2026-11-28 · Look: frontend_references/ (equipped room and board)
+
+## D-010 — The pictures-to-3D MVP is a Python service (FastAPI) with a Vite + React viewer: Gemini plans the pictures, F13 Espresso draws them, svg2mesh inflates anatomy into a GLB with one named mesh per part
+Rationale: build brief pasted by the user, 2026-11-28. Clash: ARCHITECTURE.md 2.2 names a Node server and human-atlas for 3D; the brief is the more recent instruction, so it wins for this pipeline
+Source: user, 2026-11-28 · Decided: 2026-11-28 · Shapes: CONTRACTS.md "Pictures and 3D pipeline"
+
+## D-011 — The F13 key is read from ESPRESSO_API_KEY, falling back to F13_API_KEY
+Rationale: the brief names ESPRESSO_API_KEY, .env.example already had F13_API_KEY; both work so nobody's .env breaks
+Source: user brief, 2026-11-28 · Decided: 2026-11-28
