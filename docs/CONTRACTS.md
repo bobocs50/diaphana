@@ -163,7 +163,12 @@ The phone number and the patient's name are not stored in ClickHouse.
 - Knee: the anterior cruciate ligament only, and only when the reader's score is in its `possible` or `likely` band; otherwise the list is empty. The model's other scores are not returned.
 - `score` is a ranking, not a probability. `maskSource` is `expert` (the dataset's own outline) or `totalspineseg` (outlined by the segmenter).
 - Errors: 404 `no_sample`, 503 `not_installed`, 504 `timeout`, 502 `reader_error`. The first read of a knee takes about ten seconds; answers are cached per sample.
-- A scan the patient uploads is not read yet: the readers take whole volumes, and `POST /api/mri` takes slices.
+
+`POST /api/mri/upload?name=scan.mha`, with the file itself as the body, reads a scan someone sends in. The file name's ending picks the reader: `.mha`, `.nii`, `.nii.gz` for a lumbar spine, `.npy`, `.pck` for a knee. It answers like `POST /api/mri/read`, without `sample`, plus `name` and `images` (up to six PNG data URLs of the middle slices, to show what was sent).
+
+- A sent-in knee is filed as `right-knee`: the file does not say which knee it is.
+- A sent-in spine scan that is byte for byte one of the demo scans uses the outline that came with it (`maskSource: "expert"`) and answers in about a second. Any other spine scan is outlined by the segmenter first (`"totalspineseg"`), which takes minutes and needs `mri/spine/setup.sh --segmenter`.
+- Errors as above, and 415 `unsupported` for another kind of file, 413 over 150 MB. The file is deleted when the answer is sent. DICOM is not read.
 
 ## Transcript to the structures to point at (LLM, D-022)
 

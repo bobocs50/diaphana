@@ -1,10 +1,14 @@
 // AI pre-read of a scan (D-027): a reader built for the job looks at the volume and says where a doctor should look first.
 // GET  /api/mri/samples            -> { samples: [{ id, region, title, ready }] }
 // POST /api/mri/read { sample }    -> { region, pack, preRead: [{ id, label, kind, rank, score, note, measurements }], reader, caveats, seconds, source: "model" }
+// POST /api/mri/upload?name=scan.mha   (the file itself as the body)   -> the same answer for a scan someone sends in, plus images to show
 // The readers are Python tools under mri/ (mri/spine/README.md, mri/knee/README.md). Nothing here is a diagnosis (R3):
 // every item is "suggested", shown apart from the report's findings, for the doctor to confirm.
 import { execFile } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { ROOT } from "../lib/env.mjs";
 import { send, readJson } from "../lib/http.mjs";
@@ -76,6 +80,16 @@ function run(reader, args, timeoutMs) {
   });
 }
 
+function answerFor(reader, region, out) {
+  const spine = reader === "spine";
+  return {
+    region, pack: spine ? "body" : "knee", preRead: spine ? spinePreRead(out) : kneePreRead(out), context: CONTEXT[spine ? "body" : "knee"],
+    reader: String(out.reader || reader), maskSource: out.mask_source || null, seconds: round(out.seconds, 1),
+    caveats: (Array.isArray(out.caveats) ? out.caveats : []).slice(0, 8).map((c) => String(c).slice(0, 240)),
+    notice: "AI pre-read for the doctor to confirm. Not a diagnosis and not medical advice.", source: "model",
+  };
+}
+
 const cache = new Map(); // a scan reads the same every time; the knee model takes seconds to load
 async function read(req, res) {
   let body;
@@ -86,13 +100,7 @@ async function read(req, res) {
   try {
     const args = s.reader === "spine" ? [s.file, ...(s.mask ? ["--mask", s.mask, "--mask-kind", "spider"] : [])] : [s.file];
     const out = await run(s.reader, args, s.reader === "spine" && !s.mask ? 300_000 : 120_000);
-    const spine = s.reader === "spine";
-    const answer = {
-      sample: s.id, region: s.region, pack: spine ? "body" : "knee", preRead: spine ? spinePreRead(out) : kneePreRead(out), context: CONTEXT[spine ? "body" : "knee"],
-      reader: String(out.reader || s.reader), maskSource: out.mask_source || null, seconds: round(out.seconds, 1),
-      caveats: (Array.isArray(out.caveats) ? out.caveats : []).slice(0, 8).map((c) => String(c).slice(0, 240)),
-      notice: "AI pre-read for the doctor to confirm. Not a diagnosis and not medical advice.", source: "model",
-    };
+    const answer = { sample: s.id, ...answerFor(s.reader, s.region, out) };
     cache.set(s.id, answer);
     send(res, 200, answer);
   } catch (e) {
@@ -100,7 +108,65 @@ async function read(req, res) {
   }
 }
 
+// ---- a scan someone sends in ----
+// The file name's ending picks the reader: there is one for each of the two regions, and each takes its own formats.
+const FORMATS = [[/\.(mha|nii|nii\.gz)$/i, "spine"], [/\.(npy|pck)$/i, "knee"]];
+const MAX_UPLOAD = 150_000_000;
+function readRaw(req, limit) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on("data", (c) => { size += c.length; if (size > limit) { reject(new Error("too large")); req.destroy(); } else chunks.push(c); });
+    req.on("end", () => resolve(Buffer.concat(chunks)));
+    req.on("error", reject);
+  });
+}
+const sha = (buf) => createHash("sha256").update(buf).digest("hex");
+const hashes = new Map(); // demo scan path -> sha256
+// A sent-in spine scan that is byte for byte one of the demo scans can use the outline that came with it from the
+// dataset, and so answers in a second; any other spine scan is outlined by the segmenter first, which takes minutes.
+function knownSpine(buf) {
+  for (const s of samples()) {
+    if (s.reader !== "spine" || !s.mask || statSync(s.file).size !== buf.length) continue;
+    if (!hashes.has(s.file)) hashes.set(s.file, sha(readFileSync(s.file)));
+    if (hashes.get(s.file) === sha(buf)) return s;
+  }
+  return null;
+}
+function preview(reader, file) {
+  return new Promise((resolve) => {
+    const py = python(reader), sc = process.env.MRI_PREVIEW || path.join(MRI, "preview.py");
+    if (!py || !existsSync(sc)) return resolve([]);
+    execFile(py, [sc, file], { timeout: 60_000, maxBuffer: 20_000_000, cwd: ROOT }, (err, stdout) => {
+      let out = null; try { out = JSON.parse(stdout); } catch {}
+      resolve(Array.isArray(out?.images) ? out.images.filter((u) => /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(u)).slice(0, 6) : []);
+    });
+  });
+}
+
+async function upload(req, res) {
+  const name = path.basename(String(new URL(req.url, "http://localhost").searchParams.get("name") || "")).slice(0, 120);
+  const reader = FORMATS.find(([rx]) => rx.test(name))?.[1];
+  if (!reader) return send(res, 415, { error: { code: "unsupported", message: "Send a lumbar spine scan as .mha, .nii or .nii.gz, or a knee scan as .npy or .pck." } });
+  let buf;
+  try { buf = await readRaw(req, MAX_UPLOAD); } catch (e) { return send(res, e.message === "too large" ? 413 : 400, { error: { code: "bad_request", message: e.message } }); }
+  if (!buf.length) return send(res, 400, { error: { code: "bad_request", message: "The file is empty." } });
+  const dir = await mkdtemp(path.join(os.tmpdir(), "mri-upload-"));
+  const file = path.join(dir, "scan" + (/\.nii\.gz$/i.test(name) ? ".nii.gz" : path.extname(name).toLowerCase()));
+  try {
+    await writeFile(file, buf);
+    const known = reader === "spine" ? knownSpine(buf) : null;
+    // The side of a sent-in knee is not known: the reader needs one to orient the stack and its ACL score barely depends on it.
+    const args = reader === "spine" ? [file, ...(known ? ["--mask", known.mask, "--mask-kind", "spider"] : [])] : [file, "--side", "right"];
+    const [out, images] = await Promise.all([run(reader, args, reader === "spine" && !known ? 420_000 : 120_000), preview(reader, file)]);
+    send(res, 200, { name, ...answerFor(reader, reader === "spine" ? "lumbar-spine" : "right-knee", out), images });
+  } catch (e) {
+    send(res, e.code === "not_installed" ? 503 : e.code === "timeout" ? 504 : 502, { error: { code: e.code || "reader_error", message: e.message } });
+  } finally {
+    await rm(dir, { recursive: true, force: true }); // the scan is someone's medical picture: nothing of it stays on disk
+  }
+}
+
 const listSamples = (req, res) => send(res, 200, { samples: samples().map(({ id, region, title, reader }) => ({ id, region, title, ready: Boolean(python(reader)) && existsSync(script(reader)) })) });
 
-export const routes = { "GET /api/mri/samples": listSamples, "POST /api/mri/read": read };
+export const routes = { "GET /api/mri/samples": listSamples, "POST /api/mri/read": read, "POST /api/mri/upload": upload };
 export const health = () => ({ mriReaders: ["spine", "knee"].some((r) => Boolean(python(r)) && existsSync(script(r))) });

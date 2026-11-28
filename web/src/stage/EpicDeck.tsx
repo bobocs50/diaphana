@@ -311,7 +311,7 @@ function Sheet({ explainer, step, deck, drawing, mirrored, onGo, onStep, onEnd, 
             ))}
             {explainer.askDoctor && <li className={styles.doctor}><Written text="Ask your doctor at your next visit." {...now} at={tl.end} lasts={0.5} /></li>}
           </ol>
-          {circled && <KneeSketch drawing={drawing} mirrored={mirrored} names={onDrawing.get(circled) ?? []} label={partOf("knee", circled)?.label ?? circled} tl={tl} at={at} />}
+          {circled && <KneeSketch drawing={drawing} mirrored={mirrored} names={onDrawing.get(circled) ?? []} label={partOf("knee", circled)?.label ?? partOf("body", circled)?.label ?? circled} tl={tl} at={at} />}
         </div>
         <footer className={styles.foot}>
           <span className={styles.gap} />

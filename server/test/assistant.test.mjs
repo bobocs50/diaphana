@@ -181,6 +181,16 @@ test("transcription rejects audio over 15 seconds before contacting Gradium", as
   assert.deepEqual(fake.gradium, []);
 });
 
+test("a caller-sent ?seconds= does not raise the 15 second audio cap (round 21)", async () => {
+  const response = await realFetch(`${base()}/api/transcribe?seconds=600`, {
+    method: "POST",
+    headers: { "Content-Type": "audio/pcm" },
+    body: Buffer.alloc(24_000 * 2 * 15 + 2),
+  });
+  assert.equal(response.status, 413);
+  assert.deepEqual(fake.gradium, []);
+});
+
 test("an upstream named in the request body is never called; the answer still comes from the server's own upstream (round 20)", async () => {
   const hits = [];
   const other = http.createServer((req, res) => { hits.push(req.url); res.writeHead(200, { "Content-Type": "application/json" }); res.end("{}"); });
