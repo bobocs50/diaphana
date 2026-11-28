@@ -1,0 +1,171 @@
+/* The take-home's deck: a sheet of dotted paper standing in the scene, turned towards the knee,
+   on a pile of sheets; a pen draws on it (frontend_references/02, 05, 21). Colours are mixed from
+   styles/tokens.css, so the paper and the ink follow the palette. */
+.slot {
+  --px: 0; --py: 0; --k: 1;
+  --board-paper: color-mix(in srgb, var(--pill-white) 95%, var(--field));
+  --board-ink: var(--on-solid);
+  --board-soft: color-mix(in srgb, var(--on-solid) 62%, transparent);
+  --board-dot: color-mix(in srgb, var(--accent) 26%, transparent);
+  position: relative; aspect-ratio: 760 / 540;
+  /* The room the paper stands in is the stage's own (styles/hud.css): the same depth as every panel beside
+     the body, the eye in front of the middle of the stage, which is near the paper's left edge. */
+  perspective: var(--hud-depth); perspective-origin: 4% 48%;
+  pointer-events: none;
+}
+.float { position: absolute; inset: 0; transform-style: preserve-3d; animation: breathe 7s ease-in-out infinite alternate; }
+@keyframes breathe { from { transform: translate3d(0, -4px, 0); } to { transform: translate3d(0, 5px, 0); } }
+/* Turned so its right edge is the near one: it faces the knee on its left, by the HUD tilt every panel on
+   the right of the body has (tokens.css, --hud-tilt; captain, 2026-11-28) */
+.tilt {
+  position: absolute; inset: 0; transform-style: preserve-3d; transform-origin: 60% 50%;
+  transform: rotateY(calc(-1 * var(--hud-tilt) + var(--px) * 2.5deg)) rotateX(calc(3deg - var(--py) * 2deg)) rotateZ(-.6deg);
+  transition: transform .7s var(--ease-enter);
+}
+.pile {
+  position: absolute; inset: 0; border-radius: calc(22px * var(--k));
+  background: color-mix(in srgb, var(--board-paper) 88%, var(--accent-alt));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 14%, transparent), 0 30px 70px rgba(50, 36, 130, .22);
+  transform: translate3d(9px, 11px, -26px) rotateZ(1.3deg);
+}
+.pile + .pile { transform: translate3d(-7px, 20px, -52px) rotateZ(-1.2deg); opacity: .8; }
+.scaler { position: absolute; left: 0; top: 0; width: 760px; height: 540px; transform: scale(var(--k)); transform-origin: 0 0; transform-style: preserve-3d; }
+
+.sheet {
+  transform-origin: 50% 50%;
+  position: absolute; left: 0; top: 0; box-sizing: border-box;
+  padding: 24px 30px 20px;
+  border-radius: 22px;
+  background: radial-gradient(circle, var(--board-dot) 1px, transparent 1.4px) 0 0 / 20px 20px, var(--board-paper);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 16%, transparent), 0 2px 0 rgba(255, 255, 255, .9) inset, 0 40px 90px rgba(50, 36, 130, .34);
+  color: var(--board-ink);
+  font-family: "Patrick Hand", var(--font-sans);
+  pointer-events: auto;
+}
+.sheet :where(h2, p, ol, figure) { margin: 0; padding: 0; list-style: none; }
+.sketch { display: flex; flex-direction: column; height: 100%; }
+
+/* What the pen has not drawn yet is not there; the pen (EpicDeck.tsx, usePen) brings it and marks it done */
+.ink, .loop { fill: none; stroke: var(--board-ink); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1 3; stroke-dashoffset: 1.06; }
+:is(.ink, .loop, .traced)[data-done] { stroke-dashoffset: 0; }
+.written i { font-style: normal; opacity: 0; }
+.written i[data-on], .written[data-done] i { opacity: 1; }
+.word { display: inline-block; white-space: nowrap; }
+
+.frame { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.tag { position: relative; min-width: 0; padding: 4px 14px 5px; font-size: 20px; line-height: 1.25; color: var(--board-soft); }
+.meta { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex: none; max-width: 340px; padding-top: 4px; font-family: var(--font-mono); font-size: 9.5px; font-weight: var(--weight-medium); line-height: 1.4; letter-spacing: var(--eyebrow-tracking); text-transform: uppercase; text-align: right; color: var(--board-soft); }
+.count { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--board-ink); }
+.headline { position: relative; align-self: flex-start; max-width: 100%; margin-top: 10px; padding-bottom: 9px; font-size: 46px; font-weight: 400; line-height: 1.05; }
+.underline { position: absolute; left: 0; bottom: 0; width: min(100%, 300px); height: 6px; }
+.underline svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.underline .ink { stroke: var(--accent); stroke-width: 2.6; vector-effect: non-scaling-stroke; }
+
+.columns { display: grid; grid-template-columns: minmax(0, 1fr) 210px; gap: 24px; align-items: center; flex: 1; min-height: 0; margin-top: 10px; }
+.sketch[data-alone="true"] .columns { grid-template-columns: minmax(0, 1fr); }
+.steps { display: flex; flex-direction: column; justify-content: center; min-height: 0; }
+.step { display: flex; flex-direction: column; }
+.arrow { position: relative; align-self: flex-start; width: 20px; height: 18px; margin: 2px 0 2px 26px; }
+.arrow svg { display: block; overflow: visible; }
+/* A box that has been told steps back, so the one being told has the room and the eye */
+.box { position: relative; padding: 6px 14px 7px; font-size: 18px; line-height: 1.22; color: var(--board-soft); transition: font-size var(--duration-slow) var(--ease-enter), padding var(--duration-slow) var(--ease-enter); }
+.box:not([data-current]) .written { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.steps[data-dense] .box:not([data-current]) .written { -webkit-line-clamp: 1; line-clamp: 1; }
+.box[data-current] { padding: 10px 16px 12px; font-size: 25px; color: var(--board-ink); transition: background-color var(--duration-slow) var(--ease); }
+/* The box is tinted once the pen has closed its frame, not before */
+.box[data-current]:has(.ink[data-done]) { background: color-mix(in srgb, var(--mark-damaged) 8%, transparent); }
+.box[data-current][data-long="m"] { font-size: 21px; }
+.box[data-current][data-long="l"] { font-size: 17.5px; }
+.box[data-current] .ink { stroke: var(--mark-damaged); stroke-width: 2.2; }
+
+/* The knee drawing: traced by the pen, its own colours taken back to a pencil grey, so the red loop is the one colour on it */
+.knee { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+.kneeDrawing { position: relative; width: 100%; }
+.kneeDrawing[data-mirrored="true"] { transform: scaleX(-1); }
+.kneeDrawing svg { display: block; width: 100%; height: 236px; overflow: visible; }
+.kneeDrawing svg > :not(.loop) { filter: grayscale(.85) contrast(.92); }
+.kneeDrawing [data-labels], .kneeDrawing [data-role="background"] { display: none; }
+.traced { stroke-dasharray: 1 3; stroke-dashoffset: 1.06; fill-opacity: 0; }
+.traced[data-done] { fill-opacity: 1; }
+.loop { stroke: var(--mark-damaged); stroke-width: 6; }
+.kneeLabel { max-width: 100%; min-height: 1.15em; font-size: 20px; line-height: 1.15; color: var(--mark-damaged); text-align: center; text-wrap: balance; }
+
+/* The pen: its tip is the element's own corner, which the clock moves to where the ink is coming out */
+.pen { position: absolute; left: 0; top: 0; z-index: 3; width: 0; height: 0; pointer-events: none; transition: opacity .22s var(--ease), transform 70ms linear; filter: drop-shadow(3px 9px 5px rgba(26, 22, 56, .28)); }
+.pen[data-up] { opacity: 0; }
+.pen svg { position: absolute; left: -2px; top: -44px; overflow: visible; }
+.penBody { fill: var(--accent); stroke: var(--board-ink); stroke-width: 1.3; stroke-linejoin: round; }
+.penTip { fill: var(--board-ink); stroke: var(--board-ink); stroke-width: 1.3; stroke-linejoin: round; transition: fill var(--duration-fast) var(--ease); }
+.pen[data-red="true"] .penTip { fill: var(--mark-damaged); stroke: var(--mark-damaged); }
+
+/* While the answer is on its way: the question, and a pencil going back and forth under one quiet line */
+.tag[data-plain] { box-shadow: inset 0 0 0 1.6px var(--board-soft); border-radius: 3px; }
+.waiting { margin-top: 30px; font-size: 38px; color: var(--board-soft); }
+.waiting i { font-style: normal; animation: dot 1.2s var(--ease) infinite; }
+.waiting i:nth-child(2) { animation-delay: .15s; }
+.waiting i:nth-child(3) { animation-delay: .3s; }
+@keyframes dot { 0%, 60%, 100% { opacity: .25; } 30% { opacity: 1; } }
+.scribble { width: 300px; height: 6px; margin-top: 8px; overflow: visible; }
+.pencil { fill: none; stroke: var(--accent); stroke-width: 2.6; stroke-linecap: round; vector-effect: non-scaling-stroke; stroke-dasharray: 1 3; stroke-dashoffset: 1.06; animation: pencil 1.6s var(--ease) infinite alternate; }
+@keyframes pencil { to { stroke-dashoffset: 0; } }
+
+/* An answer the visit could not settle: what to do with it, in the pen's red */
+.doctor { display: flex; flex-direction: column; gap: 2px; margin-top: 14px; font-size: 25px; line-height: 1.2; color: var(--mark-damaged); }
+.doctor > span:last-child { font-family: var(--font-sans); font-size: 13px; color: var(--board-soft); }
+
+/* The foot of the sheet: the narration on the left, the way through the deck on the right */
+.foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex: none; min-height: 62px; margin-top: 8px; }
+.gap { flex: 1; }
+.said { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; padding: 9px 16px 11px; border-radius: 14px; background: color-mix(in srgb, var(--on-solid) 94%, var(--accent)); box-shadow: 0 8px 22px rgba(26, 22, 56, .22); font-family: var(--font-sans); color: var(--live-ink); }
+.who { font-family: var(--font-mono); font-size: 9.5px; font-weight: var(--weight-medium); letter-spacing: var(--eyebrow-tracking); text-transform: uppercase; color: var(--accent-alt); }
+.line { font-size: 15px; line-height: 1.35; }
+.line i { font-style: normal; opacity: .38; transition: opacity .18s var(--ease); }
+.line i[data-on], .line[data-done] i { opacity: 1; }
+.nav { display: flex; align-items: center; gap: 8px; flex: none; height: 44px; }
+/* Next's place is kept while it is not there, so the narration beside it does not jump when it comes */
+.nav::after { content: ""; order: 9; }
+.next { order: 10; }
+.nav { min-width: 268px; justify-content: flex-start; }
+.round { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); cursor: pointer; transition: background-color var(--duration-fast) var(--ease), opacity var(--duration-fast) var(--ease); }
+.round:disabled { opacity: .35; cursor: default; }
+.next { display: inline-flex; align-items: center; gap: 8px; flex: none; height: 44px; padding: 0 18px 0 22px; border: 0; border-radius: var(--radius-pill); background: var(--primary-fill); box-shadow: var(--primary-shadow); font-family: var(--font-sans); font-size: 16px; font-weight: var(--weight-medium); color: var(--primary-ink); cursor: pointer; }
+/* Back is not scaled when pressed: on the turned paper a transform that begins under the pointer takes the
+   button out from under it, the release lands beside it and no click comes. It darkens instead. */
+.next:not(:disabled):active { transform: scale(var(--press-scale)); }
+.round:not(:disabled):active { background: color-mix(in srgb, var(--accent) 34%, transparent); }
+.dots { position: relative; display: flex; margin-right: 4px; }
+.dotNow { position: absolute; left: 3.5px; top: 50%; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 50%; background: var(--accent); pointer-events: none; }
+.dots button { position: relative; width: 16px; height: 44px; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.dots button::before { content: ""; position: absolute; left: 50%; top: 50%; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 26%, transparent); transition: background-color var(--duration-fast) var(--ease), transform var(--duration-fast) var(--ease-enter); }
+:is(.round, .next, .dots button):focus-visible { outline: 2px solid var(--board-ink); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) {
+  .round:not(:disabled):hover { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+  .dots button:hover::before { background: color-mix(in srgb, var(--accent) 60%, transparent); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Nothing moves: the sheet stands still and the pen (which finishes every piece at once) is not shown */
+  .float, .pencil, .waiting i { animation: none; }
+  .tilt { transition: none; }
+  .pen { display: none; }
+  .pencil { stroke-dashoffset: 0; }
+  .waiting i { opacity: 1; }
+}
+
+/* The overview: the explanations as a row of small papers in the middle of the stage, each named on a dark label */
+.overview {
+  --board-paper: color-mix(in srgb, var(--pill-white) 95%, var(--field));
+  --board-ink: var(--on-solid);
+  --board-soft: color-mix(in srgb, var(--on-solid) 62%, transparent);
+  --board-dot: color-mix(in srgb, var(--accent) 26%, transparent);
+  position: absolute; inset: 0; z-index: 3; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 34px 26px; margin: 0; padding: 0 0 60px; list-style: none; pointer-events: none;
+}
+/* A card of the overview takes the pointer itself: the overview round it lets it through to nothing */
+.slip { position: relative; pointer-events: auto; }
+.thumb { position: relative; flex: none; width: 228px; height: 162px; border-radius: 8px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 16%, transparent), 0 16px 36px rgba(50, 36, 130, .24); overflow: hidden; }
+.thumbScale { position: absolute; left: 0; top: 0; width: 760px; height: 540px; transform: scale(.3); transform-origin: 0 0; }
+.thumbScale .sheet { box-shadow: none; pointer-events: none; }
+.slipLabel { max-width: 100%; padding: 7px 12px 8px; border-radius: 9px; background: color-mix(in srgb, var(--on-solid) 90%, var(--accent)); font-family: var(--font-sans); font-size: 14px; line-height: 1.2; color: var(--live-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slipHit { position: absolute; inset: 0; padding: 0; border: 0; border-radius: 9px; background: transparent; cursor: pointer; }
+.slipHit:focus-visible { outline: var(--focus-ring); outline-offset: 4px; }

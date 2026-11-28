@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import kneeDrawing from "../../../samples/knee-labelled.svg?raw";
 import { boardFrom } from "./api";
-import { MAX_STEPS, actionFor, boardOfAnswer, boardOfTopic, partsOnDrawing, sentencesOf, stepParts } from "./board";
+import { actionFor, boardOfAnswer, boardOfTopic, capBoard, capDeck, MAX_ASKED, MAX_SLIDES, MAX_STEPS, partsOnDrawing, sentencesOf, stepParts } from "./board";
 import { SAMPLE_SCRIPT } from "./sample";
 import { EMPTY_VISIT, diagnosisOf, findingsOf, sampleAnswer, suggestionsFor, transcriptOf, whatIs, type Asked, type Visit } from "./visit";
 
@@ -37,7 +37,8 @@ describe("the board of an answer", () => {
   it("says when the words are a sample: the doctor's own sentences", () => {
     const board = boardOfAnswer(sampleAnswer("What is the ACL?", said), "k");
     expect(board).toMatchObject({ source: "sample", partIds: [ACL], headline: "Your doctor said" });
-    expect(board.steps.map((s) => s.text)).toEqual([`"${SAMPLE_SCRIPT[2].text}"`]);
+    // Every sentence of the sample doctor that names the ACL, in the doctor's own words.
+    expect(board.steps.map((s) => s.text)).toEqual([2, 7, 8].map((i) => `"${SAMPLE_SCRIPT[i].text}"`));
   });
 });
 
@@ -114,5 +115,30 @@ describe("what the 3D does while a box is told", () => {
     const board = boardOfAnswer(answer({ lookAt: [ACL], board: { headline: "H", steps: [{ text: "One.", partIds: ["tibia"] }, { text: "Two.", partIds: [] }] } }), "k");
     expect(stepParts(board, 0)).toEqual(["tibia"]);
     expect(stepParts(board, 1)).toEqual([ACL, "tibia"]);
+  });
+});
+
+describe("the deck within its ten slides", () => {
+  const turn = (kind: string, n: number, key: string) => ({ kind, key, explainer: { key, title: "", headline: "", steps: Array.from({ length: n }, (_, i) => ({ text: `${key}${i}.`, partIds: [`p${i}`] })), partIds: [], source: "answer" as const, askDoctor: false } });
+  const slides = (turns: { explainer: { steps: unknown[] } }[]) => turns.reduce((n, t) => n + t.explainer.steps.length, 0);
+
+  it("lets the oldest question go, never the visit or its treatment", () => {
+    const deck = capDeck([turn("visit", 3, "v"), turn("treatment", 4, "t"), turn("asked", 3, "q1"), turn("asked", 3, "q2"), turn("asked", 2, "q3")]);
+    expect(deck.map((t) => t.key)).toEqual(["v", "t", "q3"]);
+    expect(slides(deck)).toBeLessThanOrEqual(MAX_SLIDES);
+  });
+
+  it("keeps the newest question, and leaves a short deck alone", () => {
+    expect(capDeck([turn("visit", 3, "v"), turn("treatment", 4, "t"), turn("asked", 3, "q1"), turn("asked", 3, "q2")]).map((t) => t.key)).toEqual(["v", "t", "q2"]);
+    const short = [turn("visit", 3, "v"), turn("asked", 3, "q1")];
+    expect(capDeck(short)).toEqual(short);
+  });
+
+  it("tells an answer in at most three slides and leaves no sentence out", () => {
+    const long = capBoard(turn("asked", 5, "q").explainer);
+    expect(long.steps).toHaveLength(MAX_ASKED);
+    expect(long.steps[2]).toEqual({ text: "q2. q3. q4.", partIds: ["p2", "p3", "p4"] });
+    const short = turn("asked", 2, "q").explainer;
+    expect(capBoard(short)).toBe(short);
   });
 });

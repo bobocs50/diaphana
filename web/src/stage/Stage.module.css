@@ -121,7 +121,9 @@
 .dragKnee[data-shown="true"] { opacity: 1; pointer-events: auto; }
 .dragCanvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .dragNote { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: var(--text-label); color: var(--ink-80); }
-.bodyAway { opacity: 0; pointer-events: none; }
+/* Another picture stands over the stage: the body's scene lets the pointer through. It is not hidden as a
+   whole: the scene fades its body out itself (setAway) and keeps the background dust behind the other picture. */
+.bodyAway { pointer-events: none; }
 .sheetSlot { grid-column: 2; grid-row: 2; align-self: center; justify-self: center; display: flex; flex-direction: column; align-items: center; gap: var(--space-3); width: min(100%, 720px, calc((100dvh - 400px) * 640 / 472)); pointer-events: auto; }
 /* The drawing's own proportions (640 x 472), so it fills the sheet without letterboxing */
 .sheet { position: relative; width: 100%; aspect-ratio: 640 / 472; padding: var(--space-4); border-radius: var(--glass-radius); background: var(--pill-white); box-shadow: var(--glass-shadow-panel); overflow: hidden; }
@@ -152,7 +154,7 @@
 .switchRow[aria-checked="true"] .switch::after { transform: translateX(12px); background: var(--on-solid); }
 .switchRow[aria-checked="false"] .switchName { opacity: .55; }
 
-/* Report: its chat is in Chat.module.css, its board in Explainer.module.css */
+/* Report: its layout is in EpicReport.module.css, its deck in EpicDeck.module.css */
 
 /* A label stands beside its structure, never on it: a dot on the structure, a thin line, then the text */
 .markerLabel { position: absolute; left: var(--dx, 96px); top: var(--dy, -66px); display: flex; flex-direction: column; gap: 2px; width: max-content; max-width: 240px; padding: var(--space-2) var(--space-3); border-radius: var(--radius-small); background: rgba(20, 18, 40, .72); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16); transform: translateY(-50%); font-size: var(--text-label); pointer-events: none; animation: callout 420ms var(--ease-enter) both; }
@@ -171,6 +173,11 @@
 .picked { position: absolute; left: 50%; top: 104px; z-index: 3; display: flex; align-items: baseline; gap: 10px; padding: 7px 14px; border-radius: var(--radius-pill); transform: translateX(-50%); font-size: var(--text-label); white-space: nowrap; pointer-events: none; animation: appear var(--duration-slow) var(--ease) both; }
 .picked strong { font-weight: var(--weight-regular); }
 .pickedSystem { font-size: var(--text-mono); color: var(--ink-80); }
+/* The doctor's own control over what shows: a quiet word on the part's label, and a way back that is there
+   only once something is hidden (captain, 2026-11-28) */
+.pickedHide { pointer-events: auto; margin-left: 4px; padding: 0 0 0 10px; border: 0; border-left: 1px solid var(--line, rgba(0,0,0,.12)); background: none; font: inherit; font-size: var(--text-mono); color: var(--ink-80); cursor: pointer; }
+.pickedHide:hover, .showAll:hover { color: var(--ink); }
+.showAll { position: absolute; left: 50%; top: 146px; z-index: 3; transform: translateX(-50%); padding: 4px 10px; border: 0; border-radius: var(--radius-pill); background: none; font-size: var(--text-mono); color: var(--ink-80); cursor: pointer; animation: appear var(--duration-slow) var(--ease) both; }
 
 .outlined:disabled { opacity: .4; cursor: default; }
 /* Show and hide chips: quiet outlines, a shown group in full ink, a hidden one stepped back */
@@ -213,3 +220,6 @@
 
 /* The line that stands under an AI pre-read: quiet, but always there (D-027). */
 .preReadNotice { margin: 0; padding: 10px 16px 14px; font-size: 12px; line-height: 1.45; opacity: 0.72; }
+
+/* While the deck's overview is open the knee is out of the picture */
+.stage[data-overview] .body { opacity: 0; transition: opacity 500ms var(--ease-enter); }

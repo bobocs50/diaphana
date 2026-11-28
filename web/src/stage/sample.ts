@@ -58,9 +58,13 @@ export const SAMPLE_SCRIPT: { at: number; text: string }[] = [
   { at: 19, text: "It runs from the thigh bone to the shin bone." },
   { at: 24, text: "Without it the shin bone can slide forward under the thigh bone, so the knee can give way when you turn." },
   { at: 31, text: "The menisci, the two C-shaped pads of cartilage between the thigh bone and the shin bone, look fine." },
-  { at: 38, text: "How we treat the tear is still open." },
-  { at: 42, text: "We will decide that together at your next visit." },
-  { at: 46, text: "Write down your questions until then, and bring them along." },
+  // SAMPLE (captain, 2026-11-28): Maria's visit includes the reconstruction. The second sentence is the treatment
+  // script's own summary (server/treatments/knee.json, acl-reconstruction); the first and third only name the
+  // treatment and the graft the script calls "Hamstring tendon". Sample wording, to be read by the team before it ships.
+  { at: 38, text: "The treatment is an ACL reconstruction." },
+  { at: 42, text: "The torn ligament is replaced with a graft, a piece of tendon, placed where the ACL was." },
+  { at: 48, text: "The graft comes from your hamstring tendon." },
+  { at: 53, text: "Write down your questions, and bring them along." },
 ];
 
 const ACL = "anterior_cruciate_ligament";
@@ -70,7 +74,7 @@ const MENISCI = ["medial_meniscus", "lateral_meniscus"];
 export const SAMPLE_VISIT: { summary: Summary; forDoctor: string[] } = {
   summary: {
     have: ["A complete tear of the anterior cruciate ligament, the ACL, in your left knee.", "Your menisci look fine."],
-    next: ["How the tear is treated is still open. You and your doctor decide together at your next visit."],
+    next: ["The torn ligament is replaced with a graft, a piece of tendon, placed where the ACL was."],
     watch: ["Your knee can give way when you turn."],
     sections: [
       { from: 8, to: 8, title: "What the MRI shows", said: "Your left knee has a complete tear of the anterior cruciate ligament, the ACL.", partIds: [ACL] },
@@ -124,8 +128,7 @@ export const SAMPLE_EXPLANATIONS: SampleExplanation[] = [
     steps: [
       { text: "Your left knee has a complete tear of the ACL.", partIds: [ACL] },
       { text: "The menisci look fine.", partIds: MENISCI },
-      { text: "How the tear is treated is still open.", partIds: [] },
-      { text: "You and your doctor decide that together at your next visit.", partIds: [] },
+      { text: "The torn ligament is replaced with a graft, a piece of tendon, placed where the ACL was.", partIds: [ACL] },
     ],
   },
   {

@@ -48,7 +48,7 @@ describe("the first message of the chat", () => {
     expect(digest.source).toBe("sample");
     expect(digest.blocks).toEqual([{ key: "said", kicker: "Your doctor said", lines: SAMPLE_SCRIPT.slice(2, 6).map((l) => l.text) }]);
     // Without a summary a topic is a structure the doctor named, under the manifest's own label.
-    expect(digest.topics).toEqual([{ key: `part-${ACL}`, title: "Anterior cruciate ligament", said: SAMPLE_SCRIPT[2].text, partIds: [ACL], from: 8, to: 8 }]);
+    expect(digest.topics).toEqual([{ key: `part-${ACL}`, title: "Anterior cruciate ligament", said: [2, 7, 8].map((i) => SAMPLE_SCRIPT[i].text).join(" "), partIds: [ACL], from: 8, to: 42 }]);
   });
 
   it("uses the live visit's plain-word facts when there is no summary", () => {
@@ -127,11 +127,11 @@ describe("the sample visit", () => {
 describe("the doctor's own words of a topic", () => {
   it("are the sentences spoken in its time", () => {
     expect(wordsOf({ from: 8, to: 14, partIds: [] }, bubbles).map((b) => b.at)).toEqual([8, 14]);
-    expect(wordsOf({ from: 38, to: null, partIds: [] }, bubbles).map((b) => b.text)).toEqual(["How we treat the tear is still open."]);
+    expect(wordsOf({ from: 38, to: null, partIds: [] }, bubbles).map((b) => b.text)).toEqual(["The treatment is an ACL reconstruction."]);
   });
 
   it("are the sentences that name its structures when the server had no times", () => {
-    expect(wordsOf({ from: null, to: null, partIds: [ACL] }, bubbles).map((b) => b.at)).toEqual([8]);
+    expect(wordsOf({ from: null, to: null, partIds: [ACL] }, bubbles).map((b) => b.at)).toEqual([8, 38, 42]);
     expect(wordsOf({ from: null, to: null, partIds: [] }, bubbles)).toEqual([]);
   });
 });

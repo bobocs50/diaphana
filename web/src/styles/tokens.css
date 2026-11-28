@@ -105,9 +105,10 @@
   --page-pad: 40px;
 
   /* The HUD tilt of panels beside the body (styles/hud.css): how far they turn towards the middle, and how
-     far off the eye is taken to be. A smaller depth makes the far edge shrink more. */
-  --hud-tilt: 12deg;
-  --hud-depth: 1100px;
+     far in front of the stage the eye is taken to be. Kept small: the panels should face inward a little,
+     not look bent. */
+  --hud-tilt: 6deg;
+  --hud-depth: 1400px;
 
   /* Motion: entrances 220-320 ms, press .97 */
   --ease: cubic-bezier(0.25, 0.1, 0.25, 1);
@@ -149,7 +150,7 @@
   --ribbon-2: rgba(91, 71, 214, .42);
   /* Points drawn by the body's scene: the ones that build the person, and the far dust behind it */
   --particle: #5b47d6;
-  --particle-far: #8f7ff0;
+  --particle-far: #6a57dc;
 }
 
 @media (max-width: 720px) {

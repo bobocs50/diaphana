@@ -88,9 +88,19 @@ export function DragKnee({ side, modelUrl, mode, current, show, injury, onInjury
     return () => window.clearTimeout(id);
   }, [show, ready, shown]);
 
+  // Each count plays once: the knee is hidden and shown again between the problem's shots, and showing it
+  // again must not replay an injury that was already seen.
+  const injured = useRef(0);
   useEffect(() => {
-    if (!injury || !ready || !shown) return;
-    const id = window.setTimeout(() => scene.current?.showInjury(() => injuryDoneRef.current()), 350);
+    if (injury <= injured.current || !ready) return;
+    if (!shown) {
+      injured.current = injury;
+      return;
+    }
+    const id = window.setTimeout(() => {
+      injured.current = injury;
+      scene.current?.showInjury(() => injuryDoneRef.current());
+    }, 350);
     return () => window.clearTimeout(id);
   }, [injury, ready, shown]);
 
