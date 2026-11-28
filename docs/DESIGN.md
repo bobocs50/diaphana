@@ -8,6 +8,8 @@ Checked against: 068ae8e
 ## 1. Direction
 Calm, light, lavender liquid glass with a particle body, modelled on glendonC's seorak site (frontend_references/12, 13), with the live-room layout of equipped (frontend_references/01-03). Medical without hospital coldness: soft, readable, trustworthy. Evidence per repo: notes/DESIGN_SURVEY.md.
 
+**Update 2026-11-28 (knee demo):** the field is now the saturated violet of equipped (frontend_references/16-22), not this light lavender; exact colours, glass, pills and mark colours are in docs/FRONTEND.md section 4, which wins where the two differ. The glass recipes below (5, 5.1-5.3) still hold. Second mark colour is blue, not yellow (D-019).
+
 ## 2. Stack
 - React 19 + TypeScript + Vite (matches human-atlas, notes/HUMAN_ATLAS.md).
 - Plain CSS with custom properties and CSS Modules. No Tailwind, no UI kit: every glendonC web repo does this (notes/DESIGN_SURVEY.md).
@@ -35,7 +37,7 @@ Load via @fontsource (`@fontsource/figtree`, `@fontsource/ibm-plex-mono`). Never
         radial-gradient(72% 56% at 94% -2%, rgba(228,196,214,.28) 0%, transparent 52%),
         linear-gradient(180deg, #f5f2fa 0%, #fbfbfc 50%, #f6f3fb 100%);
 ```
-Medical marks on top of this: damaged `#e23d2d` (1321 stop red), important `#f5b82e` (many-minions yellow), info `#3b5bdb`. Use them only for marks, never for chrome.
+Medical marks on top of this: damaged `#e23d2d` (1321 stop red), important `#3b5bdb` (blue, D-019: F13 draws the ligaments yellow), unclear status `#f5b82e` on cards and rings only. Use them only for marks, never for chrome.
 
 ## 5. Liquid glass (the clean buttons)
 No framework: it is plain CSS. Four layers: a gradient fill with a white highlight, a gradient rim drawn with the mask-composite border trick, inset highlight shadows, and backdrop blur.
