@@ -16,12 +16,16 @@ export interface Anchor extends Picked { key: string; content: ReactNode }
 export interface StageBodyProps {
   /** true assembles the body, false dissolves it. */
   formed: boolean;
-  /** The region to fly into and show in detail; null is the whole body. */
+  /** The region that matters: the body turns into an x-ray around it and the detailed pack stands in it. */
   region?: Region | null;
+  /** Fly the camera into the region. */
+  zoomed?: boolean;
   /** The doctor's marks on the detailed pack: mesh name -> kind. */
   marks?: Readonly<Record<string, MarkKind>>;
   /** Groups of the detailed pack to leave out. */
   hiddenGroups?: readonly string[];
+  /** Structures of the detailed pack that stay even when their group is left out: the context of a finding. */
+  keep?: readonly string[];
   /** Show only these structures of the detailed pack. */
   only?: readonly string[] | null;
   /** A structure to fly the camera onto. */
@@ -55,7 +59,10 @@ const GROUPS: Record<PackId, Map<string, string>> = {
   knee: new Map(ATLAS.knee.map((p) => [p.id, p.group])),
 };
 
-export function StageBody({ formed, region = null, marks, hiddenGroups, only = null, look = null, shift = 0, anchors, onPick, onHover, className }: StageBodyProps) {
+/** The body meshes a detailed pack can stand in for, over all regions (regions.json). */
+const REPLACEABLE = new Set(Object.values(ATLAS.regions).flatMap((r) => r.bodyParts));
+
+export function StageBody({ formed, region = null, zoomed = false, marks, hiddenGroups, keep, only = null, look = null, shift = 0, anchors, onPick, onHover, className }: StageBodyProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const anchorsRef = useRef<HTMLDivElement>(null);
@@ -108,7 +115,7 @@ export function StageBody({ formed, region = null, marks, hiddenGroups, only = n
     for (const pack of ["body", "knee"] as const) {
       loader.load(pack === "body" ? ATLAS.bodyUrl : ATLAS.kneeUrl, (gltf) => {
         if (ctrl.signal.aborted) return;
-        scene.setAtlas(pack, gltf.scene, GROUPS[pack]);
+        scene.setAtlas(pack, gltf.scene, GROUPS[pack], REPLACEABLE);
         setSolid((n) => n + 1);
       }, undefined, fail(`the ${pack} model did not load`));
     }
@@ -132,16 +139,16 @@ export function StageBody({ formed, region = null, marks, hiddenGroups, only = n
   // Keyed on content: a caller that builds fresh objects each render must not restart a flight.
   const regionKey = JSON.stringify(region);
   useEffect(() => {
-    sceneRef.current?.setRegion(JSON.parse(regionKey) as Region | null);
-  }, [regionKey, solid]);
+    sceneRef.current?.setRegion(JSON.parse(regionKey) as Region | null, zoomed);
+  }, [regionKey, zoomed, solid]);
   const markKey = JSON.stringify(marks ?? {});
   useEffect(() => {
     sceneRef.current?.setMarks(new Map(Object.entries(JSON.parse(markKey) as Record<string, MarkKind>)));
   }, [markKey, solid]);
-  const shownKey = JSON.stringify([hiddenGroups ?? [], only]);
+  const shownKey = JSON.stringify([hiddenGroups ?? [], only, keep ?? []]);
   useEffect(() => {
-    const [hidden, alone] = JSON.parse(shownKey) as [string[], string[] | null];
-    sceneRef.current?.setShown(hidden, alone);
+    const [hidden, alone, kept] = JSON.parse(shownKey) as [string[], string[] | null, string[]];
+    sceneRef.current?.setShown(hidden, alone, kept);
   }, [shownKey, solid]);
   const lookKey = JSON.stringify(look);
   useEffect(() => {

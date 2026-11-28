@@ -2,7 +2,7 @@ import { test, before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { readFileSync } from "node:fs";
-import { routes, cleanPrompt, sampleAnswer, _resetForTests } from "../routes/live.mjs";
+import { routes, cleanPrompt, sampleAnswer, bonesNear, voicedSeconds, _resetForTests } from "../routes/live.mjs";
 
 // A local stand-in for Gemini: no test ever reaches a real vendor.
 // Every text here is SAMPLE data about the form of the answer, not a medical statement.
@@ -12,15 +12,15 @@ const KNEE_IDS = manifestIds("knee"), BODY_IDS = manifestIds("body");
 
 let gemini, app;
 const geminiCalls = [], responses = [], logs = [];
-const fakes = { prompt: null, answer: null, translate: null, summary: null };
+const fakes = { prompt: null, answer: null, translate: null, summary: null, transcribe: null };
 
 const step = (body) => {
   const s = body.systemInstruction.parts[0].text;
-  return s.startsWith("You read") ? "prompt" : s.startsWith("You translate") ? "translate" : s.startsWith("You summarise") ? "summary" : "answer";
+  return s.startsWith("You read") ? "prompt" : s.startsWith("You transcribe") ? "transcribe" : s.startsWith("You translate") ? "translate" : s.startsWith("You summarise") ? "summary" : "answer";
 };
 const wrap = (obj) => ({ candidates: [{ content: { parts: [{ text: "thinking about it", thought: true }, { text: JSON.stringify(obj) }] } }] });
 const defaults = {
-  prompt: () => ({ json: { onTopic: true,
+  prompt: (body) => (body && JSON.parse(body.contents[0].parts[0].text).region === "whole body" ? { json: { onTopic: false, marks: [], segments: [], facts: [] } } : { json: { onTopic: true,
     marks: [
       { id: "anterior_cruciate_ligament", kind: "damaged", note: "sample note one" },
       { id: "medial_meniscus", kind: "important", note: "sample note two" },
@@ -38,6 +38,7 @@ const defaults = {
     { first: 0, last: 1, title: "Sample topic one", said: "Sample restatement one.", partIds: ["anterior_cruciate_ligament", "sample_invented_part"] },
     { first: 2, last: 2, title: "Sample topic two", said: "Sample restatement two.", partIds: [] },
   ] } }),
+  transcribe: () => ({ json: { speech: true, text: "  Sample   spoken words. " } }),
   translate: (body) => ({ json: { text: `sample translation of: ${JSON.parse(body.contents[0].parts[0].text).text}` } }),
 };
 
@@ -77,7 +78,7 @@ after(() => {
 
 beforeEach(() => {
   _resetForTests();
-  Object.assign(fakes, { prompt: null, answer: null, translate: null, summary: null });
+  Object.assign(fakes, { prompt: null, answer: null, translate: null, summary: null, transcribe: null });
   geminiCalls.length = 0;
   process.env.GEMINI_API_KEY = GEMINI_KEY;
   delete process.env.LIVE_LLM_TIMEOUT_MS;
@@ -172,15 +173,64 @@ test("off topic: every list empty, whatever else the model returned", async () =
   assert.deepEqual([r.body.marks, r.body.segments, r.body.facts], [[], [], []]);
 });
 
-test("no region in the request: the transcript's own words name it, and without them nothing is guessed", async () => {
+// The fake answers a whole-body call with nothing unless a test says otherwise, so a region test never
+// picks up body marks by accident.
+const wholeBody = (body) => JSON.parse(body.contents[0].parts[0].text).region === "whole body";
+const SHOULDER = { onTopic: true, facts: [{ head: "Sample head", body: "Sample body." }],
+  marks: [{ id: "right_supraspinatus", kind: "damaged", note: "sample" }, { id: "right_sample_invented_muscle", kind: "damaged", note: "sample" }],
+  segments: [{ text: "Sample: the shoulder.", ids: ["right_supraspinatus", "right_humerus", "anterior_cruciate_ligament"] }] };
+const bodyFake = (onBody, onRegion = defaults.prompt) => (body) => (wholeBody(body) ? { json: onBody } : onRegion(body));
+
+test("no region in the request: knee and spine words pick their region, anything else is looked up on the whole body", async () => {
   assert.equal((await prompt({ region: undefined, transcript: "Sample: your left knee." })).body.region, "left-knee");
   assert.equal((await prompt({ region: "", transcript: "Sample: the knee." })).body.region, "right-knee");
   assert.equal((await prompt({ region: null, transcript: "Sample: the disc at L4-L5." })).body.region, "lumbar-spine");
   geminiCalls.length = 0;
-  const r = await prompt({ region: null, transcript: "Sample: good morning, take a seat." });
-  assert.deepEqual(r.body, { region: null, pack: null, marks: [], segments: [], facts: [], context: [], source: "gemini" });
-  assert.equal(geminiCalls.length, 0);
-  assert.equal((await api("/api/live/answer", { visitId: "sample-visit", question: "Sample?" })).status, 200, "the earlier visit is kept");
+  fakes.prompt = bodyFake(SHOULDER);
+  const r = await prompt({ region: null, transcript: "Sample: the shoulder." });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.region, "body");
+  assert.equal(r.body.pack, "body");
+  // Ids outside the body pack are dropped, a knee-pack id included; the label is the manifest's.
+  assert.deepEqual(r.body.marks, [{ id: "right_supraspinatus", label: "Right supraspinatus", kind: "damaged", note: "sample" }]);
+  assert.deepEqual(r.body.segments, [{ text: "Sample: the shoulder.", ids: ["right_supraspinatus", "right_humerus"] }]);
+  // The bones around the mark, all from the manifest, nearest first, without the bones of the other side of the body.
+  assert.ok(r.body.context.includes("right_scapula") && r.body.context.includes("right_humerus"), r.body.context.join(","));
+  assert.ok(!r.body.context.includes("left_scapula") && r.body.context.length <= 30);
+  for (const id of r.body.context) assert.ok(BODY_IDS.has(id), id);
+  // The whole pack goes to the model as text; the schema leaves the id open, because an enum that long is refused.
+  const call = geminiCalls[0], sent = sentTo("prompt");
+  assert.equal(geminiCalls.length, 1);
+  assert.deepEqual(new Set(sent.parts), BODY_IDS);
+  assert.equal(call.body.generationConfig.responseJsonSchema.properties.marks.items.properties.id.enum, undefined);
+  // The answer route is offered this visit's structures only.
+  fakes.answer = () => ({ json: { head: "Sample", body: "Sample.", partId: "right_supraspinatus", askDoctor: false } });
+  const a = await api("/api/live/answer", { visitId: "sample-visit", question: "Sample?" });
+  assert.equal(a.body.partId, "right_supraspinatus");
+  const offered = geminiCalls.find((c) => c.step === "answer").body.generationConfig.responseJsonSchema.properties.partId.enum;
+  assert.ok(offered.includes("right_supraspinatus") && offered.includes("right_scapula") && offered.length < 40, String(offered.length));
+});
+
+test("region body is accepted; a body call that names nothing answers empty", async () => {
+  const r = await prompt({ region: "body", transcript: "Sample: good morning, take a seat." });
+  assert.deepEqual(r.body, { region: "body", pack: "body", marks: [], segments: [], facts: [], context: [], source: "gemini" });
+  assert.equal(geminiCalls.length, 1);
+});
+
+test("a visit filed under the knee: words about another part of the body are looked up on the whole body", async () => {
+  fakes.prompt = bodyFake(SHOULDER, () => ({ json: { onTopic: false, marks: [], segments: [], facts: [] } }));
+  const r = await prompt({ region: "left-knee", transcript: "Sample: the shoulder." });
+  assert.equal(r.body.region, "body");
+  assert.deepEqual(r.body.marks.map((m) => m.id), ["right_supraspinatus"]);
+  assert.deepEqual(geminiCalls.map((c) => wholeBody(c.body)), [false, true]);
+  // When the knee is what is talked about, the whole body is never asked.
+  geminiCalls.length = 0;
+  fakes.prompt = bodyFake(SHOULDER);
+  assert.equal((await prompt({ region: "left-knee" })).body.region, "left-knee");
+  assert.equal(geminiCalls.length, 1);
+  // And when the wider look finds nothing either, the answer stays the knee's empty one.
+  fakes.prompt = () => ({ json: { onTopic: false, marks: [], segments: [], facts: [] } });
+  assert.equal((await prompt({ region: "left-knee", transcript: "Sample: the weather." })).body.region, "left-knee");
 });
 
 test("no Gemini key: word rules answer, labelled as a sample, with no facts", async () => {
@@ -191,6 +241,8 @@ test("no Gemini key: word rules answer, labelled as a sample, with no facts", as
   assert.deepEqual(r.body.marks.map((m) => [m.id, m.label, m.kind]), [["anterior_cruciate_ligament", "Anterior cruciate ligament", "damaged"]]);
   assert.deepEqual(r.body.segments, [{ text: "Sample: the front cruciate ligament is partly torn.", ids: ["anterior_cruciate_ligament"] }]);
   assert.deepEqual(r.body.facts, []);
+  // No word rules exist for the whole body: nothing is marked rather than guessed.
+  assert.deepEqual((await prompt({ region: null, transcript: "Sample: the shoulder." })).body, { region: "body", pack: "body", marks: [], segments: [], facts: [], context: [], source: "sample" });
   const spine = await prompt({ region: "lumbar-spine", transcript: "Sample: there is a herniation at L4-L5." });
   assert.deepEqual(spine.body.marks.map((m) => [m.id, m.label, m.kind]), [["intervertebral_disk_of_fourth_lumbar_vertebra", "L4-L5 disc", "damaged"]]);
   assert.equal(geminiCalls.length, 0);
@@ -399,4 +451,55 @@ test("summary: a slow model gives 504", async () => {
   process.env.LIVE_SUMMARY_TIMEOUT_MS = "50";
   fakes.summary = () => ({ ...defaults.summary(), delay: 300 });
   try { assert.equal((await summary()).status, 504); } finally { delete process.env.LIVE_SUMMARY_TIMEOUT_MS; }
+});
+
+// ---- transcribe ----
+
+const transcribe = async (bytes, query = "") => {
+  const res = await fetch(`http://localhost:${app.address().port}/api/live/transcribe${query}`, { method: "POST", headers: { "Content-Type": "audio/pcm" }, body: bytes });
+  const out = { status: res.status, body: await res.json() };
+  responses.push(out);
+  return out;
+};
+const SECOND = 48_000; // bytes of 16-bit mono PCM at 24 kHz
+// A 200 Hz tone that comes and goes four times a second stands in for a voice; no test sends real speech.
+// steady: the same tone without the pauses, like a hum or a hiss.
+const tone = (bytes, level = 0.2, steady = false) => {
+  const b = Buffer.alloc(bytes);
+  for (let i = 0; i + 1 < bytes; i += 2) { const t = i / 2 / 24_000; b.writeInt16LE(Math.round(Math.sin(t * 2 * Math.PI * 200) * level * 32767 * (steady || t * 4 % 1 < 0.5 ? 1 : 0)), i); }
+  return b;
+};
+
+test("transcribe: one phrase of PCM goes to Gemini as a WAV file, and its words come back", async () => {
+  const r = await transcribe(tone(SECOND + 1));
+  assert.deepEqual(r, { status: 200, body: { text: "Sample spoken words." } });
+  const parts = geminiCalls[0].body.contents[0].parts, audio = Buffer.from(parts[0].inlineData.data, "base64");
+  assert.equal(parts[0].inlineData.mimeType, "audio/wav");
+  assert.equal(audio.subarray(0, 4).toString() + audio.subarray(8, 12).toString(), "RIFFWAVE");
+  assert.equal(audio.readUInt32LE(24), 24_000);
+  // An odd trailing byte is half a sample: dropped, so the header's length matches the data.
+  assert.equal(audio.readUInt32LE(40), SECOND);
+  assert.equal(audio.length, 44 + SECOND);
+});
+
+test("transcribe: too little audio answers empty without Gemini; too much is refused; no key 503; a slow model 504", async () => {
+  assert.deepEqual((await transcribe(tone(4000))).body, { text: "" });
+  // Silence and a faint hum never reach the model: it would write words nobody said.
+  assert.deepEqual((await transcribe(Buffer.alloc(SECOND * 3))).body, { text: "" });
+  assert.deepEqual((await transcribe(tone(SECOND * 3, 0.002))).body, { text: "" });
+  assert.deepEqual((await transcribe(tone(SECOND * 3, 0.2, true))).body, { text: "" }, "a loud steady hum is not a voice");
+  const heard = voicedSeconds(tone(SECOND));
+  assert.ok(heard > 0.4 && heard < 0.6, String(heard)); // the tone is on for half of each quarter second
+  const big = await transcribe(Buffer.alloc(SECOND * 15 + 2)).catch((e) => ({ status: e.cause?.code }));
+  assert.ok([413, "ECONNRESET", "EPIPE", "UND_ERR_SOCKET"].includes(big.status), String(big.status));
+  assert.equal(geminiCalls.length, 0);
+  // Loud noise does reach the model; when it says nobody spoke, whatever text it wrote is dropped.
+  fakes.transcribe = () => ({ json: { speech: false, text: "Sample words nobody said." } });
+  assert.deepEqual((await transcribe(tone(SECOND))).body, { text: "" });
+  delete process.env.GEMINI_API_KEY;
+  assert.equal((await transcribe(tone(SECOND))).status, 503);
+  process.env.GEMINI_API_KEY = GEMINI_KEY;
+  process.env.LIVE_TRANSCRIBE_TIMEOUT_MS = "50";
+  fakes.transcribe = () => ({ json: { speech: true, text: "late" }, delay: 300 });
+  try { assert.equal((await transcribe(tone(SECOND))).body.error.code, "timeout"); } finally { delete process.env.LIVE_TRANSCRIBE_TIMEOUT_MS; }
 });

@@ -13,7 +13,7 @@ export interface Finding {
   /** The manifest's label; never a name of our own. */
   label: string;
   kind: "damaged" | "important";
-  /** The doctor's own words for it ("partial tear"), when the transcript route gave them. */
+  /** The doctor's own words for it ("complete tear"), when the transcript route gave them. */
   note: string;
 }
 
@@ -28,12 +28,20 @@ export interface Visit {
 
 export const EMPTY_VISIT: Visit = { bubbles: [], findings: [], facts: [], asked: [] };
 
+/** Two lists of findings as one: a structure both name appears once, with the later list's word on it. */
+export function mergeFindings(first: readonly Finding[], later: readonly Finding[]): Finding[] {
+  const out = first.filter((f) => !later.some((l) => l.id === f.id));
+  return [...out, ...later];
+}
+
 /**
- * The name the server keeps a visit under. Whoever knows it can ask about that visit, so it is drawn from
- * the browser's secure random source and never from the patient's data.
+ * When each sentence of a sample visit is spoken after Play is pressed, and when the playback is over.
+ * Every sentence is in it exactly once: a sample plays through one time and stops.
  */
-export function newVisitId(): string {
-  return `v-${Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("")}`;
+export function samplePlan(script: readonly { at: number; text: string }[], pace: number): { lines: { at: number; text: string; afterMs: number }[]; endMs: number } {
+  const lines = script.map((l) => ({ ...l, afterMs: Math.round(l.at * 1000 * pace) }));
+  const last = lines.length ? lines[lines.length - 1].at : 0;
+  return { lines, endMs: Math.round((last + 3) * 1000 * pace) };
 }
 
 export const transcriptOf = (bubbles: readonly Bubble[]) => bubbles.map((b) => b.text).join(" ");
@@ -41,29 +49,26 @@ export const transcriptOf = (bubbles: readonly Bubble[]) => bubbles.map((b) => b
 export const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 
 /**
- * The structures the transcript names, by the plain rules of body3d/findings.js (no model, no network):
- * "torn", "ruptured"... mark the problem itself, anything else named is a part worth pointing at.
- * `notes` are the doctor's own short words per structure, when the transcript route supplied them.
+ * The structures the transcript names. The plain rules of body3d/findings.js answer at once (no model, no
+ * network): "torn", "ruptured"... mark the problem itself, anything else named is a part worth pointing
+ * at. When the transcript route has answered, its marks have the last word: its kind, its short note, and
+ * any structure the rules missed. Ids outside the knee pack's manifest are dropped, and every label is the
+ * manifest's own.
  */
-export function findingsOf(transcript: string, notes: Readonly<Record<string, string>> = {}): Finding[] {
-  return findingsFromText(transcript, KNEE_IDS).map((f) => ({
+export function findingsOf(transcript: string, route: readonly { id: string; kind: Finding["kind"]; note: string }[] = []): Finding[] {
+  const out: Finding[] = findingsFromText(transcript, KNEE_IDS).map((f) => ({
     id: f.id,
     label: partOf("knee", f.id)?.label ?? f.id,
     kind: f.kind === "damaged" ? "damaged" : "important",
-    note: notes[f.id] ?? "",
+    note: "",
   }));
-}
-
-/** What the doctor did to a structure with the marking tool: marked it, or took a mark away. */
-export type ManualMark = "damaged" | "important" | "none";
-
-/** Marks from the transcript and marks set by hand are one list; the doctor's hand has the last word. */
-export function withManual(found: readonly Finding[], manual: Readonly<Record<string, ManualMark>>): Finding[] {
-  const out = found.filter((f) => manual[f.id] !== "none").map((f) => (manual[f.id] ? { ...f, kind: manual[f.id] as Finding["kind"] } : f));
-  for (const [id, kind] of Object.entries(manual)) {
-    if (kind === "none" || out.some((f) => f.id === id)) continue;
-    const part = partOf("knee", id);
-    if (part) out.push({ id, label: part.label, kind, note: "Marked by the doctor" });
+  for (const m of route) {
+    const part = partOf("knee", m.id);
+    if (!part) continue;
+    const at = out.findIndex((f) => f.id === m.id);
+    const merged: Finding = { id: m.id, label: part.label, kind: m.kind, note: m.note };
+    if (at >= 0) out[at] = merged;
+    else out.push(merged);
   }
   return out;
 }
@@ -71,7 +76,7 @@ export function withManual(found: readonly Finding[], manual: Readonly<Record<st
 const STOP = new Set(["what", "when", "where", "which", "will", "with", "does", "have", "this", "that", "from", "your", "about", "need", "should", "could", "would", "long", "until", "again", "itself", "myself", "them", "they", "there", "then", "than", "into", "more"]);
 
 /**
- * A stand-in for POST /api/live/answer when it does not answer: it answers only with the doctor's own
+ * A stand-in for POST /api/live/answer until that route exists: it answers only with the doctor's own
  * sentences from this visit. When none fits, it says so and sends the question to the next visit.
  */
 export function sampleAnswer(question: string, visit: Visit): Asked {

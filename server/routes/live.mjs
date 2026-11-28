@@ -4,6 +4,7 @@
 //   ->  { region, pack, marks: [{ id, label, kind, note }], segments: [{ text, ids }], facts: [{ head, body }], context: [id], source }
 //   source is "gemini", or "sample" when no Gemini key is set: then plain word rules pick the structures.
 // POST /api/live/answer  { visitId, question, partId, level, language }  ->  { head, body, partId, askDoctor, sources }
+// POST /api/live/transcribe  body: raw 16-bit mono PCM at 24 kHz, one phrase  ->  { text }
 // POST /api/live/translate  { visitId, text, from, to }  ->  { text, machine: true }
 // POST /api/live/summary  { visitId, level, language }  ->  { have, next, watch, sections: [{ from, to, title, said, partIds }] }
 import { readFileSync } from "node:fs";
@@ -21,7 +22,8 @@ const llmMs = () => Number(process.env.LIVE_LLM_TIMEOUT_MS) || 30_000;
 const ANATOMY = path.join(ROOT, "frontend", "public", "anatomy");
 const manifest = (name) => JSON.parse(readFileSync(path.join(ANATOMY, `${name}.manifest.json`), "utf8"));
 const KNEE_PARTS = manifest("knee").map((p) => ({ id: p.id, label: p.label }));
-const BODY_IDS = new Set(manifest("body").map((p) => p.id));
+const BODY = manifest("body");
+const BODY_IDS = new Set(BODY.map((p) => p.id));
 // LUMBAR_IDS runs vertebra, disc, vertebra, disc ... sacrum. The body pack names a disc after the vertebra above it,
 // which no patient would recognise, so the label says the level the way a doctor does.
 const LUMBAR_PARTS = LUMBAR_IDS.filter((id) => BODY_IDS.has(id)).map((id) => {
@@ -35,6 +37,23 @@ const REGIONS = {
   "left-knee": KNEE, "right-knee": KNEE,
   "lumbar-spine": { pack: "body", name: "lumbar spine", parts: LUMBAR_PARTS, context: LUMBAR_PARTS.map((p) => p.id) },
 };
+
+// The whole body (D-026): every structure of the body pack, for anything that is not the knee or the lumbar spine.
+// The knee keeps its own pack because only that one has the ligaments, menisci and cartilage.
+const BODY_PARTS = BODY.map((p) => ({ id: p.id, label: p.label }));
+const BODY_BY_ID = new Map(BODY.map((p) => [p.id, p]));
+const BONES = BODY.filter((p) => p.group === "skeletal");
+// The bones around the marks, shown faded so the patient sees where in the body the marks are.
+// Coordinates are metres on a standing body; the box around the marks grows by half its size, at least 6 cm.
+export function bonesNear(ids) {
+  const hit = ids.map((id) => BODY_BY_ID.get(id)).filter(Boolean);
+  if (!hit.length) return [];
+  const lo = [0, 1, 2].map((k) => Math.min(...hit.map((p) => p.bbox[0][k]))), hi = [0, 1, 2].map((k) => Math.max(...hit.map((p) => p.bbox[1][k])));
+  const pad = [0, 1, 2].map((k) => Math.max(0.06, (hi[k] - lo[k]) / 2));
+  const inside = (p) => [0, 1, 2].every((k) => p.centroid[k] >= lo[k] - pad[k] && p.centroid[k] <= hi[k] + pad[k]);
+  const mid = [0, 1, 2].map((k) => (lo[k] + hi[k]) / 2), far = (p) => Math.hypot(...[0, 1, 2].map((k) => p.centroid[k] - mid[k]));
+  return BONES.filter((p) => inside(p) && !ids.includes(p.id)).sort((a, b) => far(a) - far(b)).slice(0, 30).map((p) => p.id);
+}
 
 const LEVELS = ["kid", "adult", "senior"];
 const KINDS = ["damaged", "important"];
@@ -83,6 +102,7 @@ Return JSON with:
 - onTopic: true only if the text talks about this region of the body. Otherwise false, and leave every list empty.
 - marks: only structures from "parts" that the text says are damaged or abnormal ("damaged"), or that the doctor points out as important to the problem without calling them damaged ("important").
   Never list a structure the text calls normal, intact, healthy or not torn, nor one the text does not mention. One mark per structure.
+  The speaker may be the doctor or the patient and may use everyday or slang words: a part called "cooked", "shot", "wrecked", "blown" or "done" is damaged.
   id: the id from "parts" that is that structure. If no part is that structure, leave it out; a part that is merely near it is not a match.
   note: at most 80 characters, in the output language, at the reading level, saying only what the text says about it.
 - segments: the sentences of the text that name a structure from "parts", in the order they are spoken.
@@ -94,14 +114,23 @@ Return JSON with:
 
 // No maxItems: measured on 28 Nov, Gemini answers 400 "too many states" when an array limit meets the 48-id enum.
 // cleanPrompt caps the lists instead.
+// For the whole body the 2,126 ids go into the request as text and the schema leaves id open: an enum that long is
+// refused. cleanPrompt drops whatever is not an id of the pack, as for the regions.
+const BODY_SYSTEM = `
+Here "parts" is a plain list of ids, one structure each; the id is its anatomical name. Copy an id exactly.
+A group name the doctor uses (a muscle group, "the forearm bones") means each member structure that is in "parts".
+Ids say "left" or "right" where the body has two. When the text does not say which side, use the right one.
+When the text says a joint or body area is hurt without naming a structure in it ("my shoulder", "the wrist"), mark the bones that form that joint as "important", so the model can show where it is; never mark them "damaged" on that alone.
+If the text names no structure or area of the body, onTopic is false.`;
+
 const promptSchema = (ids) => ({
   type: "object",
   properties: {
     onTopic: { type: "boolean" },
     marks: { type: "array", items: { type: "object", properties: {
-      id: { type: "string", enum: ids }, kind: { type: "string", enum: KINDS }, note: { type: "string" } }, required: ["id", "kind", "note"] } },
+      id: ids ? { type: "string", enum: ids } : { type: "string" }, kind: { type: "string", enum: KINDS }, note: { type: "string" } }, required: ["id", "kind", "note"] } },
     segments: { type: "array", items: { type: "object", properties: {
-      text: { type: "string" }, ids: { type: "array", items: { type: "string", enum: ids } } }, required: ["text", "ids"] } },
+      text: { type: "string" }, ids: { type: "array", items: ids ? { type: "string", enum: ids } : { type: "string" } } }, required: ["text", "ids"] } },
     facts: { type: "array", items: { type: "object", properties: {
       head: { type: "string" }, body: { type: "string" } }, required: ["head", "body"] } },
   },
@@ -187,24 +216,44 @@ async function livePrompt(req, res) {
   if (b.transcript != null && typeof b.transcript !== "string") return bad(res, "transcript must be a string.");
   const text = (b.transcript || "").trim() || segments.map((x) => x.text).join(" ");
   if (!text || text.length > 8000) return bad(res, "transcript must be 1 to 8000 characters.");
-  if (b.region != null && b.region !== "" && !Object.hasOwn(REGIONS, b.region)) return bad(res, "region must be left-knee, right-knee or lumbar-spine.");
+  if (b.region != null && b.region !== "" && b.region !== "body" && !Object.hasOwn(REGIONS, b.region)) return bad(res, "region must be left-knee, right-knee, lumbar-spine or body.");
   const source = hasGemini() ? "gemini" : "sample";
-  // The MRI intake normally says the region. Without it, only the transcript's own words can: no guess (R3).
+  // The MRI intake normally says the region. Without it, the transcript's own words pick the knee or the lumbar
+  // spine, the two regions with their own rules; anything else is looked up on the whole body.
   const named = b.region ? null : partFromReport(text);
-  const region = b.region || (named === "knee" ? `${kneeSide(text)}-knee` : named);
-  if (!region) return send(res, 200, { region: null, pack: null, marks: [], segments: [], facts: [], context: [], source });
-  const info = REGIONS[region];
-  try {
+  const region = b.region || (named === "knee" ? `${kneeSide(text)}-knee` : named) || "body";
+  const style = `\nOutput language: ${language}. Reading level: ${LEVEL_STYLE[level]}.`;
+  const wholeBody = async () => {
+    // Without a key there are no word rules for the whole body, so nothing is marked rather than guessed (R3).
     const answer = hasGemini()
-      ? cleanPrompt(await generateJson({
-          system: PROMPT_SYSTEM + `\nOutput language: ${language}. Reading level: ${LEVEL_STYLE[level]}.`,
-          user: JSON.stringify({ region: info.name, parts: info.parts, text }),
-          schema: promptSchema(info.parts.map((x) => x.id)),
-          timeoutMs: llmMs(),
-        }), info.parts, text)
-      : sampleAnswer(info, text);
-    remember(visitId, { region, text, segments, level, language, parts: info.parts, marks: answer.marks, facts: answer.facts });
-    return send(res, 200, { region, pack: info.pack, ...answer, context: info.context, source });
+      ? cleanPrompt(await generateJson({ system: PROMPT_SYSTEM + BODY_SYSTEM + style, user: JSON.stringify({ region: "whole body", parts: BODY_PARTS.map((x) => x.id), text }),
+          schema: promptSchema(null), timeoutMs: llmMs() }), BODY_PARTS, text)
+      : { marks: [], segments: [], facts: [] };
+    const context = bonesNear(answer.marks.map((m) => m.id));
+    // The answer and summary routes offer the model this visit's structures as an enum, so they get the few
+    // this visit is about, not the whole pack.
+    const about = new Set([...answer.marks.map((m) => m.id), ...answer.segments.flatMap((x) => x.ids), ...context]);
+    return { region: "body", pack: "body", answer, context, parts: BODY_PARTS.filter((x) => about.has(x.id)) };
+  };
+  try {
+    let out;
+    if (region === "body") out = await wholeBody();
+    else {
+      const info = REGIONS[region];
+      const answer = hasGemini()
+        ? cleanPrompt(await generateJson({ system: PROMPT_SYSTEM + style, user: JSON.stringify({ region: info.name, parts: info.parts, text }),
+            schema: promptSchema(info.parts.map((x) => x.id)), timeoutMs: llmMs() }), info.parts, text)
+        : sampleAnswer(info, text);
+      out = { region, pack: info.pack, answer, context: info.context, parts: info.parts };
+      // The visit is filed under one region, but a doctor also talks about the rest of the patient. When nothing
+      // said points into that region, the same words are looked up on the whole body.
+      if (hasGemini() && !answer.marks.length && !answer.segments.length) {
+        const wider = await wholeBody();
+        if (wider.answer.marks.length) out = wider;
+      }
+    }
+    remember(visitId, { region: out.region, text, segments, level, language, parts: out.parts, marks: out.answer.marks, facts: out.answer.facts });
+    return send(res, 200, { region: out.region, pack: out.pack, ...out.answer, context: out.context, source });
   } catch (e) { return fail(res, e); }
 }
 
@@ -251,6 +300,65 @@ async function liveAnswer(req, res) {
     // anything else the model made up steers nowhere.
     const partId = ids.has(out.partId) ? out.partId : out.partId === "none" ? looking : null;
     return send(res, 200, { head, body: text, partId, askDoctor: out.askDoctor === true, sources: [] });
+  } catch (e) { return fail(res, e); }
+}
+
+// ---- Transcribe step ----
+
+// The live transcript is heard by Gemini (D-024): one spoken phrase in, its words out.
+// No example terms and no earlier transcript in here: with "L4-L5" as a spelling example, noise came back as
+// "L3-L4", and with the previous sentence given, as its continuation (28 Nov).
+const TRANSCRIBE_SYSTEM = `You transcribe one short piece of audio from a doctor's visit.
+First decide "speech": true only if a person clearly speaks words in the audio. Noise, hum, breathing, music or silence is false, and then "text" is empty.
+If there is speech, "text" is exactly the words spoken, in the language they are spoken in, with normal punctuation and anatomical terms spelled the standard way.
+Never write a word you did not hear. Add nothing, explain nothing, translate nothing.`;
+const transcribeMs = () => Number(process.env.LIVE_TRANSCRIBE_TIMEOUT_MS) || 15_000;
+const PCM_RATE = 24_000;
+const MAX_PCM = PCM_RATE * 2 * 15; // 15 s of 16-bit mono per phrase, the limit the live page cuts phrases to
+function readBytes(req, limit) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on("data", (c) => { size += c.length; if (size > limit) { reject(new Error("too large")); req.destroy(); } else chunks.push(c); });
+    req.on("end", () => resolve(Buffer.concat(chunks)));
+    req.on("error", reject);
+  });
+}
+// Gemini reads audio as a file with a header, not as bare samples.
+function wav(pcm) {
+  const h = Buffer.alloc(44);
+  h.write("RIFF", 0); h.writeUInt32LE(36 + pcm.length, 4); h.write("WAVEfmt ", 8); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22);
+  h.writeUInt32LE(PCM_RATE, 24); h.writeUInt32LE(PCM_RATE * 2, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write("data", 36); h.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([h, pcm]);
+}
+
+// Seconds of the phrase that sound like a voice: 20 ms frames well above both a fixed level and the phrase's own
+// quiet floor. A voice rises and falls; a steady hiss never clears three times its own floor.
+// Measured on 28 Nov: Gemini wrote "Bonjour monsieur." for three seconds of silence and "100" for steady noise,
+// so audio with no voice in it must never reach the model (R3).
+const FRAME = PCM_RATE * 0.02, VOICE_RMS = 0.01 * 32768;
+export function voicedSeconds(pcm) {
+  const rms = [];
+  for (let at = 0; at + FRAME * 2 <= pcm.length; at += FRAME * 2) {
+    let sum = 0;
+    for (let i = 0; i < FRAME; i++) { const v = pcm.readInt16LE(at + i * 2); sum += v * v; }
+    rms.push(Math.sqrt(sum / FRAME));
+  }
+  if (!rms.length) return 0;
+  const floor = [...rms].sort((a, b) => a - b)[Math.floor(rms.length * 0.1)];
+  const level = Math.max(VOICE_RMS, floor * 3);
+  return rms.filter((x) => x > level).length * 0.02;
+}
+
+async function liveTranscribe(req, res) {
+  let pcm;
+  try { pcm = await readBytes(req, MAX_PCM); } catch { return send(res, 413, { error: { code: "too_large", message: "Send at most 15 seconds of audio." } }); }
+  if (pcm.length % 2) pcm = pcm.subarray(0, pcm.length - 1);
+  if (voicedSeconds(pcm) < 0.2) return send(res, 200, { text: "" }); // nothing loud enough to be a word
+  if (!hasGemini()) return send(res, 503, { error: { code: "no_key", message: "GEMINI_API_KEY is not set on the server." } });
+  try {
+    const out = await generateJson({ system: TRANSCRIBE_SYSTEM, user: "Transcribe this audio.", images: [{ mime: "audio/wav", data: wav(pcm).toString("base64") }],
+      schema: { type: "object", properties: { speech: { type: "boolean" }, text: { type: "string" } }, required: ["speech", "text"] }, timeoutMs: transcribeMs() });
+    return send(res, 200, { text: out.speech === true ? str(out.text, 2000) : "" });
   } catch (e) { return fail(res, e); }
 }
 
@@ -345,5 +453,5 @@ async function liveSummary(req, res) {
 export const _resetForTests = () => { visits.clear(); translations.clear(); };
 
 export const routes = { "POST /api/live/prompt": livePrompt, "POST /api/live/answer": liveAnswer, "POST /api/live/translate": liveTranslate,
-  "POST /api/live/summary": liveSummary };
+  "POST /api/live/summary": liveSummary, "POST /api/live/transcribe": liveTranscribe };
 export const health = () => ({ gemini: Boolean(hasGemini() && process.env.GEMINI_MODEL) });

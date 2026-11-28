@@ -1,0 +1,27 @@
+/* The knee drawing as a sheet of paper on the stage, with the doctor's ink on top (docs/FRONTEND.md 3.2 step 5). */
+.board {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+/* Both layers are absolute and share one viewBox, so the ink lands exactly where the pen was. */
+.drawing, .ink { position: absolute; inset: 0; width: 100%; height: 100%; }
+.drawing :global(svg) { position: absolute; inset: 0; width: 100%; height: 100%; }
+.drawing :global(svg [data-role="background"]) { fill: transparent; }
+
+.ink {
+  cursor: crosshair;
+  touch-action: none;
+  fill: none;
+  stroke: var(--mark-damaged);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* CSS beats the drawing's own colours, so a marked part takes the mark colour; black outlines stay. */
+.drawing :global([data-part]) { transition: filter var(--duration-base) var(--ease); }
+.drawing :global([data-mark="damaged"] [data-paint="fill"]) { fill: var(--mark-damaged); }
+.drawing :global([data-mark="damaged"] [data-paint="stroke"]) { stroke: var(--mark-damaged); }
+.drawing :global([data-mark="damaged"]) { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--mark-damaged) 45%, transparent)); }

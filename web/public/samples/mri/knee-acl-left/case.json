@@ -1,0 +1,22 @@
+{
+ "id": "knee-acl-left",
+ "title": "Left knee, ACL rupture (case report figure)",
+ "images": [
+  "slice-1.png",
+  "slice-2.png",
+  "slice-3.png",
+  "slice-4.png"
+ ],
+ "planes": [
+  "sagittal",
+  "sagittal",
+  "coronal",
+  "coronal"
+ ],
+ "report": "MRI left knee. Full-thickness rupture of the anterior cruciate ligament.",
+ "sample": true,
+ "reportNote": "Sample report text: shortened by us from the case report's description of the left knee, not written by a radiologist. It leaves out the other injuries in that knee. Not medical advice (R3).",
+ "credit": "Shahare P, Dwidmuthe S, Das D, Reddy H. \"A Unique Presentation of Bilateral Posterolateral Corner Injury With Right Posterior Cruciate Ligament and Left Anterior Cruciate Ligament Tears\", Cureus 2026, https://doi.org/10.7759/cureus.106046, Figure 3, CC BY 4.0. Cropped into four panels; the red marks are the authors'.",
+ "licence": "CC-BY-4.0",
+ "licenceUrl": "https://creativecommons.org/licenses/by/4.0/"
+}

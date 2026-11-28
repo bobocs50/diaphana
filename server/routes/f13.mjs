@@ -1,6 +1,10 @@
 // F13 drawings. Lane: F13 to 3D (docs/LANES.md).
-// POST /api/diagram  { request, labels?, language?, photo?, referenceUrl? }  ->  { svg, seconds, photo? }
+// GET  /api/diagram/sample?file=f13_knee_front_view.svg  ->  a saved F13 drawing, for the stage when the venue wifi drops
+// POST /api/diagram  { request, labels?, language?, photo? }  ->  { svg, seconds, photo? }
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { send, readJson } from "../lib/http.mjs";
+import { ROOT } from "../lib/env.mjs";
 
 const F13_URL = "https://ls-espresso-openai-yezmxbhcwq-ew.a.run.app/v1/chat/completions";
 const f13Key = () => process.env.F13_API_KEY || process.env.ESPRESSO_API_KEY;
@@ -15,13 +19,6 @@ async function diagram(req, res) {
   if (body.labels === true) payload.labels = true;
   if (body.photo === true) payload.photo = true;
   if (typeof body.language === "string" && /^[A-Za-z-]{2,8}$/.test(body.language)) payload.language = body.language;
-  // Doctors paste a link to the textbook diagram they already use; F13 gets it as a style reference
-  if (typeof body.referenceUrl === "string" && body.referenceUrl) {
-    try {
-      const ref = await fetch(body.referenceUrl, { signal: AbortSignal.timeout(10_000) });
-      payload.messages.unshift({ role: "system", content: `Reference diagram:\n${(await ref.text()).slice(0, 20_000)}` });
-    } catch { /* draw without a reference */ }
-  }
   const started = Date.now();
   try {
     const r = await fetch(F13_URL, {
@@ -41,5 +38,12 @@ async function diagram(req, res) {
   }
 }
 
-export const routes = { "POST /api/diagram": diagram };
+const SAMPLES = path.join(ROOT, "backend", "tests", "fixtures");
+async function sample(req, res) {
+  const file = new URL(req.url, "http://localhost").searchParams.get("file") || "f13_knee_front_view.svg";
+  try { send(res, 200, await readFile(path.join(SAMPLES, file)), "image/svg+xml"); }
+  catch { send(res, 404, { error: { code: "not_found", message: "No saved drawing with that name." } }); }
+}
+
+export const routes = { "POST /api/diagram": diagram, "GET /api/diagram/sample": sample };
 export const health = () => ({ f13: Boolean(f13Key()) });

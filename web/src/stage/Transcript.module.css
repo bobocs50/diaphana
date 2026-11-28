@@ -1,4 +1,4 @@
-/* The live transcript: a narrow chat at the bottom left, newest line last, its controls right under it. */
+/* The live transcript: a narrow, quiet chat on the right, newest line last, its controls right under it. */
 
 /* A registered length, so the fade at the top can ease in instead of snapping on */
 @property --transcript-fade {
@@ -9,39 +9,39 @@
 
 .transcript {
   display: flex; flex-direction: column; gap: var(--space-3);
-  flex: none; min-height: 0; max-height: 46%;
+  flex: 1; min-height: 0; max-height: 100%;
   pointer-events: auto;
 }
 .transcript p { margin: 0; }
 
 .log {
-  display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2);
+  display: flex; flex-direction: column;
   flex: 1; min-height: 0;
-  overflow-y: auto; scrollbar-width: none; scroll-behavior: smooth; overscroll-behavior: contain;
-  /* Older lines fade out at the top, but only once there is something scrolled away up there */
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--transcript-fade));
-  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--transcript-fade));
-  transition: --transcript-fade var(--duration-base) var(--ease);
+  overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain;
+  /* Older lines dissolve into the field as they scroll up: a long soft fade, never a cut edge. It only
+     shows once there is something scrolled away up there. */
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, rgba(0, 0, 0, .2) calc(var(--transcript-fade) * .35), rgba(0, 0, 0, .65) calc(var(--transcript-fade) * .7), #000 var(--transcript-fade));
+  mask-image: linear-gradient(to bottom, transparent 0, rgba(0, 0, 0, .2) calc(var(--transcript-fade) * .35), rgba(0, 0, 0, .65) calc(var(--transcript-fade) * .7), #000 var(--transcript-fade));
+  transition: --transcript-fade var(--duration-slow) var(--ease);
 }
-.log[data-faded="true"] { --transcript-fade: 44px; }
-/* Short transcripts sit at the bottom of the column, next to the controls */
-.log > :first-child { margin-top: auto; }
+.log[data-faded="true"] { --transcript-fade: 64px; }
+/* Short transcripts sit at the bottom of the column, next to the controls. Every line is as wide as the column. */
+.lines { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-2); margin-top: auto; transition: transform 560ms var(--ease-enter); }
 
 .line {
-  max-width: 100%; padding: var(--space-2) var(--space-3);
-  /* The small corner points at who is speaking: the doctor, on the left */
-  border-radius: var(--radius) var(--radius) var(--radius) var(--space-1);
-  background: rgba(255, 255, 255, .14);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .2);
-  font-size: var(--text-body); line-height: 1.45;
-  opacity: .64;
-  transform-origin: left bottom;
-  animation: arrive var(--duration-slow) var(--ease-enter) both;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, .1);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14);
+  font-size: var(--text-label); line-height: 1.5;
+  opacity: .6;
+  animation: arrive 560ms var(--ease-enter) both;
   transition: opacity var(--duration-slow) var(--ease);
 }
 /* The sentence being read is the bright one */
 .line:last-child { opacity: 1; }
-@keyframes arrive { from { opacity: 0; transform: translateY(8px) scale(.97); } }
+/* A new line fades in and rises a few pixels; nothing scales, nothing bounces */
+@keyframes arrive { from { opacity: 0; transform: translateY(7px); } }
 
 .label {
   display: block; margin-bottom: 2px;
@@ -49,13 +49,20 @@
   letter-spacing: var(--eyebrow-tracking); text-transform: uppercase;
   color: var(--ink-80); font-variant-numeric: tabular-nums;
 }
+/* A structure the doctor marked on the drawing while saying this line */
+.mark {
+  display: flex; align-items: center; gap: 6px; margin-top: var(--space-1);
+  font-family: var(--font-mono); font-size: 10px; font-weight: var(--weight-medium);
+  letter-spacing: var(--eyebrow-tracking); text-transform: uppercase; color: var(--ink);
+}
+.markDot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--mark-damaged); }
 .hint { font-size: var(--text-label); line-height: 1.45; color: var(--ink-80); }
 
-.controls { display: flex; align-items: center; gap: var(--space-2); flex: none; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); flex: none; }
 /* Two classes, so the compact size wins over the kit pill whatever order the stylesheets load in */
 .controls .control { height: 32px; padding: 0 14px; font-size: 13px; }
 .timer {
-  display: inline-flex; align-items: center; gap: 6px; margin-left: auto;
+  display: inline-flex; align-items: center; gap: 6px; margin-right: auto;
   font-family: var(--font-mono); font-size: var(--text-mono); font-weight: var(--weight-medium);
   letter-spacing: var(--eyebrow-tracking);
   color: var(--ink-80); font-variant-numeric: tabular-nums;
@@ -68,7 +75,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .log { scroll-behavior: auto; }
+  .lines { transition: none; }
+  /* The fade stays; the rise goes */
+  .line { animation-name: appear; }
+  @keyframes appear { from { opacity: 0; } }
   /* A near-zero duration would strobe a looping animation, so it is off altogether */
   .liveDot { animation: none; }
 }

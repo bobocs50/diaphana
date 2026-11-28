@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { summaryFor, type VisitInput } from "./api";
+import { summaryFor, type VisitSaid } from "./api";
 import type { Summary } from "./slides";
 
 /** The model may take its time; past this the report stops waiting and shows what it already has. */
@@ -9,7 +9,7 @@ const WAIT_MS = 30_000;
  * The visit's summary, asked for once per transcript while the report is open. `loading` is true until
  * the server has answered or given up; `summary` is null when there is none to show.
  */
-export function useSummary(active: boolean, visit: VisitInput): { loading: boolean; summary: Summary | null } {
+export function useSummary(active: boolean, visit: VisitSaid): { loading: boolean; summary: Summary | null } {
   const key = `${visit.visitId}\n${visit.transcript}`;
   const [done, setDone] = useState<{ key: string; summary: Summary | null } | null>(null);
   const wanted = active && visit.transcript !== "";

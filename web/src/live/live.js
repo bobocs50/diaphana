@@ -5,7 +5,7 @@
   var ta = $("#transcript"), interim = $("#interim"), lastSent = "", busy = false, again = false;
   // One visit per page load, so /api/live/answer and /api/live/summary can be tried on what was said here.
   var VISIT = "live-" + Date.now().toString(36);
-  var REGION_NAMES = { "left-knee": "Left knee", "right-knee": "Right knee", "lumbar-spine": "Lumbar spine" };
+  var REGION_NAMES = { "left-knee": "Left knee", "right-knee": "Right knee", "lumbar-spine": "Lumbar spine", "body": "Whole body" };
   // ?region=left-knee carries over what the MRI intake found.
   var want = new URLSearchParams(location.search).get("region");
   if (REGION_NAMES[want]) $("#region").value = want;
@@ -13,26 +13,38 @@
   // Sample scripts written for this page, not a real visit.
   var SCRIPTS = {
     knee: "Hello, thanks for coming in. So I have looked at your MRI. Your left knee has a partial tear of the anterior cruciate ligament, the ACL. That is the band inside the knee that keeps the shin bone from sliding forward. The menisci look fine.",
+    shoulder: "Hello, I have looked at the MRI of your right shoulder. The supraspinatus, one of the rotator cuff muscles, has a full tear. The other muscles of the rotator cuff look fine.",
     spine: "Hello, I have looked at the MRI of your lower back. The bones themselves are fine. The disc between L4 and L5 is herniated, it has slipped out a little and presses on a nerve. The disc below it, L5-S1, looks normal.",
   };
 
-  // ---- speech to text: Gradium when the server has its key, otherwise the browser's own recognition (Chrome)
-  var SR = window.SpeechRecognition || window.webkitSpeechRecognition, rec = null, listening = false, useGradium = false;
+  // ---- speech to text: Gemini hears the live transcript (D-024); Gradium and the browser's own recognition stay as fallbacks
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition, rec = null, listening = false;
   var health = fetch("/api/health").then(function (r) { return r.json(); }).catch(function () { return {}; });
+  // The other engines stay selectable as fallbacks for the stage: ?stt=browser or ?stt=gradium starts on that one.
+  var sttPick = $("#stt"), wantStt = new URLSearchParams(location.search).get("stt");
+  function sttNote() {
+    $("#micBtn").disabled = !sttPick.value;
+    $("#micNote").textContent = sttPick.value === "gemini" ? "Speech recognition: Gemini, a phrase at a time."
+      : sttPick.value === "gradium" ? "Speech recognition: Gradium, a phrase at a time."
+      : sttPick.value ? "Speech recognition: the browser's own (Chrome sends the audio to Google)."
+      : "No speech recognition here: add a Gemini key, open the page in Chrome, or type.";
+  }
   health.then(function (h) {
-    useGradium = !!h.gradium && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
-    if (useGradium) { $("#micNote").textContent = "Speech recognition: Gradium."; return; }
-    if (!SR) { $("#micBtn").disabled = true; $("#micNote").textContent = "No speech recognition here: open the page in Chrome, add a Gradium key, or type."; }
-    else $("#micNote").textContent = "Speech recognition: the browser's own (Chrome sends the audio to Google).";
+    var mic = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia), can = { gemini: !!h.gemini && mic, gradium: !!h.gradium && mic, browser: !!SR };
+    Array.prototype.forEach.call(sttPick.options, function (o) { o.disabled = !can[o.value]; });
+    sttPick.value = can[wantStt] ? wantStt : can.gemini ? "gemini" : can.browser ? "browser" : can.gradium ? "gradium" : "";
+    sttNote();
   });
+  sttPick.addEventListener("change", function () { if (listening) stopMic(); sttNote(); });
   function setListening(on) {
     listening = on; $("#micBtn").textContent = on ? "Stop listening" : "Start listening"; $("#micBtn").className = on ? "rec" : "primary";
     if (!on) interim.textContent = "";
   }
-  function addFinal(text) { if (!text) return; ta.value = (ta.value + " " + text.trim()).trim(); maybeDraw(); }
+  // A spoken phrase points at once: waiting for two full stops would wait on punctuation the recogniser may not write.
+  function addFinal(text) { if (!text) return; ta.value = (ta.value + " " + text.trim()).trim(); draw(); }
   $("#micBtn").addEventListener("click", function () {
     if (listening) { stopMic(); return; }
-    if (useGradium) startGradium(); else startBrowser();
+    if (sttPick.value === "browser") startBrowser(); else startPhrases(PHRASE[sttPick.value]);
   });
   var stopMic = function () {};
 
@@ -52,10 +64,15 @@
     rec.start(); setListening(true);
   }
 
-  // Gradium: record 24 kHz mono PCM, cut it at pauses, send each phrase to /api/transcribe in order.
-  function startGradium() {
+  // Gemini and Gradium: record 24 kHz mono PCM, cut it at pauses, send each phrase to the server in order.
+  var PHRASE = {
+    gemini: { name: "Gemini", url: function () { return "/api/live/transcribe"; } },
+    gradium: { name: "Gradium", url: function () { return "/api/transcribe"; } },
+  };
+  function startPhrases(engine) {
     navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } }).then(function (stream) {
-      var ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+      // the device's own rate, not 24 kHz: Firefox cannot connect a microphone to a context of another rate
+      var ctx = new (window.AudioContext || window.webkitAudioContext)();
       var src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(4096, 1, 1);
       var rate = ctx.sampleRate, chunks = [], voiced = 0, silent = 0, floor = 0.004, queue = Promise.resolve();
       function flush() {
@@ -66,9 +83,9 @@
         var body = rate === 24000 ? pcm.buffer : resample(pcm, rate, 24000).buffer;
         interim.textContent = "Transcribing";
         queue = queue.then(function () {
-          return fetch("/api/transcribe", { method: "POST", headers: { "Content-Type": "audio/pcm" }, body: body })
-            .then(function (r) { return r.json(); }).then(function (j) { if (j.text) addFinal(j.text); else if (j.error) showErr(j.error.message); })
-            .catch(function () { showErr("Gradium could not be reached."); })
+          return fetch(engine.url(), { method: "POST", headers: { "Content-Type": "audio/pcm" }, body: body })
+            .then(function (r) { return r.json(); }).then(function (j) { if (j.text) { showErr(""); addFinal(j.text); } else showErr(j.error ? j.error.message : engine.name + " heard that phrase but returned no words."); })
+            .catch(function () { showErr(engine.name + " could not be reached."); })
             .then(function () { if (listening) interim.textContent = "Listening"; });
         });
       }
@@ -89,8 +106,13 @@
     }).catch(function () { $("#micNote").textContent = "The microphone is blocked. Allow it in the browser and try again."; });
   }
   function resample(pcm, from, to) {
-    var out = new Int16Array(Math.floor(pcm.length * to / from));
-    for (var i = 0; i < out.length; i++) out[i] = pcm[Math.min(pcm.length - 1, Math.round(i * from / to))];
+    // each output sample is the mean of the input samples it covers, so high hiss does not fold into the voice
+    var step = from / to, out = new Int16Array(Math.floor(pcm.length / step));
+    for (var i = 0; i < out.length; i++) {
+      var a = Math.floor(i * step), b = Math.max(a + 1, Math.min(pcm.length, Math.floor((i + 1) * step))), sum = 0;
+      for (var j = a; j < b; j++) sum += pcm[j];
+      out[i] = sum / (b - a);
+    }
     return out;
   }
 
@@ -144,7 +166,6 @@
     var t0 = performance.now();
     post("/api/live/prompt", { visitId: VISIT, transcript: text, region: $("#region").value || undefined, level: $("#level").value }).then(function (a) {
       var src = $("#source"); src.hidden = false; src.textContent = a.source === "gemini" ? "Gemini" : "Sample: word rules, no Gemini key";
-      if (!a.region) { $("#timing").textContent = "No body region named yet"; return; }
       $("#timing").textContent = REGION_NAMES[a.region] + ", " + ((performance.now() - t0) / 1000).toFixed(1) + " s";
       window.liveScene.focus(a); marks(a); facts(a); said(a);
     }).catch(function (e) { showErr(e.message); }).then(function () {

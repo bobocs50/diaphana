@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Your visit</title>
+<link rel="stylesheet" href="patient.css">
+</head>
+<body>
+<main class="page">
+  <header class="top">
+    <div class="brand"><span class="logo" aria-hidden="true"></span>Your visit</div>
+    <span class="sample" id="sampleTag" hidden>Sample visit for the demo</span>
+  </header>
+
+  <section class="gate card" id="gate" hidden>
+    <h1>Open your visit</h1>
+    <p class="muted">Enter the 6-digit code we sent to your phone.</p>
+    <form id="gateForm" class="code-row">
+      <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" aria-label="Code from the text message">
+      <button type="submit" class="primary">Open</button>
+    </form>
+    <p class="err" id="gateErr" hidden></p>
+  </section>
+
+  <section id="record" hidden>
+    <div class="hero">
+      <p class="eyebrow" id="who"></p>
+      <h1 id="diagnosis"></h1>
+      <div class="marks" id="marks"></div>
+    </div>
+
+    <div class="grid">
+      <div class="col">
+        <article class="card body-card">
+          <div class="card-head"><h2>Your body</h2><span class="muted" id="bodyHint">Tap a highlighted word in the summary to see it here.</span></div>
+          <div class="body-frame"><iframe id="atlas" title="3D model of your knee" loading="lazy"></iframe><p class="muted frame-note" id="atlasNote" hidden>The 3D model is not running. Start it with <code>cd atlas &amp;&amp; node_modules/.bin/vite --config vite.config.ts --port 3016</code>.</p></div>
+          <div class="ask" id="ask" hidden>
+            <button type="button" class="primary" id="askBtn">Ask a question out loud</button>
+            <span class="muted" id="askState">Ask about your knee, for example "Will it heal by itself?"</span>
+            <div class="answer" id="answer" hidden><b id="ansHead"></b><p id="ansBody"></p><p class="muted" id="ansDoctor" hidden>Please ask your doctor about this at your next visit.</p><ul class="sources" id="ansSources"></ul></div>
+          </div>
+        </article>
+        <article class="card" id="diagramCard" hidden>
+          <div class="card-head"><h2 id="diagramTitle">Diagram</h2></div>
+          <div class="diagram" id="diagram"></div>
+        </article>
+      </div>
+
+      <div class="col">
+        <article class="card">
+          <h2>Summary</h2>
+          <div class="blocks">
+            <section><h3>What you have</h3><ul id="have"></ul></section>
+            <section><h3>What happens next</h3><ul id="next"></ul></section>
+            <section><h3>Call us if</h3><ul id="watch"></ul></section>
+          </div>
+        </article>
+        <article class="card">
+          <h2>What we talked about</h2>
+          <ol class="sections" id="sections"></ol>
+        </article>
+        <article class="card" id="factsCard" hidden>
+          <h2>Good to know</h2>
+          <dl class="facts" id="facts"></dl>
+        </article>
+        <article class="card" id="sourcesCard" hidden>
+          <h2>Read more</h2>
+          <p class="muted">Trusted medical sites, found for your diagnosis.</p>
+          <ul class="sources" id="sources"></ul>
+        </article>
+      </div>
+    </div>
+    <p class="foot muted">This page explains what your doctor told you. It does not replace their advice. Questions about your own treatment go to your doctor.</p>
+  </section>
+  <p class="err center" id="err" hidden></p>
+</main>
+<script type="module" src="patient.js"></script>
+</body>
+</html>

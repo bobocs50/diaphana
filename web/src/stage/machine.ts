@@ -1,8 +1,9 @@
 // The one stage and its phases (docs/FRONTEND.md 2): the phase changes, the page never does.
-// Menu -> Profile (intake data) -> Live (the doctor talks, the body follows) -> Report (the patient's copy).
+// Menu -> Profile (intake data) -> Mark (the doctor talks and marks a knee drawing) -> Live (the 3D knee, the
+// marks in red) -> Report (the patient's copy).
 
-export type Phase = "menu" | "profile" | "live" | "report";
-const ORDER: readonly Phase[] = ["menu", "profile", "live", "report"];
+export type Phase = "menu" | "profile" | "mark" | "live" | "report";
+const ORDER: readonly Phase[] = ["menu", "profile", "mark", "live", "report"];
 
 export const MENU_ROWS = ["patient", "case", "demo"] as const;
 export type MenuRow = (typeof MENU_ROWS)[number];
@@ -44,7 +45,8 @@ export function reduce(state: StageState, action: StageAction): StageState {
 /**
  * Whether the camera is in on the case's region. The live visit opens it at once: the case already says
  * which region the visit is about, so the zoom never waits for a word in the transcript. In the report the
- * patient chooses between the region and the whole body.
+ * patient chooses between the region and the whole body. The profile stays on the whole body: what the MRI
+ * names is shown on it from afar.
  */
 export function regionOpen(phase: Phase, zoomedOut: boolean): boolean {
   return phase === "live" || (phase === "report" && !zoomedOut);

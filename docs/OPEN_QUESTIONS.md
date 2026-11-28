@@ -44,6 +44,7 @@ Who: anyone on site · Opened: 2026-11-28 · Blocks: Q-001
 Known: notes/ say Gradium speech-to-text is cloud; the equipped reference uses Chrome speech ("Chrome sends your voice to Google")
 Settles it: test Gradium STT latency on site; fall back to Web Speech API for the demo
 Who: team · Opened: 2026-11-28 · Blocks: nothing (D-010 works with either)
+Settled 2026-11-28: Gemini hears the live transcript (D-024); the browser's recognition and Gradium stay selectable on `/live/` as fallbacks. Not yet tried with a real voice in a noisy room.
 
 ## Q-011 — Which demo diagnoses can the 3D body actually show?
 Known: human-atlas has no cruciate ligaments and no menisci, so the ACL example lights up nothing in 3D; the heart (chambers, valves, coronary arteries) and the bones are all there (PLATFORM_CONSTRAINTS.md). `prototype/heart.json` currently packs the heart only.
@@ -74,3 +75,8 @@ Who: Vitor, Philipp · Opened: 2026-11-28 · Blocks: a real knee scan in the dem
 Known (read from the model pages on 2026-11-28, nothing downloaded or run): the only open model that grades herniation per lumbar disc level is SpineNetV2 (Oxford, "strictly for non-commercial research", https://github.com/rwindsor1/SpineNet). The only open model that scores ACL, MCL and each meniscus from a knee MRI is Volkopat/rsna-knee-2026-c9cu (CC BY-NC 4.0, https://huggingface.co/Volkopat/rsna-knee-2026-c9cu), trained on RSNA data whose terms, as its card states them, allow research use only and no reliance on outputs in patient care. Both would answer Q-014 with a model built for the job instead of Gemini
 Settles it: Vitor decides whether a labelled research experiment under those terms is acceptable in the demo and the public repo; then each model is run on our sample scans and scored against the dataset's grades before anything is shown
 Who: Vitor · Opened: 2026-11-28 · Blocks: marking a finding from the scan itself
+
+## Q-017 — Should the drawing follow what the doctor is talking about and pointing at, while they talk?
+Known: idea from Philipp, 2026-11-28, parked for later. The doctor talks while marking; the drawing's context could follow what they are showing: speaking about the meniscus or pointing at it brings that view or zooms the drawing there, instead of one fixed front view. F13 has only two fast knee views (front, side/section; docs/FRONTEND.md 6.6), so a "new context" can switch view or zoom inside a view, not draw a new angle live. Today the 2D drawing comes from F13 live via `/api/live/prompt` with the saved F13 knee (`samples/knee-labelled.svg`) as fallback.
+Settles it: Philipp decides when the 2D marking step is built: follow speech, follow the pointer, both, or a fixed view
+Who: Philipp · Opened: 2026-11-28 · Blocks: nothing yet

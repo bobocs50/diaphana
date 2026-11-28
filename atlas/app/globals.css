@@ -99,3 +99,6 @@ h1 .edition{font-family:inherit;font-weight:500;font-size:10px;letter-spacing:.0
 .case-panel .case-chip.noted i{background:#f5a623}
 .case-panel .case-none{opacity:.7}
 @media (max-width:900px){.case-panel{left:16px;right:16px;top:auto;bottom:190px;width:auto}}
+
+/* Embedded in the patient's page: the case comes from the page, so its own panel and the explorer chrome step aside */
+.studio.embedded .case-panel,.studio.embedded .layers-panel,.studio.embedded .top-actions,.studio.embedded .bottom-dock,.studio.embedded .studio-footer,.studio.embedded .identity{display:none}

@@ -1,8 +1,12 @@
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { ATLAS, KNEE_IDS, kneeGroups, partOf, regionFor } from "../body3d/atlas";
+import { parseRouteFindings } from "./api";
+import { parseMriCase, parseMriRead, sampleRead, shortCredit } from "./mri";
 import { INITIAL, menuCounter, reduce, regionOpen, type StageAction } from "./machine";
 import { SAMPLE_PATIENT, SAMPLE_SCRIPT } from "./sample";
-import { EMPTY_VISIT, clock, findingsOf, newVisitId, sampleAnswer, transcriptOf, withManual, type Visit } from "./visit";
+import { EMPTY_VISIT, clock, findingsOf, mergeFindings, sampleAnswer, samplePlan, transcriptOf, type Visit } from "./visit";
 
 const said: Visit = { ...EMPTY_VISIT, bubbles: SAMPLE_SCRIPT.map((l, id) => ({ id, ...l })) };
 const transcript = transcriptOf(said.bubbles);
@@ -37,16 +41,32 @@ describe("the visit", () => {
     expect(findings).toEqual([{ id: "anterior_cruciate_ligament", label: "Anterior cruciate ligament", kind: "damaged", note: "" }]);
   });
 
-  it("adds the doctor's own note when the transcript route gave one", () => {
-    expect(findingsOf(transcript, { anterior_cruciate_ligament: "partial tear" })[0].note).toBe("partial tear");
+  it("gives the transcript route the last word: its note, its kind, and structures the rules missed", () => {
+    const route = [
+      { id: "anterior_cruciate_ligament", kind: "damaged" as const, note: "completely torn" },
+      { id: "patella", kind: "important" as const, note: "" },
+      { id: "not_in_the_manifest", kind: "damaged" as const, note: "made up" },
+    ];
+    expect(findingsOf(transcript, route)).toEqual([
+      { id: "anterior_cruciate_ligament", label: "Anterior cruciate ligament", kind: "damaged", note: "completely torn" },
+      { id: "patella", label: "Patella", kind: "important", note: "" },
+    ]);
   });
 
-  it("lets the doctor's hand add a mark, change one, and take one away", () => {
-    const found = findingsOf(transcript);
-    const marked = withManual(found, { patella: "important", anterior_cruciate_ligament: "none" });
-    expect(marked).toEqual([{ id: "patella", label: "Patella", kind: "important", note: "Marked by the doctor" }]);
-    expect(withManual(found, { anterior_cruciate_ligament: "important" })[0].kind).toBe("important");
-    expect(withManual(found, { not_a_structure: "damaged" })).toEqual(found);
+  it("reads the route's answer defensively", () => {
+    const r = parseRouteFindings({ marks: [{ id: "patella", kind: "nonsense", note: 3 }, { label: "no id" }], facts: [{ head: "", body: "x" }, { head: "A", body: "b" }], context: ["femur", 4], source: "sample" });
+    expect(r).toEqual({ marks: [{ id: "patella", kind: "damaged", note: "" }], facts: [{ head: "A", body: "b" }], context: ["femur"], source: "sample" });
+    expect(parseRouteFindings(null)).toEqual({ marks: [], facts: [], context: [], source: "" });
+  });
+
+  it("plays the sample visit through once: every sentence one time, in order, then an end", () => {
+    const plan = samplePlan(SAMPLE_SCRIPT, 0.55);
+    expect(plan.lines.map((l) => l.text)).toEqual(SAMPLE_SCRIPT.map((l) => l.text));
+    const times = plan.lines.map((l) => l.afterMs);
+    expect(times).toEqual([...times].sort((x, y) => x - y));
+    expect(new Set(times).size).toBe(times.length);
+    expect(plan.endMs).toBeGreaterThan(times[times.length - 1]);
+    expect(samplePlan([], 1)).toEqual({ lines: [], endMs: 3000 });
   });
 
   it("answers only with the doctor's own sentences, and sends the rest to the next visit", () => {
@@ -57,9 +77,7 @@ describe("the visit", () => {
     expect(kneecap).toMatchObject({ askDoctor: true, sample: true, lookAt: ["patella"] });
   });
 
-  it("names each visit with an id the server accepts, never the same twice", () => {
-    expect(newVisitId()).toMatch(/^[A-Za-z0-9_-]{1,64}$/);
-    expect(newVisitId()).not.toBe(newVisitId());
+  it("tells the time of a sentence as minutes and seconds", () => {
     expect(clock(75)).toBe("1:15");
   });
 });
@@ -67,12 +85,15 @@ describe("the visit", () => {
 describe("the stage", () => {
   const run = (actions: StageAction[]) => actions.reduce(reduce, INITIAL);
 
-  it("walks menu, profile, live visit, report, and back", () => {
+  it("walks menu, profile, the drawing, live visit, report, and back", () => {
     expect(run([{ type: "menu.take", row: "patient" }])).toMatchObject({ phase: "menu", menuRow: "case" });
     const profile = run([{ type: "menu.take", row: "demo" }]);
     expect(profile.phase).toBe("profile");
-    expect(reduce(profile, { type: "next" }).phase).toBe("live");
-    const report = run([{ type: "menu.take", row: "demo" }, { type: "next" }, { type: "next" }]);
+    const mark = reduce(profile, { type: "next" });
+    expect(mark.phase).toBe("mark");
+    expect(reduce(mark, { type: "next" }).phase).toBe("live");
+    expect(reduce(mark, { type: "prev" }).phase).toBe("profile");
+    const report = run([{ type: "menu.take", row: "demo" }, { type: "next" }, { type: "next" }, { type: "next" }]);
     expect(report.phase).toBe("report");
     expect(reduce(report, { type: "next" })).toEqual(report);
     expect(reduce(report, { type: "prev" }).phase).toBe("live");
@@ -84,7 +105,17 @@ describe("the stage", () => {
     expect(regionOpen("live", false)).toBe(true);
     expect(regionOpen("live", true)).toBe(true);
     expect(regionOpen("profile", false)).toBe(false);
+    // The drawing comes first: the body stays whole behind it until the doctor asks for 3D.
+    expect(regionOpen("mark", false)).toBe(false);
     expect(regionOpen("menu", false)).toBe(false);
+  });
+
+  it("starts the visit from what the MRI names and lets the doctor's words have the last say", () => {
+    const mri = [{ id: "anterior_cruciate_ligament", label: "Anterior cruciate ligament", kind: "damaged" as const, note: "" }, { id: "patella", label: "Patella", kind: "important" as const, note: "" }];
+    const said = [{ id: "anterior_cruciate_ligament", label: "Anterior cruciate ligament", kind: "damaged" as const, note: "partly torn" }];
+    expect(mergeFindings(mri, said)).toEqual([mri[1], said[0]]);
+    expect(mergeFindings(mri, [])).toEqual(mri);
+    expect(mergeFindings([], said)).toEqual(said);
   });
 
   it("lets the patient zoom out to the whole body and back in the report", () => {
@@ -98,5 +129,48 @@ describe("the stage", () => {
 
   it("labels its patient as sample", () => {
     expect(SAMPLE_PATIENT.sample).toBe(true);
+  });
+});
+
+
+describe("the patient's MRI", () => {
+  const caseJson = JSON.parse(readFileSync(path.join(__dirname, "../../public/samples/mri/knee-acl-left/case.json"), "utf8"));
+
+  it("ships the sample scan with its credit, licence and a report marked as sample text", () => {
+    const mri = parseMriCase(caseJson, "/samples/mri/knee-acl-left/");
+    expect(mri.slices.map((s) => s.src)).toEqual([1, 2, 3, 4].map((n) => `/samples/mri/knee-acl-left/slice-${n}.png`));
+    expect(mri.slices[0].plane).toBe("sagittal");
+    expect(mri.sample).toBe(true);
+    expect(mri.reportNote.startsWith("Sample report text")).toBe(true);
+    expect(mri.licence).toBe("CC-BY-4.0");
+    expect(mri.credit).toContain("https://doi.org/10.7759/cureus.106046");
+    expect(shortCredit(mri.credit)).toBe("Shahare et al.");
+    for (const s of mri.slices) expect(existsSync(path.join(__dirname, "../../public", s.src))).toBe(true);
+  });
+
+  it("drops slice names that are not plain image files", () => {
+    expect(parseMriCase({ images: ["../x.png", "a.png", "b.svg", 3] }, "/m/").slices).toEqual([{ src: "/m/a.png", plane: "" }]);
+  });
+
+  it("marks the torn ACL from the sample report's words when no model reads it", () => {
+    const read = sampleRead(caseJson.report, "left");
+    expect(read).toMatchObject({ region: "left-knee", source: "sample", context: ["femur", "tibia", "fibula", "patella"] });
+    expect(read.findings).toEqual([{ id: "anterior_cruciate_ligament", label: "Anterior cruciate ligament", kind: "damaged", note: "" }]);
+  });
+
+  it("reads the intake route's answer defensively, knee only", () => {
+    const read = parseMriRead({ region: "left-knee", pack: "knee", findings: [{ id: "anterior_cruciate_ligament", kind: "damaged", note: "rupture" }, { id: "made_up", kind: "damaged" }, { id: "patella", kind: "noted" }], context: ["femur", 3, "nope"], source: "gemini" });
+    expect(read).toEqual({
+      region: "left-knee",
+      findings: [
+        { id: "anterior_cruciate_ligament", label: "Anterior cruciate ligament", kind: "damaged", note: "rupture" },
+        { id: "patella", label: "Patella", kind: "important", note: "" },
+      ],
+      context: ["femur"],
+      source: "gemini",
+    });
+    expect(parseMriRead({ region: "lumbar-spine", pack: "body", findings: [] })).toBeNull();
+    expect(parseMriRead({ region: null, pack: null })).toBeNull();
+    expect(parseMriRead(null)).toBeNull();
   });
 });

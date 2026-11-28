@@ -1,4 +1,4 @@
-import styles from "./Stage.module.css";
+import styles from "./Ribbon.module.css";
 
 const WIDTH = 1600, HEIGHT = 96, STEP = 6;
 
@@ -12,16 +12,19 @@ function wave(amp: number, f: number, phase: number): string {
   return d;
 }
 
-/** The voice ribbon: it drifts slowly in silence and swells with the voice (amplitude 4 to 22). */
-export function Ribbon({ level }: { level: number }) {
-  const amp = 4 + 18 * Math.min(1, Math.max(0, level));
+/**
+ * The voice ribbon across the bottom of the live visit: the doctor's line in white, the patient's in lilac.
+ * Each drifts slowly in silence and swells with its voice (amplitude 4 to 22); `level` is 0-1.
+ */
+export function Ribbon({ doctor, patient = 0 }: { doctor: number; patient?: number }) {
+  const amp = (level: number) => 4 + 18 * Math.min(1, Math.max(0, level));
   return (
     <div className={styles.ribbon} aria-hidden="true">
-      <svg className={styles.ribbonLine} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none">
-        <path d={wave(amp, 0.012, 0)} />
+      <svg className={styles.patient} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none">
+        <path d={wave(amp(patient) * 0.75, 0.018, Math.PI / 2)} />
       </svg>
-      <svg className={styles.ribbonEcho} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none">
-        <path d={wave(amp * 0.6, 0.018, Math.PI / 2)} />
+      <svg className={styles.doctor} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none">
+        <path d={wave(amp(doctor), 0.012, 0)} />
       </svg>
     </div>
   );

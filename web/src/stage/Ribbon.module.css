@@ -1,0 +1,14 @@
+/* The voice ribbon (docs/FRONTEND.md 7): two thin lines, each twice as wide as the stage and scrolling
+   slowly, so they drift even in silence. It lies in the bottom band of the stage, under both columns. */
+.ribbon { position: relative; height: 44px; margin: 0 calc(-1 * var(--page-pad)); overflow: hidden; pointer-events: none; opacity: .8; }
+.doctor, .patient { position: absolute; left: 0; top: 0; width: 200%; height: 100%; fill: none; }
+.doctor path, .patient path { stroke-width: 1; vector-effect: non-scaling-stroke; transition: d 240ms var(--ease); }
+.doctor { stroke: rgba(255, 255, 255, .95); filter: drop-shadow(0 0 6px rgba(255, 255, 255, .35)); animation: drift 8s linear infinite, breathe 4.5s ease-in-out infinite; }
+.patient { stroke: rgba(220, 210, 255, .85); animation: drift 11s linear infinite reverse, breathe 5s ease-in-out infinite; }
+@keyframes drift { to { transform: translateX(-50%); } }
+@keyframes breathe { 50% { opacity: .85; } }
+
+@media (prefers-reduced-motion: reduce) {
+  /* A near-zero duration would strobe a looping animation, so the lines hold still */
+  .doctor, .patient { animation: none; }
+}

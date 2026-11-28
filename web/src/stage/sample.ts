@@ -1,7 +1,9 @@
 // SAMPLE DATA. Maria is not a real patient. Her intake data and complaints are stand-ins for what a
 // practice would have on file, and the doctor's words are the knee script the transcript lane wrote for
-// its own test page (web/src/live/live.js, SCRIPTS.knee), cut into sentences with made-up times. Nothing
-// here is a medical fact added by the frontend; the stage labels all of it "sample" (AGENTS.md).
+// its own test page (web/src/live/live.js, SCRIPTS.knee), cut into sentences with made-up times. The tear
+// is called complete, not partial, because the sample scan she brings shows a full-thickness ACL rupture
+// (web/public/samples/mri/knee-acl-left/case.json). Nothing here is a medical fact added by the frontend;
+// the stage labels all of it "sample" (AGENTS.md).
 import type { Patient } from "./profile";
 
 export const SAMPLE_PATIENT: Patient = {
@@ -30,7 +32,7 @@ export const SAMPLE_PATIENT: Patient = {
 export const SAMPLE_SCRIPT: { at: number; text: string }[] = [
   { at: 1, text: "Hello, thanks for coming in." },
   { at: 4, text: "So I have looked at your MRI." },
-  { at: 8, text: "Your left knee has a partial tear of the anterior cruciate ligament, the ACL." },
+  { at: 8, text: "Your left knee has a complete tear of the anterior cruciate ligament, the ACL." },
   { at: 15, text: "That is the band inside the knee that keeps the shin bone from sliding forward." },
   { at: 22, text: "The menisci look fine." },
 ];

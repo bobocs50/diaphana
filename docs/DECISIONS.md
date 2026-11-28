@@ -89,10 +89,11 @@ Rationale: R4 asks for at least 4 partner technologies; the team picked these fo
 Rejected: Tavily (trusted sources) and Gradium (read aloud); reason not recorded
 Source: user, 2026-11-28 · Decided: 2026-11-28
 
-## D-021 — The team moves from the F13 track to the Open Innovation track (the Wildcard slot in the final): the F13 drawing step is removed and the 3D comes from the atlas models
-Rationale: "we are out of F13 and in the open track - note this down" (Philipp, 2026-11-28). D-001 (enter the F13 track) no longer holds. Open Innovation is judged on creativity and technical complexity, with a bonus for partner technology (docs/JUDGING.md); R4 is unchanged (Sunday 14:00, 2-minute video, public repo, at least 4 partner technologies). The product no longer draws a diagram first: the doctor talks, and the atlas body flies to the region, shows only the structures that matter and marks the problem on real meshes (the whole body from Human Atlas / BodyParts3D, the knee from the SPL Knee Atlas, with ligaments and menisci). The visit then becomes a take-home report the patient can ask about and explore. The profile holds the patient's intake data only; live translation is dropped for now.
-Rejected: keeping the F13 drawing and marking canvas as a step before the 3D (two pictures of the same knee, for a track we no longer enter); a location marker for structures the body model lacks (the knee pack has them as meshes)
-Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: FRONTEND.md "Redirect"
+## D-021 — Leave the F13 track for the Open Innovation track (the wildcard slot in the final)
+Rationale: team decision, relayed by Amina's agent and confirmed by Philipp, 2026-11-28. Open Innovation is judged on creativity and technical complexity, with a bonus for partner tech (JUDGING.md), and competes against every team not in a partner track; its winner takes the eighth slot in the final. The product, the knee focus (D-017, D-019) and F13 as the drawing engine stay; only the track and the judging change. R4 still holds: Sun 14:00, 2-minute video, public repo, at least 4 partner technologies.
+Replaces: D-001 (enter the F13 track); R2 (70 % creativity, 30 % real problem) no longer applies
+Frontend: the F13 drawing step is removed; the doctor talks, the atlas body flies to the region, shows only the structures that matter and marks the problem on real meshes; the visit becomes a take-home report; the profile holds intake data only; live translation is dropped for now (FRONTEND.md "Redirect")
+Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: JUDGING.md
 
 ## D-022 — The MRI step covers two demo cases, knee and lumbar spine: a scan opens the dashboard on the region it shows
 Rationale: "both seems like the way to go" (Vitor, 2026-11-28). Two scans opening two different regions shows the step is not hard-wired to one joint. The knee has the SPL Knee Atlas pack with ligaments and menisci; the whole-body model has L1 to L5 and a disc per level as separate meshes; SPIDER gives open lumbar scans graded per disc level (docs/PLATFORM_CONSTRAINTS.md). The knee stays the demo case for the visit itself (D-017).
@@ -103,3 +104,19 @@ Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: CONTRACTS.md "MRI int
 Rationale: Gradium already runs on main (speech to text and read aloud in live mode, b84789b), and Amina takes Tavily sources and a patient voice assistant (user, 2026-11-28). The Open Innovation judging gives a bonus for partner technology (docs/JUDGING.md).
 Rejected: keeping D-020's four (it left out a partner the code already uses)
 Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: LANES.md section 2
+
+## D-024 — Gemini hears the live transcript; Gradium stays for read aloud and the voice assistant
+Rationale: "let's built with gemini straight out of the box for the live transcript" (Vitor, 2026-11-28). On the same 6.8 s spoken sentence Gemini returned the exact words in 2.6 to 3.8 s; Gradium took 4.5 s and wrote "tier" for "tear" and "the menace I" for "the menisci", and a structure that is misheard is never marked. Gradium's `/api/transcribe` also returns no words today (LANES.md section 5). One clip of a synthetic voice, not a real room: the browser's recognition and Gradium stay selectable on `/live/` as fallbacks.
+Rejected: Gradium for the transcript (misheard the anatomy in the one test); the browser's recognition as the default (Chrome only, no control over medical spelling)
+Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: CONTRACTS.md "Hear the doctor" · Settles: Q-010
+
+## D-025 — Core idea: every sentence the doctor says is pinned to the body part it was about, so the patient takes the room's understanding home
+Rationale: "every sentence the doctor said is remembered, so you can take it home, understand it as in the room and explore more" (Philipp, 2026-11-28). In 2D the doctor talks and marks at once; each transcript sentence is anchored to the parts marked or tapped while it was said, plus the parts it names. The 3D shows those sentences on their parts; at home the patient taps a part and reads what was said about it, then asks more. Speech suggests marks, the doctor's marking confirms them; only confirmed marks are red.
+Pitch: "Nothing your doctor says gets lost: every sentence is pinned to the part of your body it was about."
+Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: FRONTEND.md "0a"
+
+## D-026 — The live transcript can point anywhere on the body, not only at the knee and the lumbar spine
+Rationale: "can't we map the whole body? I don't see why we would do only knee and back" (Vitor, 2026-11-28), after "my rotator cuff is cooked" marked nothing. The body pack already has 2,126 structures; given all their ids as text, Gemini marked a rotator cuff, a scaphoid, a kidney and a mitral valve correctly in 2 to 4 s, and every id is still checked against the manifest. The knee and the lumbar spine keep their own paths (D-022): only the knee pack has ligaments and menisci.
+Rejected: one more hand-built region per joint (a shoulder today, a wrist tomorrow); a schema enum of all ids (Gemini refuses it)
+Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: CONTRACTS.md "Transcript to the structures to point at"
+

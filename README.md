@@ -6,6 +6,8 @@
 
 **Doctors explain once. Patients see through.**
 
+*Nothing your doctor says gets lost: every sentence is pinned to the part of your body it was about.*
+
 *Greek* diaphanes, *"transparent".* Built at Big Berlin Hack 2026 in the Open Innovation track, drawn with F13.
 
 <br/>
@@ -33,7 +35,18 @@
 
 diaphana is for orthopaedics: it helps patients understand what their doctor found in their own body. They hear the result once and go home with questions; diaphana shows them the body part, marked by their doctor, and answers what they did not understand.
 
-Our demo and test case is the knee MRI result talk at the orthopaedist or sports doctor (D-017): a patient hears "partial ACL tear". The patient's own MRI report is a second way in.
+## The core idea (D-025)
+
+**Every sentence the doctor says is remembered and pinned to the body part it was about.** While the doctor explains, they talk and mark on a live diagram at the same time; each sentence of the transcript is tied to the parts they marked or named while saying it. The 3D body then shows those sentences on their parts, and at home the patient taps a part and reads exactly what was said about it, in their own language, before asking more. So the patient leaves with the same understanding they had in the room, and can explore further.
+
+```
+0:42  doctor: "This band here is partly torn"   + circles the ACL on the diagram
+      -> the sentence is pinned to the anterior cruciate ligament
+3D:   the ACL glows red, with the doctor's sentence as a label
+Home: tap the ACL -> what your doctor said about it (translated) -> Ask more
+```
+
+Our demo and test case is the knee MRI result talk at the orthopaedist or sports doctor (D-017): a patient hears "complete ACL tear", matching the sample knee MRI the stage shows. The patient's own MRI report is a second way in.
 
 The doctor explains it once, on a live diagram of exactly this problem; the patient then explores the same stage and keeps asking.
 Every diagram is real vector graphics with named parts, so it can be tapped, marked and lit up in 3D. This is not medical advice and it does not diagnose.
@@ -44,15 +57,15 @@ This is the product we are building, shown here on the knee demo case. In `web/`
 
 **At the visit (live mode)**
 
-1. **Talk.** The doctor explains the MRI result as usual. A live transcript runs underneath.
+1. **Talk.** The doctor explains the MRI result as usual. A live transcript runs underneath the whole time, translated for the patient if needed (English to Polish in the demo, D-019).
 2. **Draw.** The transcript becomes an F13 request. F13 draws the knee as a vector diagram, with structures such as the ACL, the menisci and the femur as named, tappable parts.
-3. **Mark.** While explaining, the doctor circles what is torn or taps parts red (damaged) or blue (important) (D-019).
-4. **Show in 3D.** The body zooms to the knee and the marked part glows.
+3. **Mark while talking.** While explaining, the doctor circles what is torn or taps parts red (damaged) or blue (important) (D-019). What they say suggests parts; their marking confirms them. Each sentence is pinned to the parts marked while it was said (D-025).
+4. **Show in 3D.** The Human Atlas body flies to the knee and peels down to it; the marked part glows red and carries the doctor's sentences as labels.
 5. **Next.** The same stage moves on to the patient. A link and phone code come later.
 
 **For the patient (exploration mode)**
 
-6. **Open.** The knee is exactly as the doctor left it, next to a summary of the visit.
+6. **Open.** The knee is exactly as the doctor left it. Tap a part to read what the doctor said about it; a visit summary and the full transcript are there to take home.
 7. **Ask.** "What is the ACL?", "Will it heal by itself?", "Simpler please". The view flies to the part and answers there; what the visit cannot settle goes back to the doctor.
 8. **Find the way back.** A breadcrumb goes from the part back out to the knee and the body.
 
@@ -148,11 +161,11 @@ Part names come from the picture itself: F13 names each part in the SVG, and tha
 |---|---|---|
 | F13 | Generates every diagram as vector graphics | Connected: live through `server/server.mjs` and `backend/app/f13.py`, with saved drawings as fallback |
 | Gemini | Plans the pictures that explain a question (`backend/app/planner.py`); later also the three explanation levels | Connected for planning |
-| Vonage | Sends the phone code that opens the patient's link | Connected in `server/server.mjs` (send and check); not yet tried on a real phone |
+| Vonage | Sends the phone code that opens the patient's link | Connected in `server/routes/visits.mjs` (Verify v2 send, check and resend); the whole flow passed on a real phone on 28/11 |
 | ClickHouse | Stores visits and every patient tap and question, so the doctor sees what the patient explored | Connected in `server/routes/events.mjs` over ClickHouse's HTTP interface, tested against the live service; the doctor's screen that shows it is not built yet |
 | Tavily | Finds trusted patient pages for a diagnosis, only from an agreed list of medical sites | Connected in `server/routes/sources.mjs` (`GET /api/sources?diagnosis=`), checked against the live service for both demo cases; the two demo cases are looked up at server start and cached, so the stage never waits on a search |
-| Gradium | Turns the doctor's speech into text and reads the facts aloud | Connected in `server/routes/voice.mjs` and the live mode page (`/live/`). Needs `GRADIUM_API_KEY`, otherwise the browser's own speech is used; transcription is set to English |
-| Aikido | Security scan of this repository | Not connected |
+| Gradium | Turns the doctor's speech into the live transcript and reads explanations aloud | Connected in `server/routes/voice.mjs` (`/api/transcribe`, `/api/speak`), used by live mode and by the patient's ask-out-loud button (`POST /api/assistant`, CONTRACTS.md "Ask out loud") |
+| Aikido | Security scan of this repository | Connected: the team's Aikido workspace scans this repository; every finding and every planted test risk is logged in docs/AIKIDO_SIDETRACK.md |
 
 ### What ClickHouse stores (D-020)
 
@@ -185,6 +198,7 @@ Copy `.env.example` to `.env` and fill in your own keys. `.env` is ignored by gi
 - **Anatomy geometry:** BodyParts3D, © The Database Center for Life Science, licensed under CC Attribution 4.0 International. https://dbarchive.biosciencedbc.jp/en/bodyparts3d/download.html
 - **Simplified, browser-ready form of that geometry:** the human-atlas project (MIT code), https://github.com/ashemag/human-atlas. `tools/extract_heart.py` reads its model files and writes the heart and great vessels (17 groups, about 85,000 triangles) into `prototype/heart.json`. Our changes: selection of heart structures, recentring, scaling and packing.
 - **Knee anatomy:** SPL Knee Atlas, Surgical Planning Laboratory, Brigham and Women's Hospital (Harvard), via Open Anatomy, under the 3D Slicer License (research use). `tools/knee_atlas_pack.py` turns its 48 MRI-derived structures into `frontend/public/anatomy/knee.glb`. Details: `frontend/public/anatomy/ATTRIBUTION.md`.
+- **Sample knee MRI:** Shahare P, Dwidmuthe S, Das D, Reddy H. "A Unique Presentation of Bilateral Posterolateral Corner Injury With Right Posterior Cruciate Ligament and Left Anterior Cruciate Ligament Tears", Cureus 2026, https://doi.org/10.7759/cureus.106046, Figure 3, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Cropped into four panels; the red marks are the authors'. In `web/public/samples/mri/knee-acl-left/`; its one-line report is sample text we shortened from the article, not a radiologist's report.
 - **3D rendering:** three.js r128 (MIT), loaded from a CDN.
 
 More organs can be packed the same way by extending the group list in the tool.

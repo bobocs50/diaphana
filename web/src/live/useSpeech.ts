@@ -1,6 +1,28 @@
-// Speech-to-text through the browser's Web Speech API, the demo fallback named in Q-010.
-// Chrome sends the audio to Google for this; the panel says so before the mic starts.
+// Speech-to-text for the live transcript. Gemini hears it (D-024): the microphone is cut into phrases and each
+// one goes to POST /api/live/transcribe. Without a Gemini key on the server, or without microphone access from
+// this page, the browser's Web Speech API takes over; Chrome sends the audio to Google for that.
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { PhraseCutter, toPcm16 } from './phrases.ts'
+
+export type SpeechEngine = 'gemini' | 'browser'
+
+// Asked once per page: whether the server can transcribe at all.
+let geminiReady: Promise<boolean> | null = null
+function serverHearsSpeech(): Promise<boolean> {
+  geminiReady ??= fetch('/api/health')
+    .then((r) => r.json())
+    .then((h: { gemini?: unknown }) => h?.gemini === true)
+    .catch(() => false)
+  return geminiReady
+}
+const canRecord = () => typeof navigator !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia)
+
+async function transcribe(pcm: Int16Array): Promise<string> {
+  const res = await fetch('/api/live/transcribe', { method: 'POST', headers: { 'Content-Type': 'audio/pcm' }, body: pcm.buffer as ArrayBuffer })
+  const json = (await res.json().catch(() => null)) as { text?: unknown; error?: { message?: unknown } } | null
+  if (!res.ok) throw new Error(typeof json?.error?.message === 'string' ? json.error.message : 'The phrase could not be transcribed.')
+  return typeof json?.text === 'string' ? json.text.trim() : ''
+}
 
 // lib.dom does not type the Web Speech API in every TypeScript version, so the slice used is typed here.
 interface RecognitionAlternative { transcript: string }
@@ -35,6 +57,8 @@ const ERRORS: Record<string, string> = {
 export interface Speech {
   supported: boolean
   listening: boolean
+  /** Which engine the running, or last, session used; null before the first start. */
+  engine: SpeechEngine | null
   /** Finished phrases, oldest first. */
   segments: string[]
   /** The phrase still being heard. */
@@ -46,7 +70,9 @@ export interface Speech {
 }
 
 export function useSpeech(lang: string): Speech {
-  const [supported] = useState(() => typeof window !== 'undefined' && recognitionCtor() !== null)
+  const [supported] = useState(() => typeof window !== 'undefined' && (canRecord() || recognitionCtor() !== null))
+  const [engine, setEngine] = useState<SpeechEngine | null>(null)
+  const stopPhrases = useRef<(() => void) | null>(null)
   const [listening, setListening] = useState(false)
   const [segments, setSegments] = useState<string[]>([])
   const [interim, setInterim] = useState('')
@@ -57,12 +83,53 @@ export function useSpeech(lang: string): Speech {
   const stop = useCallback(() => {
     wanted.current = false
     rec.current?.stop()
+    stopPhrases.current?.()
   }, [])
 
-  const start = useCallback(() => {
+  // Gemini: record, cut at pauses, send each phrase; the answers are appended in the order they were spoken.
+  const startPhrases = useCallback(async (): Promise<boolean> => {
+    let stream: MediaStream
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } }) }
+    catch { return false }
+    if (!wanted.current) { stream.getTracks().forEach((t) => t.stop()); return true }
+    // The device's own rate, not 24 kHz: Firefox cannot connect a microphone to a context of another rate.
+    const ctx = new AudioContext()
+    const source = ctx.createMediaStreamSource(stream), tap = ctx.createScriptProcessor(4096, 1, 1)
+    const cutter = new PhraseCutter()
+    let queue: Promise<void> = Promise.resolve(), waiting = 0
+    const send = (phrase: Float32Array | null) => {
+      if (!phrase) return
+      const pcm = toPcm16(phrase, ctx.sampleRate)
+      waiting++
+      setInterim('…')
+      queue = queue.then(() => transcribe(pcm)).then(
+        (text) => { if (text) { setError(''); setSegments((s) => [...s, text]) } },
+        (e: unknown) => setError(e instanceof Error ? e.message : 'The phrase could not be transcribed.'),
+      ).then(() => { if (--waiting === 0) setInterim('') })
+    }
+    tap.onaudioprocess = (e) => send(cutter.push(e.inputBuffer.getChannelData(0), ctx.sampleRate))
+    source.connect(tap)
+    // A script processor only runs while it leads to the output; the gain keeps the doctor's voice out of the speakers.
+    const mute = ctx.createGain()
+    mute.gain.value = 0
+    tap.connect(mute)
+    mute.connect(ctx.destination)
+    stopPhrases.current = () => {
+      stopPhrases.current = null
+      send(cutter.flush())
+      tap.disconnect(); source.disconnect(); mute.disconnect()
+      stream.getTracks().forEach((t) => t.stop())
+      void ctx.close()
+      setListening(false)
+    }
+    setEngine('gemini')
+    setListening(true)
+    return true
+  }, [])
+
+  const startBrowser = useCallback(() => {
     const Ctor = recognitionCtor()
-    if (!Ctor || wanted.current) return
-    setError('')
+    if (!Ctor) { wanted.current = false; setError('The microphone is blocked. Allow it in the address bar, or type below.'); return }
     const r = new Ctor()
     r.lang = lang
     r.continuous = true
@@ -95,16 +162,26 @@ export function useSpeech(lang: string): Speech {
         rec.current = null
       }
     }
-    wanted.current = true
     rec.current = r
     try {
       r.start()
+      setEngine('browser')
       setListening(true)
     } catch {
       wanted.current = false
       setError('Speech-to-text could not start. Type below instead.')
     }
   }, [lang])
+
+  const start = useCallback(() => {
+    if (wanted.current) return
+    wanted.current = true
+    setError('')
+    void (async () => {
+      if (canRecord() && (await serverHearsSpeech()) && wanted.current && (await startPhrases())) return
+      if (wanted.current) startBrowser()
+    })()
+  }, [startPhrases, startBrowser])
 
   const reset = useCallback(() => {
     setSegments([])
@@ -114,7 +191,8 @@ export function useSpeech(lang: string): Speech {
   useEffect(() => () => {
     wanted.current = false
     rec.current?.abort()
+    stopPhrases.current?.()
   }, [])
 
-  return { supported, listening, segments, interim, error, start, stop, reset }
+  return { supported, listening, engine, segments, interim, error, start, stop, reset }
 }
