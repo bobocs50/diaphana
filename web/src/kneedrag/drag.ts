@@ -37,7 +37,7 @@ export const CALIBRATION = calibrationJson as unknown as Calibration;
  * Where a held ACL or graft stops the shin, as a share of the slide the bones allow. Small on purpose: the
  * point is that it stops; the torn knee's slide is exaggerated (the label on the canvas says so).
  */
-export const HELD_SHARE = 0.22;
+export const HELD_SHARE = 0.3;
 /** Backwards the shin stops early in every mode: only the ACL changes between them (docs/FRONTEND.md 3.2b). */
 export const BACK_SHARE = 0.16;
 
