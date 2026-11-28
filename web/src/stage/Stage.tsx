@@ -36,7 +36,6 @@ import { useSummary } from "./useSummary";
 import { VisitMenu } from "./VisitMenu";
 import { VoiceBand } from "./VoiceBand";
 import { EMPTY_VISIT, findingsOf, mergeFindings, sampleAnswer, samplePlan, suggestionsFor, transcriptOf, whatIs, type Asked, type Finding, type Visit } from "./visit";
-import home from "./Home.module.css";
 import styles from "./Stage.module.css";
 // The F13 knee drawing the team drew on 28 Nov, read from samples/ so there is one copy (vite.config.ts allows '..').
 import kneeDrawing from "../../../samples/knee-labelled.svg?raw";
@@ -434,12 +433,6 @@ export function Stage() {
   const spineSpot = spineDemo && phase === "report" ? board?.explainer?.steps[board.step]?.partIds : spineLiveStep?.partIds;
   const bodyFindings = spineDemo ? spineFindings.filter((f) => !spineSpot?.length || spineSpot.includes(f.id)) : elsewhere;
   const bodyMarks = Object.fromEntries(bodyFindings.map((f) => [f.id, f.kind]));
-  // While the menu's "Case" row is focused, the case shows on the body: a ring on the knee it is about
-  // (D-017), and nothing else. Of the bones the region names, the kneecap is the one that sits on the joint.
-  const caseBone = phase === "menu" && state.menuRow === "case" ? regionFor(patient.side, patient.region)?.bodyParts.find((id) => id.endsWith("_patella")) : undefined;
-  const caseAnchor: Anchor[] = caseBone
-    ? [{ key: "case", pack: "body", id: caseBone, content: <i className={home.kneeRing} aria-hidden="true" /> }]
-    : [];
   // A label stands beside each mark. In the take-home the knee names what the slide is about (captain, 2026-11-28).
   const anchors: Anchor[] = phase === "report"
     ? (kneeAct && !overview ? labelsFor(kneeAct) : []).filter((l) => !shownPicture?.gone.includes(l.id)).map((l) => ({
@@ -458,7 +451,7 @@ export function Stage() {
           </div>
         ),
       }))
-    : caseAnchor;
+    : [];
   // The route says which structures to keep around the marks; they stay even when their group is hidden.
   const keep = onProfile ? mriRead?.context : route?.pack === "body" ? undefined : route?.context;
   // The camera frames what was marked last, unless the user has asked to look at something else.
