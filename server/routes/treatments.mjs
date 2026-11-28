@@ -18,6 +18,8 @@ export function loadLibraries(dir = DIR) {
   return out;
 }
 const LIBRARIES = loadLibraries();
+/** The library of one pack as loaded above, or null: the take-home record reads the same copy the stage plays. */
+export const library = (pack) => (Object.hasOwn(LIBRARIES, pack) ? LIBRARIES[pack] : null);
 
 /**
  * One treatment as the stage plays it: the steps of the chosen variant in order, each with its sources spelled out.

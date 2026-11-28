@@ -275,7 +275,10 @@ async function livePrompt(req, res) {
         if (wider.answer.marks.length) out = wider;
       }
     }
-    remember(visitId, { region: out.region, text, segments, level, language, parts: out.parts, marks: out.answer.marks, facts: out.answer.facts });
+    // A later call that hears no cause keeps the one told earlier: a model can miss it on one call, and the visit
+    // still happened that way; a new telling replaces it (D-032).
+    const cause = out.answer.cause ?? visits.get(visitId)?.cause ?? null;
+    remember(visitId, { region: out.region, text, segments, level, language, parts: out.parts, marks: out.answer.marks, facts: out.answer.facts, cause });
     return send(res, 200, { region: out.region, pack: out.pack, ...out.answer, context: out.context, source });
   } catch (e) { return fail(res, e); }
 }
