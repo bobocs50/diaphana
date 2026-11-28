@@ -71,7 +71,7 @@ On all 917 knees together the AUCs are 0.891, 0.941 and 0.858.
 
 - Only the ACL score is validated. KneeMRI has ACL labels only.
 - The 11 other scores sit under `unvalidated`. We have no labels to check them. The server does not show them (D-027).
-- Partial tears are the weak spot: 12 of 34 scored in `none`.
+- Partial tears are the weak spot: 52 of 138 scored in `none` on the clean set.
 - Scores are rankings, not probabilities. The model card says so too.
 - One sagittal series only. The model was built for up to six series (sagittal, coronal, axial; with and without fat
   suppression). The other five inputs are masked.
