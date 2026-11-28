@@ -35,7 +35,7 @@ Every coding agent on this repo is on the SCP relay, hub `bigberlinhack`. The re
 | Frontend | Philipp | `web/` except `web/src/body3d/` and `web/src/live/`; docs/FRONTEND.md; docs/DESIGN.md; `frontend_references/`. App code on branch `philipp_ui`; shared docs on main | The real app as one stage (docs/FRONTEND.md): Profile, Live, the patient's Ask and take-home summary, for the knee demo (D-017, D-019). Mounts the 3D component and the transcript panel from the other lanes. |
 | Aikido side track | Philipp | docs/AIKIDO_STRATEGY.md, docs/AIKIDO_SIDETRACK.md, the firewall lines in `server/server.mjs` | Aikido connected and scanning all weekend, findings triaged (D-002, D-006). |
 | 3D anatomy (human atlas) | Artem | `web/src/body3d/`, `frontend/public/anatomy/`, `tools/body_atlas_pack.py`, `tools/knee_atlas_pack.py`, `server/routes/f13.mjs`, `tools/f13_draw.mjs`, `tools/extract_heart.py`, `prototype/`, `samples/` | Open-track pivot: the whole person from the human atlas, then a fly-in to the diagnosis with the named structures in red. Orthopedics first: the detailed MRI-based knee (SPL Knee Atlas). Report and speech wording to structures (`web/src/body3d/findings.js`). |
-| Transcript to F13 request | Vitor | `server/routes/live.mjs`, `server/lib/gemini.mjs`, `web/src/live/` | `POST /api/live/prompt` (D-010): the transcript and patient profile go in; the F13 request, the marks, the plain-language facts and the anatomy names come out. The microphone and transcript panel, and the choice of speech-to-text (Q-010). |
+| Transcript to structures | Vitor | `server/routes/live.mjs`, `server/routes/mri.mjs`, `server/routes/mri_spine.mjs`, `server/lib/gemini.mjs`, `server/test/live*`, `web/src/live/` | `POST /api/live/prompt` (D-022): the transcript and the region go in; the structures to point at, the sentences that name them and the plain-language facts come out, every id from an anatomy pack manifest. `/api/live/answer` and `/api/live/summary` on the same visit. The MRI intake. The microphone and transcript panel, and the choice of speech-to-text (Q-010). |
 | Keys and accounts | Amina | `.env.example`, `tools/check_keys.mjs`, the key and credit rows in docs/PLATFORM_CONSTRAINTS.md | Every partner key obtained and given to each teammate privately. A free check that says which keys work. Credits watched so nothing runs dry during the demo. |
 | Trusted sources (Tavily) | Amina | `server/routes/sources.mjs`, `server/lib/tavily.mjs`, `server/test/sources.test.mjs` | `GET /api/sources?diagnosis=` as in CONTRACTS.md "Trusted sources": a few patient pages from an agreed list of medical sites, cached per diagnosis so the demo never waits on a search (D-023) |
 | Voice assistant | Amina | `server/routes/assistant.mjs`, `server/test/assistant.test.mjs`, `web/src/assistant/` | The patient asks a question out loud and hears the answer, with sources. It uses Gradium through `server/routes/voice.mjs` as it is (Artem, b84789b), the answer from `/api/live/answer` (Vitor) and `/api/sources`. Its contract goes into CONTRACTS.md before the code (D-023) |
@@ -52,7 +52,7 @@ Checked by running it, on 28 Nov.
 | Tap and mark on the F13 drawing | Works in the reference | `prototype/index.html` (search `paintF13`) |
 | 3D heart, marked by part name | Works in the reference, heart only | `prototype/index.html` (search `setup3d`), `prototype/heart.json` |
 | Phone code | Built; not yet tried on a real phone | `server/routes/visits.mjs` |
-| Transcript step | Empty placeholder that answers "not built" | `server/routes/live.mjs` |
+| Transcript step | Works with Gemini, about 3 to 5 s; 11 written cases pass (`node server/test/live_eval.mjs`, paid) | `server/routes/live.mjs`, CONTRACTS.md "Transcript to the structures to point at" |
 | Explanations at three levels | Sample texts only | `prototype/index.html` (search `var DX`) |
 
 Run it: `node server/server.mjs`, then open http://localhost:8787. No install needed.
@@ -70,7 +70,7 @@ Run it: `node server/server.mjs`, then open http://localhost:8787. No install ne
 |---|---|
 | Frontend | A doctor can run one visit from start to send, and a patient can open and explore it, on a laptop and a phone |
 | F13 to 3D | For each demo diagnosis, marking a part in the F13 drawing lights the same structure in 3D, and tapping in 3D marks it in the drawing |
-| Transcript to F13 request | Three spoken demo scripts each produce a drawing with the right part marked, measured on a written list of cases |
+| Transcript to structures | Three spoken demo scripts each light the right structures in 3D, measured on a written list of cases |
 | Keys and accounts | `node tools/check_keys.mjs` is green for F13, Gemini, Vonage, Tavily, ClickHouse and Gradium on every teammate's machine |
 | Trusted sources (Tavily) | `/api/sources` returns real sources for both demo cases (partial ACL tear, lumbar disc) against the live service, and a fixture without a key |
 | Voice assistant | On a phone, a patient asks one spoken question about their scan and hears a right answer with sources, tried live |
@@ -80,13 +80,13 @@ Run it: `node server/server.mjs`, then open http://localhost:8787. No install ne
 
 | From | To | What is needed | State |
 |---|---|---|---|
-| F13 to 3D | Transcript to F13 request | Write the part names in the F13 request the way the anatomy data names them, so the 3D match is exact | Open |
+| F13 to 3D | Transcript to structures | Write the part names in the F13 request the way the anatomy data names them, so the 3D match is exact | Settled: `/api/live/prompt` returns only ids of the anatomy pack manifests (D-022) |
 | Aikido side track | Everyone | Amina's overnight agent plants and fixes small security risks in `server/` and `web/` (D-013, issue #10). Pull with rebase often; tell Amina if a plant touches code you are changing | Open |
 | F13 to 3D | Everyone | Agree the demo diagnoses; the anatomy data has no knee ligaments (Q-011) | Settled: partial ACL tear, front view (D-017, D-019); atlas bones + F13 ligaments (docs/FRONTEND.md 6) |
 | Frontend | F13 to 3D | A slim Human Atlas pack for the knee demo: a body point cloud (30-60k points) + the knee bone meshes (femur, tibia, fibula, patella) + the muscles and tendons that attach at the knee, cut out like `tools/extract_heart.py` (docs/FRONTEND.md 6.2, 6.3) | Open |
-| Frontend | Transcript to F13 request | `/api/live/prompt` (+ `source`, `segments`, `svg`, `parts`), `/api/live/answer`, `/api/live/translate`, `/api/live/summary` as in CONTRACTS.md; doctor and patient language picked at the start | In progress (Vitor's agents, branch `live-prompt`) |
+| Frontend | Transcript to structures | `/api/live/prompt` (+ `source`, `segments`), `/api/live/answer`, `/api/live/translate`, `/api/live/summary` as in CONTRACTS.md; doctor and patient language picked at the start | Settled: all four on main in the D-022 shape (manifest ids, no `svg` or `parts`) |
 | Amina (phone code) | F13 to 3D (`prototype/`) | On the code screen, show `r.body.error.message` when `/api/verify/check` answers 410 (`expired`). Today every non-429 failure says "That code is not right", so a patient with an expired code keeps retyping it instead of asking for a new one | Open |
-| Transcript to F13 request (Vitor) | F13 to 3D (`web/src/body3d/focus.js`) | The focus view takes a region and findings, not only knee text: `postMessage({ type: "body-focus", region, findings: [{ id, kind }] })` as `POST /api/mri` returns them (CONTRACTS.md "MRI intake"), and gains a `lumbar-spine` region that flies to L1 to S1 in `body.glb` and lights the named vertebrae and discs (D-022) | Open |
+| Transcript to structures (Vitor) | F13 to 3D (`web/src/body3d/focus.js`) | The focus view takes a region and findings, not only knee text: `postMessage({ type: "body-focus", region, findings: [{ id, kind }] })` as `POST /api/mri` returns them (CONTRACTS.md "MRI intake"), and gains a `lumbar-spine` region that flies to L1 to S1 in `body.glb` and lights the named vertebrae and discs (D-022) | Open |
 | Amina (ClickHouse) | Frontend | A doctor's view of what the patient explored: `GET /api/events?visitId=` returns `[{ type, detail, at }]` in time order (CONTRACTS.md "What the patient explored"). The store is live on main and `Explore.tsx` on `philipp_ui` already sends every tap; nothing reaches ClickHouse in the demo until that code is on the branch the demo runs from | Open |
 
 ## 6. Nobody owns these yet
