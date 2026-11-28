@@ -23,8 +23,8 @@ export const SAMPLE_CUES: SampleCue[] = [
   // "The menisci … look fine": from above, where both pads are seen.
   { when: /menisci/, after: 0.5, change: { key: "view", value: { parts: ["medial_meniscus", "lateral_meniscus"], angle: "above" } } },
   // The talk moves on from the knee: everything back on, the whole knee again.
-  { when: /How we treat the tear/, after: 0.5, change: { key: "hidden", value: [...SYSTEM_LOOK.hidden] } },
-  { when: /How we treat the tear/, after: 0.6, change: { key: "view", value: { parts: [] } } },
+  { when: /treatment is an ACL reconstruction/, after: 0.5, change: { key: "hidden", value: [...SYSTEM_LOOK.hidden] } },
+  { when: /treatment is an ACL reconstruction/, after: 0.6, change: { key: "view", value: { parts: [] } } },
 ];
 
 export const SAMPLE_RECORDING = sampleRecording(SAMPLE_SCRIPT, SAMPLE_PACE, SAMPLE_CUES);

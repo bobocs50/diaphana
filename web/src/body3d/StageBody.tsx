@@ -24,7 +24,7 @@ export interface Anchor extends Picked { key: string; content: ReactNode }
 /** What can be asked of the body from outside, beyond its props (see stage/stageApi.ts). */
 export interface StageBodyHandle {
   playMotion(name: MotionName): void;
-  /** Plays how it happened in the open knee and leaves the ACL torn (D-032). Nothing happens unless the live knee is open. */
+  /** Plays how it happened in the open knee and leaves the ACL torn (D-032). Nothing happens unless the live knee is open and `shinControls` is on. */
   playInjury(): void;
   setCompare(id: string, look: "healthy" | "yours" | null): void;
   isolate(ids: readonly string[] | null, fadeOthers?: boolean): void;
@@ -69,6 +69,10 @@ export interface StageBodyProps {
   treatment?: { implants: readonly ImplantAsk[]; gone: readonly string[] } | null;
   /** Draw the eye to the region: its structures glow softly, in and out, while this is on. */
   nudge?: boolean;
+  /** Everything but the background dust steps aside: another picture stands over the stage. */
+  away?: boolean;
+  /** Shows the knee's own compare and replay controls in the live visit; off, because the stage brings its own knee there (D-036). */
+  shinControls?: boolean;
   /** true on the home screen: arriving there puts the camera back on the whole body, undoing any turn or zoom. */
   atHome?: boolean;
   /** Share of the width the picture moves right, to make room for a panel. */
@@ -125,7 +129,7 @@ function wantsFullBody(): boolean {
 /** The body meshes a detailed pack can stand in for, over all regions (regions.json). */
 const REPLACEABLE = new Set(Object.values(ATLAS.regions).flatMap((r) => r.bodyParts));
 
-export function StageBody({ formed, region = null, zoomed = false, marks, bodyMarks, bodyContext, hiddenGroups, keep, only = null, look = null, focus = null, atHome = false, shift = 0, apart = 0, treatment = null, nudge = false, anchors, onPick, onHover, className, ref }: StageBodyProps & { ref?: Ref<StageBodyHandle> }) {
+export function StageBody({ formed, region = null, zoomed = false, marks, bodyMarks, bodyContext, hiddenGroups, keep, only = null, look = null, focus = null, atHome = false, shift = 0, apart = 0, treatment = null, nudge = false, away = false, shinControls = false, anchors, onPick, onHover, className, ref }: StageBodyProps & { ref?: Ref<StageBodyHandle> }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const anchorsRef = useRef<HTMLDivElement>(null);
@@ -288,6 +292,9 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
   useEffect(() => {
     sceneRef.current?.setNudge(nudge);
   }, [nudge, ready]);
+  useEffect(() => {
+    sceneRef.current?.setAway(away);
+  }, [away, ready]);
   const treatmentKey = JSON.stringify(treatment);
   useEffect(() => {
     const on = JSON.parse(treatmentKey) as { implants: ImplantAsk[]; gone: string[] } | null;
@@ -305,7 +312,7 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
           <div key={a.key} data-pack={a.pack} data-id={a.id} className={styles.anchor}>{a.content}</div>
         ))}
       </div>
-      {live && zoomed && apart === 0 && region?.pack === "knee" && (marks?.anterior_cruciate_ligament === "damaged" || injury > 0) && solid > 0 && sceneRef.current &&
+      {shinControls && live && zoomed && apart === 0 && region?.pack === "knee" && (marks?.anterior_cruciate_ligament === "damaged" || injury > 0) && solid > 0 && sceneRef.current &&
         <ShinControls scene={sceneRef.current} memory={memory} side={side} injury={injury} treating={!!treatment} implants={treatment?.implants ?? []}
           fixed={treatment?.implants.some(a => a.kind === "graft") === true && treatment.implants.some(a => a.kind === "screw" || a.kind === "button")}/>}
       {error && <p className={styles.note}>The 3D body did not load ({error}).</p>}

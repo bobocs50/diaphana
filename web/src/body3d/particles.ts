@@ -77,6 +77,21 @@ export function dust(count: number, column: Column, rand: () => number): DustBuf
   return { at, seed };
 }
 
+/**
+ * Dust behind the body, across the middle of the field: always further back than the body's back, so the
+ * scene can hide every speck that lies behind the body's outline (stageScene.ts) and none is ever seen on it.
+ */
+export function dustBehind(count: number, column: Column, rand: () => number): DustBuffers {
+  const at = new Float32Array(count * 3);
+  const seed = new Float32Array(count);
+  const midY = (column.minY + column.maxY) / 2;
+  for (let i = 0; i < count; i++) {
+    at.set([column.cx + (rand() - 0.5) * 2.4, midY + (rand() - 0.5) * 2.6, column.cz - 0.55 - rand() * 1.5], i * 3);
+    seed[i] = rand();
+  }
+  return { at, seed };
+}
+
 /** easeOutQuint, which is cubic-bezier(.22,1,.36,1): the entrance curve of docs/FRONTEND.md 4. The shader uses the same. */
 export function easeEnter(x: number): number {
   const t = Math.min(1, Math.max(0, x));

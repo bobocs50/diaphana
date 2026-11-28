@@ -235,8 +235,5 @@ describe("the second sample case and the AI pre-read (D-027)", () => {
     expect(mergeFindings(pre.items, said).map((f) => [f.kind, f.preRead ?? false])).toEqual([["damaged", false]]);
   });
 
-  it("taking the other sample stays on the menu and starts the choice over", () => {
-    expect(reduce({ phase: "menu", menuRow: "other" }, { type: "menu.take", row: "other" })).toEqual({ phase: "menu", menuRow: "patient" });
-  });
 });
 

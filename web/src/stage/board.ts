@@ -28,8 +28,6 @@ export interface Explainer {
 }
 
 export const MAX_STEPS = 4;
-/** A slide's size in its own pixels; on the page it is scaled to the room the deck has. */
-export const BOARD = { width: 560, height: 440 };
 
 /** Sentences of a text, each with its closing mark and any closing quote. */
 export function sentencesOf(text: string): string[] {
@@ -125,9 +123,6 @@ export function actionFor(step: BoardStep): StepAction {
   return { motion, compare: AS_IT_IS.test(text) ? "yours" : HEALTHY.test(text) ? "healthy" : null };
 }
 
-/** The pen draws a box in about this long; only then is the way on to the next slide offered. */
-export const DRAW_SECONDS = 1.5;
-
 /** The structures the 3D shows alone while a box is told: the box's own, or the board's when it names none. */
 export function stepParts(explainer: Explainer, at: number): string[] {
   const own = explainer.steps[at]?.partIds ?? [];
@@ -145,4 +140,31 @@ export function boardOfVisit(digest: Digest, key: string): Explainer | null {
   const steps = digest.topics.slice(0, MAX_STEPS).map((t) => ({ text: source === "doctor" ? `"${t.said}"` : t.said, partIds: knee(t.partIds) }));
   if (steps.length === 0) return null;
   return { key, title: "Your doctor, in the visit", headline: "Your visit", steps, partIds: knee(steps.flatMap((s) => s.partIds)), source, askDoctor: false };
+}
+
+/** The deck never holds more slides than this (captain, 2026-11-28). */
+export const MAX_SLIDES = 10;
+/** An answer to a question is at most this many slides, so the visit, its treatment and the newest answer fit the deck together. */
+export const MAX_ASKED = 3;
+
+/** An explanation in at most `max` slides: nothing is left out, the last slide takes the rest of the sentences. */
+export function capBoard(explainer: Explainer, max = MAX_ASKED): Explainer {
+  if (explainer.steps.length <= max) return explainer;
+  const rest = explainer.steps.slice(max - 1);
+  return { ...explainer, steps: [...explainer.steps.slice(0, max - 1), { text: rest.map((s) => s.text).join(" "), partIds: [...new Set(rest.flatMap((s) => s.partIds))] }] };
+}
+
+/**
+ * The deck within its ten slides: the visit and its treatment stay, they are what the deck is there to
+ * tell; of what was asked the oldest goes first, and the newest always stays.
+ */
+export function capDeck<T extends { kind: string; explainer: Explainer }>(turns: readonly T[], max = MAX_SLIDES): T[] {
+  const all = [...turns];
+  const slides = () => all.reduce((n, t) => n + t.explainer.steps.length, 0);
+  while (slides() > max) {
+    const oldest = all.findIndex((t) => t.kind !== "visit" && t.kind !== "treatment");
+    if (oldest < 0 || oldest === all.length - 1) break;
+    all.splice(oldest, 1);
+  }
+  return all;
 }

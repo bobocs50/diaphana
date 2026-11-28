@@ -13,8 +13,9 @@
 /* A scan is read on black: the slice sits in a dark well, never on the violet glass */
 .frame {
   position: relative;
-  /* The well takes the height the card has left, so the card can stand as tall as the column beside it */
-  flex: 1; min-height: 160px;
+  /* As tall as it is wide where there is room: the slices are close to square. It gives way before the
+     strip does when the column is short. */
+  flex: 0 1 auto; aspect-ratio: 1 / 1; min-height: 160px;
   overflow: hidden;
   border-radius: var(--radius-small);
   background: #07060f;

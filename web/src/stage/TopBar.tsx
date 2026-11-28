@@ -12,8 +12,8 @@ export type TopBarProps = {
   label: string;
   /** What stands under the name: the take-home's two pages. */
   children?: ReactNode;
-  /** The way back, named for where it goes. */
-  back: Action;
+  /** The way back, named for where it goes. None where a phase has only its one next step. */
+  back?: Action;
   /** The one thing to do next on this phase, if it lives in the top bar. */
   primary?: Action;
 };
@@ -24,7 +24,7 @@ export function TopBar({ patient, label, back, primary, children }: TopBarProps)
   return (
     <header className={styles.top} aria-label={label}>
       <Enter className={styles.topLeft}>
-        <Pill tone="glass" onClick={back.onClick}>{back.label}</Pill>
+        {back && <Pill tone="glass" onClick={back.onClick}>{back.label}</Pill>}
       </Enter>
       <Enter className={styles.heading} order={1}>
         <h1 className={styles.title}>

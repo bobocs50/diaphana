@@ -22,7 +22,7 @@ import { AtlasShin } from "./kneeDrag/AtlasShin";
 import type { KneeMode, Pose as ShinPose } from "./kneeDrag/drag";
 import { Implants } from "./implantMeshes";
 import type { ImplantAsk } from "./implants";
-import { ASSEMBLE_SECONDS, DELAY_SHARE, bodyFlight, columnOf, dust, mulberry32, type Column } from "./particles";
+import { ASSEMBLE_SECONDS, DELAY_SHARE, bodyFlight, columnOf, dust, dustBehind, mulberry32, type Column } from "./particles";
 
 /** How the doctor marked a structure: the problem itself, or a part worth pointing at (docs/CONTRACTS.md). */
 export type MarkKind = "damaged" | "important";
@@ -31,6 +31,10 @@ export interface Picked { pack: PackId; id: string }
 const FOV = 30;
 const SEED = 20261128;
 const DUST_POINTS = 900;
+/** Specks behind the body, across the middle of the field. */
+const DUST_BEHIND = 420;
+/** How strongly the dust shows: quiet, but there. On the light field it is ink, not light, and needs more than light did. */
+const DUST_OPACITY = 0.9;
 const FADE_SECONDS = 0.32; // reduced motion: a fade the length of a UI entrance, no flight
 const SOLID_SECONDS = 0.7; // the particles dissolve away as the solid body comes up, and are gone for good
 const FLIGHT_SECONDS = 1.5; // camera moves take 900-1800 ms (docs/FRONTEND.md 4)
@@ -136,9 +140,16 @@ void main() {
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
   float depth = -mv.z;
+#ifdef DUST
+  // Dust is the same quiet speck from wherever the camera stands: it does not swell when the camera goes in
+  // on a region, as a point of the body does.
+  alpha *= 0.42;
+  gl_PointSize = size;
+#else
   // Alpha by depth: the side facing the camera is brighter than the far side.
   alpha *= mix(1.0, 0.42, smoothstep(-0.12, 0.16, depth - uRefDepth));
   gl_PointSize = size * clamp(uRefDepth / depth, 0.6, 2.4);
+#endif
   vColor = uColor;
   vAlpha = alpha;
 }`;
@@ -341,7 +352,13 @@ export class StageScene {
   private rested = SWAY_REST;
   private swayClock = 0;
   private swayAngle = 0;
+  /** 0 to 1: how far the body, the region and the floor have stepped aside, leaving only the dust (setAway). */
+  private away = 0;
+  private awayGoal = 0;
   private ground!: Mesh;
+  private outline!: Mesh;
+  /** The dust behind the body. It clears the outline's depth after itself, so the outline is only drawn while it is there. */
+  private behind: Layer | null = null;
   /** Called after every frame, so labels can follow their structures without going through React state. */
   onFrame: (() => void) | null = null;
   /** A tap on a structure, or on nothing. */
@@ -378,6 +395,12 @@ export class StageScene {
     this.scene.add(key, rim);
     this.ground = this.makeGround();
     this.scene.add(this.ground);
+    // The body's outline, drawn first and without colour: it only says "something stands here", so the
+    // dust behind the body is left out where the body is. Its shape is the body surface of the pack.
+    this.outline = new Mesh(new BufferGeometry(), new MeshBasicMaterial({ colorWrite: false }));
+    this.outline.visible = false;
+    this.outline.frustumCulled = false;
+    this.scene.add(this.outline);
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enablePan = false;
     this.controls.enableDamping = true;
@@ -419,7 +442,24 @@ export class StageScene {
     far.setAttribute("aFrom", new BufferAttribute(specks.at, 3));
     far.setAttribute("aDelay", new BufferAttribute(new Float32Array(DUST_POINTS), 1));
     far.setAttribute("aSeed", new BufferAttribute(specks.seed, 1));
-    this.addLayer(far, true, { size: 2.4, opacity: 0.42, soft: 1.2 });
+    this.addLayer(far, true, { size: 2.9, opacity: DUST_OPACITY, soft: 1.1 });
+    // The same dust behind the body. It is drawn against the body's outline (see `outline`), so a speck
+    // behind the body is not drawn at all, also while the body is see-through.
+    const back = dustBehind(DUST_BEHIND, this.column, rand);
+    const behind = new BufferGeometry();
+    behind.setAttribute("position", new BufferAttribute(back.at, 3));
+    behind.setAttribute("aFrom", new BufferAttribute(back.at, 3));
+    behind.setAttribute("aDelay", new BufferAttribute(new Float32Array(DUST_BEHIND), 1));
+    behind.setAttribute("aSeed", new BufferAttribute(back.seed, 1));
+    const layer = this.addLayer(behind, true, { size: 2.9, opacity: DUST_OPACITY, soft: 1.1 });
+    layer.material.depthTest = true;
+    layer.points.renderOrder = -1.5;
+    this.behind = layer;
+    // The outline has done its work once these specks are drawn: the body itself must not be hidden by it.
+    layer.points.onAfterRender = (renderer) => {
+      renderer.state.buffers.depth.setMask(true);
+      renderer.clearDepth();
+    };
     this.addLayer(body, false, { size: 1.7, opacity: 0.6, soft: 0.9,  });
     this.resize();
   }
@@ -535,6 +575,14 @@ export class StageScene {
     this.incoming = incoming;
   }
 
+  /**
+   * Lets everything but the background dust fade out, or come back: for a step that shows its own picture
+   * over the stage and still wants the stage's air behind it.
+   */
+  setAway(on: boolean): void {
+    this.awayGoal = on ? 1 : 0;
+  }
+
   /** Draws the eye to the region's detailed pack: a soft glow that breathes, or holds still for reduced motion. */
   setNudge(on: boolean): void {
     this.nudged = on;
@@ -583,7 +631,7 @@ export class StageScene {
       this.implants = Implants.forKnee(this.roots.knee, (id) => this.pieces.knee.get(id)?.mesh);
       this.implants?.set(this.displayImplants());
     }
-    this.implants?.advance(dt, { reduced: this.reduced, level: (open ? 1 - this.apart : 0) * this.solid * this.opacity, hush });
+    this.implants?.advance(dt, { reduced: this.reduced, level: (open ? 1 - this.apart : 0) * this.solid * this.opacity * (1 - this.away), hush });
   }
 
   /**
@@ -963,6 +1011,7 @@ export class StageScene {
   dispose(): void {
     this.setShin(null);
     this.disposed = true;
+    (this.outline.material as MeshBasicMaterial).dispose();
     cancelAnimationFrame(this.raf);
     this.observer.disconnect();
     this.canvas.removeEventListener("pointerdown", this.onDown);
@@ -1020,13 +1069,15 @@ export class StageScene {
     return mesh;
   }
 
-  private addLayer(geometry: BufferGeometry, dustLayer: boolean, u: { size: number; opacity: number; soft: number; color?: Color }): void {
+  private addLayer(geometry: BufferGeometry, dustLayer: boolean, u: { size: number; opacity: number; soft: number; color?: Color }): Layer {
     const mat = pointsMaterial(dustLayer, { ...u, color: dustLayer ? this.particle.far : this.particle.near });
     const points = new Points(geometry, mat);
     points.frustumCulled = false; // the points move in the shader, so the box three computes is not where they are
     points.renderOrder = dustLayer ? -1 : 3;
     this.scene.add(points);
-    this.layers.push({ points, material: mat, size: u.size, opacity: u.opacity, dust: dustLayer });
+    const layer = { points, material: mat, size: u.size, opacity: u.opacity, dust: dustLayer };
+    this.layers.push(layer);
+    return layer;
   }
 
   // What every piece should look like for the region, the marks and the toggles. Opacity rules from focus.js:
@@ -1355,13 +1406,18 @@ export class StageScene {
       this.controls.update();
     }
     const ground = this.ground.material as MeshBasicMaterial;
-    ground.opacity = approach(ground.opacity, this.solid * this.opacity * (this.zoomed ? 0 : 1), dt / FADE);
+    ground.opacity = approach(ground.opacity, this.solid * this.opacity * (1 - this.away) * (this.zoomed ? 0 : 1), dt / FADE);
     this.ground.visible = ground.opacity > 0.01;
     this.shift = this.reduced ? this.shiftGoal : this.shift + (this.shiftGoal - this.shift) * Math.min(1, dt * 4);
     const w = this.host.clientWidth, h = this.host.clientHeight;
     if (Math.abs(this.shift) > 0.0005) this.camera.setViewOffset(w, h, -this.shift * w, 0, w, h);
     else if (this.camera.view) this.camera.clearViewOffset();
 
+    const skin = this.systems.get("integumentary")?.mesh;
+    if (skin && this.outline.geometry !== skin.geometry) this.outline.geometry = skin.geometry;
+    this.away = this.reduced ? this.awayGoal : approach(this.away, this.awayGoal, dt / FADE);
+    // No body, no outline: with the body away the dust behind it is simply seen.
+    this.outline.visible = !!skin && !!this.behind && this.solid > 0 && this.away < 1;
     for (const l of this.layers) {
       const u = l.material.uniforms;
       u.uProgress.value = this.progress;
@@ -1392,7 +1448,7 @@ export class StageScene {
         const across = drawerAcl ? 0 : pack === "knee" && hush > 0 && jointSide(id, p.group) === "across" ? 1 - hush : 1;
         const shown = this.shown(p, dt);
         const want = pack === "knee" ? (p.want === 0 ? shown : shown + (1 - shown) * this.apart) * across : shown * aside;
-        p.level = want * this.solid * this.opacity;
+        p.level = want * this.solid * this.opacity * (1 - this.away);
         const hovered = this.hover?.pack === pack && this.hover.id === id;
         // While a structure is compared, the piece itself is the healthy one; its red copy is drawn below.
         const compared = pack === "knee" ? this.compare.get(id) : undefined;
@@ -1441,12 +1497,12 @@ export class StageScene {
       }
     }
     for (const p of this.systems.values()) {
-      p.level = this.shown(p, dt) * aside * this.solid * this.opacity;
+      p.level = this.shown(p, dt) * aside * this.solid * this.opacity * (1 - this.away);
       this.draw(p);
     }
     for (const [id, single] of this.singles) {
       const mark = this.bodyMarks.get(id), m = single.material;
-      m.opacity = approach(m.opacity, single.want * this.solid * this.opacity, step);
+      m.opacity = approach(m.opacity, single.want * this.solid * this.opacity * (1 - this.away), step);
       single.mesh.visible = m.opacity > 0.004;
       m.depthWrite = m.opacity >= 0.99;
       if (mark === "damaged") this.paintDamaged(m, Math.min(1, step * 2.5), 1, pulse);
