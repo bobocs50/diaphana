@@ -134,6 +134,7 @@ test("a record saved without a cause, or saved before the field existed, reads b
   assert.equal(old.diagnosis, SAVED.diagnosis);
   assert.equal(old.cause, null);
   assert.deepEqual(old.happened, []);
+  assert.deepEqual(old.discussedTreatments, []);
 });
 
 test("off the knee the cause is kept but no knee sentence is shown", async () => {
@@ -147,4 +148,51 @@ test("the sample visit carries the two fields too, with no cause", async () => {
   assert.equal(r.status, 200);
   assert.equal(r.body.cause, null);
   assert.deepEqual(r.body.happened, []);
+  assert.deepEqual(r.body.discussedTreatments, []);
+});
+
+test("the phone receives only the discussed options, in order, with the named graft and source steps", async () => {
+  const rehab = { treatment: "acl-rehabilitation" };
+  const recon = { treatment: "acl-reconstruction", variant: "patellar-tendon" };
+  const { record } = await savedThenRead({ discussedTreatments: [rehab, recon, rehab] });
+  assert.deepEqual(record.discussedTreatments.map((t) => [t.id, t.variant]), [[rehab.treatment, null], [recon.treatment, recon.variant]]);
+  const [first, second] = record.discussedTreatments;
+  assert.ok(first.steps.some((s) => s.id === "quadriceps"));
+  assert.ok(first.steps.every((s) => s.claims.length));
+  assert.ok(second.steps.some((s) => s.id === "fix-patellar"));
+  assert.ok(second.steps.every((s) => !s.variant || s.variant === recon.variant));
+  assert.equal(second.review.status, library("knee").review.status);
+});
+
+test("a discussed reconstruction without a named graft has only the common script", async () => {
+  const { record } = await savedThenRead({ region: "right-knee", discussedTreatments: [{ treatment: "acl-reconstruction" }] });
+  const [script] = record.discussedTreatments;
+  assert.equal(script.variant, null);
+  assert.ok(script.steps.some((s) => s.id === "pass-graft"));
+  assert.ok([...script.steps, ...script.tradeoffs].every((s) => !s.variant));
+});
+
+test("a bad option cannot replace the previously saved visit or silently select a different treatment", async () => {
+  const good = [{ treatment: "acl-rehabilitation" }];
+  const { visitId } = await savedThenRead({ discussedTreatments: good });
+  for (const extra of [
+    { discussedTreatments: [...good, { treatment: "unknown" }] },
+    { discussedTreatments: [{ treatment: "acl-rehabilitation", variant: "hamstring" }] },
+    { discussedTreatments: [{ treatment: "acl-reconstruction", variant: "" }] },
+    { discussedTreatments: "acl-rehabilitation" },
+    { region: "lumbar-spine", discussedTreatments: good },
+  ]) {
+    assert.equal((await call("/api/record", { visitId, ...SAVED, ...extra })).status, 400);
+  }
+  assert.deepEqual((await call(`/api/record?visitId=${visitId}`)).body.discussedTreatments.map((t) => t.id), [good[0].treatment]);
+});
+
+test("an imaging finding does not select a treatment and a locked visit does not disclose a script", async () => {
+  const { record } = await savedThenRead({ region: "lumbar-spine", diagnosis: "Sample L3-L4 disc herniation." });
+  assert.deepEqual(record.discussedTreatments, []);
+  const visitId = "sample-locked-treatment-" + crypto.randomUUID();
+  written.push(visitId);
+  assert.equal((await call("/api/record", { visitId, ...SAVED, discussedTreatments: [{ treatment: "acl-rehabilitation" }] })).status, 200);
+  assert.equal((await call(`/api/record?visitId=${visitId}`)).status, 403);
+  assert.equal(recordFor(visitId), null);
 });
