@@ -1,5 +1,5 @@
 // F13 drawings. Lane: F13 to 3D (docs/LANES.md).
-// POST /api/diagram  { request, labels?, language?, photo?, referenceUrl? }  ->  { svg, seconds, photo? }
+// POST /api/diagram  { request, labels?, language?, photo? }  ->  { svg, seconds, photo? }
 import { send, readJson } from "../lib/http.mjs";
 
 const F13_URL = "https://ls-espresso-openai-yezmxbhcwq-ew.a.run.app/v1/chat/completions";
@@ -15,13 +15,6 @@ async function diagram(req, res) {
   if (body.labels === true) payload.labels = true;
   if (body.photo === true) payload.photo = true;
   if (typeof body.language === "string" && /^[A-Za-z-]{2,8}$/.test(body.language)) payload.language = body.language;
-  // Doctors paste a link to the textbook diagram they already use; F13 gets it as a style reference
-  if (typeof body.referenceUrl === "string" && body.referenceUrl) {
-    try {
-      const ref = await fetch(body.referenceUrl, { signal: AbortSignal.timeout(10_000) });
-      payload.messages.unshift({ role: "system", content: `Reference diagram:\n${(await ref.text()).slice(0, 20_000)}` });
-    } catch { /* draw without a reference */ }
-  }
   const started = Date.now();
   try {
     const r = await fetch(F13_URL, {

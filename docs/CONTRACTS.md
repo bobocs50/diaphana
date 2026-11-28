@@ -163,6 +163,15 @@ The phone number and the patient's name are not stored in ClickHouse.
 - The latest call for a `visitId` is what `/api/live/answer` and `/api/live/summary` read.
 - Errors: 400 `bad_request`; 502 `llm_error`, 504 `timeout`, 503 `no_model` when Gemini fails. All as `{ "error": { "code": "", "message": "" } }`.
 
+## Hear the doctor (Gemini, D-024)
+
+`POST /api/live/transcribe`. The body is one spoken phrase as raw audio, not JSON: 16-bit mono PCM at 24 kHz, `Content-Type: audio/pcm`, at most 15 seconds. The answer is `{ "text": "the front cruciate ligament is partly torn." }`.
+
+- The page cuts the microphone at pauses and sends the phrases in order; the texts joined are the transcript that goes to `/api/live/prompt`.
+- `text` is empty when nobody speaks. Silence, a faint hum and steady noise never reach Gemini, and Gemini also says whether it heard speech: given silence or noise alone, it wrote words nobody said.
+- Measured on 28 Nov with `gemini-3.8-flash`: a 6.8 s phrase comes back in 2.6 to 3.8 s.
+- Errors: 413 `too_large`, 503 `no_key`, 502 `llm_error`, 504 `timeout` (15 s).
+
 ## Translate a transcript sentence (LLM)
 
 `POST /api/live/translate`
@@ -222,6 +231,36 @@ One finished sentence at a time, so the transcript can stream. Medical terms kee
 - `partId` tells the frontend where to fly the camera; it is a manifest id of the visit's pack (the `pack` that `/api/live/prompt` returned), or `null`.
 - `askDoctor: true` when the visit cannot settle it; the frontend then shows "Ask your doctor at the next visit" and logs it as still unclear.
 - `sources` may be empty until Tavily has an owner (LANES.md section 6).
+
+## Ask out loud (voice assistant)
+
+The patient holds one button on the stage, next to the body, and asks a question about their scan. The page records it, `POST /api/transcribe` turns it into text, `POST /api/assistant` answers, and `POST /api/speak` reads `speech` aloud.
+
+`POST /api/assistant`
+
+```json
+{ "visitId": "", "question": "Will it heal by itself?", "partId": "anterior_cruciate_ligament", "diagnosis": "partial ACL tear", "level": "adult", "language": "en" }
+```
+
+`partId`, `diagnosis` and `level` are optional. `question` is at most 500 characters. `language` is `en` for now: Gradium hears and speaks only English, French, German, Spanish and Portuguese, so the Polish demo patient talks to the assistant in English (D-019).
+
+```json
+{
+  "question": "Will it heal by itself?",
+  "head": "",
+  "body": "",
+  "partId": "anterior_cruciate_ligament",
+  "askDoctor": false,
+  "sources": [{ "title": "", "url": "" }],
+  "speech": ""
+}
+```
+
+- The route asks `POST /api/live/answer` and `GET /api/sources?diagnosis=` at the same time and does not answer by itself. `head`, `body`, `partId` and `askDoctor` are the answer's own.
+- `sources` holds two or three pages: the answer's sources first, then `/api/sources`, one per URL. Without a `diagnosis`, or when `/api/sources` fails, only the answer's sources are given. A fixture source keeps its `sample: true`, and the page shows it as a sample.
+- `speech` is what gets read aloud: `head` and `body` cut at a sentence end to at most 400 characters (Gradium's free plan bills one credit a character and caps one reading at 1,500), plus "Please ask your doctor at your next visit." when `askDoctor` is true.
+- The visit must have been through `POST /api/live/prompt` in the same server process first: `/api/live/answer` keeps visits in memory and answers 404 `no_visit` otherwise.
+- Errors: `400 bad_request` for an empty or too long question; `502 no_answer` when `/api/live/answer` fails (also `no_visit` and `no_key`) or does not answer in 20 s.
 
 ## Pictures and 3D pipeline (D-014)
 
@@ -314,3 +353,26 @@ async def judge_picture(*, request: str, kind: str, structures: list[str], parts
 def measure_side_view(front_svg: str, side_svg: str, anterior: str) -> dict | None: ...   # a partial Layout
 ```
 
+
+## Take-home record (the patient's page after the visit)
+
+`POST /api/record` when the doctor ends the visit. Everything the patient's page shows, in one record:
+
+```json
+{
+  "visitId": "", "doctor": "Dr. Weber, orthopaedics", "patientName": "", "diagnosis": "",
+  "region": "right-knee",
+  "marks": [{ "id": "anterior_cruciate_ligament", "label": "Anterior cruciate ligament", "kind": "damaged", "note": "complete tear" }],
+  "facts": [{ "head": "", "body": "" }],
+  "summary": { "have": [""], "next": [""], "watch": [""], "sections": [{ "from": 0, "to": 35, "title": "", "said": "", "partIds": ["anterior_cruciate_ligament"] }] },
+  "diagrams": [{ "title": "", "request": "", "svg": "<svg ...>" }],
+  "sources": [{ "title": "", "url": "https://..." }]
+}
+```
+
+- `summary` is the answer of `POST /api/live/summary`; `marks`, `region` and `facts` come from `POST /api/live/prompt` or `POST /api/mri`; `diagrams` are F13 drawings from `POST /api/diagram`.
+- Ids are anatomy pack ids (`frontend/public/anatomy/*.manifest.json`). Answers `{ "saved": true }`; 400 `bad_request` without `visitId` or `diagnosis`.
+
+`GET /api/record?visitId=` returns the record, but only after `POST /api/verify/check` passed for that visit: before that, 403 `locked`. 404 `no_record` until the doctor saved one. `visitId=sample` opens a demo knee visit without a code.
+
+The page: `/patient/?visit=<visitId>` (`web/src/patient/`). Names of structures in the summary are links; a click lights the structure up on the 3D body (the atlas viewer, embedded with `?embed=1&parent=<origin>`, driven by `postMessage({ type: "body-focus", region, marks, focus })`) and on the F13 drawing.

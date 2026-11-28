@@ -4,6 +4,7 @@
 //   ->  { region, pack, marks: [{ id, label, kind, note }], segments: [{ text, ids }], facts: [{ head, body }], context: [id], source }
 //   source is "gemini", or "sample" when no Gemini key is set: then plain word rules pick the structures.
 // POST /api/live/answer  { visitId, question, partId, level, language }  ->  { head, body, partId, askDoctor, sources }
+// POST /api/live/transcribe  body: raw 16-bit mono PCM at 24 kHz, one phrase  ->  { text }
 // POST /api/live/translate  { visitId, text, from, to }  ->  { text, machine: true }
 // POST /api/live/summary  { visitId, level, language }  ->  { have, next, watch, sections: [{ from, to, title, said, partIds }] }
 import { readFileSync } from "node:fs";
@@ -254,6 +255,65 @@ async function liveAnswer(req, res) {
   } catch (e) { return fail(res, e); }
 }
 
+// ---- Transcribe step ----
+
+// The live transcript is heard by Gemini (D-024): one spoken phrase in, its words out.
+// No example terms and no earlier transcript in here: with "L4-L5" as a spelling example, noise came back as
+// "L3-L4", and with the previous sentence given, as its continuation (28 Nov).
+const TRANSCRIBE_SYSTEM = `You transcribe one short piece of audio from a doctor's visit.
+First decide "speech": true only if a person clearly speaks words in the audio. Noise, hum, breathing, music or silence is false, and then "text" is empty.
+If there is speech, "text" is exactly the words spoken, in the language they are spoken in, with normal punctuation and anatomical terms spelled the standard way.
+Never write a word you did not hear. Add nothing, explain nothing, translate nothing.`;
+const transcribeMs = () => Number(process.env.LIVE_TRANSCRIBE_TIMEOUT_MS) || 15_000;
+const PCM_RATE = 24_000;
+const MAX_PCM = PCM_RATE * 2 * 15; // 15 s of 16-bit mono per phrase, the limit the live page cuts phrases to
+function readBytes(req, limit) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on("data", (c) => { size += c.length; if (size > limit) { reject(new Error("too large")); req.destroy(); } else chunks.push(c); });
+    req.on("end", () => resolve(Buffer.concat(chunks)));
+    req.on("error", reject);
+  });
+}
+// Gemini reads audio as a file with a header, not as bare samples.
+function wav(pcm) {
+  const h = Buffer.alloc(44);
+  h.write("RIFF", 0); h.writeUInt32LE(36 + pcm.length, 4); h.write("WAVEfmt ", 8); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22);
+  h.writeUInt32LE(PCM_RATE, 24); h.writeUInt32LE(PCM_RATE * 2, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write("data", 36); h.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([h, pcm]);
+}
+
+// Seconds of the phrase that sound like a voice: 20 ms frames well above both a fixed level and the phrase's own
+// quiet floor. A voice rises and falls; a steady hiss never clears three times its own floor.
+// Measured on 28 Nov: Gemini wrote "Bonjour monsieur." for three seconds of silence and "100" for steady noise,
+// so audio with no voice in it must never reach the model (R3).
+const FRAME = PCM_RATE * 0.02, VOICE_RMS = 0.01 * 32768;
+export function voicedSeconds(pcm) {
+  const rms = [];
+  for (let at = 0; at + FRAME * 2 <= pcm.length; at += FRAME * 2) {
+    let sum = 0;
+    for (let i = 0; i < FRAME; i++) { const v = pcm.readInt16LE(at + i * 2); sum += v * v; }
+    rms.push(Math.sqrt(sum / FRAME));
+  }
+  if (!rms.length) return 0;
+  const floor = [...rms].sort((a, b) => a - b)[Math.floor(rms.length * 0.1)];
+  const level = Math.max(VOICE_RMS, floor * 3);
+  return rms.filter((x) => x > level).length * 0.02;
+}
+
+async function liveTranscribe(req, res) {
+  let pcm;
+  try { pcm = await readBytes(req, MAX_PCM); } catch { return send(res, 413, { error: { code: "too_large", message: "Send at most 15 seconds of audio." } }); }
+  if (pcm.length % 2) pcm = pcm.subarray(0, pcm.length - 1);
+  if (voicedSeconds(pcm) < 0.2) return send(res, 200, { text: "" }); // nothing loud enough to be a word
+  if (!hasGemini()) return send(res, 503, { error: { code: "no_key", message: "GEMINI_API_KEY is not set on the server." } });
+  try {
+    const out = await generateJson({ system: TRANSCRIBE_SYSTEM, user: "Transcribe this audio.", images: [{ mime: "audio/wav", data: wav(pcm).toString("base64") }],
+      schema: { type: "object", properties: { speech: { type: "boolean" }, text: { type: "string" } }, required: ["speech", "text"] }, timeoutMs: transcribeMs() });
+    return send(res, 200, { text: out.speech === true ? str(out.text, 2000) : "" });
+  } catch (e) { return fail(res, e); }
+}
+
 // ---- Translate step ----
 
 const TRANSLATE_SYSTEM = `You translate one sentence of a doctor's spoken words for a patient.
@@ -345,5 +405,5 @@ async function liveSummary(req, res) {
 export const _resetForTests = () => { visits.clear(); translations.clear(); };
 
 export const routes = { "POST /api/live/prompt": livePrompt, "POST /api/live/answer": liveAnswer, "POST /api/live/translate": liveTranslate,
-  "POST /api/live/summary": liveSummary };
+  "POST /api/live/summary": liveSummary, "POST /api/live/transcribe": liveTranscribe };
 export const health = () => ({ gemini: Boolean(hasGemini() && process.env.GEMINI_MODEL) });
