@@ -50,3 +50,12 @@ test("the 21st drawing from one address within ten minutes is a 429, so a caller
   assert.equal(res.status, 429);
   assert.equal((await res.json()).error.code, "too_many_drawings");
 });
+
+test("the drawing route sends no CORS headers and has no preflight route, so another site cannot call it with the visitor's cookies (round 18)", async () => {
+  const { routes } = await import("../routes/f13.mjs");
+  assert.equal(routes["OPTIONS /api/diagram"], undefined);
+  const res = await realFetch(`${base}/api/diagram`, { method: "POST", headers: { "Content-Type": "application/json", Origin: "https://evil.example" }, body: JSON.stringify({ request: "a knee" }) });
+  await res.text();
+  assert.equal(res.headers.get("access-control-allow-origin"), null);
+  assert.equal(res.headers.get("access-control-allow-credentials"), null);
+});

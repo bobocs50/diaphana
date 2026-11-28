@@ -46,8 +46,17 @@ async function staticFile(req, res, pathname) {
   catch { return send(res, 400, "Bad request", "text/plain"); }
   const file = path.resolve(base, rel);
   if (file !== base && !file.startsWith(base + path.sep)) return send(res, 403, "Forbidden", "text/plain");
-  try { send(res, 200, await readFile(file), TYPES[path.extname(file)] || "application/octet-stream"); }
-  catch { send(res, 404, "Not found", "text/plain"); }
+  try { return send(res, 200, await readFile(file), TYPES[path.extname(file)] || "application/octet-stream"); }
+  catch { /* not in this folder */ }
+  // The built app has files of its own under a mounted path: its body points are /atlas/body.json and /atlas/body.bin,
+  // next to the atlas viewer at /atlas/. Without this the stage says "the 3D body did not load" whenever the server serves it.
+  if (mount) {
+    const app = web(), own = path.resolve(app, mount.slice(1), rel);
+    if (own.startsWith(app + path.sep)) {
+      try { return send(res, 200, await readFile(own), TYPES[path.extname(own)] || "application/octet-stream"); } catch { /* not there either */ }
+    }
+  }
+  send(res, 404, "Not found", "text/plain");
 }
 
 async function route(req, res) {
