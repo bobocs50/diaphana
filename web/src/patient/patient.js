@@ -1,0 +1,177 @@
+// The patient's take-home page. Reads the record saved at the end of the visit (GET /api/record), after the
+// phone code. Words in the summary that name a structure are links: a click lights that structure up on the
+// 3D body (the atlas viewer in the frame) and on the F13 drawing.
+const $ = (s) => document.querySelector(s);
+const params = new URLSearchParams(location.search);
+const visitId = params.get("visit") || "sample";
+const ATLAS = /^http:\/\/(localhost|127\.0\.0\.1):\d{2,5}$/.test(params.get("atlas") || "") ? params.get("atlas") : "http://localhost:3016";
+
+let record = null, labels = new Map(), atlasReady = false, pending = null;
+
+// Common names people and doctors use, so "ACL" in a sentence links like "anterior cruciate ligament" does
+const ALIASES = {
+  anterior_cruciate_ligament: ["anterior cruciate ligament", "ACL"],
+  posterior_cruciate_ligament: ["posterior cruciate ligament", "PCL"],
+  tibial_collateral_ligament: ["medial collateral ligament", "tibial collateral ligament", "MCL"],
+  fibular_collateral_ligament: ["lateral collateral ligament", "fibular collateral ligament", "LCL"],
+  medial_meniscus: ["medial meniscus", "inner meniscus"],
+  lateral_meniscus: ["lateral meniscus", "outer meniscus"],
+  patellar_ligament: ["patellar ligament", "patellar tendon"],
+  femur: ["femur", "thigh bone"],
+  tibia: ["tibia", "shin bone"],
+  fibula: ["fibula"],
+  patella: ["patella", "kneecap"],
+};
+
+async function getJson(url, opts) {
+  const r = await fetch(url, opts);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(j?.error?.message || `HTTP ${r.status}`), { code: j?.error?.code, status: r.status });
+  return j;
+}
+
+async function start() {
+  try { labels = new Map((await getJson("/anatomy/knee.manifest.json")).map((p) => [p.id, p.label])); } catch { /* links fall back to ids */ }
+  try { show(await getJson(`/api/record?visitId=${encodeURIComponent(visitId)}`)); }
+  catch (e) {
+    if (e.code === "locked") { $("#gate").hidden = false; $("#code").focus(); return; }
+    showErr(e.message || "Your visit could not be loaded.");
+  }
+}
+
+$("#gateForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const code = $("#code").value.replace(/\D/g, "");
+  $("#gateErr").hidden = true;
+  try {
+    const r = await getJson("/api/verify/check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ visitId, code }) });
+    if (!r.ok) throw new Error("That code is not right. Check the text message and try again.");
+    $("#gate").hidden = true;
+    show(await getJson(`/api/record?visitId=${encodeURIComponent(visitId)}`));
+  } catch (err) { $("#gateErr").textContent = err.message; $("#gateErr").hidden = false; }
+});
+
+function show(r) {
+  record = r;
+  $("#record").hidden = false;
+  $("#sampleTag").hidden = !r.sample;
+  const date = r.savedAt ? new Date(r.savedAt).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }) : "";
+  $("#who").textContent = [r.doctor, date].filter(Boolean).join(", ");
+  $("#diagnosis").textContent = r.diagnosis;
+  $("#marks").innerHTML = "";
+  for (const m of r.marks) {
+    const b = el("button", "mark", label(m.id) + (m.note ? `: ${m.note}` : ""));
+    b.type = "button"; b.addEventListener("click", () => focusPart(m.id)); $("#marks").append(b);
+  }
+  fillList("#have", r.summary.have); fillList("#next", r.summary.next); fillList("#watch", r.summary.watch);
+  const ol = $("#sections"); ol.innerHTML = "";
+  for (const s of r.summary.sections) {
+    const li = el("li"), t = el("time", "", clock(s.from)), body = el("div");
+    body.append(el("b", "", s.title)); body.append(linked(s.said, s.partIds));
+    li.append(t, body); ol.append(li);
+  }
+  if (r.facts.length) {
+    $("#factsCard").hidden = false; const dl = $("#facts"); dl.innerHTML = "";
+    for (const f of r.facts) { dl.append(el("dt", "", f.head)); const dd = el("dd"); dd.append(linked(f.body)); dl.append(dd); }
+  }
+  if (r.diagrams[0]) showDiagram(r.diagrams[0]);
+  loadSources(r);
+  loadAtlas();
+}
+
+function fillList(sel, items) {
+  const ul = $(sel); ul.innerHTML = "";
+  for (const s of items) { const li = el("li"); li.append(linked(s)); ul.append(li); }
+  ul.closest("section").hidden = !items.length;
+}
+
+// Turn the names of structures inside a sentence into links. partIds says which structures this sentence is
+// about; structures marked in the record are linked wherever they are named.
+function linked(text, partIds = []) {
+  const frag = document.createDocumentFragment();
+  const ids = [...new Set([...(partIds || []), ...record.marks.map((m) => m.id)])];
+  const terms = ids.flatMap((id) => (ALIASES[id] || [label(id)]).map((t) => ({ t, id }))).sort((a, b) => b.t.length - a.t.length);
+  if (!terms.length) { frag.append(text); return frag; }
+  const rx = new RegExp(`\\b(${terms.map((x) => x.t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})\\b`, "gi");
+  let last = 0, used = new Set();
+  for (const m of String(text).matchAll(rx)) {
+    const hit = terms.find((x) => x.t.toLowerCase() === m[0].toLowerCase());
+    frag.append(text.slice(last, m.index));
+    const a = el("a", "part", m[0]); a.href = "#body"; a.dataset.part = hit.id;
+    a.addEventListener("click", (e) => { e.preventDefault(); focusPart(hit.id, a); });
+    frag.append(a); last = m.index + m[0].length; used.add(hit.id);
+  }
+  frag.append(text.slice(last));
+  // a structure the section is about but never names still gets a link at the end
+  for (const id of partIds || []) if (!used.has(id)) {
+    frag.append(" ");
+    const a = el("a", "part", `(${label(id)})`); a.href = "#body"; a.dataset.part = id;
+    a.addEventListener("click", (e) => { e.preventDefault(); focusPart(id, a); }); frag.append(a);
+  }
+  return frag;
+}
+
+// ---- the 3D body (atlas viewer in a frame) and the F13 drawing
+function loadAtlas() {
+  const frame = $("#atlas");
+  frame.src = `${ATLAS}/?embed=1&parent=${encodeURIComponent(location.origin)}`;
+  frame.addEventListener("load", () => { atlasReady = true; setTimeout(() => sendCase(pending), 1800); });
+  setTimeout(() => { if (!atlasReady) $("#atlasNote").hidden = false; }, 8000);
+  pending = null;
+}
+function sendCase(focus) {
+  if (!atlasReady || !record?.region) { pending = focus; return; }
+  $("#atlas").contentWindow.postMessage({ type: "body-focus", region: record.region, marks: record.marks.map((m) => ({ id: m.id, kind: m.kind })).concat(focus && !record.marks.some((m) => m.id === focus) ? [{ id: focus, kind: "damaged" }] : []), focus: focus || undefined }, ATLAS);
+}
+function focusPart(id, link) {
+  document.querySelectorAll("a.part.active").forEach((a) => a.classList.remove("active"));
+  document.querySelectorAll(`a.part[data-part="${id}"]`).forEach((a) => a.classList.add("active"));
+  $("#bodyHint").textContent = `Showing: ${label(id)}`;
+  sendCase(id);
+  highlightDiagram(id);
+  const frame = $(".body-card");
+  if (frame.getBoundingClientRect().top < 0 || frame.getBoundingClientRect().top > innerHeight * 0.6) frame.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function showDiagram(d) {
+  const doc = new DOMParser().parseFromString(d.svg, "image/svg+xml"), svg = doc.documentElement;
+  if (!svg || svg.nodeName.toLowerCase() !== "svg" || doc.querySelector("parsererror")) return;
+  svg.querySelectorAll("script,foreignObject,iframe").forEach((n) => n.remove());
+  svg.querySelectorAll("*").forEach((n) => [...n.attributes].forEach((a) => {
+    if (/^on/i.test(a.name) || (/href$/i.test(a.name) && !a.value.startsWith("#"))) n.removeAttribute(a.name);
+  }));
+  svg.removeAttribute("width"); svg.removeAttribute("height");
+  $("#diagramTitle").textContent = d.title || "Diagram";
+  $("#diagram").append(document.importNode(svg, true));
+  $("#diagramCard").hidden = false;
+}
+// F13 names parts in kebab-case after the words of its request; the anatomy packs use snake_case
+function highlightDiagram(id) {
+  const svg = $("#diagram svg"); if (!svg) return;
+  const want = id.replace(/_/g, "-"), aliases = (ALIASES[id] || []).map((t) => t.toLowerCase().replace(/\s+/g, "-"));
+  svg.querySelectorAll(".hl").forEach((g) => g.classList.remove("hl"));
+  svg.querySelectorAll("[data-part],[data-label]").forEach((g) => {
+    const name = (g.getAttribute("data-part") || g.getAttribute("data-label") || "").toLowerCase();
+    if (name === want || aliases.includes(name)) { g.classList.remove("hl"); void g.getBBox; g.classList.add("hl"); }
+  });
+}
+
+async function loadSources(r) {
+  try {
+    const q = encodeURIComponent(r.diagnosis.slice(0, 200));
+    const j = await getJson(`/api/sources?diagnosis=${q}`);
+    const items = (Array.isArray(j) ? j : j.sources || []).filter((s) => /^https:\/\//.test(s.url)).slice(0, 5);
+    if (!items.length) return;
+    const ul = $("#sources"); ul.innerHTML = "";
+    for (const s of items) { const li = el("li"), a = el("a", "", s.title || s.url); a.href = s.url; a.target = "_blank"; a.rel = "noopener"; li.append(a); ul.append(li); }
+    $("#sourcesCard").hidden = false;
+  } catch { /* sources are a bonus; the page works without them */ }
+}
+
+// ---- small helpers
+function label(id) { return labels.get(id) || record?.marks.find((m) => m.id === id)?.label || id.replace(/_/g, " "); }
+function clock(s) { s = Math.max(0, Math.round(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; }
+function el(tag, cls = "", text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; }
+function showErr(m) { $("#err").textContent = m; $("#err").hidden = false; }
+
+start();

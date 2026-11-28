@@ -16,3 +16,6 @@ out/
 .cache/
 logs/
 .pytest_cache/
+
+# take-home records written by server/routes/record.mjs
+/data/

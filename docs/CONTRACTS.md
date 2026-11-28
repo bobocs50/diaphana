@@ -314,3 +314,26 @@ async def judge_picture(*, request: str, kind: str, structures: list[str], parts
 def measure_side_view(front_svg: str, side_svg: str, anterior: str) -> dict | None: ...   # a partial Layout
 ```
 
+
+## Take-home record (the patient's page after the visit)
+
+`POST /api/record` when the doctor ends the visit. Everything the patient's page shows, in one record:
+
+```json
+{
+  "visitId": "", "doctor": "Dr. Weber, orthopaedics", "patientName": "", "diagnosis": "",
+  "region": "right-knee",
+  "marks": [{ "id": "anterior_cruciate_ligament", "label": "Anterior cruciate ligament", "kind": "damaged", "note": "complete tear" }],
+  "facts": [{ "head": "", "body": "" }],
+  "summary": { "have": [""], "next": [""], "watch": [""], "sections": [{ "from": 0, "to": 35, "title": "", "said": "", "partIds": ["anterior_cruciate_ligament"] }] },
+  "diagrams": [{ "title": "", "request": "", "svg": "<svg ...>" }],
+  "sources": [{ "title": "", "url": "https://..." }]
+}
+```
+
+- `summary` is the answer of `POST /api/live/summary`; `marks`, `region` and `facts` come from `POST /api/live/prompt` or `POST /api/mri`; `diagrams` are F13 drawings from `POST /api/diagram`.
+- Ids are anatomy pack ids (`frontend/public/anatomy/*.manifest.json`). Answers `{ "saved": true }`; 400 `bad_request` without `visitId` or `diagnosis`.
+
+`GET /api/record?visitId=` returns the record, but only after `POST /api/verify/check` passed for that visit: before that, 403 `locked`. 404 `no_record` until the doctor saved one. `visitId=sample` opens a demo knee visit without a code.
+
+The page: `/patient/?visit=<visitId>` (`web/src/patient/`). Names of structures in the summary are links; a click lights the structure up on the 3D body (the atlas viewer, embedded with `?embed=1&parent=<origin>`, driven by `postMessage({ type: "body-focus", region, marks, focus })`) and on the F13 drawing.
