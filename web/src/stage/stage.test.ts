@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { ATLAS, KNEE_IDS, kneeGroups, partOf, regionFor } from "../body3d/atlas";
-import { INITIAL, menuCounter, reduce, type StageAction } from "./machine";
+import { INITIAL, menuCounter, reduce, regionOpen, type StageAction } from "./machine";
 import { SAMPLE_PATIENT, SAMPLE_SCRIPT } from "./sample";
-import { EMPTY_VISIT, clock, findingsOf, regionSpoken, reportText, sampleAnswer, transcriptOf, type Visit } from "./visit";
+import { EMPTY_VISIT, clock, findingsOf, reportText, sampleAnswer, transcriptOf, withManual, type Visit } from "./visit";
 
 const said: Visit = { ...EMPTY_VISIT, bubbles: SAMPLE_SCRIPT.map((l, id) => ({ id, ...l })) };
 const transcript = transcriptOf(said.bubbles);
@@ -41,9 +41,12 @@ describe("the visit", () => {
     expect(findingsOf(transcript, { anterior_cruciate_ligament: "partial tear" })[0].note).toBe("partial tear");
   });
 
-  it("opens the knee once the doctor says the region word", () => {
-    expect(regionSpoken(said.bubbles.slice(0, 2), SAMPLE_PATIENT.region)).toBe(false);
-    expect(regionSpoken(said.bubbles, SAMPLE_PATIENT.region)).toBe(true);
+  it("lets the doctor's hand add a mark, change one, and take one away", () => {
+    const found = findingsOf(transcript);
+    const marked = withManual(found, { patella: "important", anterior_cruciate_ligament: "none" });
+    expect(marked).toEqual([{ id: "patella", label: "Patella", kind: "important", note: "Marked by the doctor" }]);
+    expect(withManual(found, { anterior_cruciate_ligament: "important" })[0].kind).toBe("important");
+    expect(withManual(found, { not_a_structure: "damaged" })).toEqual(found);
   });
 
   it("answers only with the doctor's own sentences, and sends the rest to the next visit", () => {
@@ -80,6 +83,18 @@ describe("the stage", () => {
     expect(reduce(report, { type: "prev" }).phase).toBe("live");
     expect(reduce(report, { type: "close" })).toEqual(INITIAL);
     expect(reduce(INITIAL, { type: "next" })).toEqual(INITIAL);
+  });
+
+  it("zooms to the case's region as soon as the live visit starts, without waiting for a word", () => {
+    expect(regionOpen("live", false)).toBe(true);
+    expect(regionOpen("live", true)).toBe(true);
+    expect(regionOpen("profile", false)).toBe(false);
+    expect(regionOpen("menu", false)).toBe(false);
+  });
+
+  it("lets the patient zoom out to the whole body and back in the report", () => {
+    expect(regionOpen("report", false)).toBe(true);
+    expect(regionOpen("report", true)).toBe(false);
   });
 
   it("counts the steps of a new visit", () => {

@@ -63,13 +63,15 @@ export function bodyFlight(points: Float32Array, column: Column, rand: () => num
 
 export interface DustBuffers { at: Float32Array; seed: Float32Array }
 
-/** Faint dust far around the body (docs/FRONTEND.md 4): there from the start, never part of the assemble. */
+/** Faint dust around and through the body and far across the field (docs/FRONTEND.md 4): there from the start, never part of the assemble. */
 export function dust(count: number, column: Column, rand: () => number): DustBuffers {
   const at = new Float32Array(count * 3);
   const seed = new Float32Array(count);
   const midY = (column.minY + column.maxY) / 2;
   for (let i = 0; i < count; i++) {
-    at.set([column.cx + (rand() - 0.5) * 5.2, midY + (rand() - 0.5) * 2.6, column.cz - 1.6 + rand() * 2.0], i * 3);
+    // Two in three far out across the field, one in three close around and through the body.
+    const near = i % 3 === 0;
+    at.set([column.cx + (rand() - 0.5) * (near ? 1.5 : 5.2), midY + (rand() - 0.5) * (near ? 2.0 : 2.6), column.cz + (near ? (rand() - 0.5) * 0.9 : -1.6 + rand() * 2.0)], i * 3);
     seed[i] = rand();
   }
   return { at, seed };

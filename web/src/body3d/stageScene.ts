@@ -4,9 +4,9 @@
 // pack of that region takes its place and the marked structures glow. The fly-in and its opacity rules are
 // the ones of web/src/body3d/focus.js (F13-to-3D lane), moved into the stage's own scene.
 import {
-  AdditiveBlending, Box3, BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, HemisphereLight,
-  Mesh, MeshStandardMaterial, PerspectiveCamera, Points, Raycaster, Scene, ShaderMaterial, Vector2, Vector3,
-  WebGLRenderer, type Object3D,
+  AdditiveBlending, Box3, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, DirectionalLight,
+  DoubleSide, Fog, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera, Points,
+  Raycaster, Scene, ShaderMaterial, Vector2, Vector3, WebGLRenderer, type Object3D,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { PackId, Region } from "./atlas";
@@ -19,11 +19,17 @@ export interface Picked { pack: PackId; id: string }
 
 const FOV = 30;
 const SEED = 20261128;
-const DUST_POINTS = 520;
+const DUST_POINTS = 900;
 const FADE_SECONDS = 0.32; // reduced motion: a fade the length of a UI entrance, no flight
 const SOLID_SECONDS = 1.1; // particles hand over to the solid body
 const FLIGHT_SECONDS = 1.4; // camera moves take 900-1800 ms (docs/FRONTEND.md 4)
 const BODY_TINT = new Color("#e6e0ff"); // white with a lilac tint
+/** What stays of the particles once the body is solid: a faint shimmer on its skin, so it never reads as a flat model. */
+const HALO = 0.5;
+/** Seconds a burst of particles lasts when the view changes. */
+const BURST_SECONDS = 1.3;
+/** The idle sway: the body faces the front and turns this many radians to each side, until someone takes hold of it. */
+const SWAY = 0.16;
 
 // 3D simplex noise by Ian McEwan and Stefan Gustavson (Ashima Arts, MIT licence), github.com/ashima/webgl-noise (R5).
 const SNOISE = /* glsl */ `
@@ -184,6 +190,10 @@ export class StageScene {
   private shiftGoal = 0;
   private down: { x: number; y: number; at: number } | null = null;
   private lastHover = 0;
+  private touched = false;
+  private burst = 0;
+  private readonly fog = new Fog(0x7b6fd8, 4, 9);
+  private ground!: Mesh;
   /** Called after every frame, so labels can follow their structures without going through React state. */
   onFrame: (() => void) | null = null;
   /** A tap on a structure, or on nothing. */
@@ -197,10 +207,19 @@ export class StageScene {
     this.reduced = reducedMotion;
     this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
     this.renderer.setClearColor(0x000000, 0);
-    this.scene.add(new HemisphereLight(0xffffff, 0x6a5fc8, 1.6));
-    const sun = new DirectionalLight(0xffffff, 1.4);
-    sun.position.set(1.5, 3, 2.5);
-    this.scene.add(sun);
+    // Depth from light: a soft sky, a key from the upper right, a cool fill from the left, a rim from behind.
+    this.scene.add(new HemisphereLight(0xffffff, 0x5e52c4, 1.15));
+    const key = new DirectionalLight(0xfff4ea, 1.7);
+    key.position.set(1.6, 2.6, 2.4);
+    const fill = new DirectionalLight(0xc9d2ff, 0.55);
+    fill.position.set(-2.2, 0.8, 1.6);
+    const rim = new DirectionalLight(0xdfe6ff, 1.5);
+    rim.position.set(-1.2, 1.8, -2.6);
+    this.scene.add(key, fill, rim);
+    // Far things sink a little into the field's colour.
+    this.scene.fog = this.fog;
+    this.ground = this.makeGround();
+    this.scene.add(this.ground);
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enablePan = false;
     this.controls.enableDamping = true;
@@ -208,7 +227,7 @@ export class StageScene {
     this.controls.minDistance = 0.12;
     this.controls.maxDistance = 9;
     // The body can be turned from the first frame, the particle intro included.
-    this.controls.addEventListener("start", () => { this.flight = null; this.atHome = false; });
+    this.controls.addEventListener("start", () => { this.flight = null; this.atHome = false; this.touched = true; });
     canvas.addEventListener("pointerdown", this.onDown);
     canvas.addEventListener("pointerup", this.onUp);
     canvas.addEventListener("pointermove", this.onMove);
@@ -241,7 +260,7 @@ export class StageScene {
     far.setAttribute("aFrom", new BufferAttribute(specks.at, 3));
     far.setAttribute("aDelay", new BufferAttribute(new Float32Array(DUST_POINTS), 1));
     far.setAttribute("aSeed", new BufferAttribute(specks.seed, 1));
-    this.addLayer(far, true, { size: 2.2, opacity: 0.3, soft: 1.2 });
+    this.addLayer(far, true, { size: 2.4, opacity: 0.42, soft: 1.2 });
     this.addLayer(body, false, { size: 1.7, opacity: 0.6, soft: 0.9, color: BODY_TINT });
     this.resize();
   }
@@ -276,6 +295,7 @@ export class StageScene {
     this.region = region;
     this.applyRegion();
     if (!changed) return;
+    this.burst = 1;
     if (!region) return this.fly(this.home, true);
     const look = new Vector3().fromArray(region.focus);
     // From the front and a little to the outer side of the leg, as focus.js does.
@@ -296,11 +316,12 @@ export class StageScene {
     this.applyRegion();
   }
 
-  /** Mark colours, read from the page's tokens so a new palette needs no change here. */
-  setColors(damaged: string, important: string, hover: string): void {
+  /** Colours read from the page's tokens, so a new palette needs no change here. */
+  setColors(damaged: string, important: string, hover: string, field: string): void {
     if (damaged) this.colors.damaged.set(damaged);
     if (important) this.colors.important.set(important);
     if (hover) this.colors.hover.set(hover);
+    if (field) this.fog.color.set(field);
     this.applyRegion();
   }
 
@@ -308,11 +329,14 @@ export class StageScene {
   lookAt(picked: Picked): void {
     const piece = this.pieces[picked.pack].get(picked.id);
     if (!piece) return;
+    // The pack may have been placed in its region a moment ago; its meshes must know before they are measured.
+    this.roots[picked.pack]?.updateMatrixWorld(true);
     const box = new Box3().setFromObject(piece.mesh);
     const look = box.getCenter(new Vector3());
     const size = box.getSize(new Vector3());
     const tan = Math.tan((FOV * Math.PI) / 360);
-    const depth = Math.max(size.y / 0.5 / (2 * tan), size.x / 0.5 / (2 * tan * this.camera.aspect), 0.14);
+    // A third of the view for the structure itself: the bones around it stay in the picture as context.
+    const depth = Math.max(size.y / 0.34 / (2 * tan), size.x / 0.34 / (2 * tan * this.camera.aspect), 0.2);
     const from = this.camera.position.clone().sub(this.controls.target).normalize();
     this.fly({ at: look.clone().add(from.multiplyScalar(depth)), look }, false);
   }
@@ -356,7 +380,29 @@ export class StageScene {
       p.mesh.geometry.dispose();
       p.material.dispose();
     }
+    this.ground.geometry.dispose();
+    (this.ground.material as MeshBasicMaterial).map?.dispose();
+    (this.ground.material as MeshBasicMaterial).dispose();
     this.renderer.dispose();
+  }
+
+  // A soft dark ellipse under the feet: the body stands on something.
+  private makeGround(): Mesh {
+    const c = document.createElement("canvas");
+    c.width = c.height = 256;
+    const ctx = c.getContext("2d")!;
+    const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+    g.addColorStop(0, "rgba(30, 22, 90, .55)");
+    g.addColorStop(0.45, "rgba(30, 22, 90, .22)");
+    g.addColorStop(1, "rgba(30, 22, 90, 0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 256);
+    const mesh = new Mesh(new CircleGeometry(0.62, 48), new MeshBasicMaterial({ map: new CanvasTexture(c), transparent: true, opacity: 0, depthWrite: false, fog: false }));
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.scale.y = 0.6;
+    mesh.position.y = 0.002;
+    mesh.renderOrder = -2;
+    return mesh;
   }
 
   private addLayer(geometry: BufferGeometry, dustLayer: boolean, u: { size: number; opacity: number; soft: number; color?: Color }): void {
@@ -399,7 +445,8 @@ export class StageScene {
     const replaced = new Set(region?.bodyParts ?? []);
     for (const [id, p] of this.pieces.body) {
       // The rest of the body steps back; the bones the detailed pack replaces disappear.
-      p.want = this.hiddenGroups.has(p.group) ? 0 : !region ? p.base : replaced.has(id) ? 0 : Math.min(p.base, p.base > 0.5 ? 0.07 : 0.03);
+      // Once something is marked, only the detailed pack is on screen: the body would sit in front of it.
+      p.want = this.hiddenGroups.has(p.group) || (region && this.marks.size > 0) ? 0 : !region ? p.base : replaced.has(id) ? 0 : Math.min(p.base, p.base > 0.5 ? 0.07 : 0.03);
     }
   }
 
@@ -511,8 +558,22 @@ export class StageScene {
       this.place({ at: this.flight.from.at.clone().lerp(this.flight.to.at, e), look: this.flight.from.look.clone().lerp(this.flight.to.look, e) });
       if (this.flight.t === 1) this.flight = null;
     } else {
+      // The body faces the front and sways a little, until someone takes hold of it or a region is open.
+      if (!this.reduced && !this.touched && !this.region && this.atHome) {
+        const a = Math.sin(this.time * 0.3) * SWAY;
+        const off = this.home.at.clone().sub(this.home.look);
+        this.camera.position.set(this.home.look.x + off.z * Math.sin(a), this.home.at.y, this.home.look.z + off.z * Math.cos(a));
+        this.controls.target.copy(this.home.look);
+      }
       this.controls.update();
     }
+    const away = this.camera.position.distanceTo(this.controls.target);
+    this.fog.near = away * 0.95;
+    this.fog.far = away * 1.9 + 0.3;
+    const ground = this.ground.material as MeshBasicMaterial;
+    ground.opacity = this.solid * this.opacity * (this.region ? 0 : 1);
+    this.ground.visible = ground.opacity > 0.01;
+    this.burst = Math.max(0, this.burst - dt / BURST_SECONDS);
     this.shift = this.reduced ? this.shiftGoal : this.shift + (this.shiftGoal - this.shift) * Math.min(1, dt * 4);
     const w = this.host.clientWidth, h = this.host.clientHeight;
     if (Math.abs(this.shift) > 0.0005) this.camera.setViewOffset(w, h, -this.shift * w, 0, w, h);
@@ -522,9 +583,11 @@ export class StageScene {
       const u = l.material.uniforms;
       u.uProgress.value = this.progress;
       u.uTime.value = this.time;
-      u.uDrift.value = this.reduced ? 0 : 1;
-      u.uOpacity.value = l.opacity * (l.dust ? 1 : this.opacity * (1 - this.solid));
-      l.points.visible = l.dust || this.solid < 1;
+      // Once the body is solid the particles stay as a shimmer on its skin, and swell for a moment when
+      // the view changes; while a region is open they step back.
+      const halo = (this.region ? 0.25 : 1) * HALO + 0.5 * this.burst;
+      u.uDrift.value = this.reduced ? 0 : 1 + 2.5 * this.solid + 6 * this.burst;
+      u.uOpacity.value = l.opacity * (l.dust ? 1 : this.opacity * (1 - this.solid * (1 - halo)));
     }
     const pulse = 0.5 + 0.5 * Math.sin((this.time * 2 * Math.PI) / 1.6);
     const rate = this.reduced ? 1 : Math.min(1, dt * 5);
