@@ -1,0 +1,15 @@
+{
+ "id": "spider-12",
+ "title": "Lumbar spine, SPIDER patient 12",
+ "images": [
+  "slice-1.png",
+  "slice-2.png",
+  "slice-3.png",
+  "slice-4.png",
+  "slice-5.png"
+ ],
+ "report": "MRI lumbar spine, sagittal T2. L5-S1: disc bulging. L4-L5: disc herniation, disc narrowing. L3-L4: no herniation, bulging or narrowing graded. L2-L3: no herniation, bulging or narrowing graded. L1-L2: no herniation, bulging or narrowing graded.",
+ "sample": true,
+ "reportNote": "Sample report written from the dataset's grades per disc level, not by a radiologist. Not medical advice (R3).",
+ "credit": "SPIDER lumbar spine MRI dataset, van der Graaf et al., CC BY 4.0, https://zenodo.org/records/10159290. Slices cut and rescaled by tools/mri_slices.py."
+}
