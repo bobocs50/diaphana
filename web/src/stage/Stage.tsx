@@ -729,7 +729,7 @@ export function Stage() {
   const [muted, setMuted] = useState(false);
   const replied = useRef(new Set<number>());
   const up = slides[here];
-  const reads = phase === "report" && !allSlides && !muted && pending === null && !!up && !replied.current.has(up.turn.id) && !spineDemo;
+  const reads = phase === "report" && !allSlides && !muted && pending === null && !!up && !replied.current.has(up.turn.id) && !spineDemo && !demoMode;
   const voice = useNarration(up ? narrationOf(up.turn.explainer, up.from, up.to) : null, up ? `${up.turn.explainer.key}:${up.from}` : "", reads, () => {
     window.clearTimeout(reading.current);
     reading.current = window.setTimeout(() => readOn.current(), READ_ON_MS);
@@ -1133,7 +1133,7 @@ export function Stage() {
             current={mine ? { group: mine.key, slide: mine.slides.indexOf(slides[here]) } : null}
             overview={allSlides}
             onOverview={setOverview}
-            voice={voice.silent || spineDemo ? null : { speaking: voice.speaking, muted, onMute: setMuted }}
+            voice={voice.silent || spineDemo || demoMode ? null : { speaking: voice.speaking, muted, onMute: setMuted }}
             busy={pending !== null}
             offers={offers}
             draft={draft}
