@@ -71,7 +71,8 @@ export interface StageBodyProps {
    * Structures to fly the camera onto together, as for an answer that names them, in `seconds`. A new `key`
    * flies again to the same ones; an empty list goes back to the open region.
    */
-  focus?: { parts: readonly Picked[]; key: number; seconds?: number; fill?: { tall: number; wide: number } } | null;
+  /** With `angle` the knee structures are looked at from that side (cameraView.ts); `fill` lets them take more of the picture. */
+  focus?: { parts: readonly Picked[]; key: number; seconds?: number; fill?: { tall: number; wide: number }; angle?: ViewAngle } | null;
   /** How far the open region is pulled apart: 0 assembled, 1 every structure on its own. */
   apart?: number;
   /**
@@ -303,8 +304,10 @@ function StageBodyInner({ formed, tibia, lumbar = null, region = null, zoomed = 
   }, [lookKey, solid]);
   const focusKey = JSON.stringify(focus);
   useEffect(() => {
-    const on = JSON.parse(focusKey) as { parts: Picked[]; seconds?: number; fill?: { tall: number; wide: number } } | null;
-    if (on) sceneRef.current?.focusOn(on.parts, on.seconds, on.fill);
+    const on = JSON.parse(focusKey) as { parts: Picked[]; seconds?: number; fill?: { tall: number; wide: number }; angle?: ViewAngle } | null;
+    if (!on) return;
+    if (on.angle) sceneRef.current?.setCameraView(on.parts.filter((p) => p.pack === "knee").map((p) => p.id), on.angle, on.seconds, on.fill);
+    else sceneRef.current?.focusOn(on.parts, on.seconds, on.fill);
   }, [focusKey, solid]);
   useEffect(() => {
     if (atHome) sceneRef.current?.goHome();

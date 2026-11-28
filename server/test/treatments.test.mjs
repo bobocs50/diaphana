@@ -129,7 +129,9 @@ test("the spine pack holds the lumbar demo's two steps, each on a quote, with id
 });
 
 test("the spine pack plays fragment removal and a bend from sourced steps", () => {
-  const played = play(library("spine"), "lumbar-microdiscectomy", null);
+  const spine = library("spine");
+  const played = play(spine, "lumbar-microdiscectomy", null);
+  assert.equal(play(spine, "unknown-treatment", null), null);
   assert.deepEqual(played.steps.map((s) => s.actions[0].motion), ["remove", "bend"]);
   const body = manifest("body");
   for (const step of played.steps) {

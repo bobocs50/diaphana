@@ -16,6 +16,10 @@ const grading: Claim = {
   id: "spider-patient-4", publisher: "van der Graaf et al.", title: "SPIDER radiological gradings, patient 4", year: 2023,
   url: "https://zenodo.org/records/10159290/files/radiological_gradings.csv?download=1", quote: "Disc herniation",
 };
+const flexion: Claim = {
+  id: "lumbar-flexion", publisher: "Nagel et al.", title: "Quantification of continuous in vivo flexion-extension kinematics and intervertebral strains", year: 2014,
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC3960416/", quote: "performed lumbar flexion and extension back to neutral",
+};
 function step(id: string, text: string, partIds: string[], claim: Claim, motion?: LumbarMotion): Step {
   return { id, text, partIds, actions: motion ? [{ do: "move", motion }] : [], claims: [claim], variant: null, varies: null };
 }
@@ -23,6 +27,7 @@ function step(id: string, text: string, partIds: string[], claim: Claim, motion?
 const problemSteps = [
   step("hernia", "The MRI shows a herniation at L3-L4. The red fragment shows where disc material can extend.", [herniatedDisc], grading, "herniate"),
   step("bulging", "The two discs below it, L4-L5 and L5-S1, are graded as bulging.", bulging, { ...grading, quote: "Disc bulging" }),
+  step("bend-before-treatment", "As the model bends, the red fragment stays with the disc next to the nerve.", [herniatedDisc], flexion, "bend-with-fragment"),
 ];
 
 function walkthrough(steps: Step[]): Script {
@@ -41,7 +46,7 @@ export const spineEntry: LibraryEntry = {
 
 export function spineMotionFor(step: Step | null | undefined): LumbarMotion | null {
   const motion = step?.actions.find((action) => action.do === "move" || action.do === "flex")?.motion;
-  return motion === "herniate" || motion === "remove" || motion === "bend" ? motion : null;
+  return motion === "herniate" || motion === "remove" || motion === "bend-with-fragment" || motion === "bend" ? motion : null;
 }
 
 export function spineBoardMotion(boardKey: string | undefined, at: number, treatment: Played | null): LumbarMotion | null {

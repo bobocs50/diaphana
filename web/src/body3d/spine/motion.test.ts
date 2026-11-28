@@ -29,4 +29,14 @@ describe("lumbar playback", () => {
     expect(lumbarFrame("bend", 0).bend).toBe(0);
     expect(lumbarFrame("bend", 1).bend).toBe(0);
   });
+
+  it("uses the same bend before and after removal and keeps the fragment visible before treatment", () => {
+    const before = lumbarFrame("bend-with-fragment", 0.5);
+    const after = lumbarFrame("bend", 0.5);
+    expect(before.bend).toBe(after.bend);
+    expect(before.fragmentOpacity).toBe(1);
+    expect(before.removal).toBe(0);
+    expect(after.fragmentOpacity).toBe(0);
+    expect(lumbarFrame("bend-with-fragment", 1).bend).toBe(0);
+  });
 });

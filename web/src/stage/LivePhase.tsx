@@ -20,6 +20,7 @@ export type LivePhaseProps = {
   anim: AnimState;
   onShowProblem: () => void;
   onTreatment: () => void;
+  treatmentLabel?: string;
   onReplay: () => void;
   /** While the knee drag is up: the slider that moves slowly through its movement. */
   scrub?: KneeScrubProps;
@@ -65,7 +66,7 @@ export function LivePhase(p: LivePhaseProps) {
               <>
                 <Pill tone="glass" onClick={p.onReplay}>Replay</Pill>
                 {problem
-                  ? <Pill tone="white" onClick={p.onTreatment}>Next: treatment</Pill>
+                  ? <Pill tone="white" onClick={p.onTreatment}>{p.treatmentLabel ?? "Next: treatment"}</Pill>
                   : <Pill tone="white" onClick={p.onFinish}>Finish visit</Pill>}
               </>
             )}

@@ -38,7 +38,9 @@ describe("the library of explanations", () => {
     expect(entryFor({ region: "knee", said: "disc herniation", findings: [disc] })).toBeNull();
     const problem = await entry.problem({ trigger: null });
     expect(problem.steps[0].partIds).toEqual([disc]);
-    expect(problem.shots).toHaveLength(2);
+    expect(problem.shots).toHaveLength(3);
+    expect(problem.steps.map(spineMotionFor)).toEqual(["herniate", null, "bend-with-fragment"]);
+    expect(spineBoardMotion(spineBoard().key, 2, null)).toBe("bend-with-fragment");
     const treatment = spinePack.treatments.find((item) => item.id === "lumbar-microdiscectomy")!;
     const wire = { ...treatment, steps: treatment.steps.map((step) => ({
       ...step, claims: step.claims.map((claim) => ({

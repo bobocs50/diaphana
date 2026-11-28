@@ -46,7 +46,13 @@ export function ReportPhase(p: ReportPhaseProps) {
   const mirrored = p.patient.side === "left" && p.patient.region === "knee";
   return (
     <div className={`${styles.phase} ${epic.report}`}>
-      <TopBar patient={p.patient} label="take-home report" back={{ label: "Back to visit", onClick: p.onPrev }} primary={{ label: "End visit", onClick: p.onClose }} />
+      {/* Over all slides the way back is the way back to the slide that is up (captain, 2026-11-28); Esc does the same */}
+      <TopBar
+        patient={p.patient}
+        label="take-home report"
+        back={p.overview ? { label: p.current ? `Back to slide ${p.current.slide + 1}` : "Back to the slides", onClick: () => p.onOverview(false) } : { label: "Back to visit", onClick: p.onPrev }}
+        primary={{ label: "End visit", onClick: p.onClose }}
+      />
       <motion.section
         className={epic.deck}
         aria-label="Your visit, as slides"

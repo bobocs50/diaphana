@@ -92,14 +92,14 @@
       "steps": [
         {
           "id": "fragment",
-          "text": "During a microdiscectomy, the surgeon can remove the disc fragment pressing on a nearby nerve.",
+          "text": "During a microdiscectomy, the surgeon can remove the disc fragment shown in red.",
           "partIds": ["intervertebral_disk_of_third_lumbar_vertebra"],
           "actions": [{ "do": "move", "motion": "remove" }],
           "claims": [{ "source": "lumbar-microdiscectomy", "quote": "removing loose disc fragments" }]
         },
         {
           "id": "bend",
-          "text": "The model bends and returns upright with the remaining disc in place.",
+          "text": "This is the same schematic bend with the disc fragment removed.",
           "partIds": ["intervertebral_disk_of_third_lumbar_vertebra"],
           "actions": [{ "do": "flex", "motion": "bend" }],
           "claims": [{ "source": "lumbar-flexion", "quote": "Healthy subjects performed lumbar flexion" }]

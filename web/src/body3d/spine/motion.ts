@@ -1,6 +1,6 @@
 import { Box3, CatmullRomCurve3, Group, Matrix4, Mesh, MeshStandardMaterial, SphereGeometry, TubeGeometry, Vector3 } from "three";
 
-export type LumbarMotion = "herniate" | "remove" | "bend";
+export type LumbarMotion = "herniate" | "remove" | "bend-with-fragment" | "bend";
 export interface LumbarPlayback { motion: LumbarMotion; key: string; progress: number | null }
 export const LUMBAR_SECONDS = 2.8;
 export const lumbarLevels = ["first", "second", "third", "fourth", "fifth"] as const;
@@ -13,7 +13,8 @@ export function lumbarFrame(motion: LumbarMotion, progress: number) {
   const eased = t * t * (3 - 2 * t);
   if (motion === "herniate") return { emergence: eased, removal: 0, fragmentOpacity: eased, bend: 0 };
   if (motion === "remove") return { emergence: 1, removal: eased, fragmentOpacity: 1 - Math.max(0, (eased - 0.72) / 0.28), bend: 0 };
-  return { emergence: 1, removal: 1, fragmentOpacity: 0, bend: t === 1 ? 0 : 0.09 * Math.sin(Math.PI * t) ** 2 };
+  const hasFragment = motion === "bend-with-fragment";
+  return { emergence: 1, removal: hasFragment ? 0 : 1, fragmentOpacity: hasFragment ? 1 : 0, bend: t === 1 ? 0 : 0.09 * Math.sin(Math.PI * t) ** 2 };
 }
 
 export function lumbarRotation(pivot: Vector3, radians: number): Matrix4 {
@@ -25,6 +26,7 @@ export function lumbarRotation(pivot: Vector3, radians: number): Matrix4 {
 export function lumbarIllustration(box: Box3) {
   const root = new Group();
   root.name = "lumbar-motion";
+  root.matrixAutoUpdate = false;
   const center = box.getCenter(new Vector3());
   const size = box.getSize(new Vector3());
   const fragmentGeometry = new SphereGeometry(1, 20, 12);
