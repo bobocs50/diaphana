@@ -17,6 +17,10 @@ export type TranscriptProps = {
   onSample: () => void;
 };
 
+/** Words the doctor says that the body view can show; they are marked in the transcript. */
+const BODY_WORDS = /\b(knee|ACL|meniscus|spine|disc|vertebra|lumbar|hip|shoulder|ankle|tendon|ligament|cartilage)\b/gi;
+const marked = (text: string) => text.replace(BODY_WORDS, "<mark>$1</mark>");
+
 /** How close to the end still counts as reading the newest line. */
 const NEAR_END = 24;
 
@@ -81,7 +85,7 @@ export function Transcript({ bubbles, hint, seconds, listening, playing, micSupp
           {bubbles.map((b) => (
             <div key={b.id} className={styles.line}>
               <span className={styles.label}>Doctor · {clock(b.at)}</span>
-              {b.text}
+              <span dangerouslySetInnerHTML={{ __html: marked(b.text) }} />
             </div>
           ))}
         </div>
