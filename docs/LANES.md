@@ -67,7 +67,7 @@ Run it: `node server/server.mjs`, then open http://localhost:8787. No install ne
 
 ## 6. Nobody owns these yet
 
-- Visits and the patient's taps stored in ClickHouse, and the doctor's view of them.
+- Visits and the patient's taps stored in ClickHouse, and the doctor's view of them. Storage taken by Amina (`server/routes/events.mjs`, on main); the doctor's view in `web/` is still open.
 - Trusted sources through Tavily.
 - Read aloud through Gradium.
 - One real-phone test of the phone code. The Vonage account has little credit left (docs/PLATFORM_CONSTRAINTS.md).
