@@ -25,7 +25,6 @@ html, body { color-scheme: light; }
 :root:root:root section[aria-label="MRI"] [class*="_card_"],
 :root:root:root [class*="_card_"]:has([role="switch"]),
 :root:root:root [class*="_card_"][class*="_dashed_"],
-:root:root:root section[aria-label="Transcript"] [class*="_line_"],
 :root:root:root [class*="_menu_"][class*="_glass_"],
 :root:root:root [class*="_picked_"][class*="_glass_"] {
   --ink: var(--soft-ink); --ink-80: var(--soft-ink-80); --muted: var(--soft-muted);
@@ -40,15 +39,6 @@ html, body { color-scheme: light; }
    It stands here because the rule above sets the card's shadow from this sheet. */
 @media (hover: hover) and (pointer: fine) {
   :root:root:root [class*="_list_"][class*="_glass_"]:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 46%, transparent), 0 12px 30px rgba(50, 36, 130, .12); }
-}
-
-/* Transcript.module.css .line: older lines are glass at full opacity, the sentence being read is the white card */
-:root:root:root section[aria-label="Transcript"] [class*="_line_"] { opacity: 1; }
-:root:root:root section[aria-label="Transcript"] [class*="_line_"]:last-child {
-  --ink: var(--card-ink); --ink-80: var(--card-ink-80); --muted: var(--card-muted);
-  background: var(--card-fill);
-  box-shadow: inset 0 0 0 1px var(--card-edge), var(--shadow-card);
-  backdrop-filter: none; -webkit-backdrop-filter: none;
 }
 
 /* Stage.module.css .markerLabel, .leader: the callout on the body is a white card with an ink leader */

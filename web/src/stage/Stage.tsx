@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
-import { AnimatePresence } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { Glass } from "../kit";
 import { ATLAS, KNEE_IDS, SYSTEM_LOOK, kneeGroups, partOf, regionFor } from "../body3d/atlas";
 import { StageBody, type Anchor, type MarkKind, type Part, type Picked, type StageBodyHandle } from "../body3d/StageBody";
@@ -22,6 +22,7 @@ import { segmentsOf, wordsOf, type Topic } from "./summary";
 import { useSummary } from "./useSummary";
 import { EMPTY_SKETCH, linkMarks, sketchReduce, withSketch, type Sketch, type SketchAction } from "./sketch";
 import { VisitMenu } from "./VisitMenu";
+import { VoiceBand } from "./VoiceBand";
 import { EMPTY_VISIT, diagnosisOf, findingsOf, mergeFindings, sampleAnswer, samplePlan, transcriptOf, whatIs, type Asked, type Finding, type Source, type Visit } from "./visit";
 import type { Turn } from "./VisitChat";
 import home from "./Home.module.css";
@@ -467,6 +468,30 @@ export function Stage() {
         }}
         onHover={setHover}
       />
+      {/* One voice band for the drawing and the 3D knee: it is not part of either phase, so it stays put
+          while one hands over to the other. */}
+      <AnimatePresence>
+        {(phase === "mark" || phase === "live") && (
+          <motion.div key="voice" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }}>
+            <VoiceBand
+              bubbles={shownVisit.bubbles}
+              tags={tags}
+              hint={speech.error || (speech.supported ? "Press Listen and talk, or play the sample visit." : "This browser has no speech-to-text. Play the sample visit.")}
+              seconds={seconds}
+              level={playing ? 0.5 : level}
+              listening={speech.listening}
+              playing={playing}
+              micSupported={speech.supported}
+              onListen={speech.start}
+              onStop={() => {
+                speech.stop();
+                stopSample();
+              }}
+              onSample={playSample}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
       <StageApiContext value={api}>
       <AnimatePresence mode="wait">
         {phase === "menu" && (
@@ -497,21 +522,9 @@ export function Stage() {
             drawing={kneeDrawing}
             sketch={sketch}
             version={sketches.length}
-            tags={tags}
-            seconds={seconds}
-            listening={speech.listening}
-            micSupported={speech.supported}
-            micError={speech.error}
-            playing={playing}
             onStroke={(points, parts) => draw({ type: "stroke", points, parts, at: clockRef.current })}
             onUndo={() => draw({ type: "undo" })}
             onClear={() => draw({ type: "clear" })}
-            onListen={speech.start}
-            onStop={() => {
-              speech.stop();
-              stopSample();
-            }}
-            onSample={playSample}
             onPrev={() => step("prev")}
             onNext={toLive}
           />
@@ -522,23 +535,10 @@ export function Stage() {
             patient={patient}
             visit={onBody ? { ...shownVisit, findings: elsewhere } : shownVisit}
             shownIn={zoomed ? "knee" : "body"}
-            tags={tags}
             groups={groups}
             onGroup={toggleGroup}
             apart={zoomed ? apart : undefined}
             onApart={setApart}
-            seconds={seconds}
-            level={playing ? 0.5 : level}
-            listening={speech.listening}
-            micSupported={speech.supported}
-            micError={speech.error}
-            playing={playing}
-            onListen={speech.start}
-            onStop={() => {
-              speech.stop();
-              stopSample();
-            }}
-            onSample={playSample}
             onPrev={() => turn("prev")}
             onNext={() => step("next")}
           />
