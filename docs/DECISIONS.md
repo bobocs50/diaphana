@@ -81,3 +81,8 @@ Rationale: Philipp's answers, 2026-11-28. F13 has two fast knee diagrams and onl
 Rejected: ACL + meniscus combo (too much for 2 minutes); recorded playback (judges may doubt it is live); German doctor (labels would not match)
 Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: FRONTEND.md
 (The id before this one is skipped here: branch mvp-pictures-3d uses it.)
+
+## D-020 — The partner technologies are Vonage (phone code), Aikido, Gemini and ClickHouse, on top of F13; Tavily and Gradium are out
+Rationale: R4 asks for at least 4 partner technologies; the team picked these four on 28/11 (user, 2026-11-28)
+Rejected: Tavily (trusted sources) and Gradium (read aloud); reason not recorded
+Source: user, 2026-11-28 · Decided: 2026-11-28
