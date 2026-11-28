@@ -7,6 +7,7 @@ python3 scripts/boundary_check.py
 if [ -x backend/.venv/bin/python ] && ls backend/tests/test_*.py >/dev/null 2>&1; then
   (cd backend && ESPRESSO_API_KEY= F13_API_KEY= GEMINI_API_KEY= .venv/bin/python -m pytest -q)
 fi
-if [ -d frontend/node_modules ]; then
+# Only once the frontend is in git: a half-written, untracked tree is not what is being committed
+if [ -d frontend/node_modules ] && git ls-files --error-unmatch frontend/package.json >/dev/null 2>&1; then
   (cd frontend && npm run --silent build)
 fi
