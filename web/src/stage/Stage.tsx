@@ -12,7 +12,6 @@ import { HomeLight } from "./HomeLight";
 import { LivePhase } from "./LivePhase";
 import { loadMriCase, readMri, type MriCase, type MriRead } from "./mri";
 import { INITIAL, reduce, regionOpen } from "./machine";
-import { MarkPhase } from "./MarkPhase";
 import { OpenPhase } from "./OpenPhase";
 import { ProfilePhase } from "./ProfilePhase";
 import { ReportPhase } from "./ReportPhase";
@@ -21,7 +20,6 @@ import { StageApiContext, createTapHub, type StageApi } from "./stageApi";
 import { digestOf, segmentsOf, wordsOf, type Topic } from "./summary";
 import { STEP_SECONDS, pictureOf, treatmentFor, treatmentFromText, type Choice, type GraftId, type Played, type TreatmentId } from "./treatment";
 import { useSummary } from "./useSummary";
-import { EMPTY_SKETCH, linkMarks, sketchReduce, withSketch, type Sketch, type SketchAction } from "./sketch";
 import { VisitMenu } from "./VisitMenu";
 import { VoiceBand } from "./VoiceBand";
 import { EMPTY_VISIT, diagnosisOf, findingsOf, mergeFindings, sampleAnswer, samplePlan, suggestionsFor, transcriptOf, whatIs, type Asked, type Finding, type Source, type Visit } from "./visit";
@@ -98,10 +96,6 @@ export function Stage() {
   const [returned, setReturned] = useState(false);
   const [mri, setMri] = useState<MriCase | null>(null);
   const [mriRead, setMriRead] = useState<MriRead | null>(null);
-  // The doctor's marks on the knee drawing, every state kept so Undo can step back.
-  const [sketches, setSketches] = useState<Sketch[]>([]);
-  const sketch = sketches[sketches.length - 1] ?? EMPTY_SKETCH;
-  const draw = (action: SketchAction) => setSketches((h) => sketchReduce(h, action));
   // What happens next (D-028 chapter 3): the treatment the doctor picked or named, its steps from the server,
   // the step that is up, and whether the steps move on by themselves.
   const [choice, setChoice] = useState<Choice | null>(null);
@@ -220,12 +214,10 @@ export function Stage() {
   const sampleOn = useMemo(() => isSampleVisit(visit.bubbles), [visit.bubbles]);
   const said = useMemo(() => (phase === "report" && sampleOn ? SAMPLE_BUBBLES : visit.bubbles), [phase, sampleOn, visit.bubbles]);
   const transcript = transcriptOf(said);
-  // What the doctor drew on the knee is marked in 3D too, in red, whatever the transcript called it. A
-  // whole-body answer of the route comes back as findings of the body pack (D-026).
-  const findings = useMemo(() => withSketch(findingsOf(transcript, route?.marks, route?.pack === "body" ? "body" : "knee"), sketch.marks), [transcript, route, sketch.marks]);
-  const tags = useMemo(() => linkMarks(visit.bubbles, sketch.marks), [visit.bubbles, sketch.marks]);
+  // A whole-body answer of the route comes back as findings of the body pack (D-026).
+  const findings = useMemo(() => findingsOf(transcript, route?.marks, route?.pack === "body" ? "body" : "knee"), [transcript, route]);
   useEffect(() => {
-    if (!transcript || (phase !== "live" && phase !== "mark")) return;
+    if (!transcript || phase !== "live") return;
     const ctrl = new AbortController();
     const id = window.setTimeout(() => {
       void routeFindings(visitId, transcript, `${patient.side}-${patient.region}`, ctrl.signal).then((r) => {
@@ -493,7 +485,6 @@ export function Stage() {
     setTurns([]);
     setSources([]);
     setRoute(null);
-    setSketches([]);
     pick(null);
     setPlayed(null);
     setHiddenGroups(SYSTEM_LOOK.hidden);
@@ -507,13 +498,6 @@ export function Stage() {
     setReturned(true);
     dispatch({ type });
   };
-  // Between the drawing and the 3D knee the doctor is still talking: the microphone and the sample play on.
-  const turn = useCallback((type: "next" | "prev") => {
-    setApart(0);
-    setPicked(null);
-    dispatch({ type });
-  }, []);
-  const toLive = useCallback(() => turn("next"), [turn]);
   const named = picked ?? hover;
   // On the home screen the body keeps its place between the words and the menu: it turns, it does not
   // zoom. A scroll or a second finger over the canvas is held back here, before the scene hears of it.
@@ -616,14 +600,12 @@ export function Stage() {
         }}
         onHover={setHover}
       />
-      {/* One voice band for the drawing and the 3D knee: it is not part of either phase, so it stays put
-          while one hands over to the other. */}
+      {/* The voice band is not part of the live phase's panels, so it stays put while they change. */}
       <AnimatePresence>
-        {(phase === "mark" || phase === "live") && (
+        {phase === "live" && (
           <motion.div key="voice" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }}>
             <VoiceBand
               bubbles={shownVisit.bubbles}
-              tags={tags}
               hint={speech.error || (speech.supported ? "Press Listen and talk, or play the sample visit." : "This browser has no speech-to-text. Play the sample visit.")}
               seconds={seconds}
               level={playing ? 0.5 : level}
@@ -662,21 +644,6 @@ export function Stage() {
             onNext={() => step("next")}
           />
         )}
-        {phase === "mark" && (
-          <MarkPhase
-            key="mark"
-            patient={patient}
-            visit={shownVisit}
-            drawing={kneeDrawing}
-            sketch={sketch}
-            version={sketches.length}
-            onStroke={(points, parts) => draw({ type: "stroke", points, parts, at: clockRef.current })}
-            onUndo={() => draw({ type: "undo" })}
-            onClear={() => draw({ type: "clear" })}
-            onPrev={() => step("prev")}
-            onNext={toLive}
-          />
-        )}
         {phase === "live" && (
           <LivePhase
             key="live"
@@ -706,7 +673,7 @@ export function Stage() {
               },
               onClose: endTreatment,
             } : undefined}
-            onPrev={() => turn("prev")}
+            onPrev={() => step("prev")}
             onNext={() => step("next")}
           />
         )}

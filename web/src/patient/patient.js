@@ -61,16 +61,6 @@ function show(r) {
   const date = r.savedAt ? new Date(r.savedAt).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }) : "";
   $("#who").textContent = [r.doctor, date].filter(Boolean).join(", ");
   $("#diagnosis").textContent = r.diagnosis;
-  const lesson = $("#aclLesson");
-  const side = /^(left|right)-knee$/.exec(r.region)?.[1];
-  const complete = r.marks.some(m => m.id === "anterior_cruciate_ligament" &&
-    m.kind === "damaged" && /^(complete tear|full.thickness (tear|rupture)|complete rupture)$/i.test(String(m.note || "").trim()));
-  $("#aclLinks").hidden = !(side && complete);
-  if (side && complete) {
-    lesson.href = "/atlas/acl.html?side=" + side;
-    $("#aclMovement").href = lesson.href + "&chapter=motion";
-    $("#aclTreatment").href = lesson.href + "&chapter=treatment";
-  }
   $("#marks").innerHTML = "";
   for (const m of r.marks) {
     const b = el("button", "mark", label(m.id) + (m.note ? `: ${m.note}` : ""));

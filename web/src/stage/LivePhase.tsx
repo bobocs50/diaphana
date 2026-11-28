@@ -30,7 +30,7 @@ export type LivePhaseProps = {
 export function LivePhase(p: LivePhaseProps) {
   return (
     <div className={p.treatment ? `${styles.phase} ${styles.withTreatment}` : styles.phase}>
-      <TopBar patient={p.patient} label="live visit" back={{ label: "Back to drawing", onClick: p.onPrev }} primary={{ label: "Finish visit", onClick: p.onNext }} />
+      <TopBar patient={p.patient} label="live visit" back={{ label: "Back to profile", onClick: p.onPrev }} primary={{ label: "Finish visit", onClick: p.onNext }} />
       <section className={styles.left} data-keeps-clear aria-label="Findings and what is shown">
         <Enter from="left">
           <GlassList
