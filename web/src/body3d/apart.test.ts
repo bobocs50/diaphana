@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { pullApart, type ApartPiece } from "./apart";
+import { openJoint, pullApart, type ApartPiece } from "./apart";
+import { jointSide } from "./motions";
 
 const box = (id: string, group: string, x: number, y: number, z: number, s = 0.02): ApartPiece => ({ id, group, min: [x - s, y - s, z - s], max: [x + s, y + s, z + s] });
 const knee = [box("femur", "bone", 0.08, 0.5, 0, 0.05), box("tibia", "bone", 0.08, 0.38, 0, 0.05), box("acl", "ligament", 0.08, 0.44, 0), box("pcl", "ligament", 0.085, 0.44, -0.01), box("meniscus", "meniscus", 0.07, 0.43, 0)];
@@ -35,5 +36,41 @@ describe("pullApart", () => {
   it("moves without a jump where the two steps meet", () => {
     const a = pullApart(knee, focus, 0.11, 0.45).offsets, b = pullApart(knee, focus, 0.11, 0.4501).offsets;
     for (const p of knee) for (let k = 0; k < 3; k++) expect(b.get(p.id)![k]).toBeCloseTo(a.get(p.id)![k], 3);
+  });
+});
+
+describe("openJoint", () => {
+  const joint = [box("femur", "bone", 0.08, 0.5, 0, 0.05), box("femoral_cartilage", "cartilage", 0.08, 0.46, 0), box("tibia", "bone", 0.08, 0.38, 0, 0.05), box("medial_tibial_cartilage", "cartilage", 0.07, 0.42, 0), box("patella", "bone", 0.08, 0.46, 0.05), box("anterior_cruciate_ligament", "ligament", 0.08, 0.44, 0), box("medial_meniscus", "meniscus", 0.07, 0.43, 0), box("tibial_collateral_ligament", "ligament", 0.04, 0.44, 0), box("fibular_collateral_ligament", "ligament", 0.12, 0.44, 0)];
+  const at = (amount: number) => openJoint(joint, focus, 0.11, amount, jointSide).offsets;
+
+  it("leaves the assembled joint where it is", () => {
+    for (const d of at(0).values()) expect(d.map(Math.abs)).toEqual([0, 0, 0]);
+  });
+
+  it("lifts the thigh bone, lowers the shin bone and brings the kneecap out to the front", () => {
+    const o = at(1);
+    expect(o.get("femur")![1]).toBeGreaterThan(0.05);
+    expect(o.get("tibia")![1]).toBeLessThan(-0.05);
+    expect(o.get("femur")!.slice(0, 1).concat(o.get("femur")![2])).toEqual([0, 0]);
+    expect(o.get("patella")![2]).toBeGreaterThan(0.05);
+  });
+
+  it("keeps the menisci and the ligaments inside the joint where they are, between the bones", () => {
+    const o = at(1);
+    expect(o.get("anterior_cruciate_ligament")).toEqual([0, 0, 0]);
+    expect(o.get("medial_meniscus")).toEqual([0, 0, 0]);
+  });
+
+  it("lifts a bone's cartilage off it, and steps the side bands out to their own sides", () => {
+    const o = at(1);
+    expect(o.get("femoral_cartilage")![1]).toBeGreaterThan(0);
+    expect(o.get("femoral_cartilage")![1]).toBeLessThan(o.get("femur")![1]);
+    expect(o.get("medial_tibial_cartilage")![1]).toBeGreaterThan(o.get("tibia")![1]);
+    expect(o.get("tibial_collateral_ligament")![0]).toBeLessThan(0);
+    expect(o.get("fibular_collateral_ligament")![0]).toBeGreaterThan(0);
+  });
+
+  it("opens in proportion to the amount", () => {
+    expect(at(0.5).get("femur")![1]).toBeCloseTo(at(1).get("femur")![1] / 2, 9);
   });
 });

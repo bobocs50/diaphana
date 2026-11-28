@@ -79,6 +79,8 @@ export interface StageBodyProps {
   focus?: { parts: readonly Picked[]; key: number; seconds?: number; fill?: { tall: number; wide: number }; angle?: ViewAngle } | null;
   /** How far the open region is pulled apart: 0 assembled, 1 every structure on its own. */
   apart?: number;
+  /** How it comes apart: onto a flat sheet (the doctor's slider), or opened along the leg as a joint (stageScene.ts, setExplode). */
+  apartHow?: "sheet" | "joint";
   /**
    * What a treatment adds to the open knee and takes from it: the tunnels, graft, screws and button to draw
    * (implants.ts), and the structures that are gone. null when no treatment is shown.
@@ -158,7 +160,7 @@ export function StageBody(props: StageBodyProps & { ref?: Ref<StageBodyHandle> }
   );
 }
 
-function StageBodyInner({ formed, tibia, lumbar = null, region = null, zoomed = false, marks, bodyMarks, bodyContext, hiddenGroups, keep, only = null, look = null, focus = null, atHome = false, shift = 0, apart = 0, treatment = null, nudge = false, away = false, shinControls = false, anchors, onPick, onHover, className, ref }: StageBodyProps & { ref?: Ref<StageBodyHandle> }) {
+function StageBodyInner({ formed, tibia, lumbar = null, region = null, zoomed = false, marks, bodyMarks, bodyContext, hiddenGroups, keep, only = null, look = null, focus = null, atHome = false, shift = 0, apart = 0, apartHow = "sheet", treatment = null, nudge = false, away = false, shinControls = false, anchors, onPick, onHover, className, ref }: StageBodyProps & { ref?: Ref<StageBodyHandle> }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const anchorsRef = useRef<HTMLDivElement>(null);
@@ -320,8 +322,8 @@ function StageBodyInner({ formed, tibia, lumbar = null, region = null, zoomed = 
     sceneRef.current?.setShift(shift);
   }, [shift, ready]);
   useEffect(() => {
-    sceneRef.current?.setExplode(apart);
-  }, [apart, ready]);
+    sceneRef.current?.setExplode(apart, apartHow);
+  }, [apart, apartHow, ready]);
   useEffect(() => {
     sceneRef.current?.setNudge(nudge);
   }, [nudge, ready]);

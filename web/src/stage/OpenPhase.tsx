@@ -18,7 +18,14 @@ export type OpenPhaseProps = {
   onPrev: () => void;
   /** The right code was entered. */
   onOpen: () => void;
+  /**
+   * Checks the code with the server instead of here, for a visit opened from its address on another device:
+   * null when it opened, or what to tell the patient.
+   */
+  check?: (typed: string) => Promise<string | null>;
 };
+
+const WRONG = "That code is not right. Check it with your doctor and try again.";
 
 /** "123 456": two groups read aloud and typed more easily than six digits in a row. */
 const spaced = (code: string) => code.replace(/^(\d{3})(\d+)$/, "$1 $2");
@@ -26,20 +33,29 @@ const spaced = (code: string) => code.replace(/^(\d{3})(\d+)$/, "$1 $2");
 // The hand-over between the visit and the take-home, on the same stage: first the doctor's side shows the
 // visit's code, then the patient opens the visit with it (the idea of the patient page, web/src/patient/).
 // A wrong code says so quietly and opens nothing.
-export function OpenPhase({ patient, code, sample, patientFirst, onPrev, onOpen }: OpenPhaseProps) {
+export function OpenPhase({ patient, code, sample, patientFirst, onPrev, onOpen, check }: OpenPhaseProps) {
   const reduce = useReducedMotion() ?? false;
   const [side, setSide] = useState<"doctor" | "patient">(patientFirst ? "patient" : "doctor");
   // The demo's code is already in the box, so a demo is one press; it is still checked like any other.
   const [typed, setTyped] = useState(sample ? code : "");
-  const [wrong, setWrong] = useState(false);
+  const [wrong, setWrong] = useState("");
+  const [busy, setBusy] = useState(false);
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (side === "patient") field.current?.focus({ preventScroll: true });
   }, [side]);
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (codeOpens(typed, code)) onOpen();
-    else setWrong(true);
+    if (!check) {
+      if (codeOpens(typed, code)) onOpen();
+      else setWrong(WRONG);
+      return;
+    }
+    setBusy(true);
+    void check(typed).then((problem) => {
+      setBusy(false);
+      if (problem) setWrong(problem);
+    });
   };
   const swap = {
     initial: reduce ? { opacity: 0 } : { opacity: 0, y: 10 },
@@ -71,18 +87,18 @@ export function OpenPhase({ patient, code, sample, patientFirst, onPrev, onOpen 
                   value={spaced(typed)}
                   onChange={(e) => {
                     setTyped(codeDigits(e.target.value));
-                    setWrong(false);
+                    setWrong("");
                   }}
                   inputMode="numeric"
                   autoComplete="one-time-code"
                   placeholder="000 000"
                   aria-label="Visit code"
-                  aria-invalid={wrong}
+                  aria-invalid={!!wrong}
                   aria-describedby={wrong ? "visit-code-wrong" : undefined}
                 />
-                <Pill tone="white" type="submit" disabled={typed.length < 6}>Open</Pill>
+                <Pill tone="white" type="submit" disabled={typed.length < 6 || busy}>Open</Pill>
               </div>
-              <p id="visit-code-wrong" className={open.wrong} role="alert">{wrong && "That code is not right. Check it with your doctor and try again."}</p>
+              <p id="visit-code-wrong" className={open.wrong} role="alert">{wrong}</p>
             </motion.form>
           )}
         </AnimatePresence>
