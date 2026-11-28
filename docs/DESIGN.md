@@ -59,6 +59,30 @@ No framework: it is plain CSS. Four layers: a gradient fill with a white highlig
   -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none; }
 .glass.is-live { background: var(--glass-fill-live); box-shadow: var(--glass-shadow), var(--glass-glow); }
 ```
+### 5.1 Where the buttons come from (1321)
+No framework and no library. glendonC writes them by hand in plain CSS in his repo glendonC/1321 (commit fd774b8):
+- `src/styles/buttons.css`: `.button`, `.button-primary`, `.button-accent` and `.button-quiet`
+- `src/styles/tokens.css` lines 79-99: the `--glass-*` tokens
+- `src/styles/studio/identity.css` ~line 97: the gradient rim, drawn with `mask-composite: exclude`
+
+The trick has three parts: (1) inset white top highlight and dark bottom shadow, (2) a soft drop shadow, (3) a translucent white gradient with `backdrop-filter` blur and saturation.
+```css
+.button { position: relative; display: inline-flex; min-height: 42px; align-items: center;
+  padding: 0 18px; border-radius: 12px; font-size: .9rem; font-weight: 500; letter-spacing: .01em;
+  box-shadow: inset 0 1px 1px rgba(255,255,255,.8), inset 0 -1px 2px rgba(19,54,52,.1), 0 14px 34px rgba(5,31,26,.14);
+  transition: transform 160ms ease, background-color 160ms ease, color 160ms ease; }
+.button:hover, .button:focus-visible { transform: translateY(-1px); }
+.button-primary { background: linear-gradient(135deg, rgba(255,255,255,.94), rgba(255,255,255,.72)), rgba(255,255,255,.72);
+  backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); }
+.button-quiet { border: 1px solid var(--line-strong); background: rgba(255,255,255,.52);
+  box-shadow: inset 0 1px rgba(255,255,255,.8), 0 8px 22px rgba(22,29,27,.05); }
+/* 1321 glass shadow for panels */
+--glass-shadow: inset 0 1px 1px rgba(255,255,255,.72), inset 0 -1px 2px rgba(23,59,58,.08), 0 18px 55px rgba(26,70,66,.12);
+--glass-blur-compact: 16px; --glass-saturation-compact: 1.35;   /* buttons, chips */
+--glass-blur-panel: 30px;   --glass-saturation-panel: 1.7;      /* panels */
+```
+For our lavender look, swap the teal-tinted shadow colours for the seorak values above and keep the shape. The glass only shows if there is something behind it to blur (the mesh gradient and particles).
+
 Nav: a 48px square mark + a 48px pill (padding 5px 7px, radius 13px) + a 48px menu, all glass (seorak `navMark`, `navPill`).
 
 ## 6. Shape and space
