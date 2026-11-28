@@ -1,5 +1,4 @@
-/* Tokens for the knee demo: docs/FRONTEND.md section 4, which wins over DESIGN.md 4 (violet field, white ink).
-   The light look DESIGN.md describes lives on in tokens-light.css for the pages not yet on the stage. */
+/* Tokens for the knee demo: docs/FRONTEND.md section 4, which wins over DESIGN.md 4 (violet field, white ink). */
 :root {
   /* Field */
   --field: #7b6fd8;

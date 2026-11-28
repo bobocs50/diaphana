@@ -6,7 +6,6 @@ import '@fontsource/figtree/500.css'
 import '@fontsource/ibm-plex-mono/400.css'
 import '@fontsource/ibm-plex-mono/500.css'
 import './styles/tokens.css'
-import './styles/tokens-light.css'
 import './styles/base.css'
 import App from './App.tsx'
 
