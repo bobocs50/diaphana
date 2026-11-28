@@ -88,3 +88,9 @@ Who: Philipp · Opened: 2026-11-28 · Blocks: nothing yet
 Known: `server/treatments/knee.json` is written from public sources (NHS, AAOS OrthoInfo, Cochrane, open-access papers), and every quote is on its page (D-029). That proves the quotes are real; it does not prove each sentence is a fair reading of its quote, that the order of the operation is the one a surgeon would tell a patient, or that nothing important is missing. Left out because no checkable source was found: which thigh muscles besides the two vasti and the three hamstrings belong to rehabilitation (gluteal and calf training are in no guideline we could read), how a knee with a partial tear moves (only what an examiner feels), and whether harvested hamstring tendons grow back. D-028 already asks for an orthopaedist to check the animations before the demo.
 Settles it: the doctor the team spoke to on 2026-11-28 reads the two treatments and the three chapters; then `review` in the file becomes `{ "status": "reviewed", "by": "", "date": "" }` with any sentence they change
 Who: Vitor · Opened: 2026-11-28 · Blocks: calling the scripts clinician-reviewed in the pitch; until then the stage labels them as an unreviewed illustration
+
+## Q-019 — Which treatment and movement should the lumbar visit explain?
+
+Jonas’s sample records a herniation at L3-L4 and bulging at L4-L5 and L5-S1. His doctor has recorded no treatment choice. Amina is moving the lumbar anatomy into StageBody. Amina and Vitor will agree on the treatment script and movement before either appears in the demo.
+
+The script needs sources for its steps (D-029). Clinician review is tracked separately (Q-018).

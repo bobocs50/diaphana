@@ -80,6 +80,7 @@ Run it: `node server/server.mjs`, then open http://localhost:8787. No install ne
 
 | From | To | What is needed | State |
 |---|---|---|---|
+| Artem (patient record) | Philipp (stage), Vitor (scripts), Amina (spine) | At handover, send the explicitly discussed catalogue options in `discussedTreatments` on the same visit ID the phone unlocks. See “Take-home record” in CONTRACTS.md. | Philipp has the contract and deferred the stage wiring during the knee polish. Jonas’s treatment script is open (Q-019). |
 | F13 to 3D | Transcript to structures | Write the part names in the F13 request the way the anatomy data names them, so the 3D match is exact | Settled: `/api/live/prompt` returns only ids of the anatomy pack manifests (D-022) |
 | Aikido side track | Everyone | Amina's overnight agent plants and fixes small security risks in `server/` and `web/` (D-013, issue #10). Pull with rebase often; tell Amina if a plant touches code you are changing | Open |
 | F13 to 3D | Everyone | Agree the demo diagnoses; the anatomy data has no knee ligaments (Q-011) | Settled: partial ACL tear, front view (D-017, D-019); atlas bones + F13 ligaments (docs/FRONTEND.md 6) |
