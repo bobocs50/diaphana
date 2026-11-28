@@ -257,7 +257,7 @@ async function record24k() {
   src.connect(proc); proc.connect(ctx.destination);
   return { stop: async () => {
     proc.disconnect(); src.disconnect(); stream.getTracks().forEach((t) => t.stop()); const rate = ctx.sampleRate; await ctx.close();
-    const n = chunks.reduce((s, c) => s + c.length, 0), step = rate / 24000, out = new Int16Array(Math.floor(n / step));
+    const n = chunks.reduce((s, c) => s + c.length, 0), step = rate / 24000, out = new Int16Array(Math.min(24000 * 15, Math.floor(n / step)));
     let k = 0; const all = new Float32Array(n); for (const c of chunks) { all.set(c, k); k += c.length; }
     for (let i = 0; i < out.length; i++) { const v = Math.max(-1, Math.min(1, all[Math.floor(i * step)])); out[i] = v < 0 ? v * 0x8000 : v * 0x7fff; }
     return out.buffer;

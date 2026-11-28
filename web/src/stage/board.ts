@@ -8,6 +8,7 @@ import { findingsFromText } from "../body3d/findings.js";
 import type { MotionName } from "../body3d/motions";
 import { kneeIdFor } from "./sketch";
 import type { Digest, Topic } from "./summary";
+import type { Played } from "./treatment";
 import type { Asked, BoardStep, Bubble } from "./visit";
 
 /** Where a board's words came from; the board says so at its foot. */
@@ -167,4 +168,42 @@ export function capDeck<T extends { kind: string; explainer: Explainer }>(turns:
     all.splice(oldest, 1);
   }
   return all;
+}
+
+/** One sheet of the treatment in the deck: its explanation, and which step of the script each of its slides is. */
+export interface Chapter { explainer: Explainer; at: number[] }
+
+// What a step does in the knee, by its actions (treatment.ts): something is taken or put in, or the step
+// only points and talks.
+const TAKES_OR_PUTS = new Set(["move", "add_pin", "add_tube"]);
+const PUTS = new Set(["add_pin", "add_tube"]);
+const ONLY_TALK = new Set(["mark", "caption"]);
+const does = (played: Played, i: number, set: Set<string>) => played.steps[i].actions.some((a) => set.has(a.do));
+
+/**
+ * The treatment as the deck tells it (captain, 2026-11-28): step by step, so the patient sees how it goes,
+ * before, during and after. Every sentence is the treatment script's own (D-029), in the script's order; a
+ * step that only points at something or adds a remark is left out, the first and the last never are. An
+ * operation is three sheets: what comes before anything is taken or put in, the operation itself up to the
+ * last thing put in, and what follows. A treatment that puts nothing into the knee is told four steps a sheet.
+ */
+export function chaptersOfTreatment(played: Played, key: string): Chapter[] {
+  const last = played.steps.length - 1;
+  const told = played.steps.map((_, i) => i).filter((i) => i === 0 || i === last || !played.steps[i].actions.every((a) => ONLY_TALK.has(a.do)));
+  if (told.length === 0) return [];
+  const sheet = (name: string, title: string, at: number[]): Chapter => {
+    const steps = at.map((i) => ({ text: played.steps[i].text, partIds: knee(played.steps[i].partIds) }));
+    return { at, explainer: { key: `${key}-${name}`, title, headline: played.title, steps, partIds: knee(steps.flatMap((s) => s.partIds)), source: "doctor", askDoctor: false } };
+  };
+  const begins = told.find((i) => does(played, i, TAKES_OR_PUTS)), ends = [...told].reverse().find((i) => does(played, i, PUTS));
+  if (begins === undefined || ends === undefined) {
+    const sheets: Chapter[] = [];
+    for (let n = 0; n < told.length; n += MAX_STEPS) sheets.push(sheet(String(sheets.length + 1), "Your treatment", told.slice(n, n + MAX_STEPS)));
+    return sheets;
+  }
+  return [
+    sheet("before", "Before the operation", told.filter((i) => i < begins)),
+    sheet("during", "The operation", told.filter((i) => i >= begins && i <= ends)),
+    sheet("after", "After the operation", told.filter((i) => i > ends)),
+  ].filter((c) => c.at.length > 0);
 }

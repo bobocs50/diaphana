@@ -17,6 +17,8 @@ export interface RouteFindings {
   context: string[];
   /** "gemini", or "sample" when the server has no key and used its word rules. */
   source: string;
+  /** Someone told how the injury happened: the cue for stage 0 (D-032). `text` is their sentence, `trigger` what the chapter has a sentence for, or null. */
+  cause: { trigger: string | null; text: string } | null;
 }
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -32,6 +34,7 @@ export function parseRouteFindings(json: unknown): RouteFindings {
     facts: list(j.facts).map((f) => ({ head: str(f?.head), body: str(f?.body) })).filter((f) => f.head),
     context: (Array.isArray(j.context) ? j.context : []).filter((id): id is string => typeof id === "string"),
     source: str(j.source),
+    cause: str((j.cause as Record<string, unknown> | null)?.text) ? { trigger: str((j.cause as Record<string, unknown>).trigger) || null, text: str((j.cause as Record<string, unknown>).text) } : null,
   };
 }
 
@@ -47,6 +50,24 @@ export async function routeFindings(visitId: string, transcript: string, region:
     return res.ok ? parseRouteFindings(await res.json()) : null;
   } catch {
     return null;
+  }
+}
+
+/**
+ * The sourced sentences of how it happened (D-032, docs/CONTRACTS.md "Treatment scripts"): the one for the
+ * trigger that was told, then what holds for every injury. Empty when the route does not answer: the
+ * movement then plays without words, never with words of our own.
+ */
+export async function howItHappened(trigger: string | null, signal?: AbortSignal): Promise<BoardStep[]> {
+  try {
+    const res = await fetch(`/api/treatments?pack=knee&chapter=how-it-happened${trigger ? `&trigger=${encodeURIComponent(trigger)}` : ""}`, { signal });
+    if (!res.ok) return [];
+    const steps = ((await res.json()) as { steps?: unknown }).steps;
+    return (Array.isArray(steps) ? (steps as Record<string, unknown>[]) : [])
+      .map((s) => ({ text: str(s?.text), partIds: (Array.isArray(s?.partIds) ? s.partIds : []).filter((id): id is string => typeof id === "string") }))
+      .filter((s) => s.text);
+  } catch {
+    return [];
   }
 }
 

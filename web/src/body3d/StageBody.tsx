@@ -24,8 +24,14 @@ export interface Anchor extends Picked { key: string; content: ReactNode }
 /** What can be asked of the body from outside, beyond its props (see stage/stageApi.ts). */
 export interface StageBodyHandle {
   playMotion(name: MotionName): void;
-  /** Plays how it happened in the open knee and leaves the ACL torn (D-032). Nothing happens unless the live knee is open and `shinControls` is on. */
+  /**
+   * Plays how it happened in the open knee and leaves the ACL torn (D-032). In the live visit it goes through
+   * the shin's controls, so nothing happens unless `shinControls` is on; elsewhere (the take-home's replay) the
+   * scene plays it itself.
+   */
   playInjury(): void;
+  /** Puts the knee back as it was before the injury was played outside the live visit. */
+  endInjury(): void;
   setCompare(id: string, look: "healthy" | "yours" | null): void;
   isolate(ids: readonly string[] | null, fadeOthers?: boolean): void;
   setCameraView(ids: readonly string[], angle?: ViewAngle): void;
@@ -135,7 +141,8 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
   const anchorsRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<StageScene | null>(null);
   const [injury, setInjury] = useState(0);
-  useImperativeHandle(ref, () => ({ playMotion: (name) => sceneRef.current?.playMotion(name), playInjury: () => setInjury((n) => n + 1), setCompare: (id, look) => sceneRef.current?.setCompare(id, look), isolate: (ids, fadeOthers) => sceneRef.current?.isolate(ids, fadeOthers), setCameraView: (ids, angle) => sceneRef.current?.setCameraView(ids, angle), pose: () => sceneRef.current?.pose ?? null, flyTo: (at, look, seconds) => sceneRef.current?.flyTo(at, look, seconds) }), []);
+  const [live, setLive] = useState(false);
+  useImperativeHandle(ref, () => ({ playMotion: (name) => sceneRef.current?.playMotion(name), playInjury: () => { if (live) setInjury((n) => n + 1); else sceneRef.current?.playInjury(); }, endInjury: () => { if (!live) sceneRef.current?.setShin(null); }, setCompare: (id, look) => sceneRef.current?.setCompare(id, look), isolate: (ids, fadeOthers) => sceneRef.current?.isolate(ids, fadeOthers), setCameraView: (ids, angle) => sceneRef.current?.setCameraView(ids, angle), pose: () => sceneRef.current?.pose ?? null, flyTo: (at, look, seconds) => sceneRef.current?.flyTo(at, look, seconds) }), [live]);
   const pickRef = useRef(onPick);
   const hoverRef = useRef(onHover);
   useEffect(() => {
@@ -144,7 +151,6 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
   });
   const reduced = useReducedMotion() ?? false;
   const [webgl] = useState(hasWebGL);
-  const [live, setLive] = useState(false);
   const side = (region?.scale[0] ?? 1) < 0 ? "right" : "left";
   const memory = useMemo<MovementMemory>(() => ({mode:"healthy",events:[]}), [side, atHome]);
   useEffect(() => {

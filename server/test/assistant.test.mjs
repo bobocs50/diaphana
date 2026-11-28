@@ -143,7 +143,7 @@ test("empty, too long or broken questions are refused", async () => {
 });
 
 test("the spoken round trip: transcribe, ask, speak, all against fakes", async () => {
-  const pcm = Buffer.alloc(24_000 * 2); // one second of silence at 24 kHz, 16-bit
+  const pcm = Buffer.alloc(24_000 * 2, 42);
   const t = await (await realFetch(`${base()}/api/transcribe`, { method: "POST", headers: { "Content-Type": "audio/pcm" }, body: pcm })).json();
   assert.equal(t.text, "Will it heal by itself?");
   const a = await (await ask({ question: t.text, diagnosis: "partial ACL tear" })).json();
@@ -152,9 +152,33 @@ test("the spoken round trip: transcribe, ask, speak, all against fakes", async (
   assert.equal(s.headers.get("content-type"), "audio/wav");
   const tts = fake.gradium.find((g) => g.path === "/api/speech/tts");
   assert.equal(JSON.parse(tts.body).text, a.speech);
-  const asr = fake.gradium.filter((g) => g.path === "/api/speech/asr");
-  assert.equal(asr.length, 1);
-  assert.equal(asr[0].type, "application/octet-stream", "Gradium stops after one frame on audio/pcm");
+  const calls = fake.gradium.filter((g) => g.path === "/api/speech/asr");
+  assert.equal(calls.length, 1);
+  const [asr] = calls;
+  assert.equal(asr.type, "application/octet-stream");
+  assert.equal(asr.query.input_format, "wav");
+  const wav = asr.body;
+  assert.equal(wav.toString("ascii", 0, 4), "RIFF");
+  assert.equal(wav.readUInt32LE(4), wav.length - 8);
+  assert.equal(wav.toString("ascii", 8, 16), "WAVEfmt ");
+  assert.equal(wav.readUInt16LE(20), 1);
+  assert.equal(wav.readUInt16LE(22), 1);
+  assert.equal(wav.readUInt32LE(24), 24_000);
+  assert.equal(wav.readUInt16LE(34), 16);
+  assert.equal(wav.toString("ascii", 36, 40), "data");
+  assert.equal(wav.readUInt32LE(40), pcm.length);
+  assert.deepEqual(wav.subarray(44), pcm);
+});
+
+test("transcription rejects audio over 15 seconds before contacting Gradium", async () => {
+  const response = await realFetch(`${base()}/api/transcribe`, {
+    method: "POST",
+    headers: { "Content-Type": "audio/pcm" },
+    body: Buffer.alloc(24_000 * 2 * 15 + 2),
+  });
+  assert.equal(response.status, 413);
+  assert.equal((await response.json()).error.code, "too_large");
+  assert.deepEqual(fake.gradium, []);
 });
 
 test("an upstream named in the request body is never called; the answer still comes from the server's own upstream (round 20)", async () => {

@@ -63,6 +63,11 @@ export function triggerFromText(text: string): Trigger | null {
   return null;
 }
 
+/** The trigger the transcript route heard (`cause.trigger`, docs/CONTRACTS.md), if it is one the chapter has a sentence for. */
+export function asTrigger(value: string | null | undefined): Trigger | null {
+  return value === "turning" || value === "landing" || value === "contact" ? value : null;
+}
+
 /** One moment of a part's walk-through: a step of its script, and where it shows. */
 export interface Shot {
   /** Index into the script's steps. */
@@ -73,6 +78,8 @@ export interface Shot {
    */
   view: "stage" | "drag";
   mode: KneeMode;
+  /** How it happened (D-032): the drag knee plays the injury movement itself, which tears the ACL, instead of a pull on it. */
+  injury?: true;
 }
 
 /**
@@ -83,8 +90,8 @@ export interface Shot {
  */
 export function problemShots(steps: readonly Step[]): Shot[] {
   return steps.flatMap((s, index): Shot[] => {
-    const injury = s.actions.some((a) => (a.do === "flex" && a.state === "injury") || (a.do === "compare" && (a as { b?: string }).b === "torn"));
-    if (injury) return [{ index, view: "drag", mode: "torn" }];
+    if (s.actions.some((a) => a.do === "flex" && a.state === "injury")) return [{ index, view: "drag", mode: "torn", injury: true }];
+    if (s.actions.some((a) => a.do === "compare" && (a as { b?: string }).b === "torn")) return [{ index, view: "drag", mode: "torn" }];
     if (s.actions.some((a) => a.do === "focus" || (a.do === "flex" && a.state === "healthy"))) return [{ index, view: "stage", mode: "healthy" }];
     return [];
   });

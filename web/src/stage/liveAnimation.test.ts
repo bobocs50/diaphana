@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACL, angleFor, timelineAt, animatedSteps, liftedFor, matchShot, scrubPose, talksOfTheKnee, problemAnimation, problemShots, treatmentShots, treatmentToPlay, triggerFromText } from "./liveAnimation";
+import { ACL, angleFor, timelineAt, animatedSteps, asTrigger, liftedFor, matchShot, scrubPose, talksOfTheKnee, problemAnimation, problemShots, treatmentShots, treatmentToPlay, triggerFromText } from "./liveAnimation";
 import type { Step } from "./treatment";
 
 type Act = Step["actions"][number] & { a?: string; b?: string };
@@ -43,6 +43,14 @@ describe("the live visit's animations", () => {
       step("partial-tear", [{ do: "compare", a: "healthy", b: "partial", motion: "forward-slide" }]),
     ]);
     expect(shots.map((s) => [s.index, s.view, s.mode])).toEqual([[0, "stage", "healthy"], [1, "stage", "healthy"], [2, "drag", "torn"], [3, "drag", "torn"]]);
+    // How it happened plays the injury movement itself (D-032); giving way pulls on the torn knee.
+    expect(shots.map((s) => !!s.injury)).toEqual([false, false, true, false]);
+  });
+
+  it("takes the route's trigger only when the chapter has a sentence for it", () => {
+    expect(asTrigger("landing")).toBe("landing");
+    expect(asTrigger("not known")).toBeNull();
+    expect(asTrigger(null)).toBeNull();
   });
 
   it("ends the treatment with the new ligament holding in the drag", () => {

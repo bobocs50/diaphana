@@ -14,7 +14,7 @@ import kneeParts from "../../../../frontend/public/anatomy/knee.manifest.json";
 const groups = new Map(kneeParts.map(part => [part.id, part.group]));
 import { jointSide } from "../motions";
 import {
-  CALIBRATION, REST, SHOW_SECONDS, atRest, clampPose, lowerMatrix, respond, showInput, spanWeight, springBack, tension,
+  CALIBRATION, INJURY, INJURY_SECONDS, REST, SHOW_SECONDS, atRest, clampPose, injuryFrame, injuryMatrix, lowerMatrix, respond, showInput, spanWeight, springBack, tension,
   type DragInput, type KneeMode, type Pose,
 } from "./drag";
 import { aclWeights, alongLine, blend, stumps } from "./skin";
@@ -79,7 +79,13 @@ type Driver =
   | { kind: "drag"; input: DragInput }
   | { kind: "spring"; vel: Pose }
   | { kind: "show"; t: number }
+  // How it happened (D-032): `t` runs from before 0, while the camera turns to the front, to past the end, while it turns back.
+  // `held` is the mode the knee was in before it, which an injury cut short goes back to.
+  | { kind: "injury"; t: number; side: Vector3; held: KneeMode; done?: () => void }
   | { kind: "outside" };
+
+/** Seconds the camera takes to turn to the front before the injury movement, and back after it. */
+const INJURY_TURN = 0.8;
 
 export class KneeScene {
   private readonly renderer: WebGLRenderer;
@@ -248,6 +254,7 @@ export class KneeScene {
   }
 
   setMode(mode: KneeMode): void {
+    this.stopInjury();
     if (mode === this.mode) return;
     this.mode = mode;
     this.applyMode();
@@ -264,12 +271,47 @@ export class KneeScene {
 
   /** Plays "Show movement": the knee bends a little, the shin is pulled forward, held and let go. */
   showMovement(): void {
+    this.stopInjury();
     this.driver = { kind: "show", t: 0 };
+  }
+
+  /**
+   * Plays how it happened (D-032): the whole knee buckles inward and twists, seen from the front, the ACL tears
+   * and the knee is left torn. `done` is called when it is back at rest, seen from the side again. Whoever
+   * holds the mode outside sets it to torn then, or the next change of mode would mend it.
+   */
+  showInjury(done?: () => void): void {
+    this.cancelDrag();
+    const held = this.driver.kind === "injury" ? this.driver.held : this.mode;
+    this.mode = "healthy";
+    this.pose = { ...REST };
+    this.applyMode();
+    this.applyPose();
+    this.driver = { kind: "injury", t: -INJURY_TURN, side: this.driver.kind === "injury" ? this.driver.side : this.camera.position.clone(), held, done };
+  }
+
+  /**
+   * An injury cut short by the next step, a pull or the slider leaves the knee in the mode it was asked for and
+   * seen from the side, not halfway through the tear: the mode is set from outside only when it changes.
+   */
+  private stopInjury(): void {
+    const d = this.driver;
+    if (d.kind !== "injury") return;
+    this.driver = { kind: "rest" };
+    this.camera.position.copy(d.side);
+    if (this.mode !== d.held) {
+      this.mode = d.held;
+      this.applyMode();
+    }
+    this.pose = { ...REST };
+    this.applyPose();
+    this.dirty = true;
   }
 
   /** Sets the pose from outside (a replay); null hands the knee back to the doctor, springing to rest. */
   setOutsidePose(pose: Pose | null): void {
     if (pose) {
+      this.stopInjury();
       this.driver = { kind: "outside" };
       this.pose = clampPose(pose);
       this.applyPose();
@@ -337,12 +379,14 @@ export class KneeScene {
   }
 
   private readonly lowerM = new Matrix4();
-  private applyPose(): void {
-    lowerMatrix(this.pose, CALIBRATION, this.lowerM);
+  /** Puts the lower leg where the pose says; the injury movement gives its own transform and how tight the ACL is. */
+  private applyPose(injury?: { matrix: Matrix4; tight: number }): void {
+    if (injury) this.lowerM.copy(injury.matrix);
+    else lowerMatrix(this.pose, CALIBRATION, this.lowerM);
     this.lower.matrix.copy(this.lowerM);
     this.lower.matrixWorldNeedsUpdate = true;
     for (const s of this.skinned) this.skin(s);
-    const tight = tension(this.mode, this.pose);
+    const tight = injury ? injury.tight : tension(this.mode, this.pose);
     if (this.aclHealthy) {
       const { femur, tibia } = CALIBRATION.acl;
       this.skin(this.aclHealthy, { from: femur, to: tibia, along: this.aclHealthy.along!, factor: 1 - 0.22 * tight });
@@ -382,8 +426,32 @@ export class KneeScene {
     }
   };
 
+  private readonly injuryM = new Matrix4();
+  private advanceInjury(d: Extract<Driver, { kind: "injury" }>, dt: number): void {
+    d.t += dt;
+    // From the front, a little to the knee's own side, buckling inward is seen as what it is.
+    const target = this.controls.target, reach = d.side.distanceTo(target);
+    const front = new Vector3(this.model.scale.x * 0.22, 0.1, 1).normalize().multiplyScalar(reach).add(target);
+    const turned = d.t < 0 ? 1 + d.t / INJURY_TURN : d.t > INJURY_SECONDS ? 1 - (d.t - INJURY_SECONDS) / INJURY_TURN : 1;
+    const u = Math.min(1, Math.max(0, turned)), eased = u * u * (3 - 2 * u);
+    this.camera.position.copy(d.side).lerp(front, eased).sub(target).setLength(reach).add(target);
+    this.dirty = true;
+    if (d.t >= INJURY_SECONDS + INJURY_TURN) {
+      this.driver = { kind: "rest" };
+      d.done?.();
+      return;
+    }
+    const frame = injuryFrame(Math.max(0, d.t));
+    if (frame.torn && this.mode !== "torn") {
+      this.mode = "torn";
+      this.applyMode();
+    }
+    this.applyPose({ matrix: injuryMatrix(frame, CALIBRATION, this.injuryM), tight: this.mode === "healthy" ? frame.buckle / INJURY.buckle : 0 });
+  }
+
   private advance(dt: number): void {
     const d = this.driver;
+    if (d.kind === "injury") return this.advanceInjury(d, dt);
     let next: Pose | null = null;
     if (d.kind === "drag") next = respond(this.mode, d.input);
     else if (d.kind === "show") {
@@ -447,7 +515,7 @@ export class KneeScene {
   }
 
   private onDown = (e: PointerEvent) => {
-    if (e.button !== 0 || this.driver.kind === "outside") return;
+    if (e.button !== 0 || this.driver.kind === "outside" || this.driver.kind === "injury") return;
     const mesh = this.hit(e);
     const onLower = this.isLower(mesh);
     this.down = { x: e.clientX, y: e.clientY, onLower, moved: false, front: this.frontOnScreen() };

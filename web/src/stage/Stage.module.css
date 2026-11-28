@@ -33,6 +33,15 @@
 @keyframes driftC { to { transform: translate3d(-10vw, 8vh, 0) scale(1.1); } }
 
 .body { position: absolute; inset: 0; z-index: 1; --body-fill: .74; }
+/* On a short window the body takes a smaller share, so its feet stay clear of the action under it: the
+   action keeps its 92 px at the bottom however short the window is, the body does not. Each step is what
+   leaves 14 px between the two at the shortest window of its range. Wide stage only: the one-column stage
+   below places the body in a box of its own. */
+@media (min-width: 901px) and (max-height: 850px) { .body { --body-fill: .71; } }
+@media (min-width: 901px) and (max-height: 780px) { .body { --body-fill: .69; } }
+@media (min-width: 901px) and (max-height: 720px) { .body { --body-fill: .66; } }
+@media (min-width: 901px) and (max-height: 660px) { .body { --body-fill: .63; } }
+@media (min-width: 901px) and (max-height: 600px) { .body { --body-fill: .58; } }
 
 /* The home screen, the first phase, has its own sheet: Home.module.css */
 

@@ -13,6 +13,8 @@ export type DragKneeProps = {
   current: string | null;
   /** Counts up each time the movement should play by itself once. */
   show: number;
+  /** Counts up each time how it happened should play once (D-032). It leaves the knee torn. */
+  injury: number;
   /** Hidden, the knee stays loaded, so coming back to it does not wait for the model again. */
   shown: boolean;
   onPick: (id: string | null) => void;
@@ -25,7 +27,7 @@ export type DragKneeProps = {
 // The one draggable knee of the live visit (D-030): the knee-drag scene (body3d/kneeDrag) mounted on the
 // stage as it is. A click makes a part current, a drag on the shin moves it by the mode's rules, and a
 // change of mode plays the movement once, so the doctor's choice is seen before anyone drags.
-export function DragKnee({ side, modelUrl, mode, current, show, shown, onPick, scrub, onGrab }: DragKneeProps) {
+export function DragKnee({ side, modelUrl, mode, current, show, injury, shown, onPick, scrub, onGrab }: DragKneeProps) {
   const host = useRef<HTMLDivElement>(null);
   const scene = useRef<KneeScene | null>(null);
   const [ready, setReady] = useState(false);
@@ -86,6 +88,22 @@ export function DragKnee({ side, modelUrl, mode, current, show, shown, onPick, s
     const id = window.setTimeout(() => scene.current?.showMovement(), 350);
     return () => window.clearTimeout(id);
   }, [show, ready, shown]);
+
+  // Each count plays once: the knee is hidden and shown again between the steps, and a knee shown again, or
+  // mounted again for another visit, must not replay an injury that was already seen.
+  const injured = useRef(injury);
+  useEffect(() => {
+    if (injury <= injured.current || !ready) return;
+    if (!shown) {
+      injured.current = injury;
+      return;
+    }
+    const id = window.setTimeout(() => {
+      injured.current = injury;
+      scene.current?.showInjury();
+    }, 350);
+    return () => window.clearTimeout(id);
+  }, [injury, ready, shown]);
 
   // The slider holds the knee in place; let go, it springs back and the hand can drag it again.
   useEffect(() => {

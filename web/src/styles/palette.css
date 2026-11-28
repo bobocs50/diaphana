@@ -35,11 +35,7 @@ html, body { color-scheme: light; }
   outline: 0;
 }
 :root:root:root [class*="_card_"][class*="_dashed_"] { outline: 1px dashed var(--soft-edge); box-shadow: none; }
-/* GlassList.module.css .list: under the pointer the glass card's edge and shadow grow a little stronger.
-   It stands here because the rule above sets the card's shadow from this sheet. */
-@media (hover: hover) and (pointer: fine) {
-  :root:root:root [class*="_list_"][class*="_glass_"]:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 46%, transparent), 0 12px 30px rgba(50, 36, 130, .12); }
-}
+/* What a panel does under the pointer is in styles/light.css (.glass-light), for every panel alike. */
 
 /* Stage.module.css .markerLabel, .leader: the callout on the body is a white card with an ink leader */
 :root:root:root [class*="_markerLabel_"] {

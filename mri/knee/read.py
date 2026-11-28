@@ -29,8 +29,8 @@ DATA = Path(os.environ.get("MRI_DATA_DIR", HERE.parent / "data")) / "kneemri"
 READER = "rsna-knee-c9cu-soups2-x8"
 N_MEMBERS = 8
 
-# Chosen on the 160 KneeMRI knees of README.md: "likely" lets about 1 healthy knee in 40 through and caught all 11
-# ruptures; "possible" lets about 1 in 10 through. Chosen on the same knees they are reported on, so optimistic.
+# Chosen on the first 160 KneeMRI knees, then checked unchanged on 757 others (README.md): "likely" lets about 1 healthy
+# knee in 100 through and caught 38 of 44 ruptures; "possible" lets about 1 in 14 through and caught 5 more.
 CUTOFFS = {"possible": 0.5, "likely": 0.7}
 
 # KneeMRI ships no DICOM geometry: acquisition values as quoted by PMC8617867 section 2.1 (a secondary source).
@@ -45,7 +45,7 @@ CAVEATS = [
     "Research model, not for clinical use: a pre-read for a doctor to confirm, not a diagnosis.",
     "Only the ACL score was checked against labels (160 KneeMRI knees). It ranks knees and is not a probability. "
     "The other scores are unvalidated.",
-    "Partial ACL tears are the weak spot: in our test 12 of 34 partial tears scored below the 'possible' cut-off.",
+    "Partial ACL tears are the weak spot: in our test 52 of 138 partial tears scored below the 'possible' cut-off.",
     "Read from one sagittal series; the model was built for up to six series of a knee exam.",
     "Tested only on KneeMRI scans from one hospital (Rijeka, one 1.5 T scanner).",
 ]

@@ -65,8 +65,10 @@ describe("the visit", () => {
 
   it("reads the route's answer defensively", () => {
     const r = parseRouteFindings({ marks: [{ id: "patella", kind: "nonsense", note: 3 }, { label: "no id" }], facts: [{ head: "", body: "x" }, { head: "A", body: "b" }], context: ["femur", 4], source: "sample" });
-    expect(r).toEqual({ region: "", pack: "", marks: [{ id: "patella", kind: "damaged", note: "" }], facts: [{ head: "A", body: "b" }], context: ["femur"], source: "sample" });
-    expect(parseRouteFindings(null)).toEqual({ region: "", pack: "", marks: [], facts: [], context: [], source: "" });
+    expect(r).toEqual({ region: "", pack: "", marks: [{ id: "patella", kind: "damaged", note: "" }], facts: [{ head: "A", body: "b" }], context: ["femur"], source: "sample", cause: null });
+    expect(parseRouteFindings(null)).toEqual({ region: "", pack: "", marks: [], facts: [], context: [], source: "", cause: null });
+    expect(parseRouteFindings({ cause: { chapter: "how-it-happened", trigger: "turning", text: "Sample: I twisted it." } }).cause).toEqual({ trigger: "turning", text: "Sample: I twisted it." });
+    expect(parseRouteFindings({ cause: { trigger: 4, text: "" } }).cause).toBeNull();
     expect(parseRouteFindings({ region: "body", pack: "body", marks: [{ id: "left_scapula", kind: "important" }] })).toMatchObject({ region: "body", pack: "body", marks: [{ id: "left_scapula", kind: "important", note: "" }] });
   });
 

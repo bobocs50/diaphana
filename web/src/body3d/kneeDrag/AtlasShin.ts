@@ -1,11 +1,13 @@
 // The live atlas already has the knee meshes and an orbit camera. Drive those meshes with the
-// same calibrated motion and tear as the patient's replay (D-028).
+// same calibrated motion and tear as the patient's replay (D-028); what crosses the joint goes along
+// (softTissue.ts).
 import { BufferAttribute, BufferGeometry, Matrix4, Mesh, Raycaster, Vector2, Vector3, type Object3D, type PerspectiveCamera } from "three";
 import type { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { aclWeights, alongLine, stumps, weightedGeometry } from "./skin";
 import { atRest, CALIBRATION, clampPose, injuryFrame, injuryMatrix, INJURY_SECONDS, lowerMatrix, respond, REST, showInput, SHOW_SECONDS, springBack, type KneeMode, type Pose } from "./drag";
 import { motionFrame, motionSeconds } from "../motions";
 import { dragInput } from "./kneeScene";
+import type { SoftTissue } from "./softTissue";
 
 const { femur, tibia } = CALIBRATION.acl;
 
@@ -29,7 +31,7 @@ export class AtlasShin {
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly camera: PerspectiveCamera,
     private readonly orbit: OrbitControls, private readonly root: Object3D, private readonly acl: Mesh,
-    lower: Mesh[], private readonly onPose: (pose: Pose, transform: Matrix4) => void) {
+    lower: Mesh[], private readonly soft: SoftTissue | null, private readonly onPose: (pose: Pose, transform: Matrix4) => void) {
     this.lower = lower.map(mesh => ({ mesh, rest: mesh.matrix.clone(), auto: mesh.matrixAutoUpdate }));
     this.original = acl.geometry;
     const healthy = this.original.clone();
@@ -131,6 +133,7 @@ export class AtlasShin {
       mesh.matrixWorldNeedsUpdate = true;
     }
     if (this.mode !== "graft") (this.mode === "torn" ? this.torn : this.intact).move(transform);
+    this.soft?.set(transform);
     this.onPose(pose, transform);
   }
 

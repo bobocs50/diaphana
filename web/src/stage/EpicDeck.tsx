@@ -166,7 +166,7 @@ function useClock(root: RefObject<HTMLElement | null>, runs: readonly string[], 
     const sheet = root.current;
     if (!sheet) return;
     const allowed = new Set(runs);
-    let t = -ARRIVES, last = performance.now(), raf = 0, finished = false, held = false;
+    let t = -ARRIVES * PACE, last = performance.now(), raf = 0, finished = false, held = false;
     const finish = (el: HTMLElement | SVGElement) => {
       el.dataset.done = "";
       el.style.strokeDashoffset = "";
@@ -202,7 +202,7 @@ function useClock(root: RefObject<HTMLElement | null>, runs: readonly string[], 
       // A frame counts for at most 50 ms: a tab that was away does not come back to a finished slide.
       const dt = held ? 0 : Math.min(0.05, (now - last) / 1000);
       last = now;
-      t += dt;
+      t += dt * PACE;
       paint();
       raf = requestAnimationFrame(tick);
     };
@@ -236,8 +236,10 @@ const TURN = {
   exit: (way: Way) => ({ opacity: 0, x: way * -70, rotateY: way * 6, z: -20, transition: { duration: 0.35, ease: [0, 0, 0.2, 1] as const } }),
 };
 const FADE = { enter: { opacity: 0 }, center: { opacity: 1, transition: { duration: 0.2 } }, exit: { opacity: 0, transition: { duration: 0.14 } } };
-/** The pen waits this long for the paper to arrive. */
+/** The drawing waits this long for the paper to arrive. */
 const ARRIVES = 0.5;
+/** The slide's clock runs this many times faster than its times were written for: the drawing was too slow to watch (captain, 2026-11-28). */
+const PACE = 2;
 
 // One paper of the deck: a slide. It shows its explanation up to one box; the pen draws what is new on it:
 // the arrow, the box and its sentence, and last the red loop round what the sentence is about. The
@@ -253,6 +255,8 @@ function Sheet({ explainer, step, deck, drawing, mirrored, onGo, onStep, onEnd, 
   const circled = stepParts(explainer, at).find((id) => onDrawing.has(id)) ?? explainer.partIds.find((id) => onDrawing.has(id));
   const tl = timelineOf(steps[at].text, explainer.headline, { intro, arrow: at > 0, sketch: intro, circled: !!circled });
   const whole = tl;
+  // The paper holds the box of this slide and the three before it: a long explanation does not run off it.
+  const shownFrom = Math.max(0, at - 3);
   const skip = useClock(root, intro ? ["intro", `s${at}`] : [`s${at}`], tl.end, reduce || still, () => setDrawn(true));
   // The arrow key first finishes the slide being drawn; the next press goes on (Stage listens for that one).
   useEffect(() => {
@@ -296,10 +300,10 @@ function Sheet({ explainer, step, deck, drawing, mirrored, onGo, onStep, onEnd, 
           </span>
         </h2>
         <div className={styles.columns}>
-          <ol className={styles.steps} data-dense={at >= 3 || undefined} aria-live="polite">
-            {steps.slice(0, at + 1).map((s, i) => (
+          <ol className={styles.steps} data-dense={at - shownFrom >= 3 || undefined} aria-live="polite">
+            {steps.slice(shownFrom, at + 1).map((s, n) => [s, shownFrom + n] as const).map(([s, i]) => (
               <li key={i} className={styles.step}>
-                {i > 0 && <span className={styles.arrow}><svg width="20" height="18" viewBox="0 0 20 18" aria-hidden="true"><Stroke d={roughArrow(18, 20 + i)} run={`s${i}`} at={tl.arrow ?? 0} lasts={0.25} /></svg></span>}
+                {i > shownFrom && <span className={styles.arrow}><svg width="20" height="18" viewBox="0 0 20 18" aria-hidden="true"><Stroke d={roughArrow(18, 20 + i)} run={`s${i}`} at={tl.arrow ?? 0} lasts={0.25} /></svg></span>}
                 <Frame className={styles.box} seed={30 + i} run={`s${i}`} at={tl.frame} lasts={0.45} current={i === at} long={s.text.length > 150 ? "l" : s.text.length > 84 ? "m" : undefined}>
                   <Written text={s.text} run={`s${i}`} at={tl.text} lasts={tl.textFor} />
                 </Frame>

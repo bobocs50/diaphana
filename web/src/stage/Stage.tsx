@@ -7,7 +7,7 @@ import { StageBody, type Anchor, type MarkKind, type Part, type Picked, type Sta
 import { useSpeech } from "../live/useSpeech";
 import { useMicLevel } from "./useMicLevel";
 import { answerFor, routeFindings, type RouteFindings } from "./api";
-import { actionFor, capBoard, capDeck, boardOfAnswer, boardOfSample, boardOfVisit, stepParts, type Explainer } from "./board";
+import { actionFor, capBoard, capDeck, chaptersOfTreatment, boardOfAnswer, boardOfSample, boardOfVisit, stepParts, type Explainer } from "./board";
 import type { Deck } from "./ReportPhase";
 import { HomeLight } from "./HomeLight";
 import { DragKnee } from "./DragKnee";
@@ -21,7 +21,7 @@ import { SAMPLE_PATIENT, SAMPLE_QUESTIONS, SAMPLE_SCRIPT, SAMPLE_VISIT, SAMPLE_V
 import { StageApiContext, createTapHub, type StageApi } from "./stageApi";
 import { digestOf, segmentsOf } from "./summary";
 import { pictureOf, treatmentFor, treatmentFromText, type Choice, type Played, type Step } from "./treatment";
-import { ACL, BETWEEN_SECONDS, SHOT_SECONDS, timelineAt, angleFor, liftedFor, matchShot, talksOfTheKnee, problemAnimation, treatmentToPlay, triggerFromText, type Shot, type Trigger } from "./liveAnimation";
+import { ACL, BETWEEN_SECONDS, SHOT_SECONDS, timelineAt, angleFor, asTrigger, liftedFor, matchShot, talksOfTheKnee, problemAnimation, treatmentToPlay, triggerFromText, type Shot, type Trigger } from "./liveAnimation";
 import { entryFor } from "./library";
 import { motionSeconds } from "../body3d/motions";
 import { useSummary } from "./useSummary";
@@ -43,7 +43,7 @@ const GLIDE_SECONDS = 1.2;
 const JOINT = ATLAS.knee.filter((p) => ["bone", "cartilage", "meniscus", "ligament"].includes(p.group)).map((p) => p.id);
 /** How much of the picture's height and free width the knee takes in the take-home: it is the picture there. */
 const KNEE_FILL = { tall: 0.86, wide: 0.92 };
-/** The deck's own two explanations: the visit, and the treatment. Questions count up from 1. */
+/** The deck's own explanations: the visit is 0, the treatment's sheets count down from -1. Questions count up from 1. */
 const VISIT_TURN = 0, TREATMENT_TURN = -1;
 /**
  * The treatment the sample visit's doctor shows (captain, 2026-11-28): the reconstruction, with its tunnels,
@@ -135,6 +135,10 @@ export function Stage() {
     animRef.current = anim;
   }, [anim]);
   const triggerRef = useRef<Trigger | null>(null);
+  // How it happened (D-032): counts the plays of the injury movement in the drag knee, and the telling it was
+  // last played for.
+  const [injury, setInjury] = useState(0);
+  const causePlayed = useRef("");
   // Knee structures the doctor has taken away to show what is behind them (captain, 2026-11-28).
   const [hiddenParts, setHiddenParts] = useState<string[]>([]);
   const [showMove, setShowMove] = useState(0);
@@ -271,6 +275,13 @@ export function Stage() {
         if (!r || ctrl.signal.aborted) return;
         setRoute(r);
         setVisit((v) => ({ ...v, facts: r.facts }));
+        // Someone told how it happened: the knee shows it, once for each telling (D-032). The route's trigger
+        // is what the model heard in the whole sentence, so it goes before the plain rules' guess.
+        if (r.cause && r.cause.text !== causePlayed.current) {
+          causePlayed.current = r.cause.text;
+          triggerRef.current = asTrigger(r.cause.trigger) ?? triggerRef.current;
+          toldRef.current();
+        }
       });
     }, 600);
     return () => {
@@ -328,16 +339,11 @@ export function Stage() {
     return () => ctrl.abort();
   }, [phase, told]);
   const script = scripted?.of === told ? scripted.steps : null;
-  const plan = useMemo(() => {
-    if (!script) return null;
-    const builds = script.steps.map((s, i) => (s.actions.some((a) => a.do === "add_pin" || a.do === "add_tube") ? i : -1)).filter((i) => i >= 0);
-    const picks = (builds.length ? [...new Set([0, ...builds])] : script.steps.map((_, i) => i)).slice(0, 4);
-    const boxes = picks.map((i) => ({ text: script.steps[i].text, partIds: script.steps[i].partIds }));
-    const explainer: Explainer = { key: `treatment-${script.id}`, title: "What happens next", headline: script.title, steps: boxes, partIds: [...new Set(boxes.flatMap((b) => b.partIds))], source: "answer", askDoctor: false };
-    return { picks, explainer };
-  }, [script]);
+  const chapters = useMemo(() => (script ? chaptersOfTreatment(script, `treatment-${script.id}`) : []), [script]);
   // What the knee shows for a treatment slide: everything the script has drawn and taken away up to that step.
-  const reportPicture = useMemo(() => (phase === "report" && board?.turn === TREATMENT_TURN && script && plan ? pictureOf(script.steps, plan.picks[Math.min(board.step, plan.picks.length - 1)]) : null), [phase, board, script, plan]);
+  const chapterUp = phase === "report" && board && board.turn !== null && board.turn < 0 ? chapters[-board.turn - 1] ?? null : null;
+  const stepUp = chapterUp ? chapterUp.at[Math.min(board!.step, chapterUp.at.length - 1)] : null;
+  const reportPicture = useMemo(() => (script && stepUp !== null ? pictureOf(script.steps, stepUp) : null), [script, stepUp]);
   const shownPicture = picture ?? reportPicture;
   // What a treatment step is about is lit in the colour of a part worth pointing at; the doctor's own mark on it stays.
   // The part the doctor clicked is red, like a damaged one: it is what the talk is about.
@@ -409,7 +415,11 @@ export function Stage() {
     if (!fromSlider) setTimeT(i / w.shots.length);
     if (next.view === "drag") {
       if (next.mode === "torn" && !currentRef.current) pinTo(ACL);
-      if (!fromSlider) setShowMove((n) => n + 1);
+      // How it happened tears the ACL itself (D-032); every other step of the drag pulls on the knee as it is.
+      if (!fromSlider) {
+        if (next.injury) setInjury((n) => n + 1);
+        else setShowMove((n) => n + 1);
+      }
     }
     setScrubT(null);
     setWalk({ ...w, at: i, n: w.n + 1 });
@@ -442,6 +452,31 @@ export function Stage() {
       if (mine === run.current) begin("problem", script.steps, script.shots);
     });
   };
+  // Someone told how it happened (D-032). In the ACL entry's walk-through that is the talk reaching its step,
+  // however far ahead it is: the walk goes there, as the doctor's words or 'Next step' would take it, and the
+  // step plays the injury; a walk already there or past it is left alone. With no walk-through going, the
+  // injury plays alone in the drag knee, which then stays up, as the last step of a walk-through does.
+  const canInjure = phase === "live" && !!region && !onBody && part === "problem" && entry?.id === "acl-tear";
+  const toldRef = useRef(() => {});
+  useEffect(() => {
+    toldRef.current = () => {
+      if (!canInjure) return;
+      const w = walkRef.current;
+      if (anim === "playing") {
+        const to = w && w.part === "problem" ? w.shots.findIndex((s) => s.injury) : -1;
+        if (w && to > w.at) goTo(to);
+        return;
+      }
+      clearTimers();
+      run.current++;
+      setKneeOpen(true);
+      const was = anim;
+      walkRef.current = { part: "problem", steps: [], shots: [{ index: 0, view: "drag", mode: "torn", injury: true }], at: 0, n: 0 };
+      goTo(0);
+      // The buttons stay as they were: told before the problem was shown, it is still to be shown.
+      setAnim(was);
+    };
+  });
   // The treatment: the reconstruction, with the graft the doctor named, step by step in the stage's knee,
   // then the new ligament holding in the drag.
   const startTreatment = () => {
@@ -497,12 +532,12 @@ export function Stage() {
     // first three parts), then the treatment a step a slide, then whatever was asked.
     const all: Turn[] = [
       ...(own ? [{ id: VISIT_TURN, kind: "visit" as const, explainer: { ...own, steps: own.steps.slice(0, 3) } }] : []),
-      ...(plan ? [{ id: TREATMENT_TURN, kind: "treatment" as const, explainer: plan.explainer }] : []),
+      ...chapters.map((c, i) => ({ id: TREATMENT_TURN - i, kind: "treatment" as const, explainer: c.explainer })),
       ...turns,
     ];
     return capDeck(all);
-  }, [digest, turns, plan]);
-  const sheets = useMemo(() => deck.map((t) => ({ id: t.id, explainer: t.explainer, label: t.kind === "visit" ? "Your visit" : t.kind === "treatment" ? t.explainer.headline : t.kind === "asked" ? `You asked: ${t.explainer.title}` : t.explainer.title })), [deck]);
+  }, [digest, turns, chapters]);
+  const sheets = useMemo(() => deck.map((t) => ({ id: t.id, explainer: t.explainer, label: t.kind === "visit" ? "Your visit" : t.kind === "treatment" ? t.explainer.title : t.kind === "asked" ? `You asked: ${t.explainer.title}` : t.explainer.title })), [deck]);
   // The overview of the deck: all its explanations as cards, the knee out of the picture meanwhile.
   const [overview, setOverview] = useState(false);
   const allSlides = overview && phase === "report";
@@ -531,7 +566,7 @@ export function Stage() {
     setHiddenParts([]);
     frame(stepParts(explainer, at));
     // A step of the treatment is shown on the whole joint: what it drills, pulls through and fixes sits between the bones.
-    if (turn === TREATMENT_TURN) setSpot([]);
+    if (turn < 0) setSpot([]);
     setHealthy(act.compare === "healthy");
     window.clearTimeout(moving.current);
     // The movement starts when the camera has arrived, so it is seen from where the slide sent it.
@@ -653,6 +688,7 @@ export function Stage() {
     leave();
     setVisit(EMPTY_VISIT);
     setTurns([]);
+    causePlayed.current = "";
     setRoute(null);
     pick(null);
     setHiddenGroups(SYSTEM_LOOK.hidden);
@@ -831,6 +867,7 @@ export function Stage() {
           // The new ligament is shown as itself, not in the red of the torn one it replaces.
           current={kneeMode === "graft" && current === ACL ? null : current}
           show={showMove}
+          injury={injury}
           scrub={scrubT}
           onGrab={() => setScrubT(null)}
           shown={dragOn}

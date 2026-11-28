@@ -8,30 +8,58 @@ const BASE = "https://api.gradium.ai/api";
 const key = () => process.env.GRADIUM_API_KEY || "";
 // Marlowe (English) from Gradium's examples; GRADIUM_VOICE_ID overrides it
 const voice = () => process.env.GRADIUM_VOICE_ID || "Bla6SbVMczYnOhfK";
-const MAX_AUDIO = 24_000 * 2 * 15; // 15 s of 24 kHz 16-bit mono per request
+const SAMPLE_RATE = 24_000;
+const MAX_AUDIO = SAMPLE_RATE * 2 * 15;
 const MAX_TTS_CHARS = 1500;        // Gradium's free plan caps one TTS session at 1,500 characters
 
 function readBody(req, limit) {
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
-    req.on("data", (c) => { size += c.length; if (size > limit) { reject(new Error("too large")); req.destroy(); } else chunks.push(c); });
+    const collect = (chunk) => {
+      size += chunk.length;
+      if (size > limit) {
+        req.off("data", collect);
+        chunks.length = 0;
+        reject(new Error("too large"));
+      } else chunks.push(chunk);
+    };
+    req.on("data", collect);
     req.on("end", () => resolve(Buffer.concat(chunks)));
     req.on("error", reject);
   });
 }
 
+function wav(pcm) {
+  const header = Buffer.alloc(44);
+  header.write("RIFF", 0);
+  header.writeUInt32LE(36 + pcm.length, 4);
+  header.write("WAVEfmt ", 8);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(SAMPLE_RATE, 24);
+  header.writeUInt32LE(SAMPLE_RATE * 2, 28);
+  header.writeUInt16LE(2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write("data", 36);
+  header.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([header, pcm]);
+}
+
 async function transcribe(req, res) {
   if (!key()) return send(res, 503, { error: { code: "no_key", message: "GRADIUM_API_KEY is not set on the server." } });
   let audio;
-  try { audio = await readBody(req, MAX_AUDIO); } catch (e) { return send(res, 413, { error: { code: "too_large", message: "Send at most 15 seconds of audio." } }); }
+  try { audio = await readBody(req, MAX_AUDIO); } catch { return send(res, 413, { error: { code: "too_large", message: "Send at most 15 seconds of audio." } }); }
+  if (audio.length % 2) audio = audio.subarray(0, audio.length - 1);
   if (audio.length < 4800) return send(res, 200, { text: "" }); // under 0.1 s: nothing to hear
-  const q = new URLSearchParams({ input_format: "pcm", json_config: JSON.stringify({ language: "en" }) });
+  // Gradium dropped short questions sent as raw PCM. The same samples in WAV transcribed correctly.
+  const q = new URLSearchParams({ input_format: "wav", json_config: JSON.stringify({ language: "en" }) });
   try {
     const r = await fetch(`${BASE}/speech/asr?${q}`, {
       method: "POST",
       // Gradium reads one 80 ms frame and stops when this says audio/pcm (tried live, 28/11)
       headers: { "x-api-key": key(), "Content-Type": "application/octet-stream" },
-      body: audio,
+      body: wav(audio),
       signal: AbortSignal.timeout(30_000),
     });
     const body = await r.text();

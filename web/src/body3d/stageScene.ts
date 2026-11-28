@@ -16,9 +16,10 @@ import type { FullBody } from "./fullBody";
 import { pullApart, type ApartPiece } from "./apart";
 import { viewDirection, type ViewAngle } from "./cameraView";
 import { focusPose } from "./focusPose";
-import { MOTIONS, jointSide, motionFrame, motionSeconds, type JointSide, type MotionFrame, type MotionName } from "./motions";
+import { MOTIONS, acrossShare, jointSide, motionFrame, motionSeconds, type JointSide, type MotionFrame, type MotionName } from "./motions";
 import { bodyOpacity, frameMarks, glide, isInner, kneeOpacity, swapShares } from "./visibility";
 import { AtlasShin } from "./kneeDrag/AtlasShin";
+import { SoftTissue } from "./kneeDrag/softTissue";
 import type { KneeMode, Pose as ShinPose } from "./kneeDrag/drag";
 import { Implants } from "./implantMeshes";
 import type { ImplantAsk } from "./implants";
@@ -222,6 +223,8 @@ export class StageScene {
   private readonly compare = new Map<string, { look: "healthy" | "yours"; fade: number; overlay: Mesh; material: MeshStandardMaterial; leaving: boolean }>();
   /** The shapes of a treatment in the open knee (implantMeshes.ts): built when first asked for, with the knee at rest. */
   private shin: AtlasShin | null = null;
+  /** What crosses the open knee, bent along with the lower leg; built with the knee at rest, when first needed. */
+  private soft: SoftTissue | null = null;
   private wholeBody = false;
   onShinPose?: (pose: ShinPose) => void;
 
@@ -255,7 +258,8 @@ export class StageScene {
         this.endMotion(false);
         this.implants ??= Implants.forKnee(root, id => this.pieces.knee.get(id)?.mesh);
         const lower = [...this.pieces.knee].filter(([id,p]) => jointSide(id,p.group) === "lower").map(([,p]) => p.mesh);
-        this.shin = new AtlasShin(this.canvas,this.camera,this.controls,root,acl,lower,(pose,matrix) => {
+        this.soft ??= this.softTissue();
+        this.shin = new AtlasShin(this.canvas,this.camera,this.controls,root,acl,lower,this.soft,(pose,matrix) => {
           this.implants?.moveShin(matrix);
           this.onShinPose?.(pose);
         });
@@ -267,6 +271,10 @@ export class StageScene {
   }
 
   showShinMovement() { this.shin?.show(this.reduced); }
+
+  private softTissue(): SoftTissue {
+    return new SoftTissue([...this.pieces.knee].map(([id, p]) => ({ id, group: p.group, mesh: p.mesh })));
+  }
 
   /**
    * Plays how it happened in the open knee (D-032): from the front, where buckling inward is seen as what it is,
@@ -723,6 +731,7 @@ export class StageScene {
     const m = this.motion;
     this.motion = null;
     this.motionNow = null;
+    if (!this.shin) this.soft?.rest();
     for (const { piece } of this.motionPieces ?? []) {
       piece.mesh.matrixAutoUpdate = true;
       piece.mesh.updateMatrix();
@@ -737,6 +746,7 @@ export class StageScene {
     // A region that is still pulled apart is put together first.
     if (this.apart > 0) return;
     if (!this.motionPieces) {
+      this.soft ??= this.softTissue();
       this.roots.knee.updateMatrixWorld(true);
       this.motionPieces = [...this.pieces.knee].filter(([, p]) => p.mesh.parent).map(([id, piece]) => {
         piece.mesh.updateMatrix();
@@ -767,6 +777,12 @@ export class StageScene {
       if (side === "across") piece.mesh.matrix.copy(rest);
       else piece.mesh.matrix.copy(back).multiply(side === "lower" ? lower : upper).multiply(out).multiply(rest);
       piece.mesh.matrixWorldNeedsUpdate = true;
+    }
+    // The same movement of the lower leg, seen from the knee's own space, for what crosses the joint. A press
+    // alone moves no lower leg.
+    if (f.bend || f.slide) {
+      const root = this.roots.knee.matrixWorld;
+      this.soft?.set(new Matrix4().copy(root).invert().multiply(lower).multiply(root));
     }
     if (m.t === 1) this.endMotion(true);
   }
@@ -1445,7 +1461,8 @@ export class StageScene {
       for (const [id, p] of this.pieces[pack]) {
         // The rigid reference ACL cannot stay attached to a translating tibia (D-028).
         const drawerAcl = this.motion?.name === "anterior-drawer" && pack === "knee" && id === "anterior_cruciate_ligament";
-        const across = drawerAcl ? 0 : pack === "knee" && hush > 0 && jointSide(id, p.group) === "across" ? 1 - hush : 1;
+        const bends = pack === "knee" && (this.soft?.covers(id) || (!!this.shin && id === "anterior_cruciate_ligament"));
+        const across = drawerAcl ? 0 : pack === "knee" && jointSide(id, p.group) === "across" ? acrossShare(id, p.group, hush, !!bends) : 1;
         const shown = this.shown(p, dt);
         const want = pack === "knee" ? (p.want === 0 ? shown : shown + (1 - shown) * this.apart) * across : shown * aside;
         p.level = want * this.solid * this.opacity * (1 - this.away);
@@ -1496,6 +1513,8 @@ export class StageScene {
         }
       }
     }
+    // After the pieces know whether they are seen: a hidden one is not bent.
+    this.soft?.sync();
     for (const p of this.systems.values()) {
       p.level = this.shown(p, dt) * aside * this.solid * this.opacity * (1 - this.away);
       this.draw(p);
