@@ -10,6 +10,8 @@ import { useMicLevel } from "./useMicLevel";
 import { answerFor, routeFindings, type RouteFindings } from "./api";
 import { actionFor, capBoard, capDeck, chaptersOfTreatment, boardOfAnswer, boardOfSample, boardOfVisit, presentationsOf, stepParts, type Explainer } from "./board";
 import { kneeActionFor, labelsFor } from "./kneeAction";
+import { narrationOf } from "./narration";
+import { useNarration } from "./useNarration";
 import type { Deck } from "./ReportPhase";
 import { HomeLight } from "./HomeLight";
 import { DragKnee } from "./DragKnee";
@@ -46,12 +48,16 @@ const GLIDE_SECONDS = 1.2;
 const JOINT = ATLAS.knee.filter((p) => ["bone", "cartilage", "meniscus", "ligament"].includes(p.group)).map((p) => p.id);
 /** How much of the picture's height and free width the knee takes in the take-home: it is the picture there. */
 const KNEE_FILL = { tall: 0.86, wide: 0.92 };
+/** A slide's first picture of the knee stands this long before the camera goes on to its second, which takes this long to reach. */
+const HOLD_MS = 1800, TURN_SECONDS = 2.2;
 /** How far a slide pulls the knee apart: its groups part and stay round the joint, well short of every piece on its own (apart.ts). */
 const KNEE_OPEN = 0.34;
 /** A knee that is to be pulled apart is looked at from a little further away. */
 const KNEE_OPEN_FILL = { tall: 0.56, wide: 0.6 };
 /** A knee pulled apart that far is together again after this long (stageScene.ts, APART_SECONDS). */
 const KNEE_CLOSES_MS = 320;
+/** After the voice has read a slide the next one comes after this long. */
+const READ_ON_MS = 700;
 /** The deck's own explanations: the visit is 0, the treatment's sheets count down from -1. Questions count up from 1. */
 const VISIT_TURN = 0, TREATMENT_TURN = -1;
 /**
@@ -620,14 +626,23 @@ export function Stage() {
     // Every slide moves the knee (captain, 2026-11-28): the movement its sentence tells; a step of the
     // operation grows what it puts in; any other slide pulls the knee's parts a little apart round what it
     // is about, so that shows itself between them. What is put into the knee stands only in a knee that is whole.
-    const opens = !knee.motion && knee.angle !== "above" && (operation === null || pictureOf(script!.steps, operation).implants.length === 0);
+    const lifts = knee.lifted.some((id) => id === "femur" || id === "tibia");
+    const opens = !knee.motion && !lifts && knee.views.length === 1 && (operation === null || pictureOf(script!.steps, operation).implants.length === 0);
+    // A slide that neither moves the knee nor pulls it apart still does not stand: the camera turns to a second side.
+    const views = knee.views.length > 1 || opens || knee.motion || lifts ? knee.views : [...knee.views, { angle: knee.views[0].angle === "outer" ? "front" as const : "outer" as const }];
+    const look = (view: (typeof views)[number], seconds: number) => setFocus({ parts: (view.parts ?? shown).map((id) => ({ pack: "knee" as const, id })), key: ++serial.current, seconds, fill: opens ? KNEE_OPEN_FILL : KNEE_FILL, angle: view.angle });
     const show = () => {
       // A step of the operation is shown on the whole joint: what it drills, pulls through and fixes sits between the bones.
       setSpot(turn < 0 || about.length === 0 ? [] : shown);
       // Pulled apart the knee needs room round it; whole, it fills the room it has beside the paper.
-      setFocus({ parts: shown.map((id) => ({ pack: "knee" as const, id })), key: ++serial.current, seconds: GLIDE_SECONDS, fill: opens ? KNEE_OPEN_FILL : KNEE_FILL, angle: knee.angle });
-      // The knee moves when the camera has arrived, so it is seen from where the slide sent it.
-      moving.current = window.setTimeout(() => (knee.motion ? api.playMotion(knee.motion) : opens ? setSpread(KNEE_OPEN) : undefined), GLIDE_SECONDS * 1000 + 200);
+      look(views[0], GLIDE_SECONDS);
+      // The knee moves when the camera has arrived, so it is seen from where the slide sent it; then the
+      // camera goes on to the slide's next picture, slowly, while the slide is read.
+      moving.current = window.setTimeout(() => {
+        if (knee.motion) api.playMotion(knee.motion);
+        else if (opens) setSpread(KNEE_OPEN);
+        if (views[1]) moving.current = window.setTimeout(() => look(views[1], TURN_SECONDS), HOLD_MS);
+      }, GLIDE_SECONDS * 1000 + 200);
     };
     // The camera does not move a knee that is pulled apart (stageScene.ts): it comes together first.
     const closes = spreadRef.current > 0;
@@ -661,6 +676,31 @@ export function Stage() {
     waitingFor: board?.waiting ?? null,
     at: board?.explainer && mine ? { at: mine.slides.indexOf(slides[here]) + 1, total: mine.slides.length, n: here + 1, last: here === slides.length - 1 } : null,
   };
+
+  // The slides are read aloud (captain, 2026-11-28): the voice says the slide's own sentences while it is
+  // drawn and the knee moves, and when it has finished the presentation goes on to its next slide. Next
+  // does the same at any time. A presentation that answers a question asked out loud has its own spoken
+  // reply (useTakeHomeVoice.ts) and is not read a second time.
+  const [muted, setMuted] = useState(false);
+  const replied = useRef(new Set<number>());
+  const up = slides[here];
+  const reads = phase === "report" && !allSlides && !muted && pending === null && !!up && !replied.current.has(up.turn.id) && !spineDemo;
+  const voice = useNarration(up ? narrationOf(up.turn.explainer, up.from, up.to) : null, up ? `${up.turn.explainer.key}:${up.from}` : "", reads, () => {
+    window.clearTimeout(reading.current);
+    reading.current = window.setTimeout(() => readOn.current(), READ_ON_MS);
+  });
+  const reading = useRef(0);
+  const readOn = useRef(() => undefined as void);
+  useEffect(() => {
+    // On to the next slide of the same presentation; its last slide stays up.
+    readOn.current = () => {
+      const next = slides[here + 1];
+      if (phase === "report" && !allSlides && pending === null && next && mine?.slides.includes(next)) go(1);
+    };
+  });
+  // A slide that changes by any other way takes the voice's next step with it.
+  const readId = up ? `${up.turn.explainer.key}:${up.from}` : "";
+  useEffect(() => () => window.clearTimeout(reading.current), [readId, muted, allSlides]);
 
   const ask = async (question: string, title = question, voiceSignal?: AbortSignal) => {
     if (pending !== null) return "";
@@ -715,6 +755,7 @@ export function Stage() {
     const turn: Turn = { id, kind: "asked", explainer: capBoard(boardOfAnswer(asked, `turn-${id}`)) };
     setVisit((v) => ({ ...v, asked: [...v.asked, asked] }));
     setTurns((all) => [...all, turn]);
+    if (voiceSignal && live?.speech) replied.current.add(id);
     tell(turn.id, turn.explainer, 0);
     return live?.speech ?? "";
   };
@@ -1032,6 +1073,7 @@ export function Stage() {
             current={mine ? { group: mine.key, slide: mine.slides.indexOf(slides[here]) } : null}
             overview={allSlides}
             onOverview={setOverview}
+            voice={voice.silent || spineDemo ? null : { speaking: voice.speaking, muted, onMute: setMuted }}
             busy={pending !== null}
             offers={offers}
             draft={draft}
