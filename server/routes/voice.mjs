@@ -1,11 +1,7 @@
 // Gradium voice: speech to text for live mode, text to speech for reading explanations aloud.
 // POST /api/transcribe  body: raw 16-bit mono PCM at 24 kHz (Content-Type: audio/pcm)  ->  { text }
-// POST /api/speak       { text, level? }  ->  audio/wav (macOS `say` reads it when there is no Gradium key, so the demo still talks offline)
+// POST /api/speak       { text, level? }  ->  audio/wav
 // The key stays on the server. Docs: docs.gradium.ai (speech/asr and speech/tts REST endpoints).
-import { exec } from "node:child_process";
-import { readFile, unlink } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { send, readJson } from "../lib/http.mjs";
 
 const BASE = "https://api.gradium.ai/api";
@@ -49,26 +45,12 @@ async function transcribe(req, res) {
   } catch { send(res, 504, { error: { code: "timeout", message: "Gradium did not answer in time." } }); }
 }
 
-function sayLocally(text) {
-  const out = join(tmpdir(), `speak-${Date.now()}.wav`);
-  return new Promise((resolve, reject) => {
-    exec(`say -o ${out} --file-format=WAVE --data-format=LEI16@22050 "${text}"`, { timeout: 30_000 }, async (err) => {
-      if (err) return reject(err);
-      try { resolve(await readFile(out)); } catch (e) { reject(e); } finally { unlink(out).catch(() => {}); }
-    });
-  });
-}
-
 async function speak(req, res) {
+  if (!key()) return send(res, 503, { error: { code: "no_key", message: "GRADIUM_API_KEY is not set on the server." } });
   let body;
   try { body = await readJson(req); } catch (e) { return send(res, 400, { error: { code: "bad_request", message: e.message } }); }
   const text = String(body.text || "").trim().slice(0, MAX_TTS_CHARS);
   if (!text) return send(res, 400, { error: { code: "bad_request", message: "text is empty." } });
-  if (!key()) {
-    if (process.platform !== "darwin") return send(res, 503, { error: { code: "no_key", message: "GRADIUM_API_KEY is not set on the server." } });
-    try { return send(res, 200, await sayLocally(text), "audio/wav"); }
-    catch { return send(res, 502, { error: { code: "say_error", message: "The offline voice could not read this aloud." } }); }
-  }
   try {
     const r = await fetch(`${BASE}/speech/tts`, {
       method: "POST",
