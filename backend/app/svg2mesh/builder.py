@@ -26,7 +26,7 @@ RASTER = 384
 # others, such as the kneecap) is a solid thing, not a wire. It is inflated like a filled part and
 # made see-through, so it reads as a body while the parts behind it stay visible.
 GHOST_FILL = "#e6e6e6"
-GHOST_OPACITY = 0.42
+GHOST_OPACITY = 0.6
 GHOST_MIN_AREA = 0.002  # share of the picture; smaller closed outlines stay line art
 
 
@@ -148,7 +148,9 @@ class InflationBuilder:
             surface = trimesh.Trimesh(np.vstack(vs), np.vstack(fs), process=False)
 
         for p in parts:
-            strokes = [(st, False) for st in p.tubes] + [(st, True) for st in p.outlines]
+            # A ghost part is drawn as its see-through solid; its outline would only add a dark ring
+            outlines = [] if id(p) in ghosts else p.outlines
+            strokes = [(st, False) for st in p.tubes] + [(st, True) for st in outlines]
             for st, outline in strokes:
                 r = max(st.radius * s, MIN_TUBE_R * (1.5 if outline else 1.0))
                 pts = tubes.resample(norm_pts(st.points), max(r * 1.5, 0.004), st.closed)
