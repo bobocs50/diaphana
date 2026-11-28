@@ -152,7 +152,7 @@
 .switchRow[aria-checked="true"] .switch::after { transform: translateX(12px); background: var(--on-solid); }
 .switchRow[aria-checked="false"] .switchName { opacity: .55; }
 
-/* Report: its chat is in Chat.module.css, its board in Explainer.module.css */
+/* Report: its layout is in EpicReport.module.css, its deck in EpicDeck.module.css */
 
 /* A label stands beside its structure, never on it: a dot on the structure, a thin line, then the text */
 .markerLabel { position: absolute; left: var(--dx, 96px); top: var(--dy, -66px); display: flex; flex-direction: column; gap: 2px; width: max-content; max-width: 240px; padding: var(--space-2) var(--space-3); border-radius: var(--radius-small); background: rgba(20, 18, 40, .72); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16); transform: translateY(-50%); font-size: var(--text-label); pointer-events: none; animation: callout 420ms var(--ease-enter) both; }
@@ -215,3 +215,6 @@
   .blobLight, .blobDeep, .blobTop { animation: none; }
   .markerLabel { animation-name: appear; }
 }
+
+/* While the deck's overview is open the knee is out of the picture */
+.stage[data-overview] .body { opacity: 0; transition: opacity 500ms var(--ease-enter); }
