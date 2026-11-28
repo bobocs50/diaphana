@@ -81,3 +81,14 @@ Rationale: Philipp's answers, 2026-11-28. F13 has two fast knee diagrams and onl
 Rejected: ACL + meniscus combo (too much for 2 minutes); recorded playback (judges may doubt it is live); German doctor (labels would not match)
 Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: FRONTEND.md
 (The id before this one is skipped here: branch mvp-pictures-3d uses it.)
+
+## D-020 — The partner technologies are Vonage (phone code), Aikido, Gemini and ClickHouse, on top of F13; Tavily and Gradium are out
+Rationale: R4 asks for at least 4 partner technologies; the team picked these four on 28/11 (user, 2026-11-28)
+Rejected: Tavily (trusted sources) and Gradium (read aloud); reason not recorded
+Source: user, 2026-11-28 · Decided: 2026-11-28
+
+## D-022 — The MRI step covers two demo cases, knee and lumbar spine: a scan opens the dashboard on the region it shows
+Rationale: "both seems like the way to go" (Vitor, 2026-11-28). Two scans opening two different regions shows the step is not hard-wired to one joint. The knee has the SPL Knee Atlas pack with ligaments and menisci; the whole-body model has L1 to L5 and a disc per level as separate meshes; SPIDER gives open lumbar scans graded per disc level (docs/PLATFORM_CONSTRAINTS.md). The knee stays the demo case for the visit itself (D-017).
+Rejected: knee only (the region would never change); lumbar spine only (the visit demo is built on the knee)
+Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: CONTRACTS.md "MRI intake"
+(The id before this one is left for the frontend lane's entry on leaving the F13 track.)

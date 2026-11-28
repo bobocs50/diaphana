@@ -64,10 +64,11 @@ Run it: `node server/server.mjs`, then open http://localhost:8787. No install ne
 | Frontend | F13 to 3D | A slim Human Atlas pack for the knee demo: a body point cloud (30-60k points) + the knee bone meshes (femur, tibia, fibula, patella) + the muscles and tendons that attach at the knee, cut out like `tools/extract_heart.py` (docs/FRONTEND.md 6.2, 6.3) | Open |
 | Frontend | Transcript to F13 request | `/api/live/prompt` (+ `source`, `segments`, `svg`, `parts`), `/api/live/answer`, `/api/live/translate`, `/api/live/summary` as in CONTRACTS.md; doctor and patient language picked at the start | In progress (Vitor's agents, branch `live-prompt`) |
 | Amina (phone code) | F13 to 3D (`prototype/`) | On the code screen, show `r.body.error.message` when `/api/verify/check` answers 410 (`expired`). Today every non-429 failure says "That code is not right", so a patient with an expired code keeps retyping it instead of asking for a new one | Open |
+| Transcript to F13 request (Vitor) | F13 to 3D (`web/src/body3d/focus.js`) | The focus view takes a region and findings, not only knee text: `postMessage({ type: "body-focus", region, findings: [{ id, kind }] })` as `POST /api/mri` returns them (CONTRACTS.md "MRI intake"), and gains a `lumbar-spine` region that flies to L1 to S1 in `body.glb` and lights the named vertebrae and discs (D-022) | Open |
 
 ## 6. Nobody owns these yet
 
-- Visits and the patient's taps stored in ClickHouse, and the doctor's view of them.
+- Visits and the patient's taps stored in ClickHouse, and the doctor's view of them. Storage taken by Amina (`server/routes/events.mjs`, on main); the doctor's view in `web/` is still open.
 - Trusted sources through Tavily.
 - Read aloud through Gradium.
 - One real-phone test of the phone code. The Vonage account has little credit left (docs/PLATFORM_CONSTRAINTS.md).

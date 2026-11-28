@@ -1,7 +1,8 @@
 // Visits and the patient's phone code (Vonage Verify). Shapes: docs/CONTRACTS.md.
-// Visits live in memory for now; ClickHouse takes them over.
+// Visits live in memory; a copy goes to ClickHouse for the doctor's view (events.mjs).
 import { randomBytes } from "node:crypto";
 import { send, readJson } from "../lib/http.mjs";
+import { storeVisit } from "./events.mjs";
 
 const vonageUrl = () => `${process.env.VONAGE_BASE_URL || "https://api.nexmo.com"}/v2/verify`;
 const vonageAuth = () => (process.env.VONAGE_API_KEY && process.env.VONAGE_API_SECRET)
@@ -11,7 +12,7 @@ const vonage = (method, requestId, body) => fetch(`${vonageUrl()}/${encodeURICom
   body: body && JSON.stringify(body), signal: AbortSignal.timeout(20_000),
 });
 const visits = new Map();
-const MAX_VISITS = 500, MAX_CODE_TRIES = 5, RESEND_WAIT_MS = 30_000;
+const MAX_VISITS = 500, MAX_CODE_TRIES = 5, RESEND_WAIT_MS = 30_000, SETTLE_MS = 10_000;
 
 // POST /api/visits  { patientName, phone, diagnosis, level, marked }  ->  { visitId }
 async function createVisit(req, res) {
@@ -27,6 +28,7 @@ async function createVisit(req, res) {
   if (visits.size >= MAX_VISITS) visits.delete(visits.keys().next().value);
   const visitId = randomBytes(12).toString("hex");
   visits.set(visitId, { visit, phone, requestId: "", verified: false, tries: 0, sentAt: 0 });
+  storeVisit(visitId, visit);
   send(res, 200, { visitId });
 }
 
@@ -71,6 +73,8 @@ async function verifyCheck(req, res) {
     const r = await vonage("POST", entry.requestId, { code });
     if (r.ok) { entry.verified = true; return send(res, 200, { ok: true, visit: entry.visit }); }
     if (r.status === 400) return send(res, 200, { ok: false });
+    // Vonage answers 404 for a request it has just created (measured 28/11: 404 at +0 s, 400 at +3 s), so that is not an expired code.
+    if (r.status === 404 && Date.now() - entry.sentAt < SETTLE_MS) { entry.tries -= 1; return send(res, 200, { ok: false }); }
     // 404, 409 and 410: the code timed out, was used, or had too many wrong tries; only a new code helps.
     if ([404, 409, 410].includes(r.status)) {
       entry.requestId = ""; entry.sentAt = 0;

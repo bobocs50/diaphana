@@ -59,3 +59,13 @@ Who: Aikido side track · Opened: 2026-11-28 · Blocks: batch size for D-011
 Known: it makes 3D from any F13 picture, including knee ligaments, which the anatomy data lacks (Q-011). It touches no lane-owned code, but the branch edits shared files (README.md, `.env.example`, CONTRACTS.md, `scripts/gate.sh`)
 Settles it: Vitor and Artem decide; until then it stays on its branch and is not merged into main
 Who: Vitor, Artem · Opened: 2026-11-28 · Blocks: merging the branch
+
+## Q-014 — May Gemini say what is wrong from the scan itself, or only from the written report?
+Known: on 14 SPIDER lumbar scans (8 with one graded herniation, 6 with none), Gemini 3.8 Flash given five mid-sagittal T2 slices found 1 of 8 herniated discs and flagged 3 discs graded as not herniated (run 2026-11-28, one prompt, middle slices only). `POST /api/mri` therefore takes findings from the report only (R3).
+Settles it: Vitor decides; a second run with all slices and axial views, or a model tuned for radiology, would show whether the result is the prompt or the model
+Who: Vitor · Opened: 2026-11-28 · Blocks: showing a finding for a scan that has no report
+
+## Q-015 — Which knee scan may we show and commit? KneeMRI (Rijeka) is CC BY-NC-ND 4.0
+Known: KneeMRI has 917 knee volumes with an ACL label and a one-volume sample; slices we cut and annotate may count as a derivative, which ND forbids. MRNet and fastMRI need a signed agreement. No knee slice is committed until this is settled; the lumbar samples are CC BY 4.0 (SPIDER)
+Settles it: Vitor or Philipp decides whether showing unmodified KneeMRI slices with credit is acceptable for the demo, or picks another knee source
+Who: Vitor, Philipp · Opened: 2026-11-28 · Blocks: a real knee scan in the demo

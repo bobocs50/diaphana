@@ -178,6 +178,7 @@ Copy `.env.example` to `.env` and fill in your own keys. `.env` is ignored by gi
 
 - **Anatomy geometry:** BodyParts3D, © The Database Center for Life Science, licensed under CC Attribution 4.0 International. https://dbarchive.biosciencedbc.jp/en/bodyparts3d/download.html
 - **Simplified, browser-ready form of that geometry:** the human-atlas project (MIT code), https://github.com/ashemag/human-atlas. `tools/extract_heart.py` reads its model files and writes the heart and great vessels (17 groups, about 85,000 triangles) into `prototype/heart.json`. Our changes: selection of heart structures, recentring, scaling and packing.
+- **Knee anatomy:** SPL Knee Atlas, Surgical Planning Laboratory, Brigham and Women's Hospital (Harvard), via Open Anatomy, under the 3D Slicer License (research use). `tools/knee_atlas_pack.py` turns its 48 MRI-derived structures into `frontend/public/anatomy/knee.glb`. Details: `frontend/public/anatomy/ATTRIBUTION.md`.
 - **3D rendering:** three.js r128 (MIT), loaded from a CDN.
 
 More organs can be packed the same way by extending the group list in the tool.

@@ -1,0 +1,54 @@
+{
+ "left-knee": {
+  "pack": "knee",
+  "scale": [
+   0.08771912242460686,
+   0.08771912242460686,
+   0.08771912242460686
+  ],
+  "position": [
+   0.07571,
+   0.46191,
+   -0.01623
+  ],
+  "focus": [
+   0.08804,
+   0.44291,
+   -0.01495
+  ],
+  "radius": 0.11,
+  "fitErrorMetres": 0.0284,
+  "bodyParts": [
+   "left_femur",
+   "left_tibia",
+   "left_fibula",
+   "left_patella"
+  ]
+ },
+ "right-knee": {
+  "pack": "knee",
+  "scale": [
+   -0.08833847372271451,
+   0.08833847372271451,
+   0.08833847372271451
+  ],
+  "position": [
+   -0.07572,
+   0.46197,
+   -0.01554
+  ],
+  "focus": [
+   -0.08789,
+   0.44206,
+   -0.01469
+  ],
+  "radius": 0.11,
+  "fitErrorMetres": 0.0295,
+  "bodyParts": [
+   "right_femur",
+   "right_tibia",
+   "right_fibula",
+   "right_patella"
+  ]
+ }
+}
