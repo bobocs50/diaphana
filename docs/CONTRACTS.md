@@ -111,13 +111,15 @@ The phone number and the patient's name are not stored in ClickHouse.
   "region": "left-knee",
   "pack": "knee",
   "findings": [{ "id": "anterior_cruciate_ligament", "label": "Anterior cruciate ligament", "kind": "damaged", "note": "partial tear", "source": "report" }],
+  "context": ["femur", "tibia", "fibula", "patella"],
   "source": "gemini"
 }
 ```
 
+- `context` lists the structures to keep visible, faded, around the findings: the four knee bones, or L1 to the sacrum with the discs between.
 - `region` is `left-knee`, `right-knee`, `lumbar-spine`, or `null` when the scan shows neither. `pack` says which anatomy manifest the ids come from: `knee` (`/anatomy/knee.manifest.json`) or `body` (`/anatomy/body.manifest.json`).
 - `region` comes from Gemini looking at the images. A side the images cannot show (left or right knee) is taken from the report, else it is `right-knee`, as the focus view does.
-- `findings` come only from the report text; without a report the list is empty. Gemini does not decide what is wrong from the pixels (Q-014). `kind` is `damaged` or `noted`.
+- `findings` come only from the report text; without a report the list is empty. Gemini does not decide what is wrong from the pixels (Q-014). `kind` is `damaged` (a tear, a herniation, a fracture) or `noted` (named in the report without that, such as a bulging disc).
 - Every `id` is an id from that manifest. Anything else is dropped, so no structure name is ever made up.
 - `source` is `gemini`, or `sample` when no Gemini key is set: then the region is read from the report's own words.
 - Volume files (DICOM, `.mha`) are not read by this route. The sample scans are cut into slices beforehand by `tools/mri_slices.py`.
