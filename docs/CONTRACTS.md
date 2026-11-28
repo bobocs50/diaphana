@@ -276,6 +276,51 @@ One finished sentence at a time, so the transcript can stream. Medical terms kee
 - A visit this server process has not seen through `/api/live/prompt` is answered from its saved take-home record (`POST /api/record`): its diagnosis and summary stand in for the transcript, with its region, marks and facts. Only when `GET /api/record` would hand the record out: `visitId: "sample"`, or a visit whose phone code passed. Otherwise 404 `no_visit`, the same answer as for a visit with no record, and no model call. A visit seen live in this process still wins over its record.
 - The request's `partId` may be kebab-case (`anterior-cruciate-ligament`): it is matched with every `-` read as `_`. The answer's `partId` is always the manifest id.
 
+## Treatment scripts (D-029)
+
+What happens next, as steps the 3D stage can play: chapter 3 of the visit (D-028), and the sourced sentences for chapters 0 and 2. The steps are written by hand in `server/treatments/knee.json`; no model writes them.
+
+`GET /api/treatments?pack=knee` lists what there is:
+
+```json
+{
+  "pack": "knee",
+  "review": { "status": "unreviewed", "note": "" },
+  "mechanisms": ["focus", "show", "hide", "fade", "mark", "caption", "move", "add_tube", "add_pin", "flex", "compare"],
+  "treatments": [{ "id": "acl-reconstruction", "kind": "surgical", "title": "", "summary": "", "variants": [{ "id": "hamstring", "label": "" }, { "id": "patellar-tendon", "label": "" }] }],
+  "chapters": [{ "id": "why-it-gives-way", "title": "" }]
+}
+```
+
+`GET /api/treatments?pack=knee&treatment=acl-reconstruction&variant=hamstring` returns one treatment as the stage plays it:
+
+```json
+{
+  "id": "acl-reconstruction", "kind": "surgical", "title": "", "summary": "", "variant": "hamstring",
+  "review": { "status": "unreviewed", "note": "" },
+  "steps": [{
+    "id": "pass-graft",
+    "text": "The graft is pulled through the tunnel in the shin bone first and then up into the tunnel in the thigh bone.",
+    "partIds": ["tibia", "femur"],
+    "actions": [{ "do": "add_tube", "id": "graft", "along": "anterior_cruciate_ligament", "from": "tibial-tunnel", "to": "femoral-tunnel", "role": "graft" }],
+    "claims": [{ "id": "selim", "publisher": "", "title": "", "year": 2022, "url": "", "quote": "" }],
+    "varies": { "text": "", "claims": [] }
+  }],
+  "tradeoffs": [{ "id": "graft-choice", "text": "", "claims": [] }]
+}
+```
+
+- Treatments today: `acl-reconstruction` (variants `hamstring`, `patellar-tendon`) and `acl-rehabilitation` (no variants). The doctor picks the treatment and the graft; the app never guesses one (D-028). Without `variant` the first one is played. An unknown treatment or variant is 404 `no_treatment`, an unknown pack 404 `no_pack`.
+- `steps` are in the order of the operation and hold only the chosen variant's steps. `tradeoffs` are what the patient weighs, not steps to animate: what each graft costs, what the trials found, where the evidence is weak.
+- `text` is one or two plain sentences and says only what its `claims` say. Each claim is a quote found on the page at `url`. Show the source next to the sentence, the way the doctor's sentences carry "from your visit".
+- `varies`, where present, says that surgeons do this step differently, with its own source. Show it, so the animation does not read as the one way it is done.
+- `partIds` and the ids inside `actions` (`partId`, `in`, `along`) are ids of `knee.manifest.json`. An action's own `id` (`graft`, `femoral-tunnel`) names a shape the stage draws; a later action refers to it with `from`, `to` or `at`.
+- `actions[].do` is one of `mechanisms`. `focus`, `show`, `hide`, `fade`, `mark` and `caption` are what the stage does today; `mark` gains the kinds `donor` and `repaired`. `move` slides a structure aside. `add_tube` draws a graft along the structure named in `along`; `add_pin` draws a tunnel, a screw or a button (`role`) in the bone named in `in`. `flex` bends the knee in a `state` (`healthy`, `injury`); `compare` plays the same `motion` (`forward-slide`, `pivot-shift`) for two states `a` and `b` (`healthy`, `torn`, `partial`). A `group` is `muscle` (every muscle of the pack) or a key of the file's `groups` (`quadriceps`, `hamstrings`). A stage that does not have a mechanism yet skips that action and still shows the sentence.
+- `review.status` is `unreviewed` until a clinician has read the file (Q-018). While it is, label the chapter as an unreviewed illustration, next to "Illustration, movement exaggerated".
+- No sentence shows millimetres, degrees or percentages (D-028); the numbers stay inside the quotes.
+- The chapters (`what-the-acl-does`, `how-it-happened`, `why-it-gives-way`) are in the same file in the same step shape. `how-it-happened` has one step per `trigger` (`turning`, `landing`, `contact`); steps with `appliesTo: "partial"` are for a partial tear only. They are not served by the route yet: read the file, or ask for a `chapter=` parameter.
+- After any change to a quote or a source: `python3 tools/check_treatment_quotes.py` (free, needs the network). The gate checks the file's shape and ids offline in `server/test/treatments.test.mjs`.
+
 ## Ask out loud (voice assistant)
 
 The patient holds one button on the stage, next to the body, and asks a question about their scan. The page records it, `POST /api/transcribe` turns it into text, `POST /api/assistant` answers, and `POST /api/speak` reads `speech` aloud.

@@ -20,8 +20,9 @@ import * as mriRead from "./routes/mri_read.mjs";
 import * as sources from "./routes/sources.mjs";
 import * as record from "./routes/record.mjs";
 import * as assistant from "./routes/assistant.mjs";
+import * as treatments from "./routes/treatments.mjs";
 
-const MODULES = [f13, visits, live, voice, events, mri, sources, record, assistant, mriRead];
+const MODULES = [f13, visits, live, voice, events, mri, sources, record, assistant, mriRead, treatments];
 const ROUTES = Object.assign({}, ...MODULES.map((m) => m.routes));
 const health = () => Object.assign({ ok: true }, ...MODULES.map((m) => m.health()));
 
