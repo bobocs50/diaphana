@@ -181,7 +181,7 @@ Layout  { "source": "gemini | side_view | gemini+side_view", "estimated": true, 
 - `Layout.parts[].name` is a `Part.name`. `z` is the part's centre from back (−1) to front (+1). `depth` multiplies the part's default thickness, 0.2 to 2.5.
 - A picture with `side_of: "p1"` is the side view of `p1`: it is drawn and shown, never built in 3D itself, and where both views name the same part its measured depth replaces Gemini's (`source: "side_view"`).
 - `POST /api/model` adds `"use_layout": true`. `false` rebuilds with the plain stacking rules, for comparison.
-- Without a Gemini key there is no check and no layout: both are `null` and the plain rules apply.
+- Without a Gemini key there is no layout (`null`, the plain rules apply), and the check only compares names locally and is marked `mock: true`.
 
 ```python
 # app/svg2mesh/builder.py

@@ -5,7 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
-from tests.test_jobs import SVG, FakeBuilder, FakeDrawer
+from tests.test_jobs import SVG, VERDICT, Checks, FakeBuilder, FakeDrawer, LayoutBuilder, layout_of
 
 ORIGIN = "http://localhost:5173"
 
@@ -34,10 +34,13 @@ async def fake_planner(text, language="en"):
 def make_client(tmp_path):
     clients = []
 
-    def _make(drawer=None, builder=None):
+    def _make(drawer=None, builder=None, **seams):
+        # The D-016 seams are off unless a test passes fakes: the real ones must never run here.
+        seams = {"judge": None, "layouter": None, "side_measurer": None, "merge": None,
+                 "rephrase": None, **seams}
         app = create_app(drawer=drawer or FakeDrawer(), builder=builder or FakeBuilder(),
                          planner=fake_planner, out_dir=tmp_path / "out", cors_origins=[ORIGIN],
-                         mock_f13=True, mock_planner=True, planner_error=FakePlannerError)
+                         mock_f13=True, mock_planner=True, planner_error=FakePlannerError, **seams)
         c = TestClient(app)
         c.__enter__()
         clients.append(c)
@@ -63,7 +66,8 @@ def wait_done(client, job_id, timeout=5.0):
 
 
 def test_health(client):
-    assert client.get("/api/health").json() == {"ok": True, "mock_f13": True, "mock_planner": True}
+    assert client.get("/api/health").json() == {"ok": True, "mock_f13": True, "mock_planner": True,
+                                                "mock_layout": True}
 
 
 def test_plan_ok(client):
@@ -119,6 +123,9 @@ def test_failing_builder_and_drawer_via_api(make_client):
     lambda p: p.update(evil=True),
     lambda p: p.update(pictures=[]),
     lambda p: p["pictures"][1].update(id="p1"),
+    lambda p: p["pictures"][1].update(view="back"),
+    lambda p: p["pictures"][1].update(side_of="../p1"),
+    lambda p: p["pictures"][1].update(side_of=1),
 ])
 def test_job_validation(client, mutate):
     plan = sample_plan("k")
@@ -197,3 +204,56 @@ def test_oversized_body(client):
             yield b"x" * 1024
     r = client.post("/api/plan", content=chunks(), headers={"Content-Type": "application/json"})
     assert r.status_code == 413
+
+
+# -- checked pictures and estimated depth (D-016) ---------------------------------------
+def side_plan():
+    plan = sample_plan("knee")
+    plan["pictures"][1] = {"id": "p2", "kind": "diagram", "request": "lateral view of the knee, labelled",
+                           "labels": True, "language": "en", "photo": False, "make_3d": False,
+                           "structures": [], "purpose": "Side view", "view": "side", "side_of": "p1"}
+    return plan
+
+
+def test_job_carries_check_layout_and_check_s(make_client):
+    checks = Checks()
+    c = make_client(builder=LayoutBuilder(), **checks.kwargs())
+    job_id = c.post("/api/jobs", json={"plan": side_plan()}).json()["job_id"]
+    p1, p2 = wait_done(c, job_id)["pictures"]
+    assert p1["check"] == VERDICT and p1["layout"] == layout_of() and p1["timings"]["check_s"] is not None
+    assert c.get(f"/out/{job_id}/p1.layout.json").json() == layout_of()
+    assert p2["glb_url"] is None and p2["check"] == VERDICT
+    assert checks.laid[0]["side_parts"]
+
+
+def test_unknown_side_of_is_dropped_not_rejected(client):
+    plan = side_plan()
+    plan["pictures"][1]["side_of"] = "p9"
+    r = client.post("/api/jobs", json={"plan": plan})
+    assert r.status_code == 200
+    assert wait_done(client, r.json()["job_id"])["pictures"][1]["status"] == "done"
+
+
+def test_model_use_layout_true_and_false(make_client):
+    builder = LayoutBuilder()
+    c = make_client(builder=builder, **Checks().kwargs())
+    job_id = c.post("/api/jobs", json={"plan": sample_plan("k")}).json()["job_id"]
+    wait_done(c, job_id)
+    builder.layouts.clear()
+    on = c.post("/api/model", json={"svg_id": f"{job_id}/p1", "thickness": 1.5, "use_layout": True}).json()
+    off = c.post("/api/model", json={"svg_id": f"{job_id}/p1", "thickness": 1.5, "use_layout": False}).json()
+    default = c.post("/api/model", json={"svg_id": f"{job_id}/p1", "thickness": 1.5}).json()
+    assert on["glb_url"] == f"/out/{job_id}/p1.t150.glb" == default["glb_url"]
+    assert off["glb_url"] == f"/out/{job_id}/p1.t150.flat.glb"
+    assert builder.layouts == [layout_of(), None, layout_of()]
+    assert c.get(off["glb_url"]).status_code == 200
+    assert c.post("/api/model", json={"svg_id": f"{job_id}/p1", "use_layout": "yes"}).status_code == 422
+
+
+def test_health_mock_layout_follows_planner(tmp_path):
+    app = create_app(drawer=FakeDrawer(), builder=FakeBuilder(), planner=fake_planner,
+                     out_dir=tmp_path / "o", cors_origins=[ORIGIN], mock_f13=False, mock_planner=False,
+                     planner_error=FakePlannerError, judge=None, layouter=None, side_measurer=None,
+                     merge=None, rephrase=None)
+    with TestClient(app) as c:
+        assert c.get("/api/health").json()["mock_layout"] is False

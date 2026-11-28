@@ -16,7 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.staticfiles import StaticFiles
 
-from .jobs import JOB_ID_RE, THICKNESS_MAX, THICKNESS_MIN, BuildError, JobStore
+from .jobs import JOB_ID_RE, THICKNESS_MAX, THICKNESS_MIN, BuildError, JobStore, real_checkers
 
 log = logging.getLogger(__name__)
 
@@ -26,6 +26,9 @@ MAX_BODY_BYTES = 64 * 1024
 _STRICT = ConfigDict(extra="forbid", strict=True)
 Lang = Annotated[str, StringConstraints(min_length=1, max_length=12, pattern=r"^[A-Za-z0-9_-]+$")]
 Structure = Annotated[str, StringConstraints(max_length=80)]
+PictureId = Annotated[str, StringConstraints(pattern=r"^[a-z0-9_-]{1,64}$")]
+# Marks a create_app argument left to the lifespan to wire from the real modules.
+AUTO: Any = object()
 
 
 class PlanRequest(BaseModel):
@@ -36,7 +39,7 @@ class PlanRequest(BaseModel):
 
 class PictureIn(BaseModel):
     model_config = _STRICT
-    id: Annotated[str, StringConstraints(pattern=r"^[a-z0-9_-]{1,64}$")]
+    id: PictureId
     kind: Literal["diagram", "drawing", "chart", "map"]
     request: Annotated[str, StringConstraints(min_length=1, max_length=400)]
     labels: bool = True
@@ -45,6 +48,8 @@ class PictureIn(BaseModel):
     make_3d: bool = False
     structures: Annotated[list[Structure], Field(max_length=30)] = []
     purpose: Annotated[str, StringConstraints(max_length=500)] = ""
+    view: Literal["front", "side"] = "front"
+    side_of: PictureId | None = None  # (D-016)
 
 
 class PlanIn(BaseModel):
@@ -63,6 +68,7 @@ class ModelRequest(BaseModel):
     model_config = _STRICT
     svg_id: Annotated[str, StringConstraints(max_length=80)]
     thickness: Annotated[float, Field(ge=THICKNESS_MIN, le=THICKNESS_MAX)] = 1.0
+    use_layout: bool = True  # false rebuilds with the plain stacking rules, to compare (D-016)
 
 
 # -- ASGI pieces -----------------------------------------------------------------------
@@ -158,8 +164,10 @@ def _origins(value: Any) -> list[str]:
 # -- app factory -----------------------------------------------------------------------
 def create_app(*, drawer=None, builder=None, planner=None, out_dir=None, cors_origins=None,
                mock_f13: bool | None = None, mock_planner: bool | None = None,
-               planner_error: type[Exception] | None = None) -> FastAPI:
-    """Everything left None is wired from app.config / app.f13 / app.planner / svg2mesh."""
+               mock_layout: bool | None = None, planner_error: type[Exception] | None = None,
+               judge=AUTO, layouter=AUTO, side_measurer=AUTO, merge=AUTO, rephrase=AUTO) -> FastAPI:
+    """Everything left None is wired from app.config / app.f13 / app.planner / svg2mesh.
+    The D-016 seams default to AUTO (the real module if it imports); None switches one off."""
     settings = None
     if out_dir is None or cors_origins is None or mock_f13 is None or mock_planner is None:
         from .config import settings  # noqa: PLC0415 - tests inject and skip the real config
@@ -170,6 +178,10 @@ def create_app(*, drawer=None, builder=None, planner=None, out_dir=None, cors_or
         "mock_f13": bool(mock_f13 if mock_f13 is not None else settings.mock_f13),
         "mock_planner": bool(mock_planner if mock_planner is not None else settings.mock_planner),
     }
+    # The check and the layout are Gemini calls too: no key, no layout (D-016).
+    flags["mock_layout"] = bool(mock_layout if mock_layout is not None else flags["mock_planner"])
+    seams = {"judge": judge, "layouter": layouter, "side_measurer": side_measurer,
+             "merge": merge, "rephrase": rephrase}
     if planner_error is None:
         try:
             from .planner import PlannerError as planner_error  # noqa: PLC0415
@@ -195,7 +207,11 @@ def create_app(*, drawer=None, builder=None, planner=None, out_dir=None, cors_or
         if b is None:
             from .svg2mesh.builder import InflationBuilder  # noqa: PLC0415
             b = InflationBuilder()
-        store = JobStore(d, b, out_path, planner=plan_fn)
+        wired = {k: v for k, v in seams.items() if v is not AUTO}
+        if len(wired) < len(seams):
+            real = real_checkers()
+            wired.update({k: real.get(k) for k in seams if k not in wired})
+        store = JobStore(d, b, out_path, planner=plan_fn, **wired)
         app.state.store = store
         try:
             yield
@@ -250,8 +266,8 @@ def create_app(*, drawer=None, builder=None, planner=None, out_dir=None, cors_or
     @app.post("/api/model")
     async def model(body: ModelRequest, request: Request):
         try:
-            glb_url, manifest = await request.app.state.store.rebuild_model(body.svg_id,
-                                                                            body.thickness)
+            glb_url, manifest = await request.app.state.store.rebuild_model(
+                body.svg_id, body.thickness, use_layout=body.use_layout)
         except ValueError as exc:
             raise HTTPException(422, _one_line(exc)) from exc
         except LookupError as exc:

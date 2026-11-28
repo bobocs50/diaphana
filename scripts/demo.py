@@ -2,6 +2,7 @@
 
   backend/.venv/bin/python scripts/demo.py "explain a torn ACL"
   backend/.venv/bin/python scripts/demo.py --only-f13 "the human heart, labelled"
+  backend/.venv/bin/python scripts/demo.py --no-layout "explain a torn ACL"   # plain rules, no check
 """
 from __future__ import annotations
 
@@ -24,6 +25,8 @@ def _args(argv: list[str] | None) -> argparse.Namespace:
     ap.add_argument("--language", default="en")
     ap.add_argument("--thickness", type=float, default=1.0)
     ap.add_argument("--out", default="out", help="output directory (default ./out)")
+    ap.add_argument("--no-layout", action="store_true",
+                    help="skip the Gemini check and layout: plain stacking rules (D-016)")
     return ap.parse_args(argv)
 
 
@@ -35,7 +38,7 @@ async def _run(a: argparse.Namespace) -> int:
     from app import planner as planner_mod
     from app.config import settings
     from app.f13 import F13Client
-    from app.jobs import JobStore, check_thickness
+    from app.jobs import JobStore, check_thickness, real_checkers
 
     thickness = check_thickness(a.thickness)
     if settings.mock_f13:
@@ -49,8 +52,11 @@ async def _run(a: argparse.Namespace) -> int:
     drawer = F13Client(settings.espresso_api_key, cache_dir=settings.cache_dir,
                        log_path=settings.f13_log_path, rephrase=planner_mod.rephrase)
     try:
+        checkers = {} if a.no_layout or a.only_f13 else real_checkers()
+        if checkers and settings.mock_planner:
+            print("SAMPLE DATA: no GEMINI_API_KEY, no check and no layout")
         store = JobStore(drawer, builder, a.out, planner=planner_mod.make_plan, url_prefix="",
-                         thickness=thickness)
+                         thickness=thickness, **checkers)
         if a.only_f13:
             plan = {"topic": a.text, "mock": False, "pictures": [{
                 "id": "p1", "kind": "diagram", "request": a.text[:400], "labels": a.labels,
@@ -74,11 +80,15 @@ async def _run(a: argparse.Namespace) -> int:
                  for u in (p["svg_url"], p["photo_url"], p["glb_url"]) if u]
         if p["glb_url"]:
             files.append(str(run_dir / f"{p['id']}.manifest.json"))
+        if p.get("layout"):
+            files.append(str(run_dir / f"{p['id']}.layout.json"))
         parts = len(p["manifest"]) if p["manifest"] is not None else "-"
         flags = ",".join(f for f in ("mock", "cached") if p[f]) or "live"
         secs = {k: "-" if t[k] is None else f"{t[k]:.2f}s" for k in t}
-        print(f"  {p['id']} [{p['status']}] draw {secs['draw_s']} build {secs['build_s']} "
-              f"total {secs['total_s']} ({flags}) parts {parts}")
+        print(f"  {p['id']} [{p['status']}] draw {secs['draw_s']} check {secs.get('check_s', '-')} "
+              f"build {secs['build_s']} total {secs['total_s']} ({flags}) parts {parts}")
+        print(f"      check: {_check_line(p.get('check'))}")
+        print(f"      layout: {_layout_line(p.get('layout'), bool(p['glb_url']))}")
         for f in files:
             print(f"      {f}")
         if p["error"]:
@@ -88,6 +98,25 @@ async def _run(a: argparse.Namespace) -> int:
         print(f"error: {failed} of {len(job['pictures'])} picture(s) failed", file=sys.stderr)
         return 1
     return 0
+
+
+def _check_line(check) -> str:
+    if not check:
+        return "none"
+    missing = check.get("missing") or []
+    word = "ok" if check.get("ok") else ("unusable" if check.get("usable") is False else "not ok")
+    bits = [word + (" (mock)" if check.get("mock") else "")]
+    if missing:
+        bits.append("missing " + ", ".join(map(str, missing)))
+    if check.get("note"):
+        bits.append(" ".join(str(check["note"]).split())[:160])
+    return "; ".join(bits)
+
+
+def _layout_line(layout, built: bool) -> str:
+    if not layout:
+        return "none, plain rules" if built else "-"
+    return f"used, source {layout.get('source')}, {len(layout.get('parts') or [])} parts"
 
 
 def main(argv: list[str] | None = None) -> int:
