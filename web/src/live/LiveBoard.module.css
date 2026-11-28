@@ -1,15 +1,14 @@
 .board {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 100%;
+  position: relative;
   min-height: 240px;
 }
 
+/* Absolute, so the drawing never sizes its own box: a 100% height in a flex column feeds back and grows. */
 .board :global(svg) {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  max-height: 100%;
 }
 
 .board :global(svg > *) {
@@ -32,17 +31,30 @@
   filter: brightness(0.94);
 }
 
-/* CSS beats SVG presentation attributes, so the mark colour wins over F13's fill; outlines stay as drawn. */
-.board :global([data-mark='damaged'] :is(path, rect, circle, ellipse, polygon):not([fill='none'])) {
+/* CSS beats SVG presentation attributes, so the mark colour wins over F13's own colour.
+   LiveBoard tags which channel carries each shape's colour (data-paint); black outlines are left alone. */
+.board :global([data-mark='damaged'] [data-paint='fill']) {
   fill: var(--mark-damaged);
 }
 
-.board :global([data-mark='important'] :is(path, rect, circle, ellipse, polygon):not([fill='none'])) {
+.board :global([data-mark='damaged'] [data-paint='stroke']) {
+  stroke: var(--mark-damaged);
+}
+
+.board :global([data-mark='important'] [data-paint='fill']) {
   fill: var(--mark-important);
 }
 
-.board :global([data-mark='info'] :is(path, rect, circle, ellipse, polygon):not([fill='none'])) {
+.board :global([data-mark='important'] [data-paint='stroke']) {
+  stroke: var(--mark-important);
+}
+
+.board :global([data-mark='info'] [data-paint='fill']) {
   fill: var(--mark-info);
+}
+
+.board :global([data-mark='info'] [data-paint='stroke']) {
+  stroke: var(--mark-info);
 }
 
 .board :global([data-mark]) {

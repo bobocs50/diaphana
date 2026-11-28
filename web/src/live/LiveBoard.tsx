@@ -23,6 +23,10 @@ export function LiveBoard({ svg, editable = true, className }: LiveBoardProps) {
     box.replaceChildren(...(node ? [node] : []))
     // Each group fades in after the one before, so the board reads as being drawn.
     node?.querySelectorAll(':scope > *').forEach((el, i) => (el as SVGElement).style.setProperty('--n', String(i)))
+    node?.querySelectorAll('[data-part] *').forEach((el) => {
+      const paint = paintChannel(el)
+      if (paint) el.setAttribute('data-paint', paint)
+    })
   }, [svg])
 
   useEffect(() => {
@@ -52,4 +56,18 @@ export function LiveBoard({ svg, editable = true, className }: LiveBoardProps) {
       aria-label="F13 diagram. Tap a part to mark it red, again for yellow, again to clear."
     />
   )
+}
+
+const INK = /^(none|#0{3}(0{3})?|black|transparent)$/i
+
+/**
+ * Which colour of a shape carries the part: F13 fills areas but draws ligaments as wide coloured
+ * strokes over a black one (samples/knee-labelled.svg). Black outlines stay black so the shape still reads.
+ */
+function paintChannel(el: Element): 'fill' | 'stroke' | null {
+  const fill = (el.getAttribute('fill') ?? '').trim()
+  const stroke = (el.getAttribute('stroke') ?? '').trim()
+  if (fill && !INK.test(fill)) return 'fill'
+  if (stroke && !INK.test(stroke)) return 'stroke'
+  return null
 }

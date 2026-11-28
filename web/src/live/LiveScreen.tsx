@@ -2,7 +2,7 @@
 // the F13 board in the middle, the particle body and the side facts on the right. The doctor
 // dashboard can mount the same pieces (LiveTranscriptPanel, LiveBoard, useLiveMarks) on its own.
 import { useMemo, useState } from 'react'
-import { Eyebrow, Glass, Mono } from '../kit'
+import { DarkPanel, Eyebrow, Glass, Mono } from '../kit'
 import { ParticleBody } from '../body3d/ParticleBody'
 import { LiveBoard } from './LiveBoard.tsx'
 import { LiveTranscriptPanel } from './LiveTranscriptPanel.tsx'
@@ -66,7 +66,7 @@ function SidePanel({ result, unmatched }: { result: LiveResult | null; unmatched
   const { marks, source } = useLiveMarks()
   if (!result) return null
   return (
-    <Glass as="aside" className={styles.side}>
+    <DarkPanel className={styles.side}>
       {source === 'sample' && (
         <p className={styles.sampleBadge}>
           <Mono>SAMPLE</Mono> Not from this visit
@@ -113,6 +113,6 @@ function SidePanel({ result, unmatched }: { result: LiveResult | null; unmatched
         {result.prompt.f13Prompt}
         {result.promptSource === 'sample' && <Mono className={styles.by}> sample</Mono>}
       </blockquote>
-    </Glass>
+    </DarkPanel>
   )
 }
