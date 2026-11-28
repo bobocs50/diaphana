@@ -22,6 +22,12 @@ MIN_TRIS, MAX_TRIS = 80, 4000
 PEAK_CAP = 0.16
 MIN_TUBE_R = 0.004      # thinner tubes cannot be seen or clicked at the default camera distance
 RASTER = 384
+# A part the picture draws only as a closed outline (F13 does this for a structure in front of
+# others, such as the kneecap) is a solid thing, not a wire. It is inflated like a filled part and
+# made see-through, so it reads as a body while the parts behind it stay visible.
+GHOST_FILL = "#e6e6e6"
+GHOST_OPACITY = 0.42
+GHOST_MIN_AREA = 0.002  # share of the picture; smaller closed outlines stay line art
 
 
 class ModelBuilder(Protocol):
@@ -89,6 +95,7 @@ class InflationBuilder:
         labels.name_parts(parsed, parts)
 
         minx, miny, w, h = parsed.viewbox
+        ghosts = self._ghost_outlines(parts, w * h)
         s = 2.0 / max(w, h)
         cx, cy = minx + w / 2, miny + h / 2
 
@@ -168,10 +175,33 @@ class InflationBuilder:
                 off += len(v)
             out.append(export.PartMesh(p.name, p.label or p.name, "region" if p.regions else "tube",
                                        np.vstack(vs), np.vstack(fs), np.vstack(ns), np.vstack(cs),
-                                       self._dominant(p, visible.get(id(p)))))
+                                       self._dominant(p, visible.get(id(p))),
+                                       GHOST_OPACITY if id(p) in ghosts else 1.0))
         if not out:
             raise ValueError("SVG has no region or stroke that can be turned into 3D")
         return export.build_glb(out), export.manifest(out)
+
+    @staticmethod
+    def _ghost_outlines(parts, picture_area: float) -> set[int]:
+        """Give outline-only parts a filled region made from their closed outline; return their ids."""
+        ghosts: set[int] = set()
+        for p in parts:
+            if p.regions or p.tubes:
+                continue
+            for st in p.outlines:
+                if not st.closed or len(st.points) < 3:
+                    continue
+                try:
+                    poly = Polygon(st.points)
+                    if not poly.is_valid:
+                        poly = poly.buffer(0)
+                except Exception:
+                    continue
+                if poly.is_empty or poly.area < GHOST_MIN_AREA * picture_area:
+                    continue
+                p.regions.append(parse.Region(st.index, poly, GHOST_FILL, p.key, p.label))
+                ghosts.add(id(p))
+        return ghosts
 
     @staticmethod
     def _pieces(parts, norm_geom) -> list[_Piece]:

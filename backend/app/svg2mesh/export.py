@@ -22,6 +22,7 @@ class PartMesh:
     normals: np.ndarray     # (n, 3)
     face_colors: np.ndarray  # (m, 3) sRGB 0..1
     color: str              # manifest colour: the fill covering the largest area
+    opacity: float = 1.0    # below 1 for a part the picture shows only as an outline (see builder)
 
 
 def hex_to_rgb(h: str) -> np.ndarray:
@@ -82,13 +83,18 @@ def build_glb(parts: list[PartMesh]) -> bytes:
             accessors.append({"bufferView": v, "componentType": 5121, "normalized": True,
                               "count": len(rgba), "type": "VEC4"})
             attrs["COLOR_0"] = len(accessors) - 1
-            base = [1.0, 1.0, 1.0, 1.0]  # glTF multiplies factor by COLOR_0; white keeps fills true
+            base = [1.0, 1.0, 1.0, float(p.opacity)]  # glTF multiplies factor by COLOR_0; white keeps fills true
         else:
-            base = _linear(hex_to_rgb(p.color)).tolist() + [1.0]
+            base = _linear(hex_to_rgb(p.color)).tolist() + [float(p.opacity)]
         v = add(idx.tobytes(), 34963)
         accessors.append({"bufferView": v, "componentType": 5125, "count": len(idx), "type": "SCALAR"})
-        materials.append({"name": p.name, "pbrMetallicRoughness": {
-            "baseColorFactor": base, "metallicFactor": 0.0, "roughnessFactor": 0.5}})
+        material = {"name": p.name, "pbrMetallicRoughness": {
+            "baseColorFactor": base, "metallicFactor": 0.0, "roughnessFactor": 0.5}}
+        if p.opacity < 1.0:
+            # See-through, so the parts drawn behind it stay visible, as they are in the picture
+            material["alphaMode"] = "BLEND"
+            material["doubleSided"] = True
+        materials.append(material)
         meshes.append({"name": p.name, "primitives": [{
             "attributes": attrs, "indices": len(accessors) - 1, "material": len(materials) - 1, "mode": 4}]})
         nodes.append({"name": p.name, "mesh": len(meshes) - 1})
@@ -113,7 +119,10 @@ def manifest(parts: list[PartMesh]) -> list[dict]:
     for p in parts:
         v = p.vertices
         lo, hi = v.min(axis=0), v.max(axis=0)
-        out.append({"id": p.name, "name": p.name, "label": p.label, "color": p.color, "kind": p.kind,
-                    "centroid": [round(float(x), 5) for x in v.mean(axis=0)],
-                    "bbox": [[round(float(x), 5) for x in lo], [round(float(x), 5) for x in hi]]})
+        entry = {"id": p.name, "name": p.name, "label": p.label, "color": p.color, "kind": p.kind,
+                 "centroid": [round(float(x), 5) for x in v.mean(axis=0)],
+                 "bbox": [[round(float(x), 5) for x in lo], [round(float(x), 5) for x in hi]]}
+        if p.opacity < 1.0:
+            entry["ghost"] = True
+        out.append(entry)
     return out
