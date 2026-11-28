@@ -1,6 +1,19 @@
 // The side a few structures of the open region are looked at from, when a caller names it. Without a name
 // the camera picks the side they lie on (focusPose.ts); with one it goes where it is told.
 
+/**
+ * The part of the camera's picture to draw when something stands on the bottom `floor` pixels of a canvas
+ * of w x h and the picture is moved sideways by `shift` (a share of the width): the whole picture is drawn
+ * smaller, so it ends where the floor begins, with its top edge and its middle where they were. The six
+ * numbers are those of three's `setViewOffset`; null means the picture as it is.
+ */
+export function floorView(w: number, h: number, floor: number, shift: number): [number, number, number, number, number, number] | null {
+  const room = Math.max(1, h - Math.max(0, floor));
+  const k = h / room;
+  if (k - 1 < 0.0005 && Math.abs(shift) < 0.0005) return null;
+  return [w, h, -shift * w - ((k - 1) * w) / 2, 0, w * k, h * k];
+}
+
 export type ViewAngle = "front" | "back" | "outer" | "inner" | "above";
 
 /**

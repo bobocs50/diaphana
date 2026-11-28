@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bodyOpacity, frameMarks, glide, isInner, kneeOpacity, type VisibilityInput, swapShares } from "./visibility";
+import { bodyOpacity, frameMarks, glide, isInner, isLumbarPart, kneeOpacity, type VisibilityInput, swapShares } from "./visibility";
 
 const GROUPS = ["bone", "cartilage", "meniscus", "ligament", "tendon", "muscle", "vessel", "nerve", "fat"];
 const at = (over: Partial<VisibilityInput>): VisibilityInput => ({ group: "ligament", base: 1, region: true, marked: false, focused: false, inner: false, hidden: false, kept: false, alone: null, ...over });
@@ -78,6 +78,15 @@ describe("marks anywhere on the body (D-026)", () => {
     const shoulder = frameMarks([[0.1, 1.3, -0.1, 0.25, 1.5, 0.1], [0.12, 1.35, -0.05, 0.2, 1.45, 0.05]])!;
     expect(dist(shoulder)).toBeGreaterThan(dist(wrist));
     expect(frameMarks([])).toBeNull();
+  });
+
+  it("frames the lumbar context from behind and to the side", () => {
+    expect(["third_lumbar_vertebra", "intervertebral_disk_of_fifth_lumbar_vertebra", "sacrum"].every(isLumbarPart)).toBe(true);
+    expect(["twelfth_thoracic_vertebra", "left_femur", "lumbar_spine"].some(isLumbarPart)).toBe(false);
+    const pose = frameMarks([[-0.03, 1.1, -0.07, 0.03, 1.2, -0.02], [-0.05, 0.85, -0.09, 0.05, 0.95, -0.02]], [0.8, 0.1, -0.6])!;
+    expect(pose.look[1]).toBeCloseTo(1.025);
+    expect(pose.at[0]).toBeGreaterThan(pose.look[0]);
+    expect(pose.at[2]).toBeLessThan(pose.look[2]);
   });
 });
 

@@ -35,7 +35,8 @@ export interface StageBodyHandle {
   /** Puts the knee back as it was before the injury was played outside the live visit. */
   endInjury(): void;
   setCompare(id: string, look: "healthy" | "yours" | null): void;
-  isolate(ids: readonly string[] | null, fadeOthers?: boolean): void;
+  /** `withBody` keeps the see-through body round the isolated structures (stageScene.ts, isolate). */
+  isolate(ids: readonly string[] | null, fadeOthers?: boolean, withBody?: boolean): void;
   setCameraView(ids: readonly string[], angle?: ViewAngle): void;
   /** Where the camera is and what it looks at, or null before the scene is there. */
   pose(): { at: number[]; look: number[] } | null;
@@ -157,7 +158,7 @@ function StageBodyInner({ formed, tibia, region = null, zoomed = false, marks, b
   const sceneRef = useRef<StageScene | null>(null);
   const [injury, setInjury] = useState(0);
   const [live, setLive] = useState(false);
-  useImperativeHandle(ref, () => ({ playMotion: (name) => sceneRef.current?.playMotion(name), playInjury: () => { if (live) setInjury((n) => n + 1); else sceneRef.current?.playInjury(); }, endInjury: () => { if (!live) sceneRef.current?.setShin(null); }, setCompare: (id, look) => sceneRef.current?.setCompare(id, look), isolate: (ids, fadeOthers) => sceneRef.current?.isolate(ids, fadeOthers), setCameraView: (ids, angle) => sceneRef.current?.setCameraView(ids, angle), pose: () => sceneRef.current?.pose ?? null, flyTo: (at, look, seconds) => sceneRef.current?.flyTo(at, look, seconds) }), [live]);
+  useImperativeHandle(ref, () => ({ playMotion: (name) => sceneRef.current?.playMotion(name), playInjury: () => { if (live) setInjury((n) => n + 1); else sceneRef.current?.playInjury(); }, endInjury: () => { if (!live) sceneRef.current?.setShin(null); }, setCompare: (id, look) => sceneRef.current?.setCompare(id, look), isolate: (ids, fadeOthers, withBody) => sceneRef.current?.isolate(ids, fadeOthers, withBody), setCameraView: (ids, angle) => sceneRef.current?.setCameraView(ids, angle), pose: () => sceneRef.current?.pose ?? null, flyTo: (at, look, seconds) => sceneRef.current?.flyTo(at, look, seconds) }), [live]);
   const pickRef = useRef(onPick);
   const hoverRef = useRef(onHover);
   useEffect(() => {
@@ -213,6 +214,8 @@ function StageBodyInner({ formed, tibia, region = null, zoomed = false, marks, b
       if (scene.frames % 20 === 0 || !area) {
         area = freeMiddle(host);
         scene.setFree((area.right - area.left) / Math.max(1, host.clientWidth));
+        // What stands under the body is the page's to say (--body-floor), like how much of the box it fills.
+        scene.setFloor(Number.parseFloat(getComputedStyle(host).getPropertyValue("--body-floor")) || 0);
       }
       // A label keeps to the free middle, and marks that lie close together do not get theirs on top of each other.
       const places = spreadLabels(shown, area);
