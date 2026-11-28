@@ -44,6 +44,7 @@ Vendor facts. VERIFIED has a source link; ASSERTED does not yet.
 | KneeMRI (Rijeka) | 917 knee volumes with an ACL label (healthy, partial, ruptured); CC BY-NC-ND 4.0; Python pickle files | ASSERTED (read by a teammate's agent, not re-checked) | https://zenodo.org/records/14789903 |
 | rsna-knee-2026-c9cu | Open knee MRI model, 12 exam-level scores; code and weights CC BY-NC 4.0; trained on RSNA research-only data; card says not for clinical use | ASSERTED (read on the model card by an agent, 2026-11-28) | https://huggingface.co/Volkopat/rsna-knee-2026-c9cu |
 | TotalSpineSeg | Spine segmenter, LGPL-3.0 code; licence of its weights not stated | ASSERTED (read on the repository by an agent, 2026-11-28) | https://github.com/neuropoly/totalspineseg |
+| PyTorch | torch 2.8.0 has no `avg_pool3d` on the Apple GPU; the spine segmenter sets `PYTORCH_ENABLE_MPS_FALLBACK=1` so that one step runs on the CPU | VERIFIED in a run, 2026-11-28 | mri/spine/spineseg.py |
 | SpineNetV2 | Grades lumbar discs incl. herniation; "strictly for non-commercial research", weights included; tested and not used (D-027) | ASSERTED (read on the repository by an agent, 2026-11-28) | https://github.com/rwindsor1/SpineNet |
 
 **Clash to resolve:** the rows about `api.f13.com` (`POST /v1/generations`, streaming, the `diagram` frame, `parentAssetId` edits) describe a different API from the one our hackathon key works on. Our key was issued for Espresso and every call we made went to Espresso. Build against the Espresso rows.
