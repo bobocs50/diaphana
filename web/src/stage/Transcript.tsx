@@ -1,11 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useReducedMotion } from "motion/react";
 import { Pill } from "../kit";
+import { partOf } from "../body3d/atlas";
 import { clock, type Bubble } from "./visit";
 import styles from "./Transcript.module.css";
 
 export type TranscriptProps = {
   bubbles: readonly Bubble[];
+  /** Line id -> the knee structures the doctor marked on the drawing while saying it. */
+  tags?: ReadonlyMap<number, string[]>;
   /** What stands in the column before the first sentence. */
   hint: string;
   seconds: number;
@@ -22,7 +25,7 @@ const NEAR_END = 24;
 
 // The live transcript: a narrow, quiet chat that runs downwards, newest sentence at the bottom, with the
 // controls that start and stop it right under it.
-export function Transcript({ bubbles, hint, seconds, listening, playing, micSupported, onListen, onStop, onSample }: TranscriptProps) {
+export function Transcript({ bubbles, tags, hint, seconds, listening, playing, micSupported, onListen, onStop, onSample }: TranscriptProps) {
   const log = useRef<HTMLDivElement>(null);
   const lines = useRef<HTMLDivElement>(null);
   // Someone who scrolled up to reread is left there; the chat follows again once they are back at the end.
@@ -82,6 +85,9 @@ export function Transcript({ bubbles, hint, seconds, listening, playing, micSupp
             <div key={b.id} className={styles.line}>
               <span className={styles.label}>Doctor · {clock(b.at)}</span>
               {b.text}
+              {tags?.get(b.id)?.map((id) => (
+                <span key={id} className={styles.mark}><span className={styles.markDot} aria-hidden="true" />Marked: {partOf("knee", id)?.label ?? id}</span>
+              ))}
             </div>
           ))}
         </div>

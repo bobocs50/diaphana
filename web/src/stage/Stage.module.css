@@ -101,6 +101,17 @@
 .liveRight { grid-column: 3; grid-row: 2; align-self: center; display: flex; flex-direction: column; min-height: 0; max-height: 100%; pointer-events: auto; }
 /* The voice ribbon lies in the bottom band, under both columns */
 .liveBand { grid-column: 1 / -1; grid-row: 3; padding-top: var(--space-3); }
+/* Mark: the knee drawing as a sheet of paper between the two columns, the body dimmed behind it */
+.stage[data-phase="mark"] .body { opacity: .32; }
+.body { transition: opacity var(--duration-slow) var(--ease); }
+.sheetSlot { grid-column: 2; grid-row: 2; align-self: center; justify-self: center; display: flex; flex-direction: column; align-items: center; gap: var(--space-3); width: min(100%, 720px); pointer-events: auto; }
+/* The drawing's own proportions (640 x 472), so it fills the sheet without letterboxing */
+.sheet { position: relative; width: 100%; aspect-ratio: 640 / 472; padding: var(--space-4); border-radius: var(--glass-radius); background: var(--pill-white); box-shadow: var(--glass-shadow-panel); overflow: hidden; }
+/* The wait before 3D, as a thin line filling along the sheet's foot; drawing again starts it over */
+.sheetTimer { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--mark-damaged); transform-origin: left center; animation: fill linear both; }
+@keyframes fill { from { transform: scaleX(0); } }
+.sheetFoot { display: flex; align-items: center; gap: var(--space-3); min-height: 30px; font-family: var(--font-mono); font-size: var(--text-mono); font-weight: var(--weight-medium); letter-spacing: var(--eyebrow-tracking); text-transform: uppercase; color: var(--ink-80); text-shadow: var(--text-lift); }
+
 /* Switches: one row per group of the knee, on or off in 3D */
 .switches { display: flex; flex-direction: column; margin-top: var(--space-2); }
 .switchRow {
@@ -174,6 +185,7 @@
   .right, .report { grid-column: 1; grid-row: auto; }
   .bottom { grid-row: auto; }
   .liveRight { grid-column: 1; grid-row: auto; }
+  .sheetSlot { grid-column: 1; grid-row: auto; width: 100%; }
   .picked { position: fixed; top: auto; bottom: 16px; }
 }
 

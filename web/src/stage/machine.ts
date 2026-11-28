@@ -1,8 +1,9 @@
 // The one stage and its phases (docs/FRONTEND.md 2): the phase changes, the page never does.
-// Menu -> Profile (intake data) -> Live (the doctor talks, the body follows) -> Report (the patient's copy).
+// Menu -> Profile (intake data) -> Mark (the doctor talks and marks a knee drawing) -> Live (the 3D knee, the
+// marks in red) -> Report (the patient's copy).
 
-export type Phase = "menu" | "profile" | "live" | "report";
-const ORDER: readonly Phase[] = ["menu", "profile", "live", "report"];
+export type Phase = "menu" | "profile" | "mark" | "live" | "report";
+const ORDER: readonly Phase[] = ["menu", "profile", "mark", "live", "report"];
 
 export const MENU_ROWS = ["patient", "case", "demo"] as const;
 export type MenuRow = (typeof MENU_ROWS)[number];

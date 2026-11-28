@@ -11,6 +11,8 @@ import styles from "./Stage.module.css";
 export type LivePhaseProps = {
   patient: Patient;
   visit: Visit;
+  /** Transcript line id -> the knee ids marked on the drawing while it was spoken. */
+  tags: ReadonlyMap<number, string[]>;
   /** The groups of the knee pack, each to be shown or hidden in 3D. */
   groups: { group: string; count: number; shown: boolean }[];
   onGroup: (group: string) => void;
@@ -45,7 +47,7 @@ export function LivePhase(p: LivePhaseProps) {
   }, []);
   return (
     <div className={styles.phase}>
-      <TopBar patient={p.patient} label="live visit" back={{ label: "Back to profile", onClick: p.onPrev }} primary={{ label: "Finish visit", onClick: p.onNext }} />
+      <TopBar patient={p.patient} label="live visit" back={{ label: "Back to drawing", onClick: p.onPrev }} primary={{ label: "Finish visit", onClick: p.onNext }} />
       <section ref={left} className={styles.left} aria-label="Findings and what is shown">
         <Enter from="left"><h2 className={styles.columnTitle}>Named in the visit</h2></Enter>
         {p.visit.findings.length === 0 && (
@@ -77,6 +79,7 @@ export function LivePhase(p: LivePhaseProps) {
       <section className={styles.liveRight} style={height ? { height } : undefined} aria-label="Transcript">
         <Transcript
           bubbles={p.visit.bubbles}
+          tags={p.tags}
           hint={p.micError || (p.micSupported ? "Press Listen and talk, or play the sample visit." : "This browser has no speech-to-text. Play the sample visit.")}
           seconds={p.seconds}
           listening={p.listening}
