@@ -35,6 +35,7 @@ Strategy: docs/AIKIDO_STRATEGY.md (D-006).
 | real | matplotlib>=3.8 floor (AIKIDO-2026-10536 high) | Cloud SCA scan, issue group 64466855 | Fix: floor raised to 3.10.9; tests pass on 3.11.2; MCP oss scan clean | fix: matplotlib via aikido sca | |
 | real | numpy>=1.26 floor (3 advisories, top medium 59) | Cloud SCA scan, issue group 64466856 | Fix: floor raised to 2.5.3; shapely, triangle, trimesh and all 234 backend tests pass on numpy 2.5.5; MCP oss scan clean | fix: numpy via aikido sca | |
 | real | scipy>=1.11 floor (AIKIDO-2026-950571 medium) | Cloud SCA scan, issue group 64466859 | Fix: floor raised to 1.18.1; tests pass on 1.18.1; MCP oss scan clean | fix: scipy via aikido sca | |
+| real | stdlib ElementTree parses untrusted F13 SVG in backend/app/judge.py:69 and backend/app/svg2mesh/parse.py:111 | Cloud SAST, issue group 64466899 (2 instances, medium 65) | Fix: defusedxml (fromstring in judge, DefusedXMLParser with the comment-keeping TreeBuilder in parse); an entity payload is now refused (EntitiesForbidden), 22 judge + 6 parse + 140 pipeline/api/jobs tests pass; MCP scan_paths clean | fix: XML parsing via aikido sast | |
 
 ## Plants (red agent, issue #10)
 
