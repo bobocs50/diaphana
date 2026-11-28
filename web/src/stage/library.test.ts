@@ -49,9 +49,13 @@ describe("the library of explanations", () => {
     })) };
     const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(Response.json(wire));
     try {
-      const { choice, script } = await entry.treatment(null);
+      // Unnamed, the spine plays no treatment: the operation is never its default (D-028).
+      expect(await entry.treatment(null)).toEqual({ choice: null, script: { steps: [], shots: [] } });
+      expect(await entry.treatment({ treatment: "acl-reconstruction", variant: "hamstring", heard: null })).toEqual({ choice: null, script: { steps: [], shots: [] } });
+      expect(fetch).not.toHaveBeenCalled();
+      const { choice, script } = await entry.treatment({ treatment: "lumbar-microdiscectomy", variant: null, heard: null });
       expect(fetch).toHaveBeenCalledWith("/api/treatments?pack=spine&treatment=lumbar-microdiscectomy", expect.anything());
-      expect(choice.treatment).toBe("lumbar-microdiscectomy");
+      expect(choice?.treatment).toBe("lumbar-microdiscectomy");
       expect(script.shots.every((shot) => shot.view === "stage")).toBe(true);
       expect(script.steps.map(spineMotionFor)).toEqual(["remove", "bend"]);
       expect(script.steps[0].partIds).toEqual([disc]);

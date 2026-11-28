@@ -34,13 +34,15 @@ function walkthrough(steps: Step[]): Script {
   return { steps, shots: steps.map((_, index) => ({ index, view: "stage", mode: "healthy" })) };
 }
 
-export const spineEntry: LibraryEntry = {
+export const spineEntry: LibraryEntry<Choice | null> = {
   id: "lumbar-disc-herniation", region: "lumbar spine", owner: "Amina and Vitor",
   words: /\b(?:herniat\w*|slipped disc)\b/i, parts: [herniatedDisc],
   problem: async () => walkthrough(problemSteps),
-  treatment: async () => {
-    const choice: Choice = { treatment: "lumbar-microdiscectomy", variant: null, heard: null };
-    return { choice, script: walkthrough((await treatmentFor(choice))?.steps ?? []) };
+  // Only an option the doctor named plays, by voice or by its own button: unnamed, nothing does, so the
+  // operation is never the default (D-028).
+  treatment: async (named) => {
+    const choice = named?.treatment === "lumbar-exercise" || named?.treatment === "lumbar-microdiscectomy" ? named : null;
+    return { choice, script: walkthrough(choice ? (await treatmentFor(choice))?.steps ?? [] : []) };
   },
 };
 

@@ -4,7 +4,9 @@ import { Glass, Pill } from "../kit";
 import { ATLAS, KNEE_IDS, SYSTEM_LOOK, partOf, regionFor } from "../body3d/atlas";
 import type { KneeMode } from "../body3d/kneeDrag/drag";
 import { StageBody, type Anchor, type MarkKind, type Part, type Picked, type StageBodyHandle } from "../body3d/StageBody";
-import { lumbarContext, spineBoard, spineBoardMotion, spineFindings, spineMotionFor } from "../body3d/spine/entry";
+import { lumbarContext, spineBoard, spineFindings, spineMotionFor } from "../body3d/spine/entry";
+import { MICRODISCECTOMY, heardSpineFindings, spineFindingsWith, spineSheetMotion, spineTreatmentBoards, spineTreatmentFromText } from "../body3d/spine/voice";
+import { useSpineVisit } from "../body3d/spine/useSpineVisit";
 import { herniatedDisc, type LumbarPlayback } from "../body3d/spine/motion";
 import { useSpeech } from "../live/useSpeech";
 import { useMicLevel } from "./useMicLevel";
@@ -176,6 +178,9 @@ export function Stage() {
   const speech = useSpeech("en-US");
   const level = useMicLevel(speech.listening);
   const { phase } = state;
+  // The lumbar visit: every option the doctor named, in order, for the take-home (spine/useSpineVisit.ts).
+  const spine = useSpineVisit(spineDemo, phase === "report");
+  const spineNamed = spine.named;
   const running = speech.listening || playing;
 
   // The visit clock runs while someone is talking; every sentence is stamped with it.
@@ -203,6 +208,15 @@ export function Stage() {
     triggerRef.current = triggerFromText(text) ?? triggerRef.current;
     if (talksOfTheKnee(text)) setKneeOpen(true);
     const up = choiceRef.current;
+    // The lumbar visit: an option of the spine pack the doctor names starts at once, as its button would;
+    // naming the one that is up again does not start it over. Only words or the button pick it (D-028).
+    const spoken = spineDemo ? spineTreatmentFromText(text, up) : null;
+    if (spoken && spoken.treatment !== up?.treatment) {
+      spineNamed(spoken);
+      pick(spoken);
+      liveRef.current.startTreatment();
+      return;
+    }
     const heardOf = spineDemo ? null : treatmentFromText(text, up);
     const named = heardOf && treatmentToPlay(heardOf);
     if (named && (named.treatment !== up?.treatment || named.variant !== up?.variant)) {
@@ -217,7 +231,7 @@ export function Stage() {
       const next = matchShot(text, w.steps, w.shots, w.at);
       if (next !== null) liveRef.current.goTo(next);
     }
-  }, [pick, spineDemo]);
+  }, [pick, spineDemo, spineNamed]);
 
   // Finished phrases from the microphone become transcript sentences.
   const heard = useRef(0);
@@ -250,6 +264,7 @@ export function Stage() {
     setTurns([]);
     setRoute(null);
     pick(null);
+    spine.reset();
     setPlaying(true);
     const plan = samplePlan(spineDemo ? SPINE_SCRIPT : SAMPLE_SCRIPT, SAMPLE_PACE);
     timers.current = [
@@ -328,7 +343,10 @@ export function Stage() {
     window.addEventListener("resize", on);
     return () => window.removeEventListener("resize", on);
   }, []);
-  const shownVisit = useMemo<Visit>(() => ({ ...visit, bubbles: said, findings: mergeFindings(spineDemo ? spineFindings : mriRead?.findings ?? [], findings) }), [visit, said, mriRead, findings, spineDemo]);
+  // The lumbar visit lights the discs the doctor names: the transcript route's marks laid over the scan's,
+  // the scan's alone while the route has none (spine/voice.ts).
+  const spineSeen = useMemo(() => spineFindingsWith(heardSpineFindings(route?.marks)), [route]);
+  const shownVisit = useMemo<Visit>(() => ({ ...visit, bubbles: said, findings: spineDemo ? spineSeen : mergeFindings(mriRead?.findings ?? [], findings) }), [visit, said, mriRead, findings, spineDemo, spineSeen]);
 
 
   // From the profile on, the case's region matters: the body turns into an x-ray around the knee. The live
@@ -345,7 +363,8 @@ export function Stage() {
   // The 3D starts from what the MRI report names; from the live visit on, what the doctor says is added to
   // it and has the last word on a structure both name. Marks elsewhere on the body stand alone.
   const onProfile = phase === "profile";
-  const shownFindings = useMemo(() => (phase === "menu" ? [] : spineDemo ? spineFindings : onProfile ? (mriRead?.findings ?? []) : onBody ? elsewhere : mergeFindings(mriRead?.findings ?? [], findings)), [phase, spineDemo, onProfile, onBody, elsewhere, mriRead, findings]);
+  // The spine's profile shows its scan's findings before anyone speaks, as the knee's shows its MRI's.
+  const shownFindings = useMemo(() => (phase === "menu" ? [] : spineDemo ? (onProfile ? spineFindings : spineSeen) : onProfile ? (mriRead?.findings ?? []) : onBody ? elsewhere : mergeFindings(mriRead?.findings ?? [], findings)), [phase, spineDemo, onProfile, onBody, elsewhere, mriRead, findings, spineSeen]);
   // The step that is up, and what the stage's knee shows for it: the shapes drawn so far, what is lit, where the camera looks.
   const shot = walk && walk.part === part && phase === "live" && !!region && !onBody ? walk.shots[walk.at] ?? null : null;
   const picture = useMemo(() => (walk && shot?.view === "stage" ? pictureOf(walk.steps, shot.index) : null), [walk, shot]);
@@ -386,10 +405,10 @@ export function Stage() {
   const spineLiveStep = spineDemo && phase === "live" && walk ? walk.steps[walk.shots[walk.at].index] : null;
   const spineClaim = spineLiveStep?.claims[0];
   const spineReportMotion = spineDemo && phase === "report" && !overview && board
-    ? spineBoardMotion(board.explainer?.key, board.step, script) : null;
+    ? spineSheetMotion(board.explainer?.key, board.step, spine.sheets) : null;
   const spineMotion = spineMotionFor(spineLiveStep) ?? spineReportMotion;
   const spineSpot = spineDemo && phase === "report" ? board?.explainer?.steps[board.step]?.partIds : spineLiveStep?.partIds;
-  const bodyFindings = spineDemo ? spineFindings.filter((f) => !spineSpot?.length || spineSpot.includes(f.id)) : elsewhere;
+  const bodyFindings = spineDemo ? shownFindings.filter((f) => !spineSpot?.length || spineSpot.includes(f.id)) : elsewhere;
   const bodyMarks = Object.fromEntries(bodyFindings.map((f) => [
     f.id, f.id === herniatedDisc && spineMotion ? "important" : f.kind,
   ] as const));
@@ -538,7 +557,8 @@ export function Stage() {
     if (!entry) return setAnim("done");
     void entry.treatment(choiceRef.current).then(({ choice, script }) => {
       if (mine !== run.current) return;
-      if (choice.treatment !== choiceRef.current?.treatment || choice.variant !== choiceRef.current?.variant) pick(choice);
+      // An entry whose treatment waits to be named (the spine) answers no choice and no steps until it is.
+      if (choice && (choice.treatment !== choiceRef.current?.treatment || choice.variant !== choiceRef.current?.variant)) pick(choice);
       begin("treatment", script.steps, script.shots);
     });
   };
@@ -576,7 +596,8 @@ export function Stage() {
   const deck = useMemo<Turn[]>(() => {
     if (spineDemo) return capDeck([
       { id: VISIT_TURN, kind: "visit", explainer: spineBoard() },
-      ...(script ? [{ id: TREATMENT_TURN, kind: "treatment" as const, explainer: spineBoard(script) }] : []),
+      // Every option the doctor discussed, in the order they did, not only the last one named (spine/voice.ts).
+      ...spineTreatmentBoards(spine.sheets).map((explainer, i) => ({ id: TREATMENT_TURN - i, kind: "treatment" as const, explainer })),
       ...turns,
     ]);
     const own = boardOfVisit(digest, `visit-${digest.source}`);
@@ -588,7 +609,7 @@ export function Stage() {
       ...turns,
     ];
     return capDeck(all);
-  }, [digest, turns, chapters, spineDemo, script]);
+  }, [digest, turns, chapters, spineDemo, spine.sheets]);
   // The deck as presentations (captain, 2026-11-28): the visit with its treatment is one, each question
   // one of its own; each counts its own slides.
   const presentations = useMemo(() => presentationsOf(deck), [deck]);
@@ -783,6 +804,7 @@ export function Stage() {
     causePlayed.current = "";
     setRoute(null);
     pick(null);
+    spine.reset();
     setHiddenGroups(SYSTEM_LOOK.hidden);
     clockRef.current = 0;
     setReturned(true);
@@ -803,7 +825,9 @@ export function Stage() {
       setKneeOpen(false);
       pinTo(null);
     }
-    if (speech.supported && !spineDemo) speech.start();
+    // The lumbar visit listens too, so the doctor's own words drive it as they drive the knee's; its
+    // recorded visit plays only when the microphone does not answer, as the knee's does (noMic below).
+    if (speech.supported) speech.start();
     else playSample();
   };
   // Without a microphone that answers, the visit's own recording plays instead, so the stage is never silent.
@@ -1022,7 +1046,8 @@ export function Stage() {
             part={part}
             anim={anim}
             onShowProblem={playProblem}
-            onTreatment={startTreatment}
+            // The spine's button names the operation itself: the one way besides the doctor's words to pick it (D-028).
+            onTreatment={spineDemo ? () => { spine.named(MICRODISCECTOMY); pick(MICRODISCECTOMY); startTreatment(); } : startTreatment}
             treatmentLabel={spineDemo ? "Explore microdiscectomy" : undefined}
             onReplay={part === "problem" ? playProblem : startTreatment}
             onNextStep={walk && walk.part === part ? () => goTo(walk.at + 1) : undefined}
