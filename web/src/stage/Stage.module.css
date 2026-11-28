@@ -119,7 +119,9 @@
 .dragKnee[data-shown="true"] { opacity: 1; pointer-events: auto; }
 .dragCanvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .dragNote { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: var(--text-label); color: var(--ink-80); }
-.bodyAway { opacity: 0; pointer-events: none; }
+/* Another picture stands over the stage: the body's scene lets the pointer through. It is not hidden as a
+   whole: the scene fades its body out itself (setAway) and keeps the background dust behind the other picture. */
+.bodyAway { pointer-events: none; }
 .sheetSlot { grid-column: 2; grid-row: 2; align-self: center; justify-self: center; display: flex; flex-direction: column; align-items: center; gap: var(--space-3); width: min(100%, 720px, calc((100dvh - 400px) * 640 / 472)); pointer-events: auto; }
 /* The drawing's own proportions (640 x 472), so it fills the sheet without letterboxing */
 .sheet { position: relative; width: 100%; aspect-ratio: 640 / 472; padding: var(--space-4); border-radius: var(--glass-radius); background: var(--pill-white); box-shadow: var(--glass-shadow-panel); overflow: hidden; }

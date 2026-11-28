@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bodyFlight, columnOf, dust, easeEnter, mulberry32, pointProgress } from "./particles";
+import { bodyFlight, columnOf, dust, dustBehind, easeEnter, mulberry32, pointProgress } from "./particles";
 
 describe("mulberry32", () => {
   it("gives the same cloud for the same seed", () => {
@@ -61,5 +61,25 @@ describe("dust", () => {
       expect(Math.abs(d.at[i])).toBeGreaterThanOrEqual(0.75);
       expect(d.at[i + 2]).toBeLessThan(-0.3);
     }
+  });
+});
+
+describe("dustBehind", () => {
+  const d = dustBehind(400, { minY: 0, maxY: 1.7, cx: 0, cz: 0 }, mulberry32(7));
+
+  it("lies behind the body, every speck of it", () => {
+    for (let i = 0; i < 1200; i += 3) expect(d.at[i + 2]).toBeLessThanOrEqual(-0.55);
+  });
+
+  it("fills the middle of the field, where the far dust never goes", () => {
+    let middle = 0;
+    for (let i = 0; i < 1200; i += 3) if (Math.abs(d.at[i]) < 0.75) middle++;
+    expect(middle).toBeGreaterThan(150);
+    for (let i = 0; i < 1200; i += 3) expect(Math.abs(d.at[i])).toBeLessThanOrEqual(1.2);
+  });
+
+  it("gives every speck its own seed", () => {
+    expect(d.seed).toHaveLength(400);
+    expect(new Set(d.seed).size).toBeGreaterThan(390);
   });
 });

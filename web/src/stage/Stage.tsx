@@ -708,6 +708,7 @@ export function Stage() {
       <StageBody
         ref={bodyRef}
         className={dragOn ? `${styles.body} ${styles.bodyAway}` : styles.body}
+        away={dragOn}
         formed
         region={region}
         zoomed={zoomed}

@@ -1,32 +1,40 @@
-/* The HUD tilt (captain, 2026-11-28): a panel beside the body is turned towards the middle, like the side
-   screens of a cockpit, so the two sides frame the body. One place for it: give a panel `hud-left` or
-   `hud-right` (plain class names, not module ones, so every phase can use them). The angle and the depth are
-   tokens in tokens.css.
+/* The HUD tilt (captain, 2026-11-28): a panel beside the body is turned a little towards the middle, like
+   the side screens of a cockpit, so the two sides frame the body. One place for it: give a panel `hud-left`
+   or `hud-right` (plain class names, not module ones, so every phase can use them). The angle and the depth
+   are tokens in tokens.css.
 
-   The outer edge stays where the layout put it; the inner edge goes back, towards the body. Nothing about
-   it changes under the pointer: a panel that moved on hover was cut at its edge and jumped. On a narrow,
-   one-column stage nothing stands beside the body, so nothing is tilted. */
+   It is real perspective, not a skew: whatever directly holds a tilted panel becomes the room it stands in,
+   with the eye in front of the middle of that room (the middle of the stage, where the body is). Each panel
+   turns as one rigid plane about its outer edge, so that edge stays where the layout put it and the inner
+   edge goes back, towards the body. Nothing about it changes under the pointer: a panel that moved on hover
+   was cut at its edge and jumped. On a narrow, one-column stage nothing stands beside the body, so nothing
+   is tilted. */
 @media (min-width: 901px) {
+  :has(> .hud-left), :has(> .hud-right) {
+    perspective: var(--hud-depth);
+    perspective-origin: 50% 50%;
+  }
   .hud-left, .hud-right {
-    /* The cards in a tilted panel throw their shadow outwards and down, as a lit panel would */
-    --soft-shadow: var(--hud-shadow-x) 20px 40px rgba(50, 36, 130, .16);
-    --shadow-card: 0 1px 2px rgba(50, 36, 130, .06), var(--hud-shadow-x) 20px 40px rgba(50, 36, 130, .16);
+    /* Kept on its own layer and never shown from behind, so the text stays sharp while it stands at an angle */
+    backface-visibility: hidden;
+    will-change: transform;
+    /* The cards in a tilted panel throw a slightly deeper shadow than flat ones */
+    --soft-shadow: 0 18px 36px rgba(50, 36, 130, .13);
+    --shadow-card: 0 1px 2px rgba(50, 36, 130, .06), 0 18px 36px rgba(50, 36, 130, .13);
   }
   /* A panel that scrolls cuts off whatever leaves its box, shadows included. So the box is made larger than
      its cards by the reach of their shadows, and pulled back by the same amount: the cards stand where they
      stood, and no shadow ends in a straight line. */
   .hud-left {
-    --hud-shadow-x: -14px;
     padding: 8px 12px 44px 40px;
     margin: -8px -12px -44px -40px;
-    transform: perspective(var(--hud-depth)) rotateY(var(--hud-tilt));
+    transform: rotateY(var(--hud-tilt));
     transform-origin: left center;
   }
   .hud-right {
-    --hud-shadow-x: 14px;
     padding: 8px 40px 44px 12px;
     margin: -8px -40px -44px -12px;
-    transform: perspective(var(--hud-depth)) rotateY(calc(-1 * var(--hud-tilt)));
+    transform: rotateY(calc(-1 * var(--hud-tilt)));
     transform-origin: right center;
   }
 }
