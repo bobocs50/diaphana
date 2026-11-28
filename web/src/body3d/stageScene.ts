@@ -28,8 +28,12 @@ const BODY_TINT = new Color("#e6e0ff"); // white with a lilac tint
 const HALO = 0.36;
 /** Seconds a burst of particles lasts when the view changes. */
 const BURST_SECONDS = 1.3;
-/** The idle sway: the body faces the front and turns this many radians to each side, until someone takes hold of it. */
-const SWAY = 0.16;
+/** The idle sway: the body turns about 20 degrees to each side of where it faces, very slowly. */
+const SWAY = 0.35;
+/** Seconds for one full sway, there and back. */
+const SWAY_SECONDS = 36;
+/** Seconds of rest after a drag or a hover before the sway picks up again. */
+const SWAY_REST = 1.5;
 
 // 3D simplex noise by Ian McEwan and Stefan Gustavson (Ashima Arts, MIT licence), github.com/ashima/webgl-noise (R5).
 const SNOISE = /* glsl */ `
@@ -190,7 +194,11 @@ export class StageScene {
   private shiftGoal = 0;
   private down: { x: number; y: number; at: number } | null = null;
   private lastHover = 0;
-  private touched = false;
+  private held = false;
+  /** Seconds since the body was last dragged or hovered. */
+  private rested = SWAY_REST;
+  private swayClock = 0;
+  private swayAngle = 0;
   private burst = 0;
   private readonly fog = new Fog(0x7b6fd8, 4, 9);
   private ground!: Mesh;
@@ -227,7 +235,8 @@ export class StageScene {
     this.controls.minDistance = 0.12;
     this.controls.maxDistance = 9;
     // The body can be turned from the first frame, the particle intro included.
-    this.controls.addEventListener("start", () => { this.flight = null; this.atHome = false; this.touched = true; });
+    this.controls.addEventListener("start", () => { this.flight = null; this.atHome = false; this.held = true; });
+    this.controls.addEventListener("end", () => { this.held = false; this.rested = 0; });
     canvas.addEventListener("pointerdown", this.onDown);
     canvas.addEventListener("pointerup", this.onUp);
     canvas.addEventListener("pointermove", this.onMove);
@@ -558,12 +567,18 @@ export class StageScene {
       this.place({ at: this.flight.from.at.clone().lerp(this.flight.to.at, e), look: this.flight.from.look.clone().lerp(this.flight.to.look, e) });
       if (this.flight.t === 1) this.flight = null;
     } else {
-      // The body faces the front and sways a little, until someone takes hold of it or a region is open.
-      if (!this.reduced && !this.touched && !this.region && this.atHome) {
-        const a = Math.sin(this.time * 0.3) * SWAY;
-        const off = this.home.at.clone().sub(this.home.look);
-        this.camera.position.set(this.home.look.x + off.z * Math.sin(a), this.home.at.y, this.home.look.z + off.z * Math.cos(a));
-        this.controls.target.copy(this.home.look);
+      // A very slow idle sway of the whole body. It rests while someone drags or hovers the body and picks
+      // up from where they left it; it is off in a region and for reduced motion.
+      this.rested = this.held || this.hover ? 0 : this.rested + dt;
+      if (!this.reduced && !this.region && this.solid === 1 && this.rested >= SWAY_REST) {
+        this.swayClock += dt;
+        const angle = Math.sin((this.swayClock * 2 * Math.PI) / SWAY_SECONDS) * SWAY;
+        const turn = angle - this.swayAngle;
+        this.swayAngle = angle;
+        // Turn the camera round the body by the difference, so the sway works from any view the user chose.
+        const off = this.camera.position.clone().sub(this.controls.target);
+        const cos = Math.cos(turn), sin = Math.sin(turn);
+        this.camera.position.set(this.controls.target.x + off.x * cos + off.z * sin, this.camera.position.y, this.controls.target.z - off.x * sin + off.z * cos);
       }
       this.controls.update();
     }
