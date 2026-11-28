@@ -29,13 +29,13 @@ const BUILT = path.join(ROOT, "web", "dist");
 // Checked per request, so a build made while the server runs is picked up without a restart.
 const web = () => (existsSync(path.join(BUILT, "index.html")) ? BUILT : PROTOTYPE);
 const LIVE = path.join(ROOT, "web", "src", "live"); // live mode page, served at /live/
-const MOUNTS = { "/live/": LIVE, "/body3d/": path.join(ROOT, "web", "src", "body3d"), "/anatomy/": path.join(ROOT, "frontend", "public", "anatomy"), "/patient/": path.join(ROOT, "web", "src", "patient"), "/prototype/": PROTOTYPE };
+const MOUNTS = { "/live/": LIVE, "/body3d/": path.join(ROOT, "web", "src", "body3d"), "/anatomy/": path.join(ROOT, "frontend", "public", "anatomy"), "/patient/": path.join(ROOT, "web", "src", "patient"), "/prototype/": PROTOTYPE, "/atlas/": path.join(ROOT, "atlas", "dist") };
 const PORT = Number(process.env.PORT || 8787);
 const HOST = process.env.HOST || "127.0.0.1";
 const TYPES = { ".html": "text/html; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".png": "image/png", ".glb": "model/gltf-binary", ".woff2": "font/woff2", ".woff": "font/woff", ".md": "text/plain; charset=utf-8" };
 
 async function staticFile(req, res, pathname) {
-  if (pathname === "/live" || pathname === "/body3d" || pathname === "/patient" || pathname === "/prototype") { res.writeHead(302, { Location: pathname + "/" }); return res.end(); }
+  if (pathname === "/live" || pathname === "/body3d" || pathname === "/patient" || pathname === "/prototype" || pathname === "/atlas") { res.writeHead(302, { Location: pathname + "/" }); return res.end(); }
   const mount = Object.keys(MOUNTS).find((m) => pathname.startsWith(m));
   const base = mount ? MOUNTS[mount] : web();
   const sub = mount ? pathname.slice(mount.length - 1) : pathname;
