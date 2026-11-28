@@ -115,9 +115,10 @@
 .chat {
   display: flex; flex-direction: column; gap: var(--space-3);
   min-height: 0; max-height: 46vh; overflow-y: auto; scrollbar-width: none; scroll-behavior: smooth;
-  /* The oldest lines fade out at the top */
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 44px);
-  mask-image: linear-gradient(to bottom, transparent 0, #000 44px);
+  /* Older lines dissolve into the field as they scroll up: a long soft fade, never a cut edge */
+  padding-top: 24px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, rgba(0, 0, 0, .18) 20px, rgba(0, 0, 0, .6) 44px, #000 64px);
+  mask-image: linear-gradient(to bottom, transparent 0, rgba(0, 0, 0, .18) 20px, rgba(0, 0, 0, .6) 44px, #000 64px);
 }
 .chat > :first-child { margin-top: auto; }
 .bubble { font-size: var(--text-label); line-height: 1.5; color: var(--ink-80); animation: rise var(--duration-base) var(--ease-enter) both; }
