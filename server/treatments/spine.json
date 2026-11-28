@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "pack": "spine",
+  "review": {
+    "status": "unreviewed",
+    "note": "The two steps of the lumbar demo, moved here unchanged from web/src/body3d/spine/entry.ts with their quotes. No clinician has checked them yet (Q-018). An optional illustration of what a clinician may suggest, never advice for one patient (R3)."
+  },
+  "mechanisms": [
+    "focus",
+    "show",
+    "hide",
+    "fade",
+    "mark",
+    "caption",
+    "move",
+    "add_tube",
+    "add_pin",
+    "flex",
+    "compare"
+  ],
+  "groups": {},
+  "sources": {
+    "nice-ng59-activity": {
+      "publisher": "NICE",
+      "title": "Low back pain and sciatica, recommendation 1.2.1",
+      "year": 2016,
+      "url": "https://www.nice.org.uk/guidance/ng59/chapter/Recommendations#non-pharmacological-interventions"
+    },
+    "nice-ng59-exercise": {
+      "publisher": "NICE",
+      "title": "Low back pain and sciatica, recommendation 1.2.2",
+      "year": 2016,
+      "url": "https://www.nice.org.uk/guidance/ng59/chapter/Recommendations#non-pharmacological-interventions"
+    }
+  },
+  "chapters": [],
+  "treatments": [
+    {
+      "id": "lumbar-exercise",
+      "kind": "non-surgical",
+      "title": "Activity and exercise",
+      "summary": "",
+      "variants": [],
+      "steps": [
+        {
+          "id": "activity",
+          "text": "A clinician may suggest staying active, with advice tailored to what the person can do.",
+          "partIds": [
+            "intervertebral_disk_of_third_lumbar_vertebra"
+          ],
+          "actions": [],
+          "claims": [
+            {
+              "source": "nice-ng59-activity",
+              "quote": "encouragement to continue with normal activities"
+            }
+          ]
+        },
+        {
+          "id": "exercise",
+          "text": "A clinician can help choose an exercise programme that suits the person's needs, preferences and abilities.",
+          "partIds": [],
+          "actions": [],
+          "claims": [
+            {
+              "source": "nice-ng59-exercise",
+              "quote": "Take people's specific needs, preferences and capabilities into account"
+            }
+          ]
+        }
+      ],
+      "tradeoffs": []
+    }
+  ]
+}

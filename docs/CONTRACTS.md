@@ -320,6 +320,7 @@ What happens next, as steps the 3D stage can play: chapter 3 of the visit (D-028
 }
 ```
 
+- A second pack, `pack=spine` (`server/treatments/spine.json`), holds one entry, `lumbar-exercise`: the two sourced steps of the lumbar demo, the same sentences and quotes the stage's lumbar entry shows (`web/src/body3d/spine/entry.ts`), with ids of `body.manifest.json`. It has no chapters and no other treatment. Whether the option is shown to a patient is not decided here.
 - Treatments today: `acl-reconstruction` (variants `hamstring`, `patellar-tendon`) and `acl-rehabilitation` (no variants). The doctor picks the treatment and the graft; the app never guesses one (D-028). Without `variant` the first one is played. An unknown treatment or variant is 404 `no_treatment`, an unknown pack 404 `no_pack`.
 - `steps` are in the order of the operation and hold only the chosen variant's steps. `tradeoffs` are what the patient weighs, not steps to animate: what each graft costs, what the trials found, where the evidence is weak.
 - `text` is one or two plain sentences and says only what its `claims` say. Each claim is a quote found on the page at `url`. Show the source next to the sentence, the way the doctor's sentences carry "from your visit".

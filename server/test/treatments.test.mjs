@@ -115,3 +115,19 @@ test("a pack named like an object's own property is no pack, not a crash", () =>
   assert.equal(library("__proto__"), null);
   assert.equal(library("knee").pack, "knee");
 });
+
+test("the spine pack holds the lumbar demo's two steps, each on a quote, with ids of the body model", () => {
+  const spine = library("spine"), body = manifest("body");
+  assert.equal(spine.review.status, "unreviewed");
+  const played = play(spine, "lumbar-exercise", null);
+  assert.deepEqual(played.steps.map((s) => s.id), ["activity", "exercise"]);
+  for (const s of played.steps) {
+    assert.ok(s.claims.length > 0 && s.claims.every((c) => c.quote && /^https:\/\//.test(c.url) && c.publisher), s.id);
+    for (const id of s.partIds) assert.ok(body.has(id), id);
+    assert.doesNotMatch(s.text, /\d\s*(mm|°|%|degrees|percent)/i);
+  }
+  // No second treatment and no procedure: only what the stage's lumbar entry already shows.
+  assert.deepEqual(spine.treatments.map((t) => t.id), ["lumbar-exercise"]);
+  assert.equal(play(spine, "microdiscectomy", null), null);
+});
+
