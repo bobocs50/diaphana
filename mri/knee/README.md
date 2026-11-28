@@ -34,26 +34,35 @@ mri/.venv/bin/python -m pytest -q mri/knee/test_read.py        # add -k "not Rea
 
 ## What we measured
 
-160 KneeMRI knees: 115 healthy, 34 partial tears, 11 complete ruptures. The model card says it was trained only on the
-RSNA 2026 challenge data, so these knees were new to it.
+Two sets of KneeMRI knees. The model card says it was trained only on the RSNA 2026 challenge data, so all of them
+were new to it.
+
+**The clean set: 757 knees** (575 healthy, 138 partial tears, 44 complete ruptures). These are all the knees outside
+the first 160 of the archive. Nothing was chosen on them: the cut-offs below were fixed before this run (2026-11-28,
+on an Apple M4).
 
 | ACL score | AUC | 95% CI (bootstrap) |
 |---|---|---|
-| injured (partial or ruptured) vs healthy | 0.889 | 0.82 to 0.95 |
-| complete rupture vs the rest | 0.962 | 0.93 to 0.99 |
-| partial tear vs healthy | 0.854 | not computed |
+| injured (partial or ruptured) vs healthy | 0.891 | 0.861 to 0.918 |
+| complete rupture vs the rest | 0.936 | 0.917 to 0.953 |
+| partial tear vs healthy | 0.858 | 0.820 to 0.894 |
 
-Bands at the cut-offs 0.5 (`possible`) and 0.7 (`likely`):
+Bands at the cut-offs 0.5 (`possible`) and 0.7 (`likely`), on the clean set:
 
-| Knees in our test | none | possible | likely |
+| Knees | none | possible | likely |
 |---|---|---|---|
-| healthy (115) | 103 (90%) | 9 (8%) | 3 (3%) |
-| partial tear (34) | 12 (35%) | 7 (21%) | 15 (44%) |
-| complete rupture (11) | 0 | 0 | 11 (100%) |
+| healthy (575) | 533 (93%) | 37 (6%) | 5 (1%) |
+| partial tear (138) | 52 (38%) | 16 (12%) | 70 (51%) |
+| complete rupture (44) | 1 (2%) | 5 (11%) | 38 (86%) |
 
-- We picked the cut-offs on these same 160 knees. So the shares above are optimistic. Expect worse on new knees.
-- `likely` at 0.7: 3 of 115 healthy knees scored that high, and all 11 ruptures did (the lowest scored 0.777).
-- `possible` at 0.5: 12 of 115 healthy knees scored that high, about 1 in 10.
+- About 1 healthy knee in 14 is marked (42 of 575 at 0.5 or above), and about 1 in 100 as `likely`.
+- `likely` does not catch every rupture: 38 of 44 did, 5 more were `possible`, and one scored 0.461 and was not marked.
+- More than a third of partial tears are not marked at all (52 of 138).
+
+**The first 160 knees** (115 healthy, 34 partial, 11 ruptured), where the cut-offs were picked, looked better on
+ruptures and are kept here only to show the difference: AUC 0.889 and 0.962, and all 11 ruptures scored `likely`.
+On all 917 knees together the AUCs are 0.891, 0.941 and 0.858.
+
 - Thresholds are not stable: fitted on one half of the knees, the best cut-off was 0.39; on the other half, 0.55.
 - Speed, one knee, wall time with model loading: about 8 to 9 s on Apple MPS (13 to 17 s on a cold start in our runs),
   30 to 40 s on CPU. CPU and MPS gave the same 12 scores to 3 decimals on the 3 demo knees.

@@ -21,6 +21,8 @@ export type VoiceBandProps = {
   onListen: () => void;
   onStop: () => void;
   onSample: () => void;
+  /** Set while a recorded visit is played back: how far it is, how long it is, and the way out. */
+  replay?: { at: number; of: number; sample: boolean; onStop: () => void };
 };
 
 // The voice of the visit, across the foot of the stage for as long as the explaining lasts (the drawing and
@@ -61,13 +63,23 @@ export function VoiceBand(p: VoiceBandProps) {
       <div className={styles.voice}><Ribbon doctor={p.level} /></div>
       {/* The controls have their own place under the line, so the line runs from edge to edge with nothing on it */}
       <div className={styles.controls}>
-        <span className={styles.timer}>{running && <span className={styles.liveDot} />}{clock(p.seconds).padStart(5, "0")}</span>
-        {running
-          ? <Pill tone="glass" className={styles.control} onClick={p.onStop}>Stop</Pill>
-          : <>
-              <Pill tone="glass" className={styles.control} disabled={!p.micSupported} onClick={p.onListen}>Listen</Pill>
-              <Pill tone="glass" className={styles.control} onClick={p.onSample}>Play sample visit</Pill>
-            </>}
+        {p.replay ? (
+          <>
+            <span className={styles.timer}><span className={styles.liveDot} />{clock(p.replay.at)} / {clock(p.replay.of)}</span>
+            {p.replay.sample && <span className={styles.sample}>Sample</span>}
+            <Pill tone="glass" className={styles.control} onClick={p.replay.onStop}>Stop replay</Pill>
+          </>
+        ) : (
+          <>
+            <span className={styles.timer}>{running && <span className={styles.liveDot} />}{clock(p.seconds).padStart(5, "0")}</span>
+            {running
+              ? <Pill tone="glass" className={styles.control} onClick={p.onStop}>Stop</Pill>
+              : <>
+                  <Pill tone="glass" className={styles.control} disabled={!p.micSupported} onClick={p.onListen}>Listen</Pill>
+                  <Pill tone="glass" className={styles.control} onClick={p.onSample}>Play sample visit</Pill>
+                </>}
+          </>
+        )}
       </div>
     </div>
   );

@@ -16,9 +16,10 @@ export type AskPaletteProps = {
   onAsk: (question: string, title?: string) => void;
 };
 
-// The one ask box of the take-home, under the deck (frontend_references/21: the ask palette). At rest it is
-// one line. With the keyboard in it, it opens: up to three numbered questions to take with the arrow keys or
-// a tap, and the keys that work here. Whatever is asked is answered on the slides above, never in here.
+// The one ask box of the take-home, at the foot of the stage (frontend_references/21: the ask palette). At
+// rest it is one line. With the keyboard in it, it opens upwards, so the box itself stays where it is: up
+// to three numbered questions to take with the arrow keys or a tap, and the keys that work here. Whatever
+// is asked is answered on the slides, never in here.
 export function AskPalette({ draft, busy, offers, onDraft, onAsk }: AskPaletteProps) {
   const field = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
@@ -49,9 +50,9 @@ export function AskPalette({ draft, busy, offers, onDraft, onAsk }: AskPalettePr
       field.current?.blur();
     } else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && offers.length) {
       e.preventDefault();
-      const by = e.key === "ArrowDown" ? 1 : -1;
-      // From the box down into the offers and back up out of them: the box itself is one of the stops.
-      setChosen((at) => Math.min(offers.length - 1, Math.max(-1, at + by)));
+      // The offers stand over the box: up from the box is the last of them, down from the last is the box again.
+      const up = e.key === "ArrowUp";
+      setChosen((at) => (at < 0 ? (up ? offers.length - 1 : -1) : up ? Math.max(0, at - 1) : at + 1 >= offers.length ? -1 : at + 1));
     }
   };
 
@@ -68,6 +69,26 @@ export function AskPalette({ draft, busy, offers, onDraft, onAsk }: AskPalettePr
       }}
       onKeyDown={keys}
     >
+      <div className={styles.more} inert={!open}>
+        <div>
+          <p className={styles.hints} aria-hidden="true">
+            <span>Choose <kbd><ArrowUp size={11} strokeWidth={2.4} /></kbd><kbd><ArrowDown size={11} strokeWidth={2.4} /></kbd></span>
+            <span>Ask <kbd><CornerDownLeft size={11} strokeWidth={2.4} /></kbd></span>
+            <span>Close <kbd>Esc</kbd></span>
+          </p>
+          <ul id="ask-offers" className={styles.offers} role="listbox" aria-label="Questions to take">
+            {offers.map((o, i) => (
+              <li key={o.label} id={`ask-offer-${i}`} role="option" aria-selected={chosen === i}>
+                {/* The keyboard stays in the box: a tap takes the offer without taking the keyboard away first */}
+                <button type="button" tabIndex={-1} disabled={busy} onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => setChosen(i)} onClick={() => take(o)}>
+                  <span className={styles.number}>[{i + 1}]</span>
+                  {o.label}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
       <div className={styles.row}>
         <input
           ref={field}
@@ -87,26 +108,6 @@ export function AskPalette({ draft, busy, offers, onDraft, onAsk }: AskPalettePr
           enterKeyHint="send"
         />
         <button type="submit" className={styles.send} disabled={busy || (!draft.trim() && chosen < 0)} aria-label="Ask"><ArrowUp size={16} strokeWidth={2.2} aria-hidden="true" /></button>
-      </div>
-      <div className={styles.more} inert={!open}>
-        <div>
-          <ul id="ask-offers" className={styles.offers} role="listbox" aria-label="Questions to take">
-            {offers.map((o, i) => (
-              <li key={o.label} id={`ask-offer-${i}`} role="option" aria-selected={chosen === i}>
-                {/* The keyboard stays in the box: a tap takes the offer without taking the keyboard away first */}
-                <button type="button" tabIndex={-1} disabled={busy} onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => setChosen(i)} onClick={() => take(o)}>
-                  <span className={styles.number}>[{i + 1}]</span>
-                  {o.label}
-                </button>
-              </li>
-            ))}
-          </ul>
-          <p className={styles.hints} aria-hidden="true">
-            <span>Choose <kbd><ArrowUp size={11} strokeWidth={2.4} /></kbd><kbd><ArrowDown size={11} strokeWidth={2.4} /></kbd></span>
-            <span>Ask <kbd><CornerDownLeft size={11} strokeWidth={2.4} /></kbd></span>
-            <span>Close <kbd>Esc</kbd></span>
-          </p>
-        </div>
       </div>
     </form>
   );

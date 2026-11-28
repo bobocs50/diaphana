@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import kneeDrawing from "../../../samples/knee-labelled.svg?raw";
 import { boardFrom } from "./api";
-import { DRAW_SECONDS, MAX_STEPS, actionFor, boardOfAnswer, boardOfTopic, partsOnDrawing, sentencesOf, stepParts, stepSeconds } from "./board";
+import { MAX_STEPS, actionFor, boardOfAnswer, boardOfTopic, partsOnDrawing, sentencesOf, stepParts } from "./board";
 import { SAMPLE_SCRIPT } from "./sample";
 import { EMPTY_VISIT, diagnosisOf, findingsOf, sampleAnswer, suggestionsFor, transcriptOf, whatIs, type Asked, type Visit } from "./visit";
 
@@ -45,8 +45,8 @@ describe("the board of a topic", () => {
   const topic = { key: "t", title: "What the ACL is", said: "It is a band. It keeps the shin bone in place.", partIds: [ACL], from: 8, to: 15 };
 
   it("draws the summary's restatement, or the doctor's own words when there is no summary", () => {
-    expect(boardOfTopic(topic, bubbles.slice(2, 4), true, "k")).toMatchObject({ title: "What the ACL is", headline: "What the ACL is", source: "summary", steps: [{ text: "It is a band." }, { text: "It keeps the shin bone in place." }], partIds: [ACL] });
-    const own = boardOfTopic(topic, bubbles.slice(2, 4), false, "k");
+    expect(boardOfTopic(topic, bubbles.slice(2, 4), "summary", "k")).toMatchObject({ title: "What the ACL is", headline: "What the ACL is", source: "summary", steps: [{ text: "It is a band." }, { text: "It keeps the shin bone in place." }], partIds: [ACL] });
+    const own = boardOfTopic(topic, bubbles.slice(2, 4), "doctor", "k");
     expect(own.source).toBe("doctor");
     expect(own.steps.map((s) => s.text)).toEqual(bubbles.slice(2, 4).map((b) => `"${b.text}"`));
   });
@@ -108,12 +108,6 @@ describe("what the 3D does while a box is told", () => {
     expect(actionFor(step("A healthy ligament is one tight band.")).compare).toBe("healthy");
     expect(actionFor(step("Yours is torn; a healthy one is not.")).compare).toBe("yours");
     expect(actionFor(step("The ACL is a band inside the knee.")).compare).toBeNull();
-  });
-
-  it("gives a box time to be drawn and read, and a movement time to play", () => {
-    expect(stepSeconds(step("Short."), 1.2)).toBeCloseTo(DRAW_SECONDS + 2.4, 6);
-    expect(stepSeconds(step("x".repeat(400)), 1.2)).toBeCloseTo(DRAW_SECONDS + 7, 6);
-    expect(stepSeconds(step("It keeps the shin bone from sliding forward."), 1.2)).toBeGreaterThan(1.2 + 4.8);
   });
 
   it("shows a box's own structures, or the board's when the box names none", () => {

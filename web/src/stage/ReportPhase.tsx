@@ -40,16 +40,15 @@ export type ReportPhaseProps = {
   onTopic: (topic: Topic) => void;
   onGo: (by: number) => void;
   onStep: (step: number) => void;
-  onPause: (paused: boolean) => void;
   onPrev: () => void;
   onClose: () => void;
 };
 
-// The Report phase: what the patient takes home, as two pages of the same stage. "Your visit" stands
-// beside the whole body: the summary, what the doctor said, the visit's topics, the questions kept for the
-// doctor. "Explore" goes into the knee: on the right one deck of slides, and under it one ask box; every
-// question adds its slides to the deck, and while a slide is up the knee on the left shows what it is
-// about. Every sentence was said in the visit or comes from the server's answer to it (R3).
+// The Report phase: what the patient takes home, as two pages of the same stage. "Explore" is the one it
+// opens on: the knee on the left, on the right half one deck of slides standing turned a little, as a
+// board stands in a room, and at the foot of the stage one ask box; every question adds its slides to the
+// deck, and while a slide is up the knee shows what it is about. "Your visit" is the visit as it was. Every
+// sentence was said in the visit, comes from the server's answer to it, or is labelled a sample (R3).
 export function ReportPhase(p: ReportPhaseProps) {
   const reduce = useReducedMotion() ?? false;
   // The slide has a fixed size of its own; the deck shows it as large as its room allows.
@@ -93,14 +92,21 @@ export function ReportPhase(p: ReportPhaseProps) {
         >
           <div ref={slot} className={home.slot}>
             <div className={home.slide}>
-              <ExplainerBoard explainer={p.deck.explainer} step={p.deck.step} waitingFor={p.deck.waitingFor} deck={p.deck.at} drawing={p.drawing} mirrored={p.patient.side === "left"} onGo={p.onGo} onStep={p.onStep} onPause={p.onPause} />
+              <ExplainerBoard explainer={p.deck.explainer} step={p.deck.step} waitingFor={p.deck.waitingFor} deck={p.deck.at} drawing={p.drawing} mirrored={p.patient.side === "left"} onGo={p.onGo} onStep={p.onStep} />
             </div>
           </div>
-          <div className={home.under}>
-            <AskPalette draft={p.draft} busy={p.busy} offers={p.offers} onDraft={p.onDraft} onAsk={p.onAsk} />
-            <p className={home.note}>Not medical advice · Tap a part of the knee to ask about it</p>
-          </div>
         </motion.section>
+      )}
+      {p.tab === "explore" && (
+        <motion.div
+          className={home.asking}
+          initial={reduce ? { opacity: 0 } : { opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0, transition: { duration: reduce ? DURATION.mid : DURATION.slow, ease: EASE_ENTER, delay: reduce ? 0 : 0.1 } }}
+          exit={{ opacity: 0, transition: { duration: DURATION.fast, ease: EASE_ENTER } }}
+        >
+          <AskPalette draft={p.draft} busy={p.busy} offers={p.offers} onDraft={p.onDraft} onAsk={p.onAsk} />
+          <p className={home.note}>Not medical advice · Tap a part of the knee to ask about it</p>
+        </motion.div>
       )}
     </div>
   );

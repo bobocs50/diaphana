@@ -852,6 +852,15 @@ export class StageScene {
     this.fly({ at: new Vector3().fromArray(pose.at), look: new Vector3().fromArray(pose.look) }, false, seconds);
   }
 
+  /**
+   * Flies the camera to a pose given from outside, in `seconds`: a replay puts the camera where the recording
+   * says it was. After it the picture is the caller's, as after focusOn.
+   */
+  flyTo(at: readonly number[], look: readonly number[], seconds = FLIGHT_SECONDS): void {
+    this.framed = false;
+    this.fly({ at: new Vector3().fromArray(at as number[]), look: new Vector3().fromArray(look as number[]) }, false, seconds);
+  }
+
   /** Moves the picture sideways by a share of the canvas width, so a panel can stand beside the body. */
   setShift(share: number): void {
     this.shiftGoal = share;
@@ -1295,7 +1304,9 @@ export class StageScene {
     const aside = this.region ? (1 - this.apart) * (1 - hush) : 1;
     for (const pack of ["body", "knee"] as const) {
       for (const [id, p] of this.pieces[pack]) {
-        const across = pack === "knee" && hush > 0 && jointSide(id, p.group) === "across" ? 1 - hush : 1;
+        // The rigid reference ACL cannot stay attached to a translating tibia (D-028).
+        const drawerAcl = this.motion?.name === "anterior-drawer" && pack === "knee" && id === "anterior_cruciate_ligament";
+        const across = drawerAcl ? 0 : pack === "knee" && hush > 0 && jointSide(id, p.group) === "across" ? 1 - hush : 1;
         const shown = this.shown(p, dt);
         const want = pack === "knee" ? (p.want === 0 ? shown : shown + (1 - shown) * this.apart) * across : shown * aside;
         p.level = want * this.solid * this.opacity;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { SAMPLE_SCRIPT } from "./sample";
+import { actionFor, boardOfSample } from "./board";
+import { SAMPLE_EXPLANATIONS, SAMPLE_PART_IDS_KNOWN, SAMPLE_QUESTIONS, SAMPLE_SCRIPT, SAMPLE_VISIT, isSampleVisit, sampleExplanation } from "./sample";
 import { MAX_TOPICS, digestOf, saidAt, segmentsOf, summaryFrom, wordsOf, type Summary } from "./summary";
 import { EMPTY_VISIT, findingsOf, sampleAnswer, transcriptOf, type Visit } from "./visit";
 
@@ -45,7 +46,7 @@ describe("the first message of the chat", () => {
   it("falls back to the doctor's own sentences, from the first that names a structure, and says it is a sample", () => {
     const digest = digestOf(null, said);
     expect(digest.source).toBe("sample");
-    expect(digest.blocks).toEqual([{ key: "said", kicker: "Your doctor said", lines: SAMPLE_SCRIPT.slice(2).map((l) => l.text) }]);
+    expect(digest.blocks).toEqual([{ key: "said", kicker: "Your doctor said", lines: SAMPLE_SCRIPT.slice(2, 6).map((l) => l.text) }]);
     // Without a summary a topic is a structure the doctor named, under the manifest's own label.
     expect(digest.topics).toEqual([{ key: `part-${ACL}`, title: "Anterior cruciate ligament", said: SAMPLE_SCRIPT[2].text, partIds: [ACL], from: 8, to: 8 }]);
   });
@@ -67,10 +68,66 @@ describe("the first message of the chat", () => {
   });
 });
 
+describe("the sample visit", () => {
+  const digest = digestOf(null, said, SAMPLE_VISIT);
+
+  it("brings its own summary when no model wrote one, and says it is a sample", () => {
+    expect(digest.source).toBe("demo");
+    expect(digest.blocks.map((b) => b.kicker)).toEqual(["What you have", "What happens next", "What to watch for"]);
+    expect(digest.topics.map((t) => t.title)).toEqual(["What the MRI shows", "What the ACL does", "Why the knee gives way", "The menisci"]);
+    expect(digest.forDoctor).toEqual(SAMPLE_VISIT.forDoctor);
+  });
+
+  it("steps back for the model's summary, and keeps the patient's own open questions after its own", () => {
+    const live: Summary = { have: ["h"], next: [], watch: [], sections: [] };
+    expect(digestOf(live, said, SAMPLE_VISIT)).toMatchObject({ source: "summary", forDoctor: [] });
+    const open = sampleAnswer("How long until I can run again?", said);
+    expect(digestOf(null, { ...said, asked: [open] }, SAMPLE_VISIT).forDoctor).toEqual([...SAMPLE_VISIT.forDoctor, "How long until I can run again?"]);
+  });
+
+  it("is told in ten sentences, and every topic is a part of it: its time is a sentence's, its structures the knee pack's", () => {
+    expect(SAMPLE_SCRIPT.length).toBeGreaterThanOrEqual(8);
+    expect(SAMPLE_SCRIPT.length).toBeLessThanOrEqual(12);
+    expect(SAMPLE_PART_IDS_KNOWN).toBe(true);
+    for (const t of digest.topics) expect(wordsOf(t, bubbles).length, t.title).toBeGreaterThan(0);
+  });
+
+  it("is the visit on the stage when nothing else was said: all of the script, a start of it, or nothing", () => {
+    expect(isSampleVisit(bubbles)).toBe(true);
+    expect(isSampleVisit(bubbles.slice(0, 4))).toBe(true);
+    expect(isSampleVisit([])).toBe(true);
+    expect(isSampleVisit([{ text: "My shoulder hurts." }])).toBe(false);
+    expect(isSampleVisit([bubbles[1]])).toBe(false);
+  });
+
+  it("has an explanation ready for its own questions, and for the same asked in other words", () => {
+    for (const q of SAMPLE_QUESTIONS) expect(sampleExplanation(q)?.question, q).toBe(q);
+    expect(sampleExplanation("what is the acl?")?.headline).toBe("Your ACL");
+    expect(sampleExplanation("What is the anterior cruciate ligament?")?.headline).toBe("Your ACL");
+    expect(sampleExplanation("What is the medial meniscus?")?.headline).toBe("Your menisci");
+    expect(sampleExplanation("Why is my knee unstable?")?.headline).toBe("Why the knee gives way");
+    // What the visit left open is not explained: it goes to the doctor.
+    expect(sampleExplanation("Will it heal by itself?")).toBeNull();
+    expect(sampleExplanation("Do I need surgery?")).toBeNull();
+  });
+
+  it("draws each explanation in two to four boxes of one short sentence, and moves the knee where its words say so", () => {
+    for (const e of SAMPLE_EXPLANATIONS) {
+      const board = boardOfSample(e, "k");
+      expect(board.source).toBe("demo");
+      expect(board.steps.length, e.question).toBeGreaterThanOrEqual(2);
+      expect(board.steps.length, e.question).toBeLessThanOrEqual(4);
+      for (const s of board.steps) expect(s.text.length, s.text).toBeLessThanOrEqual(160);
+    }
+    const giveWay = boardOfSample(sampleExplanation("Why does my knee give way?")!, "k");
+    expect(giveWay.steps.map((s) => actionFor(s))).toEqual([{ motion: "anterior-drawer", compare: null }, { motion: null, compare: "yours" }, { motion: "anterior-drawer", compare: null }]);
+  });
+});
+
 describe("the doctor's own words of a topic", () => {
   it("are the sentences spoken in its time", () => {
-    expect(wordsOf({ from: 8, to: 15, partIds: [] }, bubbles).map((b) => b.at)).toEqual([8, 15]);
-    expect(wordsOf({ from: 22, to: null, partIds: [] }, bubbles).map((b) => b.text)).toEqual(["The menisci look fine."]);
+    expect(wordsOf({ from: 8, to: 14, partIds: [] }, bubbles).map((b) => b.at)).toEqual([8, 14]);
+    expect(wordsOf({ from: 38, to: null, partIds: [] }, bubbles).map((b) => b.text)).toEqual(["How we treat the tear is still open."]);
   });
 
   it("are the sentences that name its structures when the server had no times", () => {

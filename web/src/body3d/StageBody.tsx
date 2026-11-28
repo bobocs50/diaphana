@@ -1,6 +1,6 @@
 // The body as one React component: it loads the particle pack and the atlas packs and runs the scene.
 // Tell it whether the body is up, which region to open, what is marked; it reports taps and hovers.
-import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
+import { lazy, Suspense, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { useReducedMotion } from "motion/react";
 import type { Mesh, Object3D } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -9,10 +9,13 @@ import { loadBodyPack } from "./bodyPack";
 import { loadFullBody } from "./fullBody";
 import { leaderTo, spreadLabels } from "./labels";
 import type { ViewAngle } from "./cameraView";
+import type { MovementMemory } from "./kneeDrag/replayLink";
 import type { ImplantAsk } from "./implants";
 import type { MotionName } from "./motions";
 import { StageScene, type MarkKind, type Picked } from "./stageScene";
 import styles from "./StageBody.module.css";
+
+const AclLesson = lazy(() => import("./AclLesson"));
 
 export type { MarkKind, Part, Picked, Region };
 
@@ -24,6 +27,9 @@ export interface StageBodyHandle {
   setCompare(id: string, look: "healthy" | "yours" | null): void;
   isolate(ids: readonly string[] | null, fadeOthers?: boolean): void;
   setCameraView(ids: readonly string[], angle?: ViewAngle): void;
+  /** Where the camera is and what it looks at, or null before the scene is there. */
+  pose(): { at: number[]; look: number[] } | null;
+  flyTo(at: readonly number[], look: readonly number[], seconds?: number): void;
 }
 
 export interface StageBodyProps {
@@ -118,11 +124,20 @@ function wantsFullBody(): boolean {
 const REPLACEABLE = new Set(Object.values(ATLAS.regions).flatMap((r) => r.bodyParts));
 
 export function StageBody({ formed, region = null, zoomed = false, marks, bodyMarks, bodyContext, hiddenGroups, keep, only = null, look = null, focus = null, atHome = false, shift = 0, apart = 0, treatment = null, nudge = false, anchors, onPick, onHover, className, ref }: StageBodyProps & { ref?: Ref<StageBodyHandle> }) {
+  const [lessonOpen, setLessonOpen] = useState<"injury" | "movement" | "treatment" | null>(null);
+  const kneeSide = region?.pack === "knee" ? (region.scale[0] < 0 ? "right" : "left") : null;
+  const recording = useMemo<MovementMemory>(() => ({ mode: "healthy", events: [] }), [kneeSide]);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const hasAcl = !!zoomed && region?.pack === "knee" && marks?.anterior_cruciate_ligament === "damaged";
+  useEffect(() => {
+    if (lessonOpen && hasAcl) dialog.current?.showModal();
+    else { dialog.current?.close(); setLessonOpen(null); }
+  }, [lessonOpen, hasAcl]);
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const anchorsRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<StageScene | null>(null);
-  useImperativeHandle(ref, () => ({ playMotion: (name) => sceneRef.current?.playMotion(name), setCompare: (id, look) => sceneRef.current?.setCompare(id, look), isolate: (ids, fadeOthers) => sceneRef.current?.isolate(ids, fadeOthers), setCameraView: (ids, angle) => sceneRef.current?.setCameraView(ids, angle) }), []);
+  useImperativeHandle(ref, () => ({ playMotion: (name) => sceneRef.current?.playMotion(name), setCompare: (id, look) => sceneRef.current?.setCompare(id, look), isolate: (ids, fadeOthers) => sceneRef.current?.isolate(ids, fadeOthers), setCameraView: (ids, angle) => sceneRef.current?.setCameraView(ids, angle), pose: () => sceneRef.current?.pose ?? null, flyTo: (at, look, seconds) => sceneRef.current?.flyTo(at, look, seconds) }), []);
   const pickRef = useRef(onPick);
   const hoverRef = useRef(onHover);
   useEffect(() => {
@@ -274,9 +289,23 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
   }, [treatmentKey, solid]);
 
   const cls = [styles.host, className].filter(Boolean).join(" ");
-  if (!webgl) return <div className={cls}><p className={styles.note}>This browser cannot show the 3D body.</p></div>;
+
   return (
     <div ref={hostRef} className={cls}>
+      {hasAcl && region && <>
+        <div className={styles.aclButton}>
+          <button type="button" onClick={() => setLessonOpen("injury")}>Explore an ACL tear</button>
+          <button type="button" onClick={() => setLessonOpen("movement")}>Compare knee movement</button>
+          <button type="button" onClick={() => setLessonOpen("treatment")}>Discuss treatment</button>
+          <button type="button" disabled={!webgl || !solid} onClick={() => sceneRef.current?.playMotion("anterior-drawer")}>Show shin movement</button>
+          <small>Illustration, movement exaggerated.</small>
+        </div>
+        <dialog ref={dialog} className={styles.aclDialog} aria-label="ACL injury and treatment illustrations" onClose={() => setLessonOpen(null)}>
+          {lessonOpen && <><button type="button" autoFocus className={styles.closeLesson} onClick={() => dialog.current?.close()}>Back to visit</button>
+            <Suspense fallback={<p>Loading the illustration…</p>}><AclLesson initialChapter={lessonOpen === "movement" ? "motion" : lessonOpen === "treatment" ? "options" : "tear"} recording={atHome ? undefined : recording} side={region.scale[0] < 0 ? "right" : "left"} modelUrl={ATLAS.kneeUrl} modelScale={region.scale[2]} /></Suspense></>}
+        </dialog>
+      </>}
+      {!webgl && <p className={styles.note}>This browser cannot show the 3D body.</p>}
       <canvas ref={canvasRef} className={styles.canvas} aria-label="The human body in 3D. Drag to turn it, pinch or scroll to zoom, tap a structure to see its name." role="img" />
       <div ref={anchorsRef} className={styles.anchors}>
         {anchors?.map((a) => (
