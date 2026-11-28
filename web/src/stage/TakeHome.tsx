@@ -3,7 +3,7 @@ import { motion, useReducedMotion } from "motion/react";
 import { ArrowRight } from "lucide-react";
 import { DURATION, EASE_ENTER } from "../kit";
 import type { Fact } from "../live/types";
-import { saidAt, type Digest, type DigestSource, type Topic } from "./summary";
+import { saidAt, type Digest, type Topic } from "./summary";
 import { clock, type Bubble, type Finding, type Source } from "./visit";
 import styles from "./TakeHome.module.css";
 
@@ -45,13 +45,6 @@ export type TakeHomeProps = {
   onTopic: (topic: Topic) => void;
 };
 
-const SOURCE: Record<DigestSource, { tag: string; line: string }> = {
-  summary: { tag: "AI summary", line: "Written by AI from your doctor's words" },
-  facts: { tag: "From your visit", line: "From your visit, in plain words" },
-  sample: { tag: "From your visit", line: "Your doctor's own words, no AI summary" },
-  demo: { tag: "From your visit", line: "From your visit, in plain words" },
-};
-
 // "Your visit": the visit as it was, as a page of glass cards beside the whole body. What you have stands
 // first and large, with the structures the doctor marked; then what happens next and what to watch for,
 // the parts of the visit with their times (a tap draws one on the deck), the questions kept for the
@@ -77,7 +70,6 @@ export function TakeHome(p: TakeHomeProps) {
       <article className={`${styles.sheet} ${styles.hero}`}>
         <header className={styles.kicker}>
           <span>Your visit · {p.date}</span>
-          {!p.loading && !empty && <span className={styles.tag}>{SOURCE[digest.source].tag}</span>}
         </header>
         {p.loading ? (
           <p className={`${styles.headline} ${styles.waiting}`} role="status">Putting your visit into plain words</p>
@@ -128,7 +120,6 @@ export function TakeHome(p: TakeHomeProps) {
                   </li>
                 ))}
               </ul>
-              <p className={styles.fine}>Tap one to see it drawn beside your knee.</p>
             </article>
           )}
           {digest.forDoctor.length > 0 && (
@@ -159,10 +150,8 @@ export function TakeHome(p: TakeHomeProps) {
               <ul className={styles.links}>
                 {p.sources.slice(0, 4).map((s) => <li key={s.url}><a href={s.url} target="_blank" rel="noopener noreferrer">{s.title}</a></li>)}
               </ul>
-              <p className={styles.fine}>Trusted medical sites, found for your diagnosis.</p>
             </article>
           )}
-          <p className={`${styles.fine} ${styles.wide}`}>{SOURCE[digest.source].line} · Not medical advice</p>
         </>
       )}
     </motion.section>

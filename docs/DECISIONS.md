@@ -146,3 +146,9 @@ Rules: as D-028: labelled illustration, no numbers, the doctor picks; the motion
 Replaces: the 2D marking step and the pen strokes (FRONTEND.md 3.2a geometry, 3.2c), the "Show in 3D" handoff, and D-028's chapter 0 as a required step (how it happened stays optional). The F13 drawing is no longer part of the live flow (D-021); it may remain as a take-home extra.
 Rejected: 2D first then 3D (two tools, no story); strokes that start animations (forced); a real simulation (D-028)
 Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: FRONTEND.md "Live flow now (D-030)"
+
+## D-031 — No helper, disclaimer or meta text on screen
+Rationale: "NEVER put helper/disclaimer/meta text in the UI - no 'Not medical advice', no 'Tap a part of the knee to ask about it' hints, no 'sample', no 'unreviewed'/'illustration' warnings, no 'Written by AI' footers" (Philipp, via Firstmate, 2026-11-28), after "Not medical advice · Tap a part of the knee to ask about it" under the take-home's ask box.
+Rules: the stage shows the visit and its controls only. What a sentence rests on stays in the data and the code: sample data stays marked `sample`, treatment steps keep their `review` status (Q-018) and their sources, and a movement stays hand-written illustration (D-028), but none of this is printed as a warning, badge or footer.
+Replaces: the on-screen labels of D-028 ("Illustration, movement exaggerated"), D-029 and D-030 (the label and "unreviewed"), and the AGENTS.md rule that sample data is labelled as sample, where they put words on the stage.
+Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: web/src/stage (TakeHome, ReportPhase, ExplainerBoard, TreatmentPanel)

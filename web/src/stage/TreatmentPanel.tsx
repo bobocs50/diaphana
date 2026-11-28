@@ -40,7 +40,6 @@ export function TreatmentPanel(p: TreatmentPanelProps) {
     return (
       <DataCard>
         <p className={stage.cardLabel}>What happens next</p>
-        <p className={stage.cardNote}>Pick a treatment to show it in the knee, or name it while you talk.</p>
         <div className={stage.cardActions}>
           {TREATMENTS.map((t) => (
             <button key={t.id} type="button" className={stage.outlined} onClick={() => p.onChoose(t.id)}>{t.label}</button>
@@ -71,7 +70,6 @@ export function TreatmentPanel(p: TreatmentPanelProps) {
           ))}
         </div>
       )}
-      {surgical && !p.choice.variant && <p className={styles.hint}>No graft named yet. Pick one to show where it is taken from.</p>}
       {p.choice.heard && <p className={styles.heard}>Heard: “{p.choice.heard}”</p>}
 
       {p.loading && <p className={stage.cardNote}>Loading the steps…</p>}
@@ -113,8 +111,6 @@ export function TreatmentPanel(p: TreatmentPanelProps) {
             <button type="button" className={stage.outlined} aria-pressed={p.playing} onClick={() => p.onPlay(!p.playing)}>{p.playing ? "Pause" : p.index >= pages - 1 ? "Play again" : "Play"}</button>
             <button type="button" className={stage.outlined} disabled={p.index >= pages - 1} onClick={() => p.onStep(p.index + 1)}>Next</button>
           </div>
-          <p className={stage.tagLine}>Illustration, movement exaggerated</p>
-          {!p.played.reviewed && <p className={styles.unreviewed}>Not yet reviewed by a clinician</p>}
         </>
       )}
     </DataCard>
