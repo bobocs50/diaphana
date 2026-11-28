@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACL, animatedSteps, matchShot, talksOfTheKnee, problemAnimation, problemShots, treatmentShots, treatmentToPlay, triggerFromText } from "./liveAnimation";
+import { ACL, animatedSteps, matchShot, scrubPose, talksOfTheKnee, problemAnimation, problemShots, treatmentShots, treatmentToPlay, triggerFromText } from "./liveAnimation";
 import type { Step } from "./treatment";
 
 type Act = Step["actions"][number] & { a?: string; b?: string };
@@ -78,5 +78,15 @@ describe("the live visit's animations", () => {
     expect(talksOfTheKnee("So I have looked at your MRI.")).toBe(false);
     expect(talksOfTheKnee("Your left knee has a complete tear of the anterior cruciate ligament, the ACL.")).toBe(true);
     expect(talksOfTheKnee("The ACL keeps the shin from sliding.")).toBe(true);
+  });
+
+  it("scrubs from rest to the shin's stop, and further and twisting when the ligament is torn", () => {
+    expect(scrubPose("torn", 0)).toEqual({ slide: 0, twist: 0, bend: 0 });
+    const torn = scrubPose("torn", 1), held = scrubPose("graft", 1), half = scrubPose("torn", 0.5);
+    expect(torn.slide).toBeGreaterThan(held.slide);
+    expect(torn.twist).toBeGreaterThan(0);
+    expect(held.twist).toBe(0);
+    expect(half.slide).toBeGreaterThan(0);
+    expect(half.slide).toBeLessThan(torn.slide);
   });
 });

@@ -3,7 +3,7 @@
 // treatment the doctor named and the steps of its hand-written script (D-029). Nothing here draws or writes
 // a medical sentence; it only picks among what the knee drag, the stage's movements and the treatment
 // scripts already have. Pure, so it can be tested.
-import type { KneeMode } from "../body3d/kneeDrag/drag";
+import { CALIBRATION, respond, type KneeMode, type Pose } from "../body3d/kneeDrag/drag";
 import type { MotionName } from "../body3d/motions";
 import { parsePlayed, type Choice, type Step } from "./treatment";
 
@@ -142,4 +142,17 @@ export async function problemSteps(trigger: Trigger | null, signal?: AbortSignal
  */
 export function talksOfTheKnee(text: string): boolean {
   return /\b(knees?|acl|cruciate|ligaments?|menisc\w*|kneecap|patella|shin ?bone|thigh ?bone)\b/i.test(text);
+}
+
+/** Seconds the slider's play takes from one end to the other: slow enough to see where the knee gives. */
+export const SCRUB_SECONDS = 6;
+/**
+ * The knee at slider position `t` (0 to 1): it bends a little first, then the shin is pulled forward evenly
+ * along the rest of the track, so a held knee is seen stopping early and a torn one sliding on and twisting.
+ * The same bend and pull as the knee drag's own "Show movement" (drag.ts).
+ */
+export function scrubPose(mode: KneeMode, t: number): Pose {
+  const c = CALIBRATION.clamps, at = Math.min(1, Math.max(0, t));
+  const pull = Math.max(0, (at - 0.15) / 0.85);
+  return respond(mode, { forward: pull * c.forward * 1.3, bend: Math.min(1, at / 0.25) * c.bend * 0.3 });
 }

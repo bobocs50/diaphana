@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { KneeMode } from "../body3d/kneeDrag/drag";
+import { scrubPose } from "./liveAnimation";
 import type { KneeScene } from "../body3d/kneeDrag/kneeScene";
 import styles from "./Stage.module.css";
 
@@ -15,12 +16,16 @@ export type DragKneeProps = {
   /** Hidden, the knee stays loaded, so coming back to it does not wait for the model again. */
   shown: boolean;
   onPick: (id: string | null) => void;
+  /** Where the slider holds the knee, 0 to 1, or null when the doctor's hand has it (liveAnimation.ts). */
+  scrub: number | null;
+  /** The doctor took hold of the knee: the slider lets go of it. */
+  onGrab: () => void;
 };
 
 // The one draggable knee of the live visit (D-030): the knee-drag scene (body3d/kneeDrag) mounted on the
 // stage as it is. A click makes a part current, a drag on the shin moves it by the mode's rules, and a
 // change of mode plays the movement once, so the doctor's choice is seen before anyone drags.
-export function DragKnee({ side, modelUrl, mode, current, show, shown, onPick }: DragKneeProps) {
+export function DragKnee({ side, modelUrl, mode, current, show, shown, onPick, scrub, onGrab }: DragKneeProps) {
   const host = useRef<HTMLDivElement>(null);
   const scene = useRef<KneeScene | null>(null);
   const [ready, setReady] = useState(false);
@@ -82,8 +87,25 @@ export function DragKnee({ side, modelUrl, mode, current, show, shown, onPick }:
     return () => window.clearTimeout(id);
   }, [show, ready, shown]);
 
+  // The slider holds the knee in place; let go, it springs back and the hand can drag it again.
+  useEffect(() => {
+    if (!ready) return;
+    scene.current?.setOutsidePose(scrub === null ? null : scrubPose(mode, scrub));
+  }, [scrub, mode, ready]);
+
   return (
-    <div ref={host} className={styles.dragKnee} data-shown={shown} aria-hidden={!shown}>
+    <div
+      ref={host}
+      className={styles.dragKnee}
+      data-shown={shown}
+      aria-hidden={!shown}
+      // Before the scene hears the press, so the hand can take the shin straight from the slider.
+      onPointerDownCapture={() => {
+        if (scrub === null) return;
+        scene.current?.setOutsidePose(null);
+        onGrab();
+      }}
+    >
       {!ready && shown && <p className={styles.dragNote} role="status">{failed ? "The 3D knee could not load." : "Loading the knee…"}</p>}
     </div>
   );

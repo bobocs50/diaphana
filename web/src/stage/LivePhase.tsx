@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { GlassList, Pill } from "../kit";
 import { Enter } from "./Enter";
+import { KneeScrub, type KneeScrubProps } from "./KneeScrub";
 import { findingRows } from "./findingRows";
 import type { Patient } from "./profile";
 import { TopBar } from "./TopBar";
@@ -22,6 +23,8 @@ export type LivePhaseProps = {
   onShowProblem: () => void;
   onTreatment: () => void;
   onReplay: () => void;
+  /** While the knee drag is up: the slider that moves slowly through its movement. */
+  scrub?: KneeScrubProps;
   /** While a part is walked through: the tap that moves to its next step when the doctor's words have not. */
   onNextStep?: () => void;
   onProblem: () => void;
@@ -56,6 +59,7 @@ export function LivePhase(p: LivePhaseProps) {
         </section>
       )}
       <div className={styles.kneeFoot}>
+        {p.scrub && <KneeScrub {...p.scrub} />}
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={`${p.part}-${p.anim === "playing" ? "playing" : played ? "played" : "ready"}`}

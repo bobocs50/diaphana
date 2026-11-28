@@ -124,6 +124,8 @@ export function Stage() {
   // moves in once the talk reaches the knee: its words, a knee finding, a click on it, or a part started.
   const [kneeOpen, setKneeOpen] = useState(false);
   const animRef = useRef<AnimState>("idle");
+  // Where the slider holds the knee drag, or null when it is free (KneeScrub.tsx).
+  const [scrubT, setScrubT] = useState<number | null>(null);
   useEffect(() => {
     animRef.current = anim;
   }, [anim]);
@@ -389,6 +391,7 @@ export function Stage() {
       if (next.mode === "torn" && !currentRef.current) pinTo(ACL);
       setShowMove((n) => n + 1);
     }
+    setScrubT(null);
     setWalk({ ...w, at: i, n: w.n + 1 });
     setAnim(i >= w.shots.length - 1 ? "done" : "playing");
   };
@@ -794,6 +797,8 @@ export function Stage() {
           // The new ligament is shown as itself, not in the red of the torn one it replaces.
           current={kneeMode === "graft" && current === ACL ? null : current}
           show={showMove}
+          scrub={scrubT}
+          onGrab={() => setScrubT(null)}
           shown={dragOn}
           onPick={(id) => {
             pinTo(id);
@@ -843,6 +848,7 @@ export function Stage() {
             onTreatment={startTreatment}
             onReplay={part === "problem" ? playProblem : startTreatment}
             onNextStep={walk && walk.part === part ? () => goTo(walk.at + 1) : undefined}
+            scrub={dragOn ? { t: scrubT, onT: setScrubT } : undefined}
             onProblem={backToProblem}
             onFinish={() => step("next")}
           />
