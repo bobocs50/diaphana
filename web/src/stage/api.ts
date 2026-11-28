@@ -17,6 +17,8 @@ export interface RouteFindings {
   context: string[];
   /** "gemini", or "sample" when the server has no key and used its word rules. */
   source: string;
+  /** Someone told how the injury happened: the cue for stage 0 (D-032). `text` is their sentence, `trigger` what the chapter has a sentence for, or null. */
+  cause: { trigger: string | null; text: string } | null;
 }
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -32,6 +34,7 @@ export function parseRouteFindings(json: unknown): RouteFindings {
     facts: list(j.facts).map((f) => ({ head: str(f?.head), body: str(f?.body) })).filter((f) => f.head),
     context: (Array.isArray(j.context) ? j.context : []).filter((id): id is string => typeof id === "string"),
     source: str(j.source),
+    cause: str((j.cause as Record<string, unknown> | null)?.text) ? { trigger: str((j.cause as Record<string, unknown>).trigger) || null, text: str((j.cause as Record<string, unknown>).text) } : null,
   };
 }
 

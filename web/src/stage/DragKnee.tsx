@@ -12,6 +12,10 @@ export type DragKneeProps = {
   current: string | null;
   /** Counts up each time the movement should play by itself once. */
   show: number;
+  /** Counts up each time how it happened should play once (D-032). It leaves the knee torn. */
+  injury: number;
+  /** The injury movement is over: the ligament is torn and the knee is back at rest. */
+  onInjuryDone: () => void;
   /** Hidden, the knee stays loaded, so coming back to it does not wait for the model again. */
   shown: boolean;
   onPick: (id: string | null) => void;
@@ -20,16 +24,18 @@ export type DragKneeProps = {
 // The one draggable knee of the live visit (D-030): the knee-drag scene (body3d/kneeDrag) mounted on the
 // stage as it is. A click makes a part current, a drag on the shin moves it by the mode's rules, and a
 // change of mode plays the movement once, so the doctor's choice is seen before anyone drags.
-export function DragKnee({ side, modelUrl, mode, current, show, shown, onPick }: DragKneeProps) {
+export function DragKnee({ side, modelUrl, mode, current, show, injury, onInjuryDone, shown, onPick }: DragKneeProps) {
   const host = useRef<HTMLDivElement>(null);
   const scene = useRef<KneeScene | null>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const pickRef = useRef(onPick);
+  const injuryDoneRef = useRef(onInjuryDone);
   // The latest wishes, for the moment the model has loaded.
   const want = useRef({ mode, current });
   useEffect(() => {
     pickRef.current = onPick;
+    injuryDoneRef.current = onInjuryDone;
     want.current = { mode, current };
   });
 
@@ -81,6 +87,12 @@ export function DragKnee({ side, modelUrl, mode, current, show, shown, onPick }:
     const id = window.setTimeout(() => scene.current?.showMovement(), 350);
     return () => window.clearTimeout(id);
   }, [show, ready, shown]);
+
+  useEffect(() => {
+    if (!injury || !ready || !shown) return;
+    const id = window.setTimeout(() => scene.current?.showInjury(() => injuryDoneRef.current()), 350);
+    return () => window.clearTimeout(id);
+  }, [injury, ready, shown]);
 
   return (
     <div ref={host} className={styles.dragKnee} data-shown={shown} aria-hidden={!shown}>
