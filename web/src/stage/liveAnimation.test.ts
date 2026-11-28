@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACL, animatedSteps, problemAnimation, problemShots, treatmentToPlay, triggerFromText } from "./liveAnimation";
+import { ACL, animatedSteps, matchShot, problemAnimation, problemShots, treatmentShots, treatmentToPlay, triggerFromText } from "./liveAnimation";
 import type { Step } from "./treatment";
 
 type Act = Step["actions"][number] & { a?: string; b?: string };
@@ -13,11 +13,11 @@ describe("the live visit's animations", () => {
     expect(problemAnimation(["patellar_ligament"])).toEqual({ kind: "motion", motion: "anterior-drawer", part: "patellar_ligament" });
   });
 
-  it("plays what the doctor named, and a reconstruction with a hamstring graft when nothing was named", () => {
+  it("plays the reconstruction only, with the graft the doctor named or the hamstring graft", () => {
     expect(treatmentToPlay(null)).toEqual({ treatment: "acl-reconstruction", variant: "hamstring", heard: null });
     expect(treatmentToPlay({ treatment: "acl-reconstruction", variant: null, heard: "a new ligament" }).variant).toBe("hamstring");
     expect(treatmentToPlay({ treatment: "acl-reconstruction", variant: "patellar-tendon", heard: null }).variant).toBe("patellar-tendon");
-    expect(treatmentToPlay({ treatment: "acl-rehabilitation", variant: null, heard: null })).toEqual({ treatment: "acl-rehabilitation", variant: null, heard: null });
+    expect(treatmentToPlay({ treatment: "acl-rehabilitation", variant: null, heard: null }).treatment).toBe("acl-reconstruction");
   });
 
   it("animates only the steps that draw, take away or move something", () => {
@@ -42,8 +42,29 @@ describe("the live visit's animations", () => {
       step("giving-way", [{ do: "caption", partId: "tibia" }]),
       step("partial-tear", [{ do: "compare", a: "healthy", b: "partial", motion: "forward-slide" }]),
     ]);
-    expect(shots.map((s) => [s.index, s.view])).toEqual([[0, "stage"], [1, "stage"], [2, "drag"], [3, "drag"]]);
-    expect(shots.every((s) => s.seconds > 2)).toBe(true);
+    expect(shots.map((s) => [s.index, s.view, s.mode])).toEqual([[0, "stage", "healthy"], [1, "stage", "healthy"], [2, "drag", "torn"], [3, "drag", "torn"]]);
+  });
+
+  it("ends the treatment with the new ligament holding in the drag", () => {
+    const steps = [step("why", [{ do: "focus", id: ACL }]), step("tunnels", [{ do: "add_pin", id: "t" }]), step("graft", [{ do: "add_tube", id: "g" }])];
+    expect(treatmentShots(steps).map((s) => [s.index, s.view])).toEqual([[1, "stage"], [2, "stage"], [2, "drag"]]);
+    expect(treatmentShots([])).toEqual([]);
+  });
+
+  it("moves on when the doctor's words meet the next step's, never back and never far ahead", () => {
+    const say = (id: string, text: string): ReturnType<typeof step> => ({ ...step(id, []), text });
+    const steps = [
+      say("clear", "The remains of the torn ACL are cleared away."),
+      say("tunnels", "A tunnel is drilled in the thigh bone and one in the shin bone, so the graft can sit in the same place."),
+      say("pass", "The graft is pulled through the tunnel in the shin bone first and then up into the tunnel in the thigh bone."),
+      say("fix", "The graft is fixed at both ends, commonly with screws in the bone or with stitches tied to a small metal button."),
+    ];
+    const shots = steps.map((_, index) => ({ index, view: "stage" as const, mode: "graft" as const }));
+    expect(matchShot("Two small tunnels are drilled into the bone.", steps, shots, 0)).toBe(1);
+    expect(matchShot("Then the graft is pulled through.", steps, shots, 1)).toBe(2);
+    expect(matchShot("It is fixed with a screw and a small button.", steps, shots, 1)).toBe(3);
+    expect(matchShot("We clear away what is left of the torn ACL.", steps, shots, 2)).toBeNull();
+    expect(matchShot("How are you feeling today?", steps, shots, 0)).toBeNull();
   });
 
   it("hears how the injury happened only when the doctor says it", () => {

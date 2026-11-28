@@ -3,14 +3,12 @@
 // treatment the doctor named and the steps of its hand-written script (D-029). Nothing here draws or writes
 // a medical sentence; it only picks among what the knee drag, the stage's movements and the treatment
 // scripts already have. Pure, so it can be tested.
-import { SHOW_SECONDS } from "../body3d/kneeDrag/drag";
-import { motionSeconds, type MotionName } from "../body3d/motions";
+import type { KneeMode } from "../body3d/kneeDrag/drag";
+import type { MotionName } from "../body3d/motions";
 import { parsePlayed, type Choice, type Step } from "./treatment";
 
 export const ACL = "anterior_cruciate_ligament";
 
-/** One step of a treatment on screen: long enough for its shape to grow in and the camera to get there. */
-export const STEP_ANIMATION_SECONDS = 3.2;
 /** A pause between two movements of the knee drag, so the eye sees one end before the next begins. */
 export const BETWEEN_SECONDS = 0.8;
 
@@ -28,14 +26,12 @@ export function problemAnimation(damaged: readonly string[]): ProblemAnimation {
 }
 
 /**
- * The treatment to play. What the doctor named is played; with nothing named the knee shows the
- * reconstruction, the treatment the drag can show holding. A reconstruction with no graft named is shown
- * with the hamstring graft, whose fixation has both a screw and a button.
+ * The treatment to play: the reconstruction only, for now (captain, 2026-11-28), with the graft the doctor
+ * named. With none named it is shown with the hamstring graft, whose fixation has both a screw and a button.
  */
 export function treatmentToPlay(named: Choice | null): Choice {
-  if (!named) return { treatment: "acl-reconstruction", variant: "hamstring", heard: null };
-  if (named.treatment === "acl-reconstruction" && !named.variant) return { ...named, variant: "hamstring" };
-  return named;
+  const variant = named?.treatment === "acl-reconstruction" && named.variant ? named.variant : "hamstring";
+  return { treatment: "acl-reconstruction", variant, heard: named?.heard ?? null };
 }
 
 /** Actions that change what the knee shows; the others only light or caption, and the doctor's words do that. */
@@ -66,13 +62,16 @@ export function triggerFromText(text: string): Trigger | null {
   return null;
 }
 
-/** One moment of the problem animation: a step of the chapters, where it plays, and for how long. */
-export interface ProblemShot {
-  /** Index into the chapters' steps. */
+/** One moment of a part's walk-through: a step of its script, and where it shows. */
+export interface Shot {
+  /** Index into the script's steps. */
   index: number;
-  /** "stage": the see-through knee looks at the step's parts or plays its movement; "drag": the knee drag, torn, gives way. */
+  /**
+   * "stage": the see-through knee looks at the step's parts, draws its shapes or plays its movement;
+   * "drag": the knee drag shows the shin, torn and giving way or held by the new ligament.
+   */
   view: "stage" | "drag";
-  seconds: number;
+  mode: KneeMode;
 }
 
 /**
@@ -81,14 +80,46 @@ export interface ProblemShot {
  * comparison with a partial tear, a caption alone and the muscles' marks are not played: the patient's knee
  * is torn, and the doctor's words carry the rest.
  */
-export function problemShots(steps: readonly Step[]): ProblemShot[] {
-  return steps.flatMap((s, index): ProblemShot[] => {
+export function problemShots(steps: readonly Step[]): Shot[] {
+  return steps.flatMap((s, index): Shot[] => {
     const injury = s.actions.some((a) => (a.do === "flex" && a.state === "injury") || (a.do === "compare" && (a as { b?: string }).b === "torn"));
-    if (injury) return [{ index, view: "drag", seconds: SHOW_SECONDS + BETWEEN_SECONDS }];
-    if (s.actions.some((a) => a.do === "flex" && a.state === "healthy")) return [{ index, view: "stage", seconds: motionSeconds("knee-bend") + BETWEEN_SECONDS }];
-    if (s.actions.some((a) => a.do === "focus")) return [{ index, view: "stage", seconds: STEP_ANIMATION_SECONDS }];
+    if (injury) return [{ index, view: "drag", mode: "torn" }];
+    if (s.actions.some((a) => a.do === "focus" || (a.do === "flex" && a.state === "healthy"))) return [{ index, view: "stage", mode: "healthy" }];
     return [];
   });
+}
+
+/** The treatment's steps as shots: each that draws or moves something in the stage's knee, then the new ligament holding in the drag. */
+export function treatmentShots(steps: readonly Step[]): Shot[] {
+  if (steps.length === 0) return [];
+  const shots: Shot[] = animatedSteps(steps).map((index) => ({ index, view: "stage", mode: "graft" }));
+  return [...shots, { index: steps.length - 1, view: "drag", mode: "graft" }];
+}
+
+/** Words too common in the scripts and in talk to tell one step from another. */
+const COMMON = new Set("that this with from your have will they then there their what when which into over under after about been were because would could should also just like very much more most some them these those here where while knee bone does into only than usually often".split(" "));
+
+/** A sentence's words that can tell steps apart, cut to a short stem so "drilled" meets "drill". */
+function stems(text: string): Set<string> {
+  return new Set((text.toLowerCase().match(/[a-z]+/g) ?? []).filter((w) => w.length >= 4 && !COMMON.has(w)).map((w) => w.slice(0, 5)));
+}
+
+/**
+ * The shot the doctor's sentence has moved on to, or null. Only the next two shots are looked at, so a
+ * sentence can skip one step but never jump back or far ahead; it needs two telling words in common with
+ * the step's own sentence. Plain rules, read once per sentence.
+ */
+export function matchShot(text: string, steps: readonly Step[], shots: readonly Shot[], at: number): number | null {
+  const said = stems(text);
+  let best: { i: number; score: number } | null = null;
+  for (let i = at + 1; i <= Math.min(at + 2, shots.length - 1); i++) {
+    const step = steps[shots[i].index];
+    if (!step) continue;
+    let score = 0;
+    for (const w of stems(step.text)) if (said.has(w)) score++;
+    if (score >= 2 && (!best || score > best.score)) best = { i, score };
+  }
+  return best?.i ?? null;
 }
 
 /** The chapters' steps from the server, in order; empty when they cannot be had. */
