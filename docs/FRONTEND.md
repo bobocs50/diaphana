@@ -58,7 +58,7 @@ One URL, one stage. The phases flow into each other like a pipeline: the body, t
 | Phase | Who | What is on the stage |
 |---|---|---|
 | Profile (start) | Doctor; or patient via the MRI report | Name + case, particle body with rings, topic cards left, stat cards right |
-| Live | Doctor drives, patient watches | Audio ribbon + transcript, topic cards fill, zoom to knee, F13 drawing, red circle, QR |
+| Live | Doctor drives, patient watches | Audio ribbon + transcript, topic cards fill, zoom to knee, F13 drawing, red circle, NEXT |
 | Home | Patient, after Next | Same stage with the doctor's marks, ask box |
 | Ask | Patient | Camera flies to the asked part, answer caption in place, breadcrumb back out |
 
