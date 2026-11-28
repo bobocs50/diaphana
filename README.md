@@ -144,10 +144,16 @@ Part names come from the picture itself: F13 names each part in the SVG, and tha
 | F13 | Generates every diagram as vector graphics | Connected: live through `server/server.mjs` and `backend/app/f13.py`, with saved drawings as fallback |
 | Gemini | Plans the pictures that explain a question (`backend/app/planner.py`); later also the three explanation levels | Connected for planning |
 | Vonage | Sends the phone code that opens the patient's link | Connected in `server/server.mjs` (send and check); not yet tried on a real phone |
-| ClickHouse | Stores visits and every patient tap and question | Not connected |
+| ClickHouse | Stores visits and every patient tap and question, so the doctor sees what the patient explored | Connected in `server/routes/events.mjs` over ClickHouse's HTTP interface, tested against the live service; the doctor's screen that shows it is not built yet |
 | Tavily | Finds trusted patient sources for each explanation | Not connected |
 | Gradium | Reads the explanation aloud | Not connected |
 | Aikido | Security scan of this repository | Not connected |
+
+### What ClickHouse stores (D-020)
+
+When the doctor sends a visit, the server copies it into the `visits` table: diagnosis, explanation level and the marked parts. The phone number and the patient's name stay out of ClickHouse. Every time the patient opens the visit, taps a part, asks why, asks for a simpler or next explanation, listens or goes back, the patient screen posts it to `POST /api/events` and it lands in `visit_events` with its time. `GET /api/events?visitId=` returns that list in time order for the doctor (shapes in `docs/CONTRACTS.md`).
+
+The server needs no ClickHouse library: it sends SQL over HTTPS, with the visit id as a bound parameter, and creates both tables on first use. The patient screen never waits for ClickHouse. Taps are answered at once and written in batches, and when the service is busy or still waking up they are kept and retried. Set `CLICKHOUSE_URL`, `CLICKHOUSE_USER` and `CLICKHOUSE_PASSWORD` in `.env`; `node --test server/test/events.test.mjs` runs the tests against a local stand-in, with no account needed.
 
 ## Planned structure
 
