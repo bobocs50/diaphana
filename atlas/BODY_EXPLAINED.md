@@ -16,4 +16,5 @@ as it is, with the patient's case added for Body Explained:
 - Left out: the uncompressed `public/models/body-*.bin`. The viewer loads the `.gz` files in every
   browser that has DecompressionStream.
 
-Run: `cd atlas && npm ci && npx vite --port 3016`, then open http://localhost:3016.
+Run: `cd atlas && npm ci && node_modules/.bin/vite --config vite.config.ts --port 3016`, then open http://localhost:3016.
+Name the config explicitly: a wrapper around the command (such as a shell alias) can start vite without it, and then every page answers "not found".
