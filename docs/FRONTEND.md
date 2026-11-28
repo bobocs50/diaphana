@@ -112,6 +112,17 @@ Two ways in (D-017): the doctor's live visit, or "I have my MRI report" in the P
 6. **Then 3D**: the pill `Show in 3D` (enabled once something is marked): the card slides to the left column, the body flies to the knee (6.3), the F13 knee model fades in between the Atlas bones, and every mark appears on its mesh with glow + tear effect + healthy ↔ torn slider (6.5). Marks changed afterwards in 2D update the 3D live.
 7. **Next**: the pill `NEXT →` (pale, white arrow chip) ends the live part: the ribbon sinks, the marking tools fade, and the stage carries on into Home with everything in place. Later (not now): Send to patient with QR, link and phone code.
 
+### 3.2a How a mark works (decided by Philipp: speech fills, the doctor can edit)
+A mark = **which part** (geometry) + **what kind** (pen colour) + **what is wrong** (the doctor's words).
+- **Which part**: a tap hits exactly one `g[data-part]`. A circle becomes a polygon; a part counts when at least 50 % of its sample points lie inside. If several parts count, the smallest with the most overlap wins and chips offer the others (`ACL ✓ · Femur · Medial meniscus`) to correct with one tap. Paint with `querySelectorAll` (femur is two groups).
+- **What kind**: red pen = damaged, blue pen = important (D-019).
+- **What is wrong**: right after marking a small glass note pops up beside the part, **prefilled with the sentence the doctor said** from 1 s before to 3 s after the mark (D-025), e.g. "This band here is partly torn". No action needed: it saves after 3 s. Tap it to edit or type. If nothing was said, the note offers chips the doctor picks: `torn` `partly torn` `inflamed` `worn` `normal` `+ own text`. The app never chooses the words.
+- **Speech without a mark** only suggests (faint, dashed); "fine", "normal", "intact" suggest nothing (`findingsFromText`).
+- **Mismatch** (the sentence names another part than the circle): no guessing; the chip row asks "Did you mean the ACL?".
+- **Result** (kept in the visit, sent to the 3D view by id and to the backend with the segments):
+  `{ id: "anterior_cruciate_ligament", partId: "anterior-cruciate-ligament", kind: "damaged" | "important", severity: "partial" | "complete" | null, note: "partly torn", said: [{ t: 42, text: "This band here is partly torn" }] }`
+  `severity` drives the tear effect (6.5): partial = the gap goes halfway, complete = through, null = glow only. It comes from the note's words (Gemini in `/api/live/prompt`, or the chip), never invented.
+
 ### 3.3 Home (after Next)
 - Same stage, no reload: the camera eases to the doctor's view of the knee, the doctor's red marks keep glowing. Left: the topic cards with "Not opened". Right: a "From your visit" card with the doctor's 2-3 key sentences (from the transcript) and the visit date.
 - At the bottom the ask box (3.4).
