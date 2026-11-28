@@ -1,0 +1,191 @@
+/* The one stage (docs/FRONTEND.md 2-4): violet field, the body behind, a phase's pieces in a grid on top. */
+.stage {
+  position: relative;
+  isolation: isolate;
+  height: max(100dvh, 680px);
+  overflow: hidden;
+  background: var(--mesh);
+  color: var(--ink);
+  /* docs/DESIGN.md 6: 56 px page padding on a desktop stage */
+  --page-pad: 56px;
+}
+
+/* Field: soft blurred blobs drifting very slowly (FRONTEND.md 4) */
+.field { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+.blobLight, .blobDeep, .blobTop { position: absolute; border-radius: 50%; filter: blur(60px); will-change: transform; }
+.blobLight {
+  left: -10vw; top: 18vh; width: 52vw; height: 52vw;
+  background: radial-gradient(circle, rgba(169, 156, 245, .4) 0%, rgba(169, 156, 245, 0) 68%);
+  animation: driftA 46s var(--ease) infinite alternate;
+}
+.blobDeep {
+  right: -14vw; bottom: -22vh; width: 58vw; height: 58vw;
+  background: radial-gradient(circle, rgba(94, 82, 196, .4) 0%, rgba(94, 82, 196, 0) 70%);
+  animation: driftB 58s var(--ease) infinite alternate;
+}
+.blobTop {
+  left: 34vw; top: -30vh; width: 44vw; height: 44vw;
+  background: radial-gradient(circle, rgba(94, 82, 196, .42) 0%, rgba(94, 82, 196, 0) 70%);
+  animation: driftC 52s var(--ease) infinite alternate;
+}
+@keyframes driftA { to { transform: translate3d(9vw, -7vh, 0) scale(1.08); } }
+@keyframes driftB { to { transform: translate3d(-8vw, -6vh, 0) scale(.94); } }
+@keyframes driftC { to { transform: translate3d(-10vw, 8vh, 0) scale(1.1); } }
+
+.body { position: absolute; inset: 0; z-index: 1; --body-fill: .74; }
+
+/* Menu phase (frontend_references/20): the body stands left, the glass list floats right */
+.menuPhase {
+  position: absolute; inset: 0; z-index: 2;
+  display: flex; align-items: center; justify-content: flex-end;
+  /* The body stands at 34% of the width (the scene's shift), so the card mirrors it at 66% */
+  padding: 0 max(var(--page-pad), calc(34% - 160px)) 0 var(--page-pad);
+  pointer-events: none;
+}
+.menuPhase > * { pointer-events: auto; }
+.wordmark { position: absolute; left: var(--page-pad); top: var(--space-5); display: flex; align-items: center; height: var(--pill-height); font-size: 1rem; font-weight: var(--weight-medium); letter-spacing: .01em; }
+.menu { width: min(320px, 100%); }
+/* The card fades and rises by itself: a fading wrapper would switch its backdrop blur off until the end */
+.menu > * { animation: rise var(--duration-slow) var(--ease-enter) both; }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+
+/* Every phase after the menu: pills and name on top, a column each side, the body between, a bar below */
+.phase {
+  position: absolute; inset: 0; z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(220px, 264px) minmax(0, 1fr) minmax(220px, 264px);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  column-gap: var(--space-5);
+  padding: var(--space-5) var(--page-pad);
+  pointer-events: none;
+}
+.phase :is(h1, h2, h3, p, dl, dd, ul) { margin: 0; }
+.left, .right, .bottom, .report { pointer-events: auto; }
+
+.top { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; gap: var(--space-4); }
+.top > * { pointer-events: auto; }
+.topLeft { display: flex; gap: var(--space-3); justify-self: start; }
+.topRight { justify-self: end; }
+.heading { padding-top: 4px; text-align: center; }
+.title { font-size: clamp(1.5rem, 2.2vw, 1.9rem); font-weight: var(--weight-regular); line-height: 1.1; letter-spacing: -.02em; text-shadow: var(--text-lift); }
+.titleCase { color: var(--muted); }
+.phaseLabel, .tag, .tagLine, .time, .pickedSystem, .markerLabel span {
+  font-family: var(--font-mono);
+  font-weight: var(--weight-medium);
+  letter-spacing: var(--eyebrow-tracking);
+  text-transform: uppercase;
+}
+.phaseLabel { margin-top: var(--space-2) !important; font-size: var(--text-mono); color: var(--ink-80); }
+
+.left, .right { grid-row: 2; align-self: center; display: flex; flex-direction: column; gap: var(--space-2); max-height: 100%; overflow-y: auto; scrollbar-width: none; }
+.left { grid-column: 1; }
+.right { grid-column: 3; }
+.columnTitle { padding: 0 2px var(--space-1); font-size: var(--text-card); font-weight: var(--weight-regular); }
+
+.cardLabel { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); font-size: var(--text-label); color: var(--ink-80); }
+.cardName { margin-top: var(--space-1) !important; font-size: 44px; font-weight: var(--weight-light); line-height: 1.05; letter-spacing: -.02em; }
+.cardTitle { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-body); font-weight: var(--weight-medium); }
+.cardNote { margin-top: var(--space-1) !important; font-size: var(--text-label); line-height: 1.45; color: var(--ink-80); }
+.cardActions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
+.tag { font-size: var(--text-mono); color: var(--muted); }
+.tagLine { margin-top: var(--space-3) !important; font-size: var(--text-mono); color: var(--muted); }
+.dot { flex: none; width: 8px; height: 8px; border-radius: 50%; }
+.legend { display: flex; flex-direction: column; gap: 7px; margin-top: 10px !important; padding: 0; list-style: none; font-size: .86rem; }
+.legend li { display: flex; align-items: center; gap: 9px; }
+.facts { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-3) !important; }
+.fact { display: flex; justify-content: space-between; gap: var(--space-3); font-size: var(--text-body); }
+.fact dt { color: var(--muted); }
+
+.outlined {
+  min-height: 30px; padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, .4); border-radius: var(--radius-pill);
+  background: transparent;
+  font-family: var(--font-sans); font-size: var(--text-label); color: var(--ink);
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease), color var(--duration-fast) var(--ease), transform var(--duration-fast) var(--ease);
+}
+.outlined:hover, .outlined[aria-pressed="true"] { background: rgba(255, 255, 255, .16); border-color: rgba(255, 255, 255, .8); }
+.outlined:active { transform: scale(var(--press-scale)); }
+.outlined:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+.bottom { grid-column: 1 / -1; grid-row: 3; display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); padding-top: var(--space-4); }
+
+/* Live, right: the transcript as a quiet chat, newest line last, and under it the controls to listen */
+.liveRight { grid-column: 3; grid-row: 2; align-self: end; display: flex; flex-direction: column; min-height: 0; max-height: 100%; pointer-events: auto; }
+/* Switches: one row per group of the knee, on or off in 3D */
+.switches { display: flex; flex-direction: column; margin-top: var(--space-2); }
+.switchRow {
+  display: flex; align-items: center; gap: var(--space-2);
+  min-height: 30px; padding: 0; border: 0; background: none;
+  font-family: var(--font-sans); font-size: var(--text-label); color: var(--ink); text-align: left;
+  cursor: pointer;
+}
+.switchRow:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 6px; }
+.switchName { flex: 1; text-transform: capitalize; transition: opacity var(--duration-fast) var(--ease); }
+.switchCount { font-family: var(--font-mono); font-size: 10px; color: var(--muted); }
+.switch { position: relative; flex: none; width: 28px; height: 16px; border-radius: var(--radius-pill); background: rgba(255, 255, 255, .22); transition: background-color var(--duration-fast) var(--ease); }
+.switch::after { content: ""; position: absolute; left: 2px; top: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--ink); transition: transform var(--duration-fast) var(--ease-enter); }
+.switchRow[aria-checked="true"] .switch { background: rgba(255, 255, 255, .62); }
+.switchRow[aria-checked="true"] .switch::after { transform: translateX(12px); background: var(--on-solid); }
+.switchRow[aria-checked="false"] .switchName { opacity: .55; }
+
+/* Report: the patient's copy as one glass panel on the right */
+.report { grid-column: 3; grid-row: 2; align-self: center; max-height: 100%; min-height: 0; display: flex; }
+.reportCard { display: flex; flex-direction: column; width: 100%; max-height: 100%; padding: var(--space-4); border-radius: var(--radius); }
+.reportScroll { flex: 1; min-height: 0; overflow-y: auto; margin-top: 4px; padding-right: 4px; scrollbar-width: thin; }
+.reportHead { margin: var(--space-4) 0 var(--space-2) !important; font-size: var(--text-mono); font-family: var(--font-mono); font-weight: var(--weight-medium); letter-spacing: var(--eyebrow-tracking); text-transform: uppercase; color: var(--muted); }
+.reportLine { display: flex; align-items: baseline; gap: var(--space-2); margin-bottom: var(--space-2) !important; font-size: var(--text-label); line-height: 1.5; }
+.time { flex: none; font-size: var(--text-mono); color: var(--muted); }
+.ask { display: flex; align-items: center; gap: 10px; width: min(520px, 100%); padding: 6px 6px 6px 18px; border-radius: var(--radius); background: rgba(20, 18, 40, .72); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14), 0 20px 50px rgba(40, 30, 110, .25); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); }
+.askInput { flex: 1; min-width: 0; height: 36px; border: 0; background: transparent; font-family: var(--font-sans); font-size: 1rem; color: var(--ink); outline: none; }
+.askInput::placeholder { color: var(--muted); }
+
+/* A label stands beside its structure, never on it: a dot on the structure, a thin line, then the text */
+.markerLabel { position: absolute; left: 96px; top: -66px; display: flex; flex-direction: column; gap: 2px; width: max-content; max-width: 240px; padding: var(--space-2) var(--space-3); border-radius: var(--radius-small); background: rgba(20, 18, 40, .72); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16); transform: translateY(-50%); font-size: var(--text-label); pointer-events: none; }
+.markerLabel strong { font-weight: var(--weight-medium); }
+.markerLabel span { font-size: var(--text-mono); color: var(--ink-80); }
+.leader { position: absolute; left: -96px; top: calc(50% + 66px); width: 116px; height: 1px; background: rgba(255, 255, 255, .8); transform: rotate(-34.5deg); transform-origin: left center; }
+.leader::before { content: ""; position: absolute; left: -4px; top: -4px; width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 0 1.5px #fff; background: var(--mark-damaged); }
+.markerLabel[data-kind="important"] .leader::before { background: var(--mark-important); }
+
+/* A tapped structure: its atlas name, and the way to see it alone */
+.picked { position: absolute; left: 50%; top: 104px; z-index: 3; display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 18px; border-radius: var(--radius); transform: translateX(-50%); font-size: .9rem; white-space: nowrap; }
+.picked strong { font-weight: var(--weight-medium); }
+.picked .cardActions { margin-top: 0; flex-wrap: nowrap; }
+.pickedSystem { font-size: var(--text-mono); color: var(--ink-80); }
+
+.outlined:disabled { opacity: .4; cursor: default; }
+/* Show and hide chips: quiet outlines, a shown group in full ink, a hidden one stepped back */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--space-3); }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 26px; padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, .34); border-radius: var(--radius-pill); background: transparent;
+  font-family: var(--font-sans); font-size: 12.5px; color: var(--ink);
+  cursor: pointer;
+  transition: opacity var(--duration-fast) var(--ease), border-color var(--duration-fast) var(--ease), transform var(--duration-fast) var(--ease-enter);
+}
+.chip span { font-family: var(--font-mono); font-size: 10px; color: var(--muted); }
+.chip[aria-pressed="false"] { border-color: rgba(255, 255, 255, .14); opacity: .5; }
+.chip:active { transform: scale(var(--press-scale)); }
+
+/* Narrow screens: the body on top, the cards in one column under it, the page scrolls */
+@media (max-width: 900px) {
+  .stage { height: auto; min-height: 100dvh; overflow: visible; padding-bottom: 56px; --page-pad: 20px; }
+  .field { position: fixed; }
+  .body { inset: 132px 0 auto 0; height: 58vh; --body-fill: .9; }
+  .menuPhase { position: relative; min-height: 100dvh; align-items: flex-end; justify-content: center; padding: 0 var(--page-pad) 8vh; }
+  .phase { position: relative; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; row-gap: var(--space-4); }
+  .top { grid-template-columns: 1fr auto; }
+  .heading { grid-column: 1 / -1; grid-row: 2; }
+  .left { grid-column: 1; grid-row: auto; margin-top: 56vh; overflow: visible; }
+  .right, .report { grid-column: 1; grid-row: auto; }
+  .bottom { grid-row: auto; }
+  .liveRight { grid-column: 1; grid-row: auto; }
+  .picked { position: fixed; top: auto; bottom: 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* A near-zero duration would strobe a looping animation, so these are off altogether */
+  .blobLight, .blobDeep, .blobTop { animation: none; }
+}

@@ -31,31 +31,36 @@
 
 ---
 
-diaphana is for the moment after a knee MRI. Patients hear "partial ACL tear" once and go home with questions; diaphana shows them their own knee, marked by their doctor, and answers what they did not understand. We start with orthopaedists and sports doctors, and with the MRI report patients bring home.
+diaphana is for orthopaedics: it helps patients understand what their doctor found in their own body. They hear the result once and go home with questions; diaphana shows them the body part, marked by their doctor, and answers what they did not understand.
 
-The doctor explains it once, on a live diagram of exactly this problem; the patient opens it at home and explores it at their own pace and their own level.
-Every diagram is real vector graphics with named parts, so it can be tapped, marked, lit up in 3D and redrawn for a child or a senior. This is not medical advice and it does not diagnose.
+Our demo and test case is the knee MRI result talk at the orthopaedist or sports doctor (D-017): a patient hears "partial ACL tear". The patient's own MRI report is a second way in.
+
+The doctor explains it once, on a live diagram of exactly this problem; the patient then explores the same stage and keeps asking.
+Every diagram is real vector graphics with named parts, so it can be tapped, marked and lit up in 3D. This is not medical advice and it does not diagnose.
 
 ## What we do, step by step
 
+This is the product we are building, shown here on the knee demo case. In `web/` the first phase, the profile, is on sample data; [docs/FRONTEND.md](docs/FRONTEND.md) has the full walkthrough and the build steps. There is one stage with no page changes.
+
 **At the visit (live mode)**
 
-1. **Talk.** The doctor explains the diagnosis as usual. A live transcript runs beside them; typing the diagnosis also works.
-2. **Draw.** The transcript becomes an F13 request. F13 draws a vector diagram of exactly this problem, with every structure (ACL, meniscus, femur...) as its own named, tappable part.
-3. **Light up.** The parts the doctor talked about glow red in a 3D particle body; everything else fades and the camera turns to them.
-4. **Mark.** The doctor taps parts red (damaged) or yellow (important), circles a spot or pins a note. 2D and 3D stay in sync.
-5. **Send.** One tap gives the patient a link or QR code.
+1. **Talk.** The doctor explains the MRI result as usual. A live transcript runs underneath.
+2. **Draw.** The transcript becomes an F13 request. F13 draws the knee as a vector diagram, with structures such as the ACL, the menisci and the femur as named, tappable parts.
+3. **Mark.** While explaining, the doctor circles what is torn or taps parts red (damaged) or blue (important) (D-019).
+4. **Show in 3D.** The body zooms to the knee and the marked part glows.
+5. **Next.** The same stage moves on to the patient. A link and phone code come later.
 
-**At home (exploration mode)**
+**For the patient (exploration mode)**
 
-6. **Open.** The patient opens the link with a code sent to their phone and finds the doctor's own diagram, marks and 3D view.
-7. **Choose a level.** A slider restyles the same diagram from picture book (kid) to plain adult to senior.
-8. **Ask.** "Why did this happen?", "What happens now?", "Simpler please", or tap a part. Each opens a new diagram, planned, drawn by F13 and checked before it is shown.
-9. **Find the way back.** A board map shows every diagram opened; one tap returns home.
+6. **Open.** The knee is exactly as the doctor left it, next to a summary of the visit.
+7. **Ask.** "What is the ACL?", "Will it heal by itself?", "Simpler please". The view flies to the part and answers there; what the visit cannot settle goes back to the doctor.
+8. **Find the way back.** A breadcrumb goes from the part back out to the knee and the body.
 
 **Back to the doctor**
 
-10. **See what stayed unclear.** The doctor sees which parts were tapped and where the patient kept asking "simpler", ready for the next visit.
+9. **See what stayed unclear.** Before the next visit the doctor sees which topics are understood and which questions are still open.
+
+**Second way in:** the patient pastes their MRI report and gets the same flow without a live visit (D-017).
 
 ## Try the prototype
 
@@ -67,11 +72,11 @@ node server/server.mjs
 
 Then open http://localhost:8787. The server has no dependencies to install (Node 20 or newer). With `F13_API_KEY` in `.env`, the Generate button asks F13 for a fresh drawing; without a key the app shows the F13 drawings saved in `prototype/`. Opening `prototype/index.html` directly as a file also works, but only with the flat diagram: the 3D heart needs the page to be served.
 
-It is a clickable reference for the flow and the look. The stage has three views. **Diagram** is a real F13 drawing: every part is its own named shape, so it can be tapped and marked. **3D body** is real anatomy (see credits below). **Both** shows them side by side: marking a part in one marks it in the other, matched by part name. Drag to rotate, tap a part, use X-ray to see the valves inside the 3D body and Explode to pull the parts apart. The rest is still sample data: the texts are prewritten, any six digits pass the code step, and the voice is the browser's own. No partner service is connected yet.
+It is a clickable reference for the flow and the look, built before the orthopaedic focus, so its example cases are about the heart. The stage has three views. **Diagram** is a real F13 drawing: every part is its own named shape, so it can be tapped and marked. **3D body** is real anatomy (see credits below). **Both** shows them side by side: marking a part in one marks it in the other, matched by part name. Drag to rotate, tap a part, use X-ray to see the valves inside the 3D body and Explode to pull the parts apart. The rest is still sample data: the texts are prewritten, any six digits pass the code step, and the voice is the browser's own. Gradium voice is not part of the prototype; it is in the live mode page, which the same server serves at http://localhost:8787/live/.
 
 ## Pictures to 3D pipeline (D-014)
 
-Type anything about the human body. Gemini plans the pictures that explain it, F13 Espresso draws each one as an SVG, and anatomy pictures are inflated into a 3D model in which every body part is its own named, clickable mesh.
+Type a question about the human body, for example "explain a torn ACL" from our knee demo case (D-017). Gemini plans the pictures that explain it, F13 Espresso draws each one as an SVG, and anatomy pictures are inflated into a 3D model in which every body part is its own named, clickable mesh.
 
 ```mermaid
 flowchart LR
@@ -114,7 +119,7 @@ cd frontend && npm run dev                                             # app on 
 
 ```sh
 backend/.venv/bin/python scripts/demo.py "explain a torn ACL"                    # plan, SVGs, GLBs and manifests in ./out/<run-id>/
-backend/.venv/bin/python scripts/demo.py --only-f13 "the human heart, labelled"  # one SVG and its latency
+backend/.venv/bin/python scripts/demo.py --only-f13 "anterior view of the human knee joint, labelled"  # one SVG and its latency
 cd backend && .venv/bin/python -m pytest -q                                      # offline, never calls a vendor
 scripts/gate.sh                                                                  # everything that must be green before a commit
 ```
@@ -131,7 +136,7 @@ Part names come from the picture itself: F13 names each part in the SVG, and tha
 
 - Inflation guesses depth. Thickness comes from how wide a shape is on the page, not from anatomy.
 - The back is a flattened mirror of the front. The viewer therefore opens in relief mode, limited to 35° either side.
-- Every part is a closed rounded shape. A vessel entering a chamber is not joined to it, and parts hidden behind others in the drawing are not rebuilt.
+- Every part is a closed rounded shape. Parts that meet in the body are not joined to each other, and parts hidden behind others in the drawing are not rebuilt.
 - Choices of ours that no paper backs: later parts are lifted by 0.6 of the surface below, the back is flattened to 0.85, a part's height is capped so a large organ does not dwarf small ones, and each piece is scaled so a long strip has a round cross-section (the plain formula makes it 1.41 times too tall).
 - In a hand-drawn SVG without part names, labels are matched to the nearest shape and can land on the wrong part.
 - F13 photos are generated, not real anatomy.
@@ -159,15 +164,14 @@ The server needs no ClickHouse library: it sends SQL over HTTPS, with the visit 
 
 ```
 prototype/   clickable reference: one HTML file plus the 3D heart pack
-server/      server.mjs: serves the app and calls F13 with the key kept on the server
+server/      one small API that talks to the partner services and keeps the keys: F13, phone code, live mode, voice
 tools/       extract_heart.py cuts an organ pack out of the anatomy data; f13_draw.mjs asks F13 for one drawing
 samples/     drawings generated by F13 during the hackathon
 docs/        contracts between the screens and each service
 backend/     Python service: Gemini planner, F13 client, svg2mesh (SVG to GLB), job API
 frontend/    Vite + React app: plan cards, picture grid, 3D viewer with a parts list
 scripts/     gate.sh, and demo.py which runs the pipeline from the command line
-web/         the app: doctor screen, code step, patient screen, 3D body   (to be added)
-server/      one small API that talks to the partner services             (to be added)
+web/         the app: the stage, doctor and patient components, 3D body, and the live mode page in src/live/
 ```
 
 `docs/CONTRACTS.md` describes what each service step receives and returns. The screens can be built against sample answers in that shape while each real service is connected behind it.

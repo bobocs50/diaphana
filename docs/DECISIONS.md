@@ -92,6 +92,7 @@ Source: user, 2026-11-28 · Decided: 2026-11-28
 ## D-021 — Leave the F13 track for the Open Innovation track (the wildcard slot in the final)
 Rationale: team decision, relayed by Amina's agent and confirmed by Philipp, 2026-11-28. Open Innovation is judged on creativity and technical complexity, with a bonus for partner tech (JUDGING.md), and competes against every team not in a partner track; its winner takes the eighth slot in the final. The product, the knee focus (D-017, D-019) and F13 as the drawing engine stay; only the track and the judging change. R4 still holds: Sun 14:00, 2-minute video, public repo, at least 4 partner technologies.
 Replaces: D-001 (enter the F13 track); R2 (70 % creativity, 30 % real problem) no longer applies
+Frontend: the F13 drawing step is removed; the doctor talks, the atlas body flies to the region, shows only the structures that matter and marks the problem on real meshes; the visit becomes a take-home report; the profile holds intake data only; live translation is dropped for now (FRONTEND.md "Redirect")
 Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: JUDGING.md
 
 ## D-022 — The MRI step covers two demo cases, knee and lumbar spine: a scan opens the dashboard on the region it shows

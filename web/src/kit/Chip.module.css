@@ -1,0 +1,21 @@
+/* Question chips: light glass (docs/DESIGN.md 5), pill radius (6), the selected one live */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 42px;
+  padding: 0 18px;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-sans);
+  font-size: .9rem;
+  font-weight: var(--weight-regular);
+  color: var(--muted);
+  cursor: pointer;
+  transition: transform var(--duration-fast) var(--ease-enter), color var(--duration-fast) var(--ease);
+}
+/* A tap leaves :hover stuck on a touch screen, so the lift is for a real pointer only */
+@media (hover: hover) and (pointer: fine) {
+  .chip:hover { transform: translateY(-1px); color: var(--ink); }
+}
+.chip:focus-visible { transform: translateY(-1px); color: var(--ink); outline: var(--focus-ring); outline-offset: var(--focus-offset); }
+.chip:active { transform: scale(var(--press-scale)); }
+.chip[aria-pressed="true"] { color: var(--live-ink); font-weight: var(--weight-medium); }

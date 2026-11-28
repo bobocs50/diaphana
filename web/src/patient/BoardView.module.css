@@ -1,0 +1,53 @@
+/* F13 fits its viewBox to the drawing, so the larger reading sizes need room outside it. */
+.board {
+  width: 100%;
+  padding: 0 9%;
+  line-height: 0;
+}
+
+.board svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 62vh;
+  overflow: visible;
+}
+
+.board :global(g[data-part]),
+.board :global(g[data-label]) {
+  cursor: pointer;
+  transition: opacity var(--duration-base) var(--ease), filter var(--duration-base) var(--ease);
+}
+
+.board :global(g[data-part]:hover) {
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--accent) 70%, transparent));
+}
+
+.selected {
+  filter: drop-shadow(0 0 4px var(--accent)) drop-shadow(0 0 10px color-mix(in srgb, var(--accent) 60%, transparent));
+}
+
+.marked {
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--mark-damaged) 45%, transparent));
+}
+
+.hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Age styles (frontend_references/02): bigger, rounder words for a child and for a senior reader. */
+.board[data-level="kid"] :global(text) {
+  font-size: 17px;
+  font-family: var(--font-sans);
+}
+
+.board[data-level="senior"] :global(text) {
+  font-size: 16px;
+  letter-spacing: 0.01em;
+}
+
+.empty {
+  margin: 0;
+  color: var(--muted);
+}

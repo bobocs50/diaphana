@@ -1,0 +1,142 @@
+.frame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 320px;
+}
+
+.host {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+}
+
+.host > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.frame[data-tool="circle"] .host {
+  cursor: crosshair;
+}
+
+.frame[data-tool="pin"] .host {
+  cursor: copy;
+}
+
+.frame:not([data-locked]) .host :global([data-part]:not([data-part="flow"])),
+.frame:not([data-locked]) .host :global([data-label]) {
+  cursor: pointer;
+}
+
+.host :global(g[data-part]) {
+  transition: filter var(--duration-base) var(--ease), opacity var(--duration-base) var(--ease);
+}
+
+.frame:not([data-tool="circle"]):not([data-tool="pin"]) .host :global(g[data-part]:not([data-part="flow"]):hover) {
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--accent) 70%, transparent));
+}
+
+.host :global(g.is-damaged) {
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+.host :global(g.is-suggested) {
+  animation: hint 1.4s ease-in-out infinite;
+}
+
+.host :global(g.is-selected) {
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 90%, transparent));
+}
+
+.drawing > :global(*) {
+  animation: drawIn 0.45s var(--ease-enter) both;
+  animation-delay: calc(var(--n, 0) * 12ms);
+}
+
+.drawing > :global([data-overlay]) {
+  animation: none;
+}
+
+.ring {
+  fill: color-mix(in srgb, var(--mark-damaged) 8%, transparent);
+  stroke: var(--mark-damaged);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.pin {
+  pointer-events: none;
+}
+
+.pin circle {
+  fill: var(--ink);
+  stroke: var(--field);
+  stroke-width: 1.5;
+}
+
+.pin text {
+  fill: var(--field);
+  font-family: var(--font-mono);
+  font-weight: 500;
+}
+
+.pin .pinText {
+  fill: var(--ink);
+  paint-order: stroke;
+  stroke: var(--field);
+  stroke-width: 3px;
+  font-family: var(--font-sans);
+  text-anchor: start;
+}
+
+.empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: var(--space-5);
+  color: var(--muted);
+  text-align: center;
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.72;
+  }
+}
+
+@keyframes hint {
+  0%,
+  100% {
+    filter: none;
+  }
+  50% {
+    filter: drop-shadow(0 0 5px var(--mark-important));
+  }
+}
+
+@keyframes drawIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .host :global(g.is-damaged),
+  .host :global(g.is-suggested),
+  .drawing > :global(*) {
+    animation: none;
+  }
+}

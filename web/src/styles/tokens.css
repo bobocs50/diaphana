@@ -1,0 +1,129 @@
+/* Tokens for the knee demo: docs/FRONTEND.md section 4, which wins over DESIGN.md 4 (violet field, white ink). */
+:root {
+  /* Field */
+  --field: #7b6fd8;
+  --field-top: #9b90f0;
+  --blob-light: #a99cf5;
+  --blob-deep: #5e52c4;
+  --mesh:
+    radial-gradient(60% 46% at 22% 8%, rgba(169, 156, 245, 0.55) 0%, transparent 70%),
+    radial-gradient(52% 44% at 86% 78%, rgba(94, 82, 196, 0.5) 0%, transparent 72%),
+    linear-gradient(180deg, var(--field-top) 0%, var(--field) 58%);
+
+  /* White text at 100 / 80 / 60 / 40 % */
+  --ink: #ffffff;
+  --ink-80: rgba(255, 255, 255, 0.8);
+  --muted: rgba(255, 255, 255, 0.6);
+  --faint: rgba(255, 255, 255, 0.4);
+  --hairline: rgba(255, 255, 255, 0.12);
+  --line-strong: rgba(255, 255, 255, 0.28);
+  /* Text on a solid white surface: white pills, the selected menu row */
+  --on-solid: #1b1838;
+  --live-ink: #1b1838;
+  /* FRONTEND.md 4 names no accent; the pale NEXT pill is the one tinted surface, so it stands in */
+  --accent: #c9d2ff;
+  --accent-alt: #a99cf5;
+
+  /* Marks only, never chrome: red for the problem, yellow for a part worth pointing at (the doctor's two tools). */
+  --mark-damaged: #e23d2d;
+  --mark-important: #f5b82e;
+  --mark-unclear: #f5b82e;
+  --mark-understood: #3ddc97;
+
+  --font-sans: "Figtree", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --weight-light: 300;
+  --weight-regular: 400;
+  --weight-medium: 500; /* never above 500 */
+  --eyebrow-tracking: 0.14em;
+  /* Sizes: mono labels 10-11 px (FRONTEND.md 4); the rest is the mercature scale (notes/DESIGN_SURVEY.md) */
+  --text-mono: 11px;
+  --text-label: 14px;
+  --text-body: 15px;
+  --text-card: 17px;
+  --tracking-action: 0.08em;
+
+  /* Liquid glass (frontend_references/20): fill, 1 px light rim, top highlight, drop shadow, blur.
+     Measured on reference 20: the card is the field plus white .14 and nothing else, its rim sits near .45,
+     its shadow near .1. saturate(140%) pushed the card to a blue the field does not have, so the blur is plain. */
+  --glass-fill: rgba(255, 255, 255, 0.14);
+  --glass-fill-live: #ffffff;
+  --glass-rim: linear-gradient(145deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.3) 50%,
+    rgba(255, 255, 255, 0.55) 100%);
+  --glass-shadow: 0 20px 50px rgba(40, 30, 110, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  --glass-blur: blur(24px);
+  /* The white row inside a glass card: reference 20 shows a short, soft lift */
+  --glass-row-shadow: 0 4px 12px rgba(40, 30, 110, 0.18);
+  --glass-glow: 0 0 0 1px rgba(255, 255, 255, 0.5), 0 8px 22px rgba(40, 30, 110, 0.28);
+  --glass-radius: 22px;
+
+  /* Data cards (frontend_references/03, 16): darker violet glass */
+  --card-fill: rgba(60, 48, 170, 0.55);
+  --card-edge: rgba(255, 255, 255, 0.12);
+  --card-radius: 10px;
+  --card-pad: 18px;
+
+  /* Pills. 44 is also the height of a menu row and the smallest thing a finger should hit */
+  --pill-height: 44px;
+  --pill-white: #ffffff;
+  --pill-dark: #1b1838;
+  --pill-pale: #c9d2ff;
+
+  /* DESIGN.md 5.1 and 5.2 shapes, their shadows tinted for the violet field */
+  --button-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.8), inset 0 -1px 2px rgba(40, 30, 110, 0.1),
+    0 14px 34px rgba(40, 30, 110, 0.22);
+  --button-quiet-shadow: inset 0 1px rgba(255, 255, 255, 0.4), 0 8px 22px rgba(40, 30, 110, 0.14);
+  --glass-shadow-panel: inset 0 1px 1px rgba(255, 255, 255, 0.5), inset 0 -1px 2px rgba(40, 30, 110, 0.08),
+    0 18px 55px rgba(40, 30, 110, 0.22);
+  --glass-blur-compact: 16px;
+  --glass-saturation-compact: 1.35;
+  --glass-blur-panel: 30px;
+  --glass-saturation-panel: 1.7;
+  --cta-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.86), inset 0 -1px 2px rgba(40, 30, 110, 0.1),
+    0 14px 38px rgba(40, 30, 110, 0.24);
+
+  /* DESIGN.md 5.3 dark glass over the 3D scene */
+  --dark-glass: #0d101c7a;
+  --dark-glass-hover: #121626a3;
+  --dark-glass-edge: #ffffff29;
+  --dark-glass-active: #ffffff29;
+  --dark-glass-active-edge: #ffffff52;
+  --dark-ink: #f3f5fb;
+  --dark-ink-dim: #f3f5fbb8;
+  --dark-ink-faint: #f3f5fb7a;
+  --dark-radius: 10px;
+  --control: 36px;
+
+  /* Shape and space: 22 cards, 14 rows, 999 pills */
+  --radius: 14px;
+  --radius-small: 10px;
+  --radius-pill: 999px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 18px;
+  --space-5: 28px;
+  --space-6: 34px;
+  --page-pad: 40px;
+
+  /* Motion: entrances 220-320 ms, press .97 */
+  --ease: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-fast: 140ms;
+  --duration-base: 220ms;
+  --duration-slow: 320ms;
+  --press-scale: 0.97;
+
+  /* Text straight on the field or the body: the glendonchin.com lift, in this field's shadow violet */
+  --text-lift: 0 1px 2px rgba(40, 30, 110, 0.35), 0 0 22px rgba(40, 30, 110, 0.32);
+
+  /* One ring for every control: white reads on the field, on glass and on the dark pill */
+  --focus-ring: 2px solid var(--ink);
+  --focus-offset: 3px;
+}
+
+@media (max-width: 720px) {
+  :root {
+    --page-pad: 20px;
+  }
+}

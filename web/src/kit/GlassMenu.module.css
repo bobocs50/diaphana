@@ -1,0 +1,65 @@
+/* frontend_references/20 at the size of a control (docs/DESIGN.md 5.3, 36 px): card inset 8, a 28 px header,
+   rows 36 high and 2 apart, row content 12 in. Header and values share one left and one right edge. */
+.menu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: min(320px, 100%);
+  padding: var(--space-2);
+  /* Concentric with the rows: their radius plus the inset between them and the card's edge */
+  border-radius: calc(var(--radius-small) + var(--space-2));
+  color: var(--ink);
+}
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 28px;
+  margin-bottom: var(--space-1);
+  padding: 0 var(--space-3);
+  font-size: 13px;
+  line-height: 1.2;
+  /* 40 % white is 1.7:1 on this glass; the reference header sits near 80 % */
+  color: var(--ink-80);
+}
+.counter { font-family: var(--font-mono); font-size: var(--text-mono); font-variant-numeric: tabular-nums; letter-spacing: var(--eyebrow-tracking); color: var(--muted); }
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--control);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent;
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  font-weight: var(--weight-regular);
+  line-height: 1.2;
+  letter-spacing: -.01em;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  /* The white row follows the arrow keys and the pointer, so it moves at once; only the press is eased */
+  transition: transform var(--duration-fast) var(--ease-enter);
+}
+.row:active { transform: scale(var(--press-scale)); }
+/* The white fill is the focus mark: the menu takes the keyboard on arrival, a ring would never leave it */
+.row:focus-visible { outline: none; }
+.icon { display: inline-grid; place-items: center; flex: none; width: 16px; height: 16px; opacity: .8; }
+.icon svg { width: 100%; height: 100%; }
+.label { flex: 1; min-width: 0; }
+.value { flex: none; font-size: 13px; color: var(--muted); }
+/* A row that is not one of the steps stands apart from them by one hairline */
+.rule { height: 1px; margin: var(--space-1) var(--space-3); border: 0; background: var(--hairline); }
+
+.focused {
+  background: var(--glass-fill-live);
+  color: var(--live-ink);
+  box-shadow: var(--glass-row-shadow);
+}
+.focused .icon { opacity: 1; }
+.focused .value { color: color-mix(in srgb, var(--live-ink) 64%, transparent); }

@@ -1,0 +1,50 @@
+/* Pills are named for what they do, in sentence case, at the compact control height (decided by Philipp,
+   2026-11-28: the 44 px mono uppercase pills of docs/FRONTEND.md 4 read as too big and too cryptic). */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--control);
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-sans);
+  font-size: var(--text-label);
+  font-weight: var(--weight-medium);
+  letter-spacing: .005em;
+  white-space: nowrap;
+  cursor: pointer;
+  /* The solid pills of references 16 and 20 lie flat on the field: no shadow under any of them */
+  transition: transform var(--duration-fast) var(--ease-enter), opacity var(--duration-base) var(--ease);
+}
+/* A tap leaves :hover stuck on a touch screen, so the lift is for a real pointer only */
+@media (hover: hover) and (pointer: fine) {
+  .pill:hover { transform: translateY(-1px); }
+}
+.pill:focus-visible { transform: translateY(-1px); outline: var(--focus-ring); outline-offset: var(--focus-offset); }
+.pill:active { transform: scale(var(--press-scale)); }
+.pill:disabled { cursor: default; opacity: .6; transform: none; }
+
+.white { background: var(--pill-white); color: var(--on-solid); }
+.dark { background: var(--pill-dark); color: var(--ink); }
+.pale { padding-right: 9px; background: var(--pill-pale); color: var(--on-solid); }
+/* The quiet one keeps a rim and the small button shadow of docs/DESIGN.md 5.1; the panel shadow is for cards */
+.glass {
+  background: var(--glass-fill);
+  color: var(--ink);
+  box-shadow: var(--button-quiet-shadow), inset 0 0 0 1px rgba(255, 255, 255, .34);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+}
+
+.square { width: 8px; height: 8px; border-radius: 2px; background: currentColor; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.arrow {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: var(--pill-white);
+  color: var(--on-solid);
+}
