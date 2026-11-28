@@ -1,40 +1,108 @@
-/* The HUD tilt (captain, 2026-11-28): a panel beside the body is turned a little towards the middle, like
-   the side screens of a cockpit, so the two sides frame the body. One place for it: give a panel `hud-left`
-   or `hud-right` (plain class names, not module ones, so every phase can use them). The angle and the depth
-   are tokens in tokens.css.
+/* The HUD panels (captain, 2026-11-28): a panel beside the body is a slab of glass standing in the room,
+   turned a little towards the middle like the side screens of a cockpit. One place for it: give a panel
+   `hud-left` or `hud-right` (plain class names, not module ones, so every phase can use them). The angle,
+   the eye's distance and the float of the cards are tokens in tokens.css.
 
-   It is real perspective, not a skew: whatever directly holds a tilted panel becomes the room it stands in,
-   with the eye in front of the middle of that room (the middle of the stage, where the body is). Each panel
-   turns as one rigid plane about its outer edge, so that edge stays where the layout put it and the inner
-   edge goes back, towards the body. Nothing about it changes under the pointer: a panel that moved on hover
-   was cut at its edge and jumped. On a narrow, one-column stage nothing stands beside the body, so nothing
-   is tilted. */
+   It is real perspective, not a skew. Whatever directly holds a panel becomes the room, with the eye in
+   front of its middle (the middle of the stage, where the body is). A panel turns as one rigid plane about
+   its outer edge, so that edge stays where the layout put it and the inner edge goes back, towards the body.
+   What makes it read as depth and not as a slanted drawing:
+   - the slab: a pane behind the cards, with a lit rim on its outer edge, its far face seen past the inner
+     edge, and less light towards the inner side;
+   - the cards float in front of the slab and throw their shadow on it;
+   - dust in front of the panels (`hud-dust` on the room) and behind them (the body's scene), drifting at
+     different speeds.
+   Nothing about it changes under the pointer: a panel that moved on hover was cut at its edge and jumped.
+   On a narrow, one-column stage nothing stands beside the body, so none of this applies. */
 @media (min-width: 901px) {
   :has(> .hud-left), :has(> .hud-right) {
     perspective: var(--hud-depth);
     perspective-origin: 50% 50%;
   }
-  .hud-left, .hud-right {
-    /* Kept on its own layer and never shown from behind, so the text stays sharp while it stands at an angle */
+  :root .hud-left, :root .hud-right {
+    position: relative;
+    /* The slab and the cards each keep their own depth. A box that scrolls is flattened by the browser, so
+       a panel does not scroll: it holds little enough to fit. */
+    transform-style: preserve-3d;
+    overflow: visible;
+    max-height: none;
+    /* Never drawn from behind, and kept on its own layer, so the text stays sharp at an angle */
     backface-visibility: hidden;
     will-change: transform;
-    /* The cards in a tilted panel throw a slightly deeper shadow than flat ones */
-    --soft-shadow: 0 18px 36px rgba(50, 36, 130, .13);
-    --shadow-card: 0 1px 2px rgba(50, 36, 130, .06), 0 18px 36px rgba(50, 36, 130, .13);
   }
-  /* A panel that scrolls cuts off whatever leaves its box, shadows included. So the box is made larger than
-     its cards by the reach of their shadows, and pulled back by the same amount: the cards stand where they
-     stood, and no shadow ends in a straight line. */
-  .hud-left {
-    padding: 8px 12px 44px 40px;
-    margin: -8px -12px -44px -40px;
-    transform: rotateY(var(--hud-tilt));
-    transform-origin: left center;
+  .hud-left { transform: rotateY(var(--hud-tilt)); transform-origin: left center; --hud-out: -1; }
+  .hud-right { transform: rotateY(calc(-1 * var(--hud-tilt))); transform-origin: right center; --hud-out: 1; }
+
+  /* The cards' shadow falls on the slab behind them: down, and a little towards the inner side */
+  .hud-left, .hud-right {
+    --soft-shadow: calc(var(--hud-out) * -8px) 16px 28px rgba(50, 36, 130, .2);
+    --shadow-card: 0 1px 2px rgba(50, 36, 130, .06), calc(var(--hud-out) * -8px) 16px 28px rgba(50, 36, 130, .2);
   }
-  .hud-right {
-    padding: 8px 40px 44px 12px;
-    margin: -8px -40px -44px -12px;
-    transform: rotateY(calc(-1 * var(--hud-tilt)));
-    transform-origin: right center;
+
+  /* The slab's near face. It stands behind the cards by the lift; seen from the middle of the stage that
+     moves it inward a little, so it reaches further on the outer side to stay around the cards. */
+  .hud-left::before, .hud-right::before,
+  .hud-left::after, .hud-right::after {
+    content: "";
+    position: absolute;
+    top: -16px; bottom: -16px;
+    border-radius: 30px;
+    pointer-events: none;
   }
+  .hud-left::before, .hud-left::after { left: -26px; right: -8px; }
+  .hud-right::before, .hud-right::after { left: -8px; right: -26px; }
+  .hud-left::before, .hud-right::before {
+    transform: translateZ(calc(-1 * var(--hud-lift)));
+    box-shadow:
+      /* the outer edge catches the light */
+      inset calc(var(--hud-out) * -2px) 0 0 rgba(255, 255, 255, .95),
+      inset calc(var(--hud-out) * -7px) 0 10px -4px rgba(255, 255, 255, .55),
+      inset 0 1px 0 rgba(255, 255, 255, .7),
+      /* the inner edge is in shade */
+      inset calc(var(--hud-out) * 1px) 0 0 rgba(104, 82, 222, .22),
+      /* what the slab throws on the room behind it */
+      calc(var(--hud-out) * -18px) 34px 60px rgba(50, 36, 130, .16);
+  }
+  .hud-left::before { background: linear-gradient(to right, rgba(255, 255, 255, .5) 0%, rgba(255, 255, 255, .2) 45%, rgba(176, 160, 250, .16) 100%); }
+  .hud-right::before { background: linear-gradient(to left, rgba(255, 255, 255, .5) 0%, rgba(255, 255, 255, .2) 45%, rgba(176, 160, 250, .16) 100%); }
+  /* The slab's far face, one thickness further back: its edge shows past the inner side, which is what
+     makes the pane thick rather than a sheet. */
+  .hud-left::after, .hud-right::after {
+    transform: translateZ(calc(-1 * var(--hud-lift) - 16px));
+    background: rgba(140, 122, 232, .1);
+    box-shadow: inset 0 0 0 1px rgba(104, 82, 222, .26);
+  }
+
+  /* Dust in front of the panels: a few soft specks nearer to the eye than anything else, at the sides only,
+     never over the body in the middle. The dust behind is the body scene's own (stageScene.ts). A room asks
+     for it with `hud-dust`, and only one where the whole body stands in the middle should: on a body shown
+     close up the sides are body too. */
+  .hud-dust::after {
+    content: "";
+    position: absolute; inset: 0;
+    pointer-events: none;
+    --speck: color-mix(in srgb, var(--particle-far) 34%, transparent);
+    background:
+      radial-gradient(circle 5px at 5% 20%, var(--speck) 0 35%, transparent 100%),
+      radial-gradient(circle 4px at 27% 13%, var(--speck) 0 35%, transparent 100%),
+      radial-gradient(circle 6px at 30% 71%, var(--speck) 0 30%, transparent 100%),
+      radial-gradient(circle 4px at 9% 84%, var(--speck) 0 35%, transparent 100%),
+      radial-gradient(circle 3px at 20% 91%, var(--speck) 0 35%, transparent 100%),
+      radial-gradient(circle 4px at 31% 38%, var(--speck) 0 35%, transparent 100%),
+      radial-gradient(circle 5px at 95% 24%, var(--speck) 0 35%, transparent 100%),
+      radial-gradient(circle 4px at 72% 17%, var(--speck) 0 35%, transparent 100%),
+      radial-gradient(circle 6px at 70% 66%, var(--speck) 0 30%, transparent 100%),
+      radial-gradient(circle 4px at 91% 80%, var(--speck) 0 35%, transparent 100%),
+      radial-gradient(circle 3px at 79% 90%, var(--speck) 0 35%, transparent 100%),
+      radial-gradient(circle 4px at 69% 43%, var(--speck) 0 35%, transparent 100%);
+    transform: translateZ(90px);
+    animation: hud-near-drift 19s ease-in-out infinite alternate;
+  }
+}
+@keyframes hud-near-drift {
+  from { translate: -7px 5px; }
+  to { translate: 9px -8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hud-dust::after { animation: none; }
 }

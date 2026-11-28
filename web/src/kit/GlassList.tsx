@@ -52,7 +52,7 @@ export function GlassList({ title, counter, lead, rows = [], onRowHover, childre
         {rows.map((row) => (
           <Fragment key={row.id}>
             {row.apart && <hr className={menu.rule} />}
-            <div className={[menu.row, styles.row, row.note && styles.tall].filter(Boolean).join(" ")} onPointerEnter={(e) => { if (e.pointerType === "mouse") onRowHover?.(row.id); }}>
+            <div className={[menu.row, styles.row, row.note ? styles.tall : !row.icon && styles.plain].filter(Boolean).join(" ")} onPointerEnter={(e) => { if (e.pointerType === "mouse") onRowHover?.(row.id); }}>
               {row.icon && <span className={menu.icon} aria-hidden="true">{row.icon}</span>}
               <span className={[menu.label, styles.label].join(" ")} title={row.note ? undefined : row.label}>
                 {row.label}
