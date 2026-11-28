@@ -13,8 +13,6 @@ export type ReportPhaseProps = {
   /** What can be shown and hidden where the camera is: the knee's groups, or the body's systems. */
   groups: { group: string; count: number; shown: boolean }[];
   onGroup: (group: string) => void;
-  /** Whether the visit opened a region to zoom into. */
-  canZoom: boolean;
   /** Whether the camera is out on the whole body. */
   zoomedOut: boolean;
   busy: boolean;
@@ -26,7 +24,7 @@ export type ReportPhaseProps = {
 
 // The Report phase: what the patient takes home. Everything in it was said in the visit; the patient can
 // ask more, turn the body, and zoom out.
-export function ReportPhase({ patient, visit, date, groups, onGroup, canZoom, zoomedOut, busy, onAsk, onZoom, onPrev, onClose }: ReportPhaseProps) {
+export function ReportPhase({ patient, visit, date, groups, onGroup, zoomedOut, busy, onAsk, onZoom, onPrev, onClose }: ReportPhaseProps) {
   const [question, setQuestion] = useState("");
   const [copied, setCopied] = useState(false);
   const text = reportText(patient, visit, date);
@@ -50,14 +48,14 @@ export function ReportPhase({ patient, visit, date, groups, onGroup, canZoom, zo
   const lastAnswer = visit.asked[visit.asked.length - 1];
   return (
     <div className={styles.phase}>
-      <TopBar patient={patient} label="take-home report" onPrev={onPrev} onClose={onClose} />
+      <TopBar patient={patient} label="take-home report" back={{ label: "Back to visit", onClick: onPrev }} primary={{ label: "End visit", onClick: onClose }} />
       <section className={styles.left} aria-label="Explore">
         <Enter from="left"><h2 className={styles.columnTitle}>Explore</h2></Enter>
         <Enter from="left" order={1}>
           <DataCard>
             <p className={styles.cardNote}>Drag to turn the body, pinch or scroll to zoom, tap a part to see its name.</p>
             <div className={styles.cardActions}>
-              <button type="button" className={styles.outlined} aria-pressed={!zoomedOut} disabled={!canZoom} onClick={() => onZoom(false)}>{patient.caseLabel}</button>
+              <button type="button" className={styles.outlined} aria-pressed={!zoomedOut} onClick={() => onZoom(false)}>{patient.caseLabel}</button>
               <button type="button" className={styles.outlined} aria-pressed={zoomedOut} onClick={() => onZoom(true)}>Whole body</button>
             </div>
           </DataCard>
@@ -65,9 +63,9 @@ export function ReportPhase({ patient, visit, date, groups, onGroup, canZoom, zo
         <Enter from="left" order={2}>
           <DataCard>
             <p className={styles.cardLabel}>{zoomedOut ? "Shown in the body" : "Shown in the knee"}</p>
-            <div className={styles.cardActions}>
+            <div className={styles.chips}>
               {groups.map((g) => (
-                <button key={g.group} type="button" className={styles.outlined} aria-pressed={g.shown} onClick={() => onGroup(g.group)}>{g.group} {g.count}</button>
+                <button key={g.group} type="button" className={styles.chip} aria-pressed={g.shown} onClick={() => onGroup(g.group)}>{g.group}<span>{g.count}</span></button>
               ))}
             </div>
           </DataCard>
@@ -107,7 +105,7 @@ export function ReportPhase({ patient, visit, date, groups, onGroup, canZoom, zo
       <Enter className={styles.bottom} order={2}>
         <form className={styles.ask} onSubmit={submit}>
           <input className={styles.askInput} value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="Ask your own question" aria-label="Ask your own question" />
-          <Pill tone="pale" mark="arrow" type="submit" disabled={busy || !question.trim()}>Ask</Pill>
+          <Pill tone="white" type="submit" disabled={busy || !question.trim()}>Ask</Pill>
         </form>
       </Enter>
     </div>

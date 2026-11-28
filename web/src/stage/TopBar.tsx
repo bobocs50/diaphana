@@ -3,23 +3,25 @@ import { Enter } from "./Enter";
 import type { Patient } from "./profile";
 import styles from "./Stage.module.css";
 
+export type Action = { label: string; onClick: () => void };
+
 export type TopBarProps = {
   patient: Patient;
   /** The small mono line under the name: what this phase is. */
   label: string;
-  onPrev: () => void;
-  /** Leave out on the last phase. */
-  onNext?: () => void;
-  onClose: () => void;
+  /** The way back, named for where it goes. */
+  back: Action;
+  /** The one thing to do next on this phase, if it lives in the top bar. */
+  primary?: Action;
 };
 
-// The same three pills and the name on every phase after the menu (docs/FRONTEND.md 3.1).
-export function TopBar({ patient, label, onPrev, onNext, onClose }: TopBarProps) {
+// The name in the middle, the way back on the left, the next step on the right. Each button says what it
+// does on this phase; only the next step is solid.
+export function TopBar({ patient, label, back, primary }: TopBarProps) {
   return (
     <header className={styles.top}>
       <Enter className={styles.topLeft}>
-        <Pill tone="dark" mark="square" onClick={onPrev}>Prev</Pill>
-        {onNext && <Pill tone="pale" mark="arrow" onClick={onNext}>Next</Pill>}
+        <Pill tone="glass" onClick={back.onClick}>{back.label}</Pill>
       </Enter>
       <Enter className={styles.heading} order={1}>
         <h1 className={styles.title}>
@@ -29,7 +31,7 @@ export function TopBar({ patient, label, onPrev, onNext, onClose }: TopBarProps)
         <p className={styles.phaseLabel}>{patient.sample ? `Sample patient · ${label}` : label}</p>
       </Enter>
       <Enter className={styles.topRight}>
-        <Pill tone="white" mark="square" onClick={onClose}>Close</Pill>
+        {primary && <Pill tone="white" onClick={primary.onClick}>{primary.label}</Pill>}
       </Enter>
     </header>
   );

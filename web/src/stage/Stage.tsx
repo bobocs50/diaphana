@@ -5,19 +5,23 @@ import { ATLAS, kneeGroups, regionFor } from "../body3d/atlas";
 import { StageBody, type Anchor, type MarkKind, type Part, type Picked } from "../body3d/StageBody";
 import { useSpeech } from "../live/useSpeech";
 import { answerFor, routeFindings } from "./api";
-import { LivePhase } from "./LivePhase";
-import { INITIAL, reduce } from "./machine";
+import { LivePhase, type MarkTool } from "./LivePhase";
+import { INITIAL, reduce, regionOpen } from "./machine";
 import { ProfilePhase } from "./ProfilePhase";
 import { ReportPhase } from "./ReportPhase";
 import { SAMPLE_PATIENT, SAMPLE_SCRIPT } from "./sample";
 import { useMicLevel } from "./useMicLevel";
 import { VisitMenu } from "./VisitMenu";
-import { EMPTY_VISIT, findingsOf, regionSpoken, sampleAnswer, transcriptOf, type Visit } from "./visit";
+import { EMPTY_VISIT, findingsOf, sampleAnswer, transcriptOf, withManual, type ManualMark, type Visit } from "./visit";
 import styles from "./Stage.module.css";
 
 /** The sample visit plays a little faster than it was spoken, so a demo does not wait. */
 const SAMPLE_PACE = 0.55;
 const GROUPS = kneeGroups();
+/** What stays on screen around a marked structure: the bones, as the context a finding is read in. */
+const CONTEXT_GROUP = "bone";
+/** The one system of the whole body shown on the overview, by the body pack's own group name. */
+const OVERVIEW_SYSTEM = "skeletal";
 /** The whole body's systems, by the pack's own group names, with how many structures each has. */
 const SYSTEMS = [...new Set(ATLAS.body.map((p) => p.group))].map((group) => ({ group, parts: ATLAS.body.filter((p) => p.group === group) }));
 
@@ -30,7 +34,10 @@ export function Stage() {
   const [seconds, setSeconds] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [zoomedOut, setZoomedOut] = useState(false);
-  const [hiddenGroups, setHiddenGroups] = useState<string[]>([]);
+  // null: the stage decides what to hide; a list: the user has taken over with the show and hide buttons.
+  const [chosenHidden, setChosenHidden] = useState<string[] | null>(null);
+  const [manual, setManual] = useState<Record<string, ManualMark>>({});
+  const [tool, setTool] = useState<MarkTool>(null);
   const [picked, setPicked] = useState<Part | null>(null);
   const [hover, setHover] = useState<Part | null>(null);
   const [alone, setAlone] = useState(false);
@@ -77,6 +84,7 @@ export function Stage() {
     setSeconds(0);
     setVisit(EMPTY_VISIT);
     setNotes({});
+    setManual({});
     setPlaying(true);
     const end = SAMPLE_SCRIPT[SAMPLE_SCRIPT.length - 1].at + 3;
     timers.current = [
@@ -89,7 +97,7 @@ export function Stage() {
   // What the doctor has said so far is read by the plain rules at once; the transcript route, when it is
   // there, adds the doctor's short note per structure and the plain-word facts.
   const transcript = transcriptOf(visit.bubbles);
-  const findings = useMemo(() => findingsOf(transcript, notes), [transcript, notes]);
+  const findings = useMemo(() => withManual(findingsOf(transcript, notes), manual), [transcript, notes, manual]);
   useEffect(() => {
     if (!transcript || phase !== "live") return;
     const ctrl = new AbortController();
@@ -107,10 +115,8 @@ export function Stage() {
   }, [transcript, phase]);
   const shownVisit = useMemo<Visit>(() => ({ ...visit, findings }), [visit, findings]);
 
-  // The body follows the talk: once the region is named or a structure of it, the camera flies in.
-  const opened = findings.length > 0 || regionSpoken(visit.bubbles, patient.region);
-  const zoomIn = (phase === "live" && opened) || (phase === "report" && opened && !zoomedOut);
-  const region = zoomIn ? regionFor(patient.side, patient.region) : null;
+  // The live visit opens the case's region at once; what the doctor names is then marked inside it.
+  const region = regionOpen(phase, zoomedOut) ? regionFor(patient.side, patient.region) : null;
   const marks = useMemo(() => Object.fromEntries(findings.map((f) => [f.id, f.kind] as [string, MarkKind])), [findings]);
   const anchors: Anchor[] = region
     ? findings.map((f) => ({
@@ -119,12 +125,25 @@ export function Stage() {
           <div className={styles.markerLabel} data-kind={f.kind}>
             <strong>{f.label}</strong>
             <span>{f.note || (f.kind === "damaged" ? "The problem" : "Named in the visit")}</span>
+            <i className={styles.leader} aria-hidden="true" />
           </div>
         ),
       }))
     : [];
+  // With something marked, only the marked structures and the bones around them stay: the rest would bury
+  // them. With a marking tool in hand everything is back, so there is something to tap.
+  // Of the whole body, the overview shows the skeleton inside the particle silhouette and nothing else:
+  // calm, and the other systems are one tap away in the report.
+  const autoHidden = useMemo(() => [
+    ...SYSTEMS.map((g) => g.group).filter((g) => g !== OVERVIEW_SYSTEM),
+    ...(region && findings.length > 0 && !tool ? GROUPS.map((g) => g.group).filter((g) => g !== CONTEXT_GROUP) : []),
+  ], [region, findings.length, tool]);
+  const hiddenGroups = chosenHidden ?? autoHidden;
   const groups = useMemo(() => (region ? GROUPS : SYSTEMS).map((g) => ({ group: g.group, count: g.parts.length, shown: !hiddenGroups.includes(g.group) })), [hiddenGroups, region]);
-  const toggleGroup = (group: string) => setHiddenGroups((h) => (h.includes(group) ? h.filter((g) => g !== group) : [...h, group]));
+  const toggleGroup = (group: string) => setChosenHidden(hiddenGroups.includes(group) ? hiddenGroups.filter((g) => g !== group) : [...hiddenGroups, group]);
+  // The camera frames what was marked last, unless the user has asked to look at something else.
+  const lastMarked = findings.length ? findings[findings.length - 1].id : null;
+  const autoLook: Picked | null = region && lastMarked && !tool ? { pack: "knee", id: lastMarked } : null;
 
   const ask = (question: string) => {
     setAsking(true);
@@ -147,13 +166,15 @@ export function Stage() {
     setLook(null);
     setPicked(null);
     setAlone(false);
+    setTool(null);
   };
   const close = () => {
     leave();
     setVisit(EMPTY_VISIT);
     setNotes({});
     setZoomedOut(false);
-    setHiddenGroups([]);
+    setChosenHidden(null);
+    setManual({});
     clockRef.current = 0;
     setSeconds(0);
     dispatch({ type: "close" });
@@ -178,10 +199,15 @@ export function Stage() {
         marks={marks}
         hiddenGroups={hiddenGroups}
         only={alone && picked?.pack === "knee" ? [picked.id] : null}
-        look={look}
+        look={look ?? autoLook}
         shift={phase === "menu" ? -0.16 : phase === "report" ? -0.1 : 0}
         anchors={anchors}
         onPick={(p) => {
+          // With a marking tool in hand a tap marks; the same tool on a marked structure takes the mark away.
+          if (tool && p?.pack === "knee") {
+            const now = findings.find((f) => f.id === p.id)?.kind;
+            return setManual((m) => ({ ...m, [p.id]: now === tool ? "none" : tool }));
+          }
           setPicked(p);
           setAlone(false);
         }}
@@ -197,15 +223,21 @@ export function Stage() {
             onTake={(row) => dispatch({ type: "menu.take", row })}
           />
         )}
-        {phase === "profile" && <ProfilePhase key="profile" patient={patient} onPrev={() => step("prev")} onNext={() => step("next")} onClose={close} />}
+        {phase === "profile" && <ProfilePhase key="profile" patient={patient} onPrev={() => step("prev")} onNext={() => step("next")} />}
         {phase === "live" && (
           <LivePhase
             key="live"
             patient={patient}
             visit={shownVisit}
-            opened={!!region}
             groups={groups}
             onGroup={toggleGroup}
+            tool={tool}
+            onTool={(t) => {
+              setTool(t);
+              setChosenHidden(null);
+              setPicked(null);
+            }}
+            onClearMarks={() => setManual(Object.fromEntries(findings.map((f) => [f.id, "none" as ManualMark])))}
             seconds={seconds}
             level={playing ? 0.55 : level}
             listening={speech.listening}
@@ -220,7 +252,6 @@ export function Stage() {
             onSample={playSample}
             onPrev={() => step("prev")}
             onNext={() => step("next")}
-            onClose={close}
           />
         )}
         {phase === "report" && (
@@ -231,8 +262,7 @@ export function Stage() {
             date={date}
             groups={groups}
             onGroup={toggleGroup}
-            canZoom={opened}
-            zoomedOut={zoomedOut || !opened}
+            zoomedOut={zoomedOut}
             busy={asking}
             onAsk={ask}
             onZoom={(out) => {

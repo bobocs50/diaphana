@@ -4,7 +4,7 @@ import type { Patient } from "./profile";
 import { TopBar } from "./TopBar";
 import styles from "./Stage.module.css";
 
-export type ProfilePhaseProps = { patient: Patient; onPrev: () => void; onNext: () => void; onClose: () => void };
+export type ProfilePhaseProps = { patient: Patient; onPrev: () => void; onNext: () => void };
 
 function Facts({ rows }: { rows: { label: string; value: string }[] }) {
   return (
@@ -21,10 +21,10 @@ function Facts({ rows }: { rows: { label: string; value: string }[] }) {
 
 // The Profile phase: what the doctor starts the visit with. Who the patient is, what they came for, and
 // nothing else (product redirect, docs/FRONTEND.md "Redirect").
-export function ProfilePhase({ patient, onPrev, onNext, onClose }: ProfilePhaseProps) {
+export function ProfilePhase({ patient, onPrev, onNext }: ProfilePhaseProps) {
   return (
     <div className={styles.phase}>
-      <TopBar patient={patient} label="before the visit" onPrev={onPrev} onNext={onNext} onClose={onClose} />
+      <TopBar patient={patient} label="before the visit" back={{ label: "Change patient", onClick: onPrev }} />
       <section className={styles.left} aria-label="Problems">
         <Enter from="left"><h2 className={styles.columnTitle}>Problems</h2></Enter>
         {patient.problems.map((p, i) => (
@@ -52,7 +52,7 @@ export function ProfilePhase({ patient, onPrev, onNext, onClose }: ProfilePhaseP
         </Enter>
       </section>
       <Enter className={styles.bottom} order={3}>
-        <Pill tone="white" mark="dot" onClick={onNext}>Start live visit</Pill>
+        <Pill tone="white" onClick={onNext}>Start live visit</Pill>
       </Enter>
     </div>
   );
