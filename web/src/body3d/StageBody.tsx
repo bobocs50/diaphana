@@ -15,6 +15,7 @@ import type { MotionName } from "./motions";
 import { ShinControls } from "./kneeDrag/ShinControls";
 import type { MovementMemory } from "./kneeDrag/movementShare";
 import { StageScene, type MarkKind, type Picked } from "./stageScene";
+import { MriSubmit, type SentView } from "../live/MriSubmit";
 import styles from "./StageBody.module.css";
 
 
@@ -138,7 +139,19 @@ function wantsFullBody(): boolean {
 /** The body meshes a detailed pack can stand in for, over all regions (regions.json). */
 const REPLACEABLE = new Set(Object.values(ATLAS.regions).flatMap((r) => r.bodyParts));
 
-export function StageBody({ formed, tibia, region = null, zoomed = false, marks, bodyMarks, bodyContext, hiddenGroups, keep, only = null, look = null, focus = null, atHome = false, shift = 0, apart = 0, treatment = null, nudge = false, away = false, shinControls = false, anchors, onPick, onHover, className, ref }: StageBodyProps & { ref?: Ref<StageBodyHandle> }) {
+// A scan sent in from the home screen (web/src/live/MriSubmit.tsx, D-027) takes the body for itself while its answer
+// is shown: the button and the answer live in that file, and what to mark comes back here as a handful of props.
+export function StageBody(props: StageBodyProps & { ref?: Ref<StageBodyHandle> }) {
+  const [sent, setSent] = useState<SentView | null>(null);
+  return (
+    <>
+      <StageBodyInner {...props} {...(props.atHome && sent ? sent : null)} />
+      {props.atHome && <MriSubmit onView={setSent} />}
+    </>
+  );
+}
+
+function StageBodyInner({ formed, tibia, region = null, zoomed = false, marks, bodyMarks, bodyContext, hiddenGroups, keep, only = null, look = null, focus = null, atHome = false, shift = 0, apart = 0, treatment = null, nudge = false, away = false, shinControls = false, anchors, onPick, onHover, className, ref }: StageBodyProps & { ref?: Ref<StageBodyHandle> }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const anchorsRef = useRef<HTMLDivElement>(null);

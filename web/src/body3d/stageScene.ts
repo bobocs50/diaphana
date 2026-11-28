@@ -17,9 +17,10 @@ import { pullApart, type ApartPiece } from "./apart";
 import { floorView, viewDirection, type ViewAngle } from "./cameraView";
 import { focusPose } from "./focusPose";
 import { MOTIONS, acrossShare, jointSide, motionFrame, motionSeconds, type JointSide, type MotionFrame, type MotionName } from "./motions";
-import { bodyOpacity, frameMarks, glide, isInner, kneeOpacity, swapShares } from "./visibility";
+import { bodyOpacity, frameMarks, glide, isInner, isLumbarPart, kneeOpacity, swapShares } from "./visibility";
 import { AtlasShin } from "./kneeDrag/AtlasShin";
 import { SoftTissue } from "./kneeDrag/softTissue";
+import { BodyLeg, pieceShare } from "./kneeDrag/bodyLeg";
 import type { KneeMode, Pose as ShinPose } from "./kneeDrag/drag";
 import { fractureMeshes } from "./tibia/meshes";
 import type { TibiaModel } from "./tibia/model";
@@ -227,6 +228,8 @@ export class StageScene {
   private shin: AtlasShin | null = null;
   /** What crosses the open knee, bent along with the lower leg; built with the knee at rest, when first needed. */
   private soft: SoftTissue | null = null;
+  /** The whole body's leg below the open knee, bent along with the lower leg in the body's own shaders. */
+  private readonly leg = new BodyLeg();
   private wholeBody = false;
   onShinPose?: (pose: ShinPose) => void;
 
@@ -263,6 +266,7 @@ export class StageScene {
         this.soft ??= this.softTissue();
         this.shin = new AtlasShin(this.canvas,this.camera,this.controls,root,acl,lower,this.soft,(pose,matrix) => {
           this.implants?.moveShin(matrix);
+          this.bendBody(matrix);
           this.onShinPose?.(pose);
         });
       }
@@ -276,6 +280,21 @@ export class StageScene {
 
   private softTissue(): SoftTissue {
     return new SoftTissue([...this.pieces.knee].map(([id, p]) => ({ id, group: p.group, mesh: p.mesh })));
+  }
+
+  /** The body's leg goes where the open knee's lower leg is; `lower` is that movement in the knee root's space. */
+  private bendBody(lower: Matrix4): void {
+    const knee = this.roots.knee;
+    if (!knee || !this.region) return this.leg.rest();
+    // The region may have placed the root this frame, before three has measured it again.
+    knee.updateWorldMatrix(true, false);
+    this.leg.set(lower, knee.matrixWorld);
+  }
+
+  // A bent leg is drawn where the shader puts it, outside the bounds measured at rest, so those must not cull it.
+  private uncull(p: Piece | SystemPiece, bent: boolean): void {
+    p.mesh.frustumCulled = !bent;
+    if (p.old) p.old.mesh.frustumCulled = !bent;
   }
 
   /**
@@ -327,6 +346,7 @@ export class StageScene {
   /** Marks on the whole body, and the bones to keep around them (D-026). */
   private bodyMarks = new Map<string, MarkKind>();
   private bodyContext = new Set<string>();
+  private bodyFrameKey = "";
   /** Single structures of the body drawn on their own while marks stand on it. */
   private readonly singles = new Map<string, { mesh: Mesh; material: MeshStandardMaterial; base: Color; want: number }>();
   private roots: Partial<Record<PackId, Object3D>> = {};
@@ -411,7 +431,7 @@ export class StageScene {
     this.scene.add(this.ground);
     // The body's outline, drawn first and without colour: it only says "something stands here", so the
     // dust behind the body is left out where the body is. Its shape is the body surface of the pack.
-    this.outline = new Mesh(new BufferGeometry(), new MeshBasicMaterial({ colorWrite: false }));
+    this.outline = new Mesh(new BufferGeometry(), this.leg.install(new MeshBasicMaterial({ colorWrite: false })));
     this.outline.visible = false;
     this.outline.frustumCulled = false;
     this.scene.add(this.outline);
@@ -514,6 +534,7 @@ export class StageScene {
         piece.baseColor.copy(piece.material.color);
         piece.material.metalness = SYSTEM_LOOK.metalness;
         piece.material.roughness = SYSTEM_LOOK.roughness;
+        this.leg.install(piece.material, pieceShare(mesh.name));
         this.scene.attach(mesh);
         continue;
       }
@@ -522,7 +543,7 @@ export class StageScene {
     for (const [group, list] of bySystem) {
       const src = list[0].material as MeshStandardMaterial;
       // The atlas viewer's material for a system: its colour, a little metal, a soft sheen.
-      const material = new MeshStandardMaterial({ color: SYSTEM_LOOK.color[group] ?? src.color.clone(), metalness: SYSTEM_LOOK.metalness, roughness: SYSTEM_LOOK.roughness, transparent: true, opacity: 0, side: DoubleSide });
+      const material = this.leg.install(new MeshStandardMaterial({ color: SYSTEM_LOOK.color[group] ?? src.color.clone(), metalness: SYSTEM_LOOK.metalness, roughness: SYSTEM_LOOK.roughness, transparent: true, opacity: 0, side: DoubleSide }));
       const mesh = new Mesh(mergeMeshes(list), material);
       mesh.visible = false;
       this.scene.add(mesh);
@@ -566,7 +587,8 @@ export class StageScene {
     for (const part of full.parts) {
       const box = new Box3(new Vector3().fromArray(part.min), new Vector3().fromArray(part.max));
       const alone = this.pieces.body.get(part.id);
-      const mesh = new Mesh(geometryOf(part.buffers, box, part.start, part.count), alone ? unseen(alone.material) : undefined);
+      // A copied material does not keep the bend (three copies no shader hooks), so it is put in again.
+      const mesh = new Mesh(geometryOf(part.buffers, box, part.start, part.count), alone ? this.leg.install(unseen(alone.material), pieceShare(part.id)) : undefined);
       mesh.name = part.id;
       mesh.visible = false;
       mesh.updateMatrixWorld(true);
@@ -579,7 +601,7 @@ export class StageScene {
     }
     for (const [group, box] of around) {
       const light = this.systems.get(group);
-      const material = light ? unseen(light.material) : new MeshStandardMaterial({ color: SYSTEM_LOOK.color[group] ?? "#aebbb8", metalness: SYSTEM_LOOK.metalness, roughness: SYSTEM_LOOK.roughness, transparent: true, opacity: 0, depthWrite: false, side: DoubleSide });
+      const material = this.leg.install(light ? unseen(light.material) : new MeshStandardMaterial({ color: SYSTEM_LOOK.color[group] ?? "#aebbb8", metalness: SYSTEM_LOOK.metalness, roughness: SYSTEM_LOOK.roughness, transparent: true, opacity: 0, depthWrite: false, side: DoubleSide }));
       const mesh = new Mesh(geometryOf(group, box), material);
       mesh.visible = false;
       this.scene.add(mesh);
@@ -739,7 +761,10 @@ export class StageScene {
     const m = this.motion;
     this.motion = null;
     this.motionNow = null;
-    if (!this.shin) this.soft?.rest();
+    if (!this.shin) {
+      this.soft?.rest();
+      this.leg.rest();
+    }
     for (const { piece } of this.motionPieces ?? []) {
       piece.mesh.matrixAutoUpdate = true;
       piece.mesh.updateMatrix();
@@ -786,12 +811,12 @@ export class StageScene {
       else piece.mesh.matrix.copy(back).multiply(side === "lower" ? lower : upper).multiply(out).multiply(rest);
       piece.mesh.matrixWorldNeedsUpdate = true;
     }
-    // The same movement of the lower leg, seen from the knee's own space, for what crosses the joint. A press
-    // alone moves no lower leg.
-    if (f.bend || f.slide) {
-      const root = this.roots.knee.matrixWorld;
-      this.soft?.set(new Matrix4().copy(root).invert().multiply(lower).multiply(root));
-    }
+    // The same movement of the lower leg, seen from the knee's own space, for what crosses the joint and for the
+    // body's leg round it. A press alone moves no lower leg, and leaves the body's leg where a shin put it.
+    const root = this.roots.knee.matrixWorld;
+    const inKnee = new Matrix4().copy(root).invert().multiply(lower).multiply(root);
+    if (f.bend || f.slide) this.soft?.set(inKnee);
+    if (MOTIONS[m.name].bend || MOTIONS[m.name].slide) this.bendBody(inKnee);
     if (m.t === 1) this.endMotion(true);
   }
 
@@ -914,17 +939,29 @@ export class StageScene {
    * An empty map goes back to the whole person.
    */
   setBodyFocus(marks: ReadonlyMap<string, MarkKind>, context: readonly string[]): void {
-    const was = [...this.bodyMarks.keys()].sort().join(",");
     this.bodyMarks = new Map([...marks].filter(([id]) => this.bodyParts.has(id) || this.bodyParts.size === 0));
     this.bodyContext = new Set(context);
     this.applyRegion();
-    const now = [...this.bodyMarks.keys()].sort().join(",");
-    if (was === now || this.region) return;
-    const boxes = [...this.bodyMarks.keys()].map((id) => this.bodyParts.get(id)).filter((p) => !!p).map((p) => {
-      const b = new Box3().setFromObject(p.mesh);
+    if (this.region) {
+      this.bodyFrameKey = "";
+      return;
+    }
+    const marked = [...this.bodyMarks.keys()];
+    const lumbar = marked.length > 0 && marked.every(isLumbarPart);
+    const ids = lumbar ? new Set([...marked, ...context.filter(isLumbarPart)]) : new Set(marked);
+    const parts = [...ids].sort().flatMap((id) => {
+      const part = this.bodyParts.get(id);
+      return part ? [{ id, mesh: part.mesh }] : [];
+    });
+    if (marked.length && !parts.length) return;
+    const key = parts.length ? JSON.stringify([marked.sort(), lumbar, parts.map((part) => part.id)]) : "";
+    if (key === this.bodyFrameKey) return;
+    this.bodyFrameKey = key;
+    const boxes = parts.map(({ mesh }) => {
+      const b = new Box3().setFromObject(mesh);
       return [...b.min.toArray(), ...b.max.toArray()];
     });
-    const frame = frameMarks(boxes);
+    const frame = frameMarks(boxes, lumbar ? [0.8, 0.1, -0.6] : undefined);
     if (!frame) return this.fly(this.home, true);
     this.zoomed = true;
     this.fly({ at: new Vector3().fromArray(frame.at), look: new Vector3().fromArray(frame.look) }, false);
@@ -1379,7 +1416,9 @@ export class StageScene {
       return;
     }
     if (!this.glow) {
-      this.glow = new Mesh(part.mesh.geometry, new MeshStandardMaterial({ transparent: true, opacity: 0.9, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+      // The copy lies on the leg where it is drawn, bent or not.
+      this.glow = new Mesh(part.mesh.geometry, this.leg.install(new MeshStandardMaterial({ transparent: true, opacity: 0.9, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })));
+      this.glow.frustumCulled = false;
       this.glow.renderOrder = 2;
       this.glow.matrixAutoUpdate = false;
       this.scene.add(this.glow);
@@ -1497,12 +1536,13 @@ export class StageScene {
     if (this.motion) this.advanceMotion(dt);
     else this.shin?.advance(dt);
     const damaged = [...this.marks.values()].includes("damaged");
-    // What cannot bend with a movement steps back while it plays: the body round the region, and in the
-    // region whatever runs across the joint.
+    // What cannot bend with a movement steps back while it plays: in the region, whatever runs across the joint
+    // and is not bent along. The body round the region bends with the lower leg (bodyLeg.ts), so it stays.
     const hush = this.motionNow?.hush ?? 0, load = this.motionNow?.glow ?? 0;
     this.advanceImplants(dt, hush);
     // Pulled apart, every piece of the region shows itself whole, and the body round it is gone.
-    const aside = this.region ? (1 - this.apart) * (1 - hush) : 1;
+    const aside = this.region ? 1 - this.apart : 1;
+    const bent = this.leg.bent;
     for (const pack of ["body", "knee"] as const) {
       for (const [id, p] of this.pieces[pack]) {
         // The rigid reference ACL cannot stay attached to a translating tibia (D-028).
@@ -1540,6 +1580,7 @@ export class StageScene {
           p.old.material.emissiveIntensity = p.material.emissiveIntensity;
         }
         this.draw(p);
+        if (pack === "body") this.uncull(p, bent);
         if (mark === "damaged") p.mesh.renderOrder = ON_TOP;
         if (compared) {
           compared.fade = approach(compared.fade, compared.look === "yours" ? 1 : 0, step);
@@ -1566,6 +1607,7 @@ export class StageScene {
       p.level = this.shown(p, dt) * aside * this.solid * this.opacity * (1 - this.away);
       if (this.fracture) p.level *= .065;
       this.draw(p);
+      this.uncull(p, bent);
     }
     for (const [id, single] of this.singles) {
       const mark = this.bodyMarks.get(id), m = single.material;
