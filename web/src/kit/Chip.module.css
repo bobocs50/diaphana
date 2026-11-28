@@ -14,4 +14,4 @@
 }
 .chip:hover, .chip:focus-visible { transform: translateY(-1px); color: var(--ink); }
 .chip:active { transform: scale(var(--press-scale)); }
-.chip[aria-pressed="true"] { color: var(--ink); font-weight: var(--weight-medium); }
+.chip[aria-pressed="true"] { color: var(--live-ink); font-weight: var(--weight-medium); }

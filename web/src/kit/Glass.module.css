@@ -1,9 +1,9 @@
-/* docs/DESIGN.md 5: four layers - fill with highlight, mask-composite rim, inset highlights, backdrop blur */
+/* docs/FRONTEND.md 4 liquid glass, built the docs/DESIGN.md 5 way: fill, mask-composite rim, inset highlight, backdrop blur */
 .glass {
   position: relative;
   isolation: isolate;
   border: 0;
-  border-radius: var(--radius);
+  border-radius: var(--glass-radius);
   background: var(--glass-fill);
   box-shadow: var(--glass-shadow);
   backdrop-filter: var(--glass-blur);
@@ -23,5 +23,6 @@
 }
 .live {
   background: var(--glass-fill-live);
+  color: var(--live-ink);
   box-shadow: var(--glass-shadow), var(--glass-glow);
 }

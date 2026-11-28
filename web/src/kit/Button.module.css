@@ -1,4 +1,4 @@
-/* docs/DESIGN.md 5.1, 1321 buttons.css shape with the seorak shadow colour */
+/* docs/DESIGN.md 5.1, 1321 buttons.css shape; colours follow the theme tokens */
 .button {
   position: relative;
   display: inline-flex;
@@ -19,9 +19,10 @@
 }
 .button:hover, .button:focus-visible { transform: translateY(-1px); }
 .button:active { transform: scale(var(--press-scale)); }
-.button:disabled { cursor: default; color: var(--faint); transform: none; }
+.button:disabled { cursor: default; opacity: .5; transform: none; }
 
 .primary {
+  color: var(--on-solid);
   background: linear-gradient(135deg, rgba(255,255,255,.94), rgba(255,255,255,.72)), rgba(255,255,255,.72);
   backdrop-filter: blur(18px) saturate(1.4);
   -webkit-backdrop-filter: blur(18px) saturate(1.4);
@@ -29,6 +30,8 @@
 
 .quiet {
   border: 1px solid var(--line-strong);
-  background: rgba(255,255,255,.52);
+  background: var(--glass-fill);
   box-shadow: var(--button-quiet-shadow);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
 }

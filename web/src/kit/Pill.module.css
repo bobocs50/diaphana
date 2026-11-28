@@ -1,0 +1,46 @@
+/* docs/FRONTEND.md 4 pills: height 44, mono 12 px uppercase (frontend_references/16, 20) */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--pill-height);
+  padding: 0 20px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: var(--weight-medium);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 10px 28px rgba(40, 30, 110, .22);
+  transition: transform var(--duration-fast) var(--ease), opacity var(--duration-base) var(--ease), box-shadow var(--duration-base) var(--ease);
+}
+.pill:hover, .pill:focus-visible { transform: translateY(-1px); }
+.pill:active { transform: scale(var(--press-scale)); }
+.pill:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.pill:disabled { cursor: default; opacity: .6; transform: none; }
+
+.white { background: var(--pill-white); color: var(--on-solid); }
+.dark { background: var(--pill-dark); color: var(--ink); }
+.pale { padding-right: 9px; background: var(--pill-pale); color: var(--on-solid); }
+.glass {
+  background: var(--glass-fill);
+  color: var(--ink);
+  box-shadow: var(--glass-shadow), inset 0 0 0 1px rgba(255, 255, 255, .34);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+}
+
+.square { width: 8px; height: 8px; border-radius: 2px; background: currentColor; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.arrow {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: var(--pill-white);
+  color: var(--on-solid);
+}

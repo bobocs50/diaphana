@@ -1,0 +1,4 @@
+.bar { display: flex; gap: 4px; width: 100%; min-height: 3px; }
+.segment { flex: 1; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .2); transition: background-color var(--duration-slow) var(--ease); }
+.on { background: var(--ink); }
+.unclear { background: var(--mark-important); }

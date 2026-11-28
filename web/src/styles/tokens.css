@@ -1,22 +1,35 @@
-/* Tokens from docs/DESIGN.md sections 3-7; change that doc first. */
+/* Tokens for the knee demo: docs/FRONTEND.md section 4, which wins over DESIGN.md 4 (violet field, white ink).
+   The light look DESIGN.md describes lives on in tokens-light.css for the pages not yet on the stage. */
 :root {
-  --field: #fbfbfc;
-  --ink: #121317;
-  --muted: rgba(18, 19, 23, 0.58);
-  --faint: rgba(18, 19, 23, 0.4);
-  --hairline: rgba(18, 19, 23, 0.08);
-  --accent: #a896d4;
-  --accent-alt: #b9a8e0;
+  /* Field */
+  --field: #7b6fd8;
+  --field-top: #9b90f0;
+  --blob-light: #a99cf5;
+  --blob-deep: #5e52c4;
+  --mesh:
+    radial-gradient(60% 46% at 22% 8%, rgba(169, 156, 245, 0.55) 0%, transparent 70%),
+    radial-gradient(52% 44% at 86% 78%, rgba(94, 82, 196, 0.5) 0%, transparent 72%),
+    linear-gradient(180deg, var(--field-top) 0%, var(--field) 58%);
 
+  /* White text at 100 / 80 / 60 / 40 % */
+  --ink: #ffffff;
+  --ink-80: rgba(255, 255, 255, 0.8);
+  --muted: rgba(255, 255, 255, 0.6);
+  --faint: rgba(255, 255, 255, 0.4);
+  --hairline: rgba(255, 255, 255, 0.12);
+  --line-strong: rgba(255, 255, 255, 0.28);
+  /* Text on a solid white surface: white pills, the selected menu row */
+  --on-solid: #1b1838;
+  --live-ink: #1b1838;
+  /* FRONTEND.md 4 names no accent; the pale NEXT pill is the one tinted surface, so it stands in */
+  --accent: #c9d2ff;
+  --accent-alt: #a99cf5;
+
+  /* Marks and status only, never chrome */
   --mark-damaged: #e23d2d;
   --mark-important: #f5b82e;
+  --mark-understood: #3ddc97;
   --mark-info: #3b5bdb;
-
-  --mesh:
-    radial-gradient(120% 78% at 50% -10%, rgba(168, 150, 212, 0.32) 0%, transparent 56%),
-    radial-gradient(72% 56% at 6% 0%, rgba(150, 182, 222, 0.3) 0%, transparent 52%),
-    radial-gradient(72% 56% at 94% -2%, rgba(228, 196, 214, 0.28) 0%, transparent 52%),
-    linear-gradient(180deg, #f5f2fa 0%, #fbfbfc 50%, #f6f3fb 100%);
 
   --font-sans: "Figtree", "Helvetica Neue", Helvetica, Arial, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
@@ -25,42 +38,42 @@
   --weight-medium: 500; /* never above 500 */
   --eyebrow-tracking: 0.14em;
 
-  /* 5. Liquid glass (seorak) */
-  --glass-fill:
-    radial-gradient(132% 92% at 16% -14%, rgba(255, 255, 255, 0.6) 0%, rgba(255, 255, 255, 0) 46%),
-    linear-gradient(168deg, color-mix(in srgb, var(--accent) 16%, rgba(255, 255, 255, 0.72)) 0%,
-      rgba(255, 255, 255, 0.5) 48%, rgba(248, 248, 252, 0.46) 100%);
-  /* DESIGN.md gives only "accent 40% -> 20%" for the selected chip; same layers as --glass-fill */
-  --glass-fill-live:
-    radial-gradient(132% 92% at 16% -14%, rgba(255, 255, 255, 0.6) 0%, rgba(255, 255, 255, 0) 46%),
-    linear-gradient(168deg, color-mix(in srgb, var(--accent) 40%, rgba(255, 255, 255, 0.72)) 0%,
-      color-mix(in srgb, var(--accent) 20%, rgba(255, 255, 255, 0.5)) 100%);
-  --glass-rim: linear-gradient(145deg, rgba(190, 198, 214, 0.5) 0%, rgba(255, 255, 255, 0.95) 30%,
-    rgba(206, 198, 220, 0.46) 50%, rgba(255, 255, 255, 0.92) 70%, rgba(186, 194, 212, 0.5) 100%);
-  --glass-shadow: 0 14px 34px rgba(15, 18, 28, 0.12), 0 1px 0 rgba(255, 255, 255, 0.72) inset,
-    0 -1px 0 rgba(255, 255, 255, 0.4) inset;
-  --glass-blur: blur(26px) saturate(135%);
-  --glass-glow: 0 0 0 1px color-mix(in srgb, var(--accent) 42%, transparent),
-    0 8px 22px color-mix(in srgb, var(--accent) 28%, transparent);
+  /* Liquid glass (frontend_references/20): fill, 1 px light rim, top highlight, drop shadow, blur */
+  --glass-fill: rgba(255, 255, 255, 0.14);
+  --glass-fill-live: #ffffff;
+  --glass-rim: linear-gradient(145deg, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0.3) 50%,
+    rgba(255, 255, 255, 0.9) 100%);
+  --glass-shadow: 0 20px 50px rgba(40, 30, 110, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  --glass-blur: blur(24px) saturate(140%);
+  --glass-glow: 0 0 0 1px rgba(255, 255, 255, 0.5), 0 8px 22px rgba(40, 30, 110, 0.28);
+  --glass-radius: 22px;
 
-  /* 5.1 1321 shapes, teal shadows swapped for the seorak shadow colour (15,18,28) */
-  --button-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.8), inset 0 -1px 2px rgba(15, 18, 28, 0.1),
-    0 14px 34px rgba(15, 18, 28, 0.14);
-  --button-quiet-shadow: inset 0 1px rgba(255, 255, 255, 0.8), 0 8px 22px rgba(15, 18, 28, 0.05);
-  --glass-shadow-panel: inset 0 1px 1px rgba(255, 255, 255, 0.72), inset 0 -1px 2px rgba(15, 18, 28, 0.08),
-    0 18px 55px rgba(15, 18, 28, 0.12);
+  /* Data cards (frontend_references/03, 16): darker violet glass */
+  --card-fill: rgba(60, 48, 170, 0.55);
+  --card-edge: rgba(255, 255, 255, 0.12);
+  --card-radius: 10px;
+  --card-pad: 18px;
+
+  /* Pills */
+  --pill-height: 44px;
+  --pill-white: #ffffff;
+  --pill-dark: #1b1838;
+  --pill-pale: #c9d2ff;
+
+  /* DESIGN.md 5.1 and 5.2 shapes, their shadows tinted for the violet field */
+  --button-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.8), inset 0 -1px 2px rgba(40, 30, 110, 0.1),
+    0 14px 34px rgba(40, 30, 110, 0.22);
+  --button-quiet-shadow: inset 0 1px rgba(255, 255, 255, 0.4), 0 8px 22px rgba(40, 30, 110, 0.14);
+  --glass-shadow-panel: inset 0 1px 1px rgba(255, 255, 255, 0.5), inset 0 -1px 2px rgba(40, 30, 110, 0.08),
+    0 18px 55px rgba(40, 30, 110, 0.22);
   --glass-blur-compact: 16px;
   --glass-saturation-compact: 1.35;
   --glass-blur-panel: 30px;
   --glass-saturation-panel: 1.7;
-  /* 1321's --line-strong has no value in DESIGN.md: one step up from --hairline */
-  --line-strong: rgba(18, 19, 23, 0.14);
+  --cta-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.86), inset 0 -1px 2px rgba(40, 30, 110, 0.1),
+    0 14px 38px rgba(40, 30, 110, 0.24);
 
-  /* 5.2 CTA pill shadow, same swap */
-  --cta-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.86), inset 0 -1px 2px rgba(15, 18, 28, 0.1),
-    0 14px 38px rgba(15, 18, 28, 0.16);
-
-  /* 5.3 Dark glass over the 3D scene (glendonchin.com) */
+  /* DESIGN.md 5.3 dark glass over the 3D scene */
   --dark-glass: #0d101c7a;
   --dark-glass-hover: #121626a3;
   --dark-glass-edge: #ffffff29;
@@ -72,7 +85,7 @@
   --dark-radius: 10px;
   --control: 36px;
 
-  /* 6. Shape and space */
+  /* Shape and space: 22 cards, 14 rows, 999 pills */
   --radius: 14px;
   --radius-small: 10px;
   --radius-pill: 999px;
@@ -82,9 +95,9 @@
   --space-4: 18px;
   --space-5: 28px;
   --space-6: 34px;
-  --page-pad: 56px;
+  --page-pad: 40px;
 
-  /* 7. Motion */
+  /* Motion: entrances 220-320 ms, press .97 */
   --ease: cubic-bezier(0.25, 0.1, 0.25, 1);
   --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
   --duration-fast: 140ms;

@@ -68,7 +68,7 @@
   font-size: .88rem;
   font-weight: var(--weight-medium);
   letter-spacing: .01em;
-  color: var(--ink);
+  color: var(--on-solid);
   text-decoration: none;
   cursor: pointer;
   transition: transform var(--duration-fast) var(--ease), backdrop-filter var(--duration-fast) var(--ease);

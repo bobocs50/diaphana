@@ -8,6 +8,7 @@ html,
 body {
   margin: 0;
   background: var(--field);
+  color-scheme: dark;
   color: var(--ink);
   font-family: var(--font-sans);
   font-weight: 400;
