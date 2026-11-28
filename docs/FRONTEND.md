@@ -145,6 +145,14 @@ Human Atlas (github.com/ashemag/human-atlas, notes/HUMAN_ATLAS.md; code MIT, ana
 ### 6.4 Matching by name
 A question about a structure the atlas has (kneecap, femur, a muscle) lights the atlas mesh; one it lacks (ACL, meniscus) lights the F13 part. Names are the F13 `data-part` names; `patella`, `femur`, `tibia` exist in both.
 
+### 6.5 Showing the damage in 3D (decided by Philipp: glow + tear effect)
+No 3D model of the injury itself: F13 draws an injury freehand (13-18 s, no `data-part` groups), svg2mesh can only inflate what the SVG names, and Human Atlas has no ACL or menisci. So F13 always draws the **normal** knee (`/api/live/prompt` returns a normal-anatomy `f13Prompt`), and the problem travels as `marks` (`{ partId, kind, note }`). The frontend renders the damage on the named mesh:
+- **Glow**: the marked mesh turns `#e23d2d` with an emissive pulse (1.2 s), the rest dims.
+- **Tear**: a shader cuts a gap across the mesh at its middle (or where the note says, if the backend gives a position later); `partial` = the gap goes about halfway across the band; fibres fray out as particles drifting from the gap edges.
+- **Healthy ↔ torn slider**: a glass slider under the knee opens and closes the gap (0 → 1), the demo moment.
+- **Label**: the note ("partial tear", from the doctor's mark, never invented) as a glass label anchored on the mesh.
+- Optional 2D extra: an F13 drawing of the injury as a picture in the patient's caption only, loaded in the background, never in 3D.
+
 ## 7. Live audio: the Clio reference
 
 Clio (github.com/inin-zou/Clio, a Big Berlin Hack project; **no licence: re-implement, do not copy**). Read `frontend/app/page.tsx` `VoiceRibbon` (~470-497) and the live transcript in `HeroCall` (~605-645, `TranscriptBubbleView` 692-725), `frontend/app/globals.css` "Voice ribbons" (~734-753) and "Transcript (chat-bubble layout)" (~668-732).
