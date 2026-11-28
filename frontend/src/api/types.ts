@@ -1,4 +1,6 @@
-// Mirrors docs/CONTRACTS.md "Pictures and 3D pipeline" (D-014); change both together.
+// Mirrors docs/CONTRACTS.md "Pictures and 3D pipeline" (D-014) and "Checked pictures and
+// estimated depth" (D-016); change both together. The D-016 fields are optional because a
+// backend still on D-014 code omits them entirely.
 
 export type PictureKind = "diagram" | "drawing" | "chart" | "map";
 export const PICTURE_KINDS: PictureKind[] = ["diagram", "drawing", "chart", "map"];
@@ -13,7 +15,12 @@ export interface Picture {
   make_3d: boolean;
   structures: string[];
   purpose: string;
+  view?: PictureView;
+  // Id of the front picture this one is the side view of; such a picture is never built in 3D.
+  side_of?: string | null;
 }
+
+export type PictureView = "front" | "side";
 
 export interface Plan {
   topic: string;
@@ -21,7 +28,35 @@ export interface Plan {
   pictures: Picture[];
 }
 
-export type PictureState = "queued" | "drawing" | "building_3d" | "done" | "error";
+export type PictureState = "queued" | "drawing" | "checking" | "building_3d" | "done" | "error";
+
+export interface Verdict {
+  ok: boolean;
+  usable: boolean;
+  present: string[];
+  missing: string[];
+  note: string;
+  mock: boolean;
+}
+
+export type LayoutSource = "gemini" | "side_view" | "gemini+side_view";
+
+export interface LayoutPart {
+  name: string;
+  // Back (-1) to front (+1).
+  z: number;
+  depth: number;
+  form: "solid" | "sheet" | "cord";
+  attached_to: string[];
+  source: "gemini" | "side_view";
+}
+
+export interface Layout {
+  source: LayoutSource;
+  estimated: boolean;
+  side_anterior: "left" | "right" | null;
+  parts: LayoutPart[];
+}
 
 export type Vec3 = [number, number, number];
 
@@ -51,7 +86,9 @@ export interface PictureStatus {
   mock: boolean;
   cached: boolean;
   started_at: number | null;
-  timings: { draw_s: number | null; build_s: number | null; total_s: number | null };
+  timings: { draw_s: number | null; check_s?: number | null; build_s: number | null; total_s: number | null };
+  check?: Verdict | null;
+  layout?: Layout | null;
 }
 
 export interface Job {
@@ -69,6 +106,7 @@ export interface Health {
   ok: boolean;
   mock_f13: boolean;
   mock_planner: boolean;
+  mock_layout?: boolean;
 }
 
 export const MAX_REQUEST_CHARS = 400;

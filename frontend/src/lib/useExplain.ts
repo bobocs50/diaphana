@@ -40,7 +40,9 @@ function sameStatus(a: PictureStatus | null, b: PictureStatus): boolean {
     a.started_at === b.started_at &&
     a.mock === b.mock &&
     a.timings?.total_s === b.timings?.total_s &&
-    (a.manifest?.length ?? -1) === (b.manifest?.length ?? -1)
+    (a.manifest?.length ?? -1) === (b.manifest?.length ?? -1) &&
+    JSON.stringify(a.check ?? null) === JSON.stringify(b.check ?? null) &&
+    JSON.stringify(a.layout ?? null) === JSON.stringify(b.layout ?? null)
   );
 }
 
@@ -49,7 +51,7 @@ function placeholder(p: Picture, mock: boolean): PictureStatus {
     id: p.id, kind: p.kind, request: p.request, purpose: p.purpose, make_3d: p.make_3d,
     status: "queued", svg_id: "", svg_url: null, photo_url: null, glb_url: null,
     manifest: null, error: null, mock, cached: false, started_at: null,
-    timings: { draw_s: null, build_s: null, total_s: null },
+    timings: { draw_s: null, check_s: null, build_s: null, total_s: null }, check: null, layout: null,
   };
 }
 

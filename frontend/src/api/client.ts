@@ -13,7 +13,9 @@ export interface Api {
   plan(text: string, language?: string): Promise<Plan>;
   createJob(plan: Plan): Promise<{ job_id: string }>;
   getJob(jobId: string, signal?: AbortSignal): Promise<Job>;
-  model(svgId: string, thickness: number): Promise<ModelResult>;
+  // useLayout null leaves the field out: a D-014 backend forbids unknown fields, and only
+  // a D-016 backend ever hands out a layout to switch on or off.
+  model(svgId: string, thickness: number, useLayout?: boolean | null): Promise<ModelResult>;
 }
 
 // FastAPI puts its reason in `detail`, sometimes as a list of validation errors.
@@ -51,7 +53,8 @@ export const httpApi: Api = {
   plan: (text, language = "en") => call("/api/plan", post({ text, language })),
   createJob: (plan) => call("/api/jobs", post({ plan })),
   getJob: (jobId, signal) => call(`/api/jobs/${encodeURIComponent(jobId)}`, { signal }),
-  model: (svgId, thickness) => call("/api/model", post({ svg_id: svgId, thickness })),
+  model: (svgId, thickness, useLayout) =>
+    call("/api/model", post(useLayout == null ? { svg_id: svgId, thickness } : { svg_id: svgId, thickness, use_layout: useLayout })),
 };
 
 let active: Api = httpApi;
@@ -71,7 +74,7 @@ export const api: Api = {
   plan: (t, l) => active.plan(t, l),
   createJob: (p) => active.createJob(p),
   getJob: (j, s) => active.getJob(j, s),
-  model: (s, t) => active.model(s, t),
+  model: (s, t, u) => active.model(s, t, u),
 };
 
 // Every URL from the API or the query string ends up in an href or a loader; a
