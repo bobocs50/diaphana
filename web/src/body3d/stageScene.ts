@@ -404,6 +404,15 @@ export class StageScene {
     this.applyRegion();
   }
 
+  /** Flies the camera back to the framing of the whole body, whatever the user has turned or zoomed to. */
+  goHome(): void {
+    // Already there and untouched (as on the first load): nothing to undo.
+    if (this.atHome && !this.flight) return;
+    this.swayClock = 0;
+    this.swayAngle = 0;
+    this.fly(this.home, true);
+  }
+
   /** Flies the camera onto one structure. */
   lookAt(picked: Picked): void {
     const mesh = this.pieces[picked.pack].get(picked.id)?.mesh ?? (picked.pack === "body" ? this.bodyParts.get(picked.id)?.mesh : undefined);

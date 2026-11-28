@@ -296,6 +296,7 @@ export function Stage() {
         keep={keep}
         only={alone && picked?.pack === "knee" ? [picked.id] : null}
         look={look ?? autoLook}
+        atHome={phase === "menu"}
         shift={phase === "report" ? -0.1 : 0}
         anchors={anchors}
         onPick={(p) => {
