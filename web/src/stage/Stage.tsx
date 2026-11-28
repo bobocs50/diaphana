@@ -13,6 +13,7 @@ import type { Deck } from "./ReportPhase";
 import { HomeLight } from "./HomeLight";
 import { DragKnee } from "./DragKnee";
 import { LivePhase, type AnimState, type LivePart } from "./LivePhase";
+import { onConsultation } from "../live/sentScan";
 import { loadMriCase, readMri, type MriCase, type MriRead } from "./mri";
 import { INITIAL, reduce, regionOpen } from "./machine";
 import { OpenPhase } from "./OpenPhase";
@@ -247,10 +248,19 @@ export function Stage() {
     });
     return () => ctrl.abort();
   }, [patient.mriBase]);
+  // A knee scan sent in from the home screen becomes this visit's MRI (web/src/live/MriSubmit.tsx, D-027): its
+  // pictures stand on the profile, what its reader found is marked as the MRI's finding, and the profile opens.
+  useEffect(() => onConsultation((scan) => {
+    if (scan.pack !== "knee") return;
+    const found = scan.items.filter((p) => p.rank === 1 || p.flagged);
+    setMri({ title: scan.name, slices: scan.images.map((src) => ({ src, plane: "sagittal" })), report: "", reportNote: "", credit: "", licence: "", licenceUrl: "", sample: false, readerSample: "sent" });
+    setMriRead({ region: "left-knee", findings: found.map((p) => ({ id: p.id, pack: "knee" as const, label: p.label, kind: p.rank === 1 ? ("damaged" as const) : ("important" as const), note: p.note })), context: scan.context, source: "gemini" });
+    dispatch({ type: "menu.take", row: "demo" });
+  }), []);
   // The scan is read in the background as soon as it is there: no button. By the time the visit starts the
   // 3D already knows what the report names.
   useEffect(() => {
-    if (!mri || spineDemo) return;
+    if (!mri || spineDemo || mri.readerSample === "sent") return; // a sent-in scan was read already, by its reader
     const ctrl = new AbortController();
     void readMri(mri, patient.side, patient.region === "knee", ctrl.signal)
       .then((r) => {
