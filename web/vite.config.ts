@@ -1,8 +1,12 @@
-import { defineConfig } from 'vite'
+import { configDefaults, defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 
 export default defineConfig({
   plugins: [react()],
+  // The .test.mjs files in src/body3d are the F13-to-3D lane's node scripts (run with `node`), not vitest suites.
+  test: {
+    exclude: [...configDefaults.exclude, 'src/**/*.test.mjs'],
+  },
   // One copy of three, or a second import path builds a second renderer that cannot share scenes.
   resolve: {
     dedupe: ['three'],

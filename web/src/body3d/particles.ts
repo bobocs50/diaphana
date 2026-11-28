@@ -1,6 +1,5 @@
-// The numbers behind the particle body, kept apart from three.js so they can be tested: where each point
-// starts, when it leaves, and where the knee rings sit (docs/FRONTEND.md 6.2, frontend_references/17-19).
-import type { Knee, LegSection } from "./bodyPack";
+// The numbers behind the particle intro, kept apart from three.js so they can be tested: where each point
+// starts and when it leaves (docs/FRONTEND.md 6.2, frontend_references/17-19).
 
 /** Whole assemble in seconds (1.4-2.0), of which the first third is the points leaving one after another (0-0.6 s). */
 export const ASSEMBLE_SECONDS = 1.8;
@@ -60,65 +59,6 @@ export function bodyFlight(points: Float32Array, column: Column, rand: () => num
     seed[i] = rand();
   }
   return { from, delay, seed };
-}
-
-/** The leg's outline at a height, read between the pack's sections; outside them the nearest one holds. */
-export function sectionAt(sections: readonly LegSection[], y: number): LegSection {
-  if (sections.length === 0) throw new Error("body pack: no leg sections");
-  if (y <= sections[0].y) return { ...sections[0], y };
-  for (let k = 1; k < sections.length; k++) {
-    const a = sections[k - 1], b = sections[k];
-    if (y > b.y) continue;
-    const f = (y - a.y) / (b.y - a.y);
-    const mix = (p: number, q: number) => p + (q - p) * f;
-    return { y, cx: mix(a.cx, b.cx), cz: mix(a.cz, b.cz), rx: mix(a.rx, b.rx), rz: mix(a.rz, b.rz) };
-  }
-  return { ...sections[sections.length - 1], y };
-}
-
-/** Metres between two rings. The heights are layout only: a ring marks a topic, not a place in the knee. */
-export const RING_SPACING = 0.055;
-
-/** One ring per topic, stacked around the knee, the first topic on top. */
-export function ringLayout(knee: Knee, count: number, spacing = RING_SPACING): LegSection[] {
-  return Array.from({ length: count }, (_, k) => sectionAt(knee.sections, knee.centre[1] + ((count - 1) / 2 - k) * spacing));
-}
-
-export interface RingBuffers extends FlightBuffers {
-  /** Ring centre at the point's own height; the shader adds the orbit. */
-  centre: Float32Array;
-  /** x radius, z radius, start angle, radians per second. */
-  orbit: Float32Array;
-  /** Which ring the point belongs to. */
-  index: Float32Array;
-}
-
-/** The rings float just outside the skin, as loose bands (frontend_references/16). */
-const RING_CLEARANCE = 1.16;
-const RING_SPEED = 0.22;
-
-export function ringFlight(rings: readonly LegSection[], perRing: number, rand: () => number): RingBuffers {
-  const n = rings.length * perRing;
-  const out: RingBuffers = {
-    centre: new Float32Array(n * 3), orbit: new Float32Array(n * 4), index: new Float32Array(n),
-    from: new Float32Array(n * 3), delay: new Float32Array(n), seed: new Float32Array(n),
-  };
-  rings.forEach((ring, r) => {
-    for (let k = 0; k < perRing; k++) {
-      const i = r * perRing + k;
-      const y = ring.y + gauss(rand) * 0.005;
-      const loose = RING_CLEARANCE * (1 + gauss(rand) * 0.07);
-      out.centre.set([ring.cx, y, ring.cz], i * 3);
-      // Neighbouring rings turn opposite ways, so the stack reads as separate bands.
-      out.orbit.set([ring.rx * loose, ring.rz * loose, rand() * Math.PI * 2, r % 2 === 0 ? RING_SPEED : -RING_SPEED], i * 4);
-      out.index[i] = r;
-      // Sideways scatter at its own height: the bands are in place before the body is (frontend_references/18).
-      out.from.set([ring.cx + (rand() - 0.5) * 0.9, y + gauss(rand) * 0.02, ring.cz + gauss(rand) * 0.12], i * 3);
-      out.delay[i] = rand();
-      out.seed[i] = rand();
-    }
-  });
-  return out;
 }
 
 export interface DustBuffers { at: Float32Array; seed: Float32Array }

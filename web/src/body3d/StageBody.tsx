@@ -1,22 +1,36 @@
-// The particle human as one React component: tell it whether the body is formed, which rings to show and
-// which one to light; it loads the body pack and runs the scene (docs/FRONTEND.md 6.2).
-import { useEffect, useRef, useState } from "react";
+// The body as one React component: it loads the particle pack and the atlas packs and runs the scene.
+// Tell it whether the body is up, which region to open, what is marked; it reports taps and hovers.
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useReducedMotion } from "motion/react";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { ATLAS, partOf, type PackId, type Part, type Region } from "./atlas";
 import { loadBodyPack } from "./bodyPack";
-import { StageScene, type RingSpec } from "./stageScene";
+import { StageScene, type MarkKind, type Picked } from "./stageScene";
 import styles from "./StageBody.module.css";
 
-export type { RingSpec };
+export type { MarkKind, Part, Picked, Region };
+
+/** Something that follows a structure on screen: a label. */
+export interface Anchor extends Picked { key: string; content: ReactNode }
 
 export interface StageBodyProps {
   /** true assembles the body, false dissolves it. */
   formed: boolean;
-  /** One ring around the knee per entry, the first on top. */
-  rings: readonly RingSpec[];
-  /** The ring to light; the others dim. */
-  focus?: string | null;
-  /** The anatomy credit, once the pack is in: the caller shows it (R5). */
-  onCredit?: (source: string) => void;
+  /** The region to fly into and show in detail; null is the whole body. */
+  region?: Region | null;
+  /** The doctor's marks on the detailed pack: mesh name -> kind. */
+  marks?: Readonly<Record<string, MarkKind>>;
+  /** Groups of the detailed pack to leave out. */
+  hiddenGroups?: readonly string[];
+  /** Show only these structures of the detailed pack. */
+  only?: readonly string[] | null;
+  /** A structure to fly the camera onto. */
+  look?: Picked | null;
+  /** Share of the width the picture moves right, to make room for a panel. */
+  shift?: number;
+  anchors?: readonly Anchor[];
+  onPick?: (part: Part | null) => void;
+  onHover?: (part: Part | null) => void;
   className?: string;
 }
 
@@ -31,56 +45,83 @@ function hasWebGL(): boolean {
 
 declare global {
   interface Window {
-    /** Read by the frame-rate check in the browser; not an API for the app. */
+    /** Read by the browser checks (frame rate, camera); not an API for the app. */
     __stageScene?: StageScene;
   }
 }
 
-export function StageBody({ formed, rings, focus = null, onCredit, className }: StageBodyProps) {
+const GROUPS: Record<PackId, Map<string, string>> = {
+  body: new Map(ATLAS.body.map((p) => [p.id, p.group])),
+  knee: new Map(ATLAS.knee.map((p) => [p.id, p.group])),
+};
+
+export function StageBody({ formed, region = null, marks, hiddenGroups, only = null, look = null, shift = 0, anchors, onPick, onHover, className }: StageBodyProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const anchorsRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<StageScene | null>(null);
-  const creditRef = useRef(onCredit);
+  const pickRef = useRef(onPick);
+  const hoverRef = useRef(onHover);
   useEffect(() => {
-    creditRef.current = onCredit;
+    pickRef.current = onPick;
+    hoverRef.current = onHover;
   });
   const reduced = useReducedMotion() ?? false;
   const [webgl] = useState(hasWebGL);
   const [ready, setReady] = useState(false);
+  const [solid, setSolid] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!webgl || !hostRef.current || !canvasRef.current) return;
+    const host = hostRef.current;
+    if (!webgl || !host || !canvasRef.current) return;
     const ctrl = new AbortController();
-    const scene = new StageScene(canvasRef.current, hostRef.current, window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    const scene = new StageScene(canvasRef.current, host, window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     sceneRef.current = scene;
     window.__stageScene = scene;
+    // The mark colours live in the CSS tokens, so a new palette drops in without touching the scene.
+    const css = getComputedStyle(host);
+    scene.setColors(css.getPropertyValue("--mark-damaged").trim(), css.getPropertyValue("--mark-important").trim(), css.getPropertyValue("--accent").trim());
+    scene.onPick = (p) => pickRef.current?.(p ? partOf(p.pack, p.id) : null);
+    scene.onHover = (p) => hoverRef.current?.(p ? partOf(p.pack, p.id) : null);
+    // Anchors move every frame, so they are placed straight on the DOM instead of through React state.
+    scene.onFrame = () => {
+      const box = anchorsRef.current;
+      if (!box) return;
+      for (const el of Array.from(box.children) as HTMLElement[]) {
+        const at = scene.project({ pack: el.dataset.pack as PackId, id: el.dataset.id ?? "" });
+        el.style.visibility = at ? "visible" : "hidden";
+        if (at) el.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
+      }
+    };
+    const fail = (what: string) => () => {
+      if (!ctrl.signal.aborted) setError(what);
+    };
+    // The small particle pack first, so the intro starts at once; the anatomy follows while it plays.
     loadBodyPack(`${import.meta.env.BASE_URL}atlas/`, ctrl.signal)
       .then((pack) => {
         scene.setPack(pack);
         setReady(true);
-        creditRef.current?.(pack.source);
       })
-      .catch((e: unknown) => {
-        if (!ctrl.signal.aborted) setError(e instanceof Error ? e.message : String(e));
-      });
+      .catch(fail("the body points did not load"));
+    const loader = new GLTFLoader();
+    for (const pack of ["body", "knee"] as const) {
+      loader.load(pack === "body" ? ATLAS.bodyUrl : ATLAS.kneeUrl, (gltf) => {
+        if (ctrl.signal.aborted) return;
+        scene.setAtlas(pack, gltf.scene, GROUPS[pack]);
+        setSolid((n) => n + 1);
+      }, undefined, fail(`the ${pack} model did not load`));
+    }
     return () => {
       ctrl.abort();
       scene.dispose();
       sceneRef.current = null;
       if (window.__stageScene === scene) delete window.__stageScene;
       setReady(false);
+      setSolid(0);
     };
   }, [webgl]);
 
-  // Keyed on content: a caller that builds a fresh array each render must not rebuild the rings.
-  const ringKey = JSON.stringify(rings);
-  useEffect(() => {
-    sceneRef.current?.setRings(JSON.parse(ringKey) as RingSpec[]);
-  }, [ringKey, ready]);
-  useEffect(() => {
-    sceneRef.current?.setFocus(focus);
-  }, [focus, ringKey, ready]);
   useEffect(() => {
     sceneRef.current?.setReducedMotion(reduced);
   }, [reduced, ready]);
@@ -88,12 +129,39 @@ export function StageBody({ formed, rings, focus = null, onCredit, className }: 
   useEffect(() => {
     if (ready) sceneRef.current?.setFormed(formed);
   }, [formed, ready]);
+  // Keyed on content: a caller that builds fresh objects each render must not restart a flight.
+  const regionKey = JSON.stringify(region);
+  useEffect(() => {
+    sceneRef.current?.setRegion(JSON.parse(regionKey) as Region | null);
+  }, [regionKey, solid]);
+  const markKey = JSON.stringify(marks ?? {});
+  useEffect(() => {
+    sceneRef.current?.setMarks(new Map(Object.entries(JSON.parse(markKey) as Record<string, MarkKind>)));
+  }, [markKey, solid]);
+  const shownKey = JSON.stringify([hiddenGroups ?? [], only]);
+  useEffect(() => {
+    const [hidden, alone] = JSON.parse(shownKey) as [string[], string[] | null];
+    sceneRef.current?.setShown(hidden, alone);
+  }, [shownKey, solid]);
+  const lookKey = JSON.stringify(look);
+  useEffect(() => {
+    const at = JSON.parse(lookKey) as Picked | null;
+    if (at) sceneRef.current?.lookAt(at);
+  }, [lookKey, solid]);
+  useEffect(() => {
+    sceneRef.current?.setShift(shift);
+  }, [shift, ready]);
 
   const cls = [styles.host, className].filter(Boolean).join(" ");
   if (!webgl) return <div className={cls}><p className={styles.note}>This browser cannot show the 3D body.</p></div>;
   return (
     <div ref={hostRef} className={cls}>
-      <canvas ref={canvasRef} className={styles.canvas} aria-label="A human body drawn in particles, with a ring around the left knee for each topic." role="img" />
+      <canvas ref={canvasRef} className={styles.canvas} aria-label="The human body in 3D. Drag to turn it, pinch or scroll to zoom, tap a structure to see its name." role="img" />
+      <div ref={anchorsRef} className={styles.anchors}>
+        {anchors?.map((a) => (
+          <div key={a.key} data-pack={a.pack} data-id={a.id} className={styles.anchor}>{a.content}</div>
+        ))}
+      </div>
       {error && <p className={styles.note}>The 3D body did not load ({error}).</p>}
     </div>
   );

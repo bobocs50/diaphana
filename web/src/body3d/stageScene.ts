@@ -1,22 +1,28 @@
-// The particle human of the stage (docs/FRONTEND.md 6.2): one THREE.Points whose points fly in from a tall
-// column and settle on the skin (frontend_references/17-19), status-coloured rings around the knee, and a
-// faint dust behind. One shader runs assemble, dissolve (the same move backwards) and morph (a new target).
+// The body of the stage. It opens as particles that fly in from a tall column and settle on the skin
+// (frontend_references/17-19), then turns into the solid atlas body, which stays for the rest of the visit:
+// it can be turned, zoomed and tapped. On a region the camera flies in, the body steps back, the detailed
+// pack of that region takes its place and the marked structures glow. The fly-in and its opacity rules are
+// the ones of web/src/body3d/focus.js (F13-to-3D lane), moved into the stage's own scene.
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, Color, Group, NormalBlending,
-  PerspectiveCamera, Points, Scene, ShaderMaterial, Vector3, WebGLRenderer,
+  AdditiveBlending, Box3, BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, HemisphereLight,
+  Mesh, MeshStandardMaterial, PerspectiveCamera, Points, Raycaster, Scene, ShaderMaterial, Vector2, Vector3,
+  WebGLRenderer, type Object3D,
 } from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import type { PackId, Region } from "./atlas";
 import type { BodyPack } from "./bodyPack";
-import {
-  ASSEMBLE_SECONDS, DELAY_SHARE, bodyFlight, columnOf, dust, mulberry32, ringFlight, ringLayout, type Column,
-} from "./particles";
+import { ASSEMBLE_SECONDS, DELAY_SHARE, bodyFlight, columnOf, dust, mulberry32, type Column } from "./particles";
 
-export interface RingSpec { id: string; color: string }
+/** How the doctor marked a structure: the problem itself, or a part worth pointing at (docs/CONTRACTS.md). */
+export type MarkKind = "damaged" | "important";
+export interface Picked { pack: PackId; id: string }
 
 const FOV = 30;
 const SEED = 20261128;
-const RING_POINTS = 300;
 const DUST_POINTS = 520;
 const FADE_SECONDS = 0.32; // reduced motion: a fade the length of a UI entrance, no flight
+const SOLID_SECONDS = 1.1; // particles hand over to the solid body
+const FLIGHT_SECONDS = 1.4; // camera moves take 900-1800 ms (docs/FRONTEND.md 4)
 const BODY_TINT = new Color("#e6e0ff"); // white with a lilac tint
 
 // 3D simplex noise by Ian McEwan and Stefan Gustavson (Ashima Arts, MIT licence), github.com/ashima/webgl-noise (R5).
@@ -71,12 +77,6 @@ ${SNOISE}
 attribute vec3 aFrom;
 attribute float aDelay;
 attribute float aSeed;
-#ifdef RING
-attribute vec4 aOrbit;
-attribute float aIndex;
-attribute vec3 aColor;
-uniform float uFocus;
-#endif
 uniform float uProgress;
 uniform float uTime;
 uniform float uSize;
@@ -90,35 +90,17 @@ varying float vAlpha;
 float enter(float x) { float t = clamp(x, 0.0, 1.0); return 1.0 - pow(1.0 - t, 5.0); }
 void main() {
   vec3 to = position;
-  vec3 color = uColor;
   float alpha = uOpacity;
   float size = uSize * mix(0.75, 1.25, aSeed);
 #ifdef DUST
-  float e = 1.0;
   vec3 p = to + 0.04 * vec3(snoise(to * 0.7 + uTime * 0.03), snoise(to * 0.7 + 31.0 + uTime * 0.03), 0.0) * uDrift;
   alpha *= mix(0.35, 1.0, aSeed);
 #else
-  #ifdef RING
-  float turn = aOrbit.z + uTime * aOrbit.w;
-  to += vec3(aOrbit.x * cos(turn), 0.0, aOrbit.y * sin(turn));
-  // The bands find their height first and close in afterwards (frontend_references/18).
-  float e = enter((uProgress - 0.3 - aDelay * 0.15) / 0.55);
-  float lift = enter(uProgress / 0.4);
-  vec3 p = vec3(mix(aFrom.x, to.x, e), mix(aFrom.y, to.y, lift), mix(aFrom.z, to.z, e));
-  alpha *= smoothstep(0.0, 0.25, uProgress) * (0.86 + 0.14 * sin(uTime * 1.7 + aIndex * 2.1 + aSeed * 6.283));
-  color = aColor;
-  if (uFocus >= 0.0) {
-    float mine = 1.0 - step(0.5, abs(aIndex - uFocus));
-    alpha *= mix(0.28, 1.0, mine);
-    size *= mix(1.0, 1.3, mine);
-  }
-  #else
   float local = (uProgress - aDelay * ${DELAY_SHARE.toFixed(6)}) / ${(1 - DELAY_SHARE).toFixed(6)};
   float e = enter(local);
   vec3 p = mix(aFrom, to, e);
   // Nothing shows before a point leaves: frame one of the assemble is empty.
   alpha *= smoothstep(0.0, 0.18, local);
-  #endif
   // A slow idle drift of +-0.003 m; in flight the same noise loosens the cloud.
   vec3 q = to * 7.0 + uTime * 0.11;
   float sway = 0.003 + 0.05 * 4.0 * e * (1.0 - e);
@@ -129,8 +111,8 @@ void main() {
   float depth = -mv.z;
   // Alpha by depth: the side facing the camera is brighter than the far side.
   alpha *= mix(1.0, 0.42, smoothstep(-0.12, 0.16, depth - uRefDepth));
-  gl_PointSize = size * clamp(uRefDepth / depth, 0.6, 4.0);
-  vColor = color;
+  gl_PointSize = size * clamp(uRefDepth / depth, 0.6, 2.4);
+  vColor = uColor;
   vAlpha = alpha;
 }`;
 
@@ -144,70 +126,107 @@ void main() {
   gl_FragColor = vec4(vColor, vAlpha * pow(1.0 - d, uSoft));
 }`;
 
-type Variant = "body" | "ring" | "dust";
-
-function material(variant: Variant, uniforms: { size: number; opacity: number; soft: number; color?: Color }, additive: boolean): ShaderMaterial {
+function pointsMaterial(dustLayer: boolean, u: { size: number; opacity: number; soft: number; color?: Color }): ShaderMaterial {
   return new ShaderMaterial({
     vertexShader: VERT,
     fragmentShader: FRAG,
-    defines: variant === "ring" ? { RING: 1 } : variant === "dust" ? { DUST: 1 } : {},
+    defines: dustLayer ? { DUST: 1 } : {},
     uniforms: {
-      uProgress: { value: 0 }, uTime: { value: 0 }, uDrift: { value: 1 }, uRefDepth: { value: 5 }, uFocus: { value: -1 },
-      uSize: { value: uniforms.size }, uOpacity: { value: uniforms.opacity }, uSoft: { value: uniforms.soft },
-      uColor: { value: uniforms.color ?? new Color("#ffffff") },
+      uProgress: { value: 0 }, uTime: { value: 0 }, uDrift: { value: 1 }, uRefDepth: { value: 5 },
+      uSize: { value: u.size }, uOpacity: { value: u.opacity }, uSoft: { value: u.soft },
+      uColor: { value: u.color ?? new Color("#ffffff") },
     },
     transparent: true,
     depthTest: false,
     depthWrite: false,
     // Additive light on the violet field. The points must add to the canvas alpha as well: colour without
     // alpha is not a valid premultiplied pixel, and some compositors (an embedded browser pane, a canvas
-    // read back as an image) drop it, which left only the ring area of the body visible.
-    blending: additive ? AdditiveBlending : NormalBlending,
+    // read back as an image) drop it, which left only part of the body visible.
+    blending: AdditiveBlending,
   });
 }
 
-interface Layer { points: Points; material: ShaderMaterial; size: number; opacity: number }
+interface Layer { points: Points; material: ShaderMaterial; size: number; opacity: number; dust: boolean }
+interface Pose { at: Vector3; look: Vector3 }
+/** One mesh of a pack with what it looks like at rest. */
+interface Piece { mesh: Mesh; material: MeshStandardMaterial; base: number; baseColor: Color; group: string; want: number }
 
 export class StageScene {
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
-  private readonly camera = new PerspectiveCamera(FOV, 1, 0.05, 50);
-  private readonly group = new Group();
+  private readonly camera = new PerspectiveCamera(FOV, 1, 0.01, 60);
+  private readonly controls: OrbitControls;
   private readonly observer: ResizeObserver;
   private readonly layers: Layer[] = [];
-  private ringLayers: Layer[] = [];
-  private pack: BodyPack | null = null;
+  private readonly pieces: Record<PackId, Map<string, Piece>> = { body: new Map(), knee: new Map() };
+  private roots: Partial<Record<PackId, Object3D>> = {};
   private column: Column | null = null;
-  private rings: RingSpec[] = [];
-  private focus: string | null = null;
+  private region: Region | null = null;
+  private marks = new Map<string, MarkKind>();
+  private hiddenGroups = new Set<string>();
+  private only: Set<string> | null = null;
+  private hover: Picked | null = null;
+  private colors: Record<MarkKind | "hover", Color> = { damaged: new Color("#e23d2d"), important: new Color("#3b5bdb"), hover: new Color("#c9d2ff") };
   private formed = false;
   private progress = 0;
   private opacity = 1;
+  private solid = 0;
+  private home: Pose = { at: new Vector3(0, 0.86, 5), look: new Vector3(0, 0.86, 0) };
+  private flight: { from: Pose; to: Pose; t: number } | null = null;
+  private atHome = true;
   private reduced: boolean;
   private time = 0;
   private last = 0;
   private raf = 0;
   private disposed = false;
   private refDepth = 5;
+  private shift = 0;
+  private shiftGoal = 0;
+  private down: { x: number; y: number; at: number } | null = null;
+  private lastHover = 0;
+  /** Called after every frame, so labels can follow their structures without going through React state. */
+  onFrame: (() => void) | null = null;
+  /** A tap on a structure, or on nothing. */
+  onPick: ((picked: Picked | null) => void) | null = null;
+  /** The structure under the pointer, or none. */
+  onHover: ((picked: Picked | null) => void) | null = null;
   /** Frames drawn, so a page can measure the frame rate. */
   frames = 0;
 
-  constructor(canvas: HTMLCanvasElement, private readonly host: HTMLElement, reducedMotion: boolean) {
+  constructor(private readonly canvas: HTMLCanvasElement, private readonly host: HTMLElement, reducedMotion: boolean) {
     this.reduced = reducedMotion;
-    this.renderer = new WebGLRenderer({ canvas, antialias: false, alpha: true, powerPreference: "high-performance" });
+    this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
     this.renderer.setClearColor(0x000000, 0);
-    this.scene.add(this.group);
+    this.scene.add(new HemisphereLight(0xffffff, 0x6a5fc8, 1.6));
+    const sun = new DirectionalLight(0xffffff, 1.4);
+    sun.position.set(1.5, 3, 2.5);
+    this.scene.add(sun);
+    this.controls = new OrbitControls(this.camera, canvas);
+    this.controls.enablePan = false;
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.08;
+    this.controls.minDistance = 0.12;
+    this.controls.maxDistance = 9;
+    // The body can be turned from the first frame, the particle intro included.
+    this.controls.addEventListener("start", () => { this.flight = null; this.atHome = false; });
+    canvas.addEventListener("pointerdown", this.onDown);
+    canvas.addEventListener("pointerup", this.onUp);
+    canvas.addEventListener("pointermove", this.onMove);
+    canvas.addEventListener("pointerleave", this.onLeave);
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(host);
     this.resize();
     this.raf = requestAnimationFrame(this.tick);
   }
 
-  /** 0 empty, 1 formed: where the assemble is right now. */
+  /** 0 empty, 1 formed: where the particle assemble is right now. */
   get assembled(): number { return this.reduced ? (this.formed ? this.opacity : 0) : this.progress; }
+  /** 0 particles, 1 the solid atlas body. */
+  get solidity(): number { return this.solid; }
+  /** Where the camera is and what it looks at, for checks. */
+  get pose(): { at: number[]; look: number[] } { return { at: this.camera.position.toArray(), look: this.controls.target.toArray() }; }
 
   setPack(pack: BodyPack): void {
-    this.pack = pack;
     this.column = columnOf(pack.points);
     const rand = mulberry32(SEED);
     const flight = bodyFlight(pack.points, this.column, rand);
@@ -222,28 +241,94 @@ export class StageScene {
     far.setAttribute("aFrom", new BufferAttribute(specks.at, 3));
     far.setAttribute("aDelay", new BufferAttribute(new Float32Array(DUST_POINTS), 1));
     far.setAttribute("aSeed", new BufferAttribute(specks.seed, 1));
-    this.addLayer(far, "dust", { size: 2.2, opacity: 0.3, soft: 1.2 }, true, this.layers);
-    this.addLayer(body, "body", { size: 1.7, opacity: 0.5, soft: 0.9, color: BODY_TINT }, true, this.layers);
-    this.buildRings();
+    this.addLayer(far, true, { size: 2.2, opacity: 0.3, soft: 1.2 });
+    this.addLayer(body, false, { size: 1.7, opacity: 0.6, soft: 0.9, color: BODY_TINT });
     this.resize();
   }
 
-  /** One ring per entry, the first on top; call again when a status colour changes. */
-  setRings(rings: readonly RingSpec[]): void {
-    this.rings = rings.map((r) => ({ ...r }));
-    if (this.pack) this.buildRings();
-  }
-
-  /** Lights one ring and dims the others; null lights them all. */
-  setFocus(id: string | null): void {
-    this.focus = id;
-    const at = id === null ? -1 : this.rings.findIndex((r) => r.id === id);
-    for (const l of this.ringLayers) l.material.uniforms.uFocus.value = at;
+  /** A pack of named meshes: "body" is the whole person, "knee" the detailed region. `groups` maps mesh name to its group. */
+  setAtlas(pack: PackId, root: Object3D, groups: ReadonlyMap<string, string>): void {
+    this.roots[pack] = root;
+    root.traverse((o) => {
+      const mesh = o as Mesh;
+      if (!mesh.isMesh) return;
+      const material = (mesh.material as MeshStandardMaterial).clone();
+      mesh.material = material;
+      const base = material.opacity;
+      material.transparent = true;
+      material.side = DoubleSide;
+      material.opacity = 0;
+      mesh.visible = false;
+      this.pieces[pack].set(mesh.name, { mesh, material, base, baseColor: material.color.clone(), group: groups.get(mesh.name) ?? "", want: 0 });
+    });
+    this.scene.add(root);
+    this.applyRegion();
   }
 
   /** true plays the assemble, false the same move backwards. */
   setFormed(formed: boolean): void {
     this.formed = formed;
+  }
+
+  /** A region flies the camera in and swaps its part of the body for the detailed pack; null is the whole body. */
+  setRegion(region: Region | null): void {
+    const changed = JSON.stringify(region) !== JSON.stringify(this.region);
+    this.region = region;
+    this.applyRegion();
+    if (!changed) return;
+    if (!region) return this.fly(this.home, true);
+    const look = new Vector3().fromArray(region.focus);
+    // From the front and a little to the outer side of the leg, as focus.js does.
+    const dir = new Vector3(Math.sign(region.focus[0]) * 0.35, 0.15, 1).normalize();
+    this.fly({ at: look.clone().add(dir.multiplyScalar(region.radius * 3.4)), look }, false);
+  }
+
+  /** The doctor's marks on the detailed pack, by mesh name. */
+  setMarks(marks: ReadonlyMap<string, MarkKind>): void {
+    this.marks = new Map(marks);
+    this.applyRegion();
+  }
+
+  /** Groups of the detailed pack to leave out ("muscle", "vessel"...), and optionally the only structures to show. */
+  setShown(hiddenGroups: readonly string[], only: readonly string[] | null): void {
+    this.hiddenGroups = new Set(hiddenGroups);
+    this.only = only ? new Set(only) : null;
+    this.applyRegion();
+  }
+
+  /** Mark colours, read from the page's tokens so a new palette needs no change here. */
+  setColors(damaged: string, important: string, hover: string): void {
+    if (damaged) this.colors.damaged.set(damaged);
+    if (important) this.colors.important.set(important);
+    if (hover) this.colors.hover.set(hover);
+    this.applyRegion();
+  }
+
+  /** Flies the camera onto one structure. */
+  lookAt(picked: Picked): void {
+    const piece = this.pieces[picked.pack].get(picked.id);
+    if (!piece) return;
+    const box = new Box3().setFromObject(piece.mesh);
+    const look = box.getCenter(new Vector3());
+    const size = box.getSize(new Vector3());
+    const tan = Math.tan((FOV * Math.PI) / 360);
+    const depth = Math.max(size.y / 0.5 / (2 * tan), size.x / 0.5 / (2 * tan * this.camera.aspect), 0.14);
+    const from = this.camera.position.clone().sub(this.controls.target).normalize();
+    this.fly({ at: look.clone().add(from.multiplyScalar(depth)), look }, false);
+  }
+
+  /** Moves the picture sideways by a share of the canvas width, so a panel can stand beside the body. */
+  setShift(share: number): void {
+    this.shiftGoal = share;
+  }
+
+  /** Where a structure is on the canvas in CSS pixels, or null while it is not shown. */
+  project(picked: Picked): { x: number; y: number } | null {
+    const piece = this.pieces[picked.pack].get(picked.id);
+    if (!piece || piece.material.opacity < 0.5) return null;
+    const p = new Box3().setFromObject(piece.mesh).getCenter(new Vector3()).project(this.camera);
+    if (p.z > 1) return null;
+    return { x: (p.x * 0.5 + 0.5) * this.host.clientWidth, y: (-p.y * 0.5 + 0.5) * this.host.clientHeight };
   }
 
   setReducedMotion(reduced: boolean): void {
@@ -254,63 +339,127 @@ export class StageScene {
     this.opacity = reduced ? (this.formed ? 1 : 0) : 1;
   }
 
-  /** Morph: the same points fly from where they are to another shape of the same size. */
-  morphTo(points: Float32Array): void {
-    const body = this.layers.find((l) => !l.material.defines.DUST)?.points.geometry;
-    if (!body || points.length !== body.getAttribute("position").array.length) throw new Error("morphTo: the new shape needs the same number of points");
-    body.setAttribute("aFrom", new BufferAttribute(new Float32Array(body.getAttribute("position").array), 3));
-    body.setAttribute("position", new BufferAttribute(points, 3));
-    this.progress = 0;
-    this.formed = true;
-  }
-
   dispose(): void {
     this.disposed = true;
     cancelAnimationFrame(this.raf);
     this.observer.disconnect();
-    for (const l of [...this.layers, ...this.ringLayers]) {
+    this.canvas.removeEventListener("pointerdown", this.onDown);
+    this.canvas.removeEventListener("pointerup", this.onUp);
+    this.canvas.removeEventListener("pointermove", this.onMove);
+    this.canvas.removeEventListener("pointerleave", this.onLeave);
+    this.controls.dispose();
+    for (const l of this.layers) {
       l.points.geometry.dispose();
       l.material.dispose();
+    }
+    for (const pack of Object.values(this.pieces)) for (const p of pack.values()) {
+      p.mesh.geometry.dispose();
+      p.material.dispose();
     }
     this.renderer.dispose();
   }
 
-  private addLayer(geometry: BufferGeometry, variant: Variant, u: { size: number; opacity: number; soft: number; color?: Color }, additive: boolean, into: Layer[]): void {
-    const mat = material(variant, u, additive);
+  private addLayer(geometry: BufferGeometry, dustLayer: boolean, u: { size: number; opacity: number; soft: number; color?: Color }): void {
+    const mat = pointsMaterial(dustLayer, u);
     const points = new Points(geometry, mat);
     points.frustumCulled = false; // the points move in the shader, so the box three computes is not where they are
-    this.group.add(points);
-    into.push({ points, material: mat, size: u.size, opacity: u.opacity });
+    points.renderOrder = dustLayer ? -1 : 3;
+    this.scene.add(points);
+    this.layers.push({ points, material: mat, size: u.size, opacity: u.opacity, dust: dustLayer });
   }
 
-  private buildRings(): void {
-    for (const l of this.ringLayers) {
-      this.group.remove(l.points);
-      l.material.dispose();
+  // What every piece should look like for the region, the marks and the toggles. Opacity rules from focus.js:
+  // see into the joint when the problem is inside it; muscles, fat, vessels and nerves stay a hint.
+  private applyRegion(): void {
+    const region = this.region;
+    const knee = this.roots.knee;
+    if (knee && region) {
+      knee.position.fromArray(region.position);
+      knee.scale.fromArray(region.scale);
     }
-    this.ringLayers[0]?.points.geometry.dispose();
-    this.ringLayers = [];
-    if (!this.pack || !this.column || this.rings.length === 0) return;
-    const flight = ringFlight(ringLayout(this.pack.knee, this.rings.length), RING_POINTS, mulberry32(SEED + 1));
-    const colors = new Float32Array(this.rings.length * RING_POINTS * 3);
-    this.rings.forEach((ring, r) => {
-      const c = new Color(ring.color);
-      for (let k = 0; k < RING_POINTS; k++) colors.set([c.r, c.g, c.b], (r * RING_POINTS + k) * 3);
-    });
-    const geo = new BufferGeometry();
-    geo.setAttribute("position", new BufferAttribute(flight.centre, 3));
-    geo.setAttribute("aFrom", new BufferAttribute(flight.from, 3));
-    geo.setAttribute("aDelay", new BufferAttribute(flight.delay, 1));
-    geo.setAttribute("aSeed", new BufferAttribute(flight.seed, 1));
-    geo.setAttribute("aOrbit", new BufferAttribute(flight.orbit, 4));
-    geo.setAttribute("aIndex", new BufferAttribute(flight.index, 1));
-    geo.setAttribute("aColor", new BufferAttribute(colors, 3));
-    // Status colours would wash out to white if added to the violet, so the rings blend normally: a wide
-    // soft halo for the glow, then the crisp points on top.
-    this.addLayer(geo, "ring", { size: 7, opacity: 0.07, soft: 1.6 }, false, this.ringLayers);
-    this.addLayer(geo, "ring", { size: 2.1, opacity: 0.95, soft: 0.5 }, false, this.ringLayers);
-    this.setFocus(this.focus);
-    this.resize();
+    const inner = [...this.marks.keys()].some((id) => /cruciate|menisc|cartilage/.test(id));
+    for (const [id, p] of this.pieces.knee) {
+      const mark = this.marks.get(id);
+      let want = p.base;
+      if (!region) want = 0;
+      else if (this.only) want = this.only.has(id) ? 1 : 0.03;
+      else if (mark) want = 1;
+      else if (this.hiddenGroups.has(p.group)) want = 0;
+      else if (p.group === "bone") want = inner ? 0.28 : 0.9;
+      else if (p.group === "cartilage") want = inner ? 0.45 : 0.9;
+      // Beyond focus.js: the bands and tendons in front would hide a problem inside the joint, so they thin out too.
+      else if (inner && (p.group === "ligament" || p.group === "tendon")) want = 0.2;
+      else if (inner && p.group === "meniscus") want = 0.55;
+      else if (p.group === "muscle" || p.group === "fat") want = 0.05;
+      else if (p.group === "vessel" || p.group === "nerve") want = 0.12;
+      p.want = want;
+      p.material.color.copy(mark ? this.colors[mark] : p.baseColor);
+      p.material.emissive.copy(mark ? this.colors[mark] : new Color(0));
+    }
+    const replaced = new Set(region?.bodyParts ?? []);
+    for (const [id, p] of this.pieces.body) {
+      // The rest of the body steps back; the bones the detailed pack replaces disappear.
+      p.want = !region ? p.base : replaced.has(id) ? 0 : Math.min(p.base, p.base > 0.5 ? 0.07 : 0.03);
+    }
+  }
+
+  private fly(to: Pose, home: boolean): void {
+    this.atHome = home;
+    if (this.reduced) {
+      this.flight = null;
+      this.place(to);
+      return;
+    }
+    this.flight = { from: { at: this.camera.position.clone(), look: this.controls.target.clone() }, to, t: 0 };
+  }
+
+  private pickAt(e: PointerEvent): Picked | null {
+    if (this.solid < 0.9) return null;
+    const r = this.canvas.getBoundingClientRect();
+    const ray = new Raycaster();
+    ray.setFromCamera(new Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.camera);
+    // Only what is really shown can be picked: a ghost is not a thing to tap. The detailed pack wins while it is up.
+    for (const pack of ["knee", "body"] as const) {
+      const meshes = [...this.pieces[pack].values()].filter((p) => p.mesh.visible && p.material.opacity > 0.25).map((p) => p.mesh);
+      const hit = ray.intersectObjects(meshes, false)[0];
+      if (hit) return { pack, id: hit.object.name };
+    }
+    return null;
+  }
+
+  // A tap, not a drag: the pointer came up where it went down, soon after.
+  private onDown = (e: PointerEvent): void => {
+    this.down = { x: e.clientX, y: e.clientY, at: performance.now() };
+  };
+
+  private onUp = (e: PointerEvent): void => {
+    const d = this.down;
+    this.down = null;
+    if (!d || !this.onPick) return;
+    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5 || performance.now() - d.at > 450) return;
+    this.onPick(this.pickAt(e));
+  };
+
+  private onMove = (e: PointerEvent): void => {
+    // Not while dragging, and not on every event: a ray through the whole body is not free.
+    if (this.down || e.pointerType === "touch" || performance.now() - this.lastHover < 60) return;
+    this.lastHover = performance.now();
+    const hit = this.pickAt(e);
+    if (hit?.id === this.hover?.id && hit?.pack === this.hover?.pack) return;
+    this.hover = hit;
+    this.onHover?.(hit);
+  };
+
+  private onLeave = (): void => {
+    if (!this.hover) return;
+    this.hover = null;
+    this.onHover?.(null);
+  };
+
+  private place(pose: Pose): void {
+    this.camera.position.copy(pose.at);
+    this.controls.target.copy(pose.look);
+    this.camera.lookAt(pose.look);
   }
 
   private resize(): void {
@@ -327,10 +476,11 @@ export class StageScene {
     // Far enough for the height to fill its share, and for the arm span to fit a narrow screen.
     this.refDepth = Math.max(height / fill / (2 * tan), 0.9 / (2 * tan * this.camera.aspect));
     const mid = new Vector3(col.cx, (col.minY + col.maxY) / 2, col.cz);
-    this.camera.position.set(mid.x, mid.y, mid.z + this.refDepth);
-    this.camera.lookAt(mid);
+    this.home = { at: new Vector3(mid.x, mid.y, mid.z + this.refDepth), look: mid };
+    // A resize must not throw away where the user has turned the body to.
+    if (this.atHome && !this.flight) this.place(this.home);
     this.camera.updateProjectionMatrix();
-    for (const l of [...this.layers, ...this.ringLayers]) {
+    for (const l of this.layers) {
       l.material.uniforms.uSize.value = l.size * ratio;
       l.material.uniforms.uRefDepth.value = this.refDepth;
     }
@@ -350,18 +500,58 @@ export class StageScene {
       this.opacity = 1;
       this.progress = approach(this.progress, goal, dt / ASSEMBLE_SECONDS);
       this.time += dt;
-      this.group.rotation.y = Math.sin(this.time * 0.22) * 0.1;
     }
-    for (const l of [...this.layers, ...this.ringLayers]) {
+    // The particles hand over to the solid body once they have settled and the anatomy is in.
+    const ready = this.formed && this.pieces.body.size > 0 && (this.reduced || this.progress === 1);
+    this.solid = approach(this.solid, ready ? 1 : 0, dt / (this.reduced ? FADE_SECONDS : SOLID_SECONDS));
+
+    if (this.flight) {
+      this.flight.t = Math.min(1, this.flight.t + dt / FLIGHT_SECONDS);
+      const e = easeInOut(this.flight.t);
+      this.place({ at: this.flight.from.at.clone().lerp(this.flight.to.at, e), look: this.flight.from.look.clone().lerp(this.flight.to.look, e) });
+      if (this.flight.t === 1) this.flight = null;
+    } else {
+      this.controls.update();
+    }
+    this.shift = this.reduced ? this.shiftGoal : this.shift + (this.shiftGoal - this.shift) * Math.min(1, dt * 4);
+    const w = this.host.clientWidth, h = this.host.clientHeight;
+    if (Math.abs(this.shift) > 0.0005) this.camera.setViewOffset(w, h, -this.shift * w, 0, w, h);
+    else if (this.camera.view) this.camera.clearViewOffset();
+
+    for (const l of this.layers) {
       const u = l.material.uniforms;
       u.uProgress.value = this.progress;
       u.uTime.value = this.time;
       u.uDrift.value = this.reduced ? 0 : 1;
-      u.uOpacity.value = l.opacity * (l.material.defines.DUST ? 1 : this.opacity);
+      u.uOpacity.value = l.opacity * (l.dust ? 1 : this.opacity * (1 - this.solid));
+      l.points.visible = l.dust || this.solid < 1;
+    }
+    const pulse = 0.5 + 0.5 * Math.sin((this.time * 2 * Math.PI) / 1.6);
+    const rate = this.reduced ? 1 : Math.min(1, dt * 5);
+    for (const pack of ["body", "knee"] as const) {
+      for (const [id, p] of this.pieces[pack]) {
+        const want = p.want * this.solid * this.opacity;
+        p.material.opacity += (want - p.material.opacity) * rate;
+        if (Math.abs(want - p.material.opacity) < 0.004) p.material.opacity = want;
+        p.mesh.visible = p.material.opacity > 0.004;
+        // A see-through piece must not hide what lies inside it.
+        p.material.depthWrite = p.material.opacity >= 0.99;
+        const hovered = this.hover?.pack === pack && this.hover.id === id;
+        const mark = pack === "knee" ? this.marks.get(id) : undefined;
+        if (!mark) p.material.emissive.copy(hovered ? this.colors.hover : BLACK);
+        p.material.emissiveIntensity = mark ? 0.25 + 0.5 * pulse : hovered ? 0.35 : 0;
+      }
     }
     this.renderer.render(this.scene, this.camera);
     this.frames++;
+    this.onFrame?.();
   };
+}
+
+const BLACK = new Color(0);
+
+function easeInOut(x: number): number {
+  return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
 }
 
 function approach(value: number, goal: number, step: number): number {
