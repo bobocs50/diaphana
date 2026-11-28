@@ -46,7 +46,7 @@ F13 part id (`acl`) → anatomy concept name ("Anterior cruciate ligament") → 
    - the F13 prompt (what to draw, which view, and which parts to label with stable ids, e.g. `acl`, `meniscus-medial`, `femur`, `tibia`)
    - the marks it heard ("the tear is here" → `acl: damaged`)
    - the side panel facts in plain words
-3. **Draw:** the server calls F13 `POST /v1/generations` and streams the SVG in. The `diagram` frame gives `parts` [{id, name}].
+3. **Draw:** the server calls F13's Espresso endpoint (`POST /chat/completions`, one JSON answer, no streaming; see `server/server.mjs` and PLATFORM_CONSTRAINTS.md). The parts are read from the SVG itself: every group carries `data-part`, named after the words of the request.
 4. **3D:** each part name is matched to human-atlas meshes (2.4). Marked parts glow, the camera frames them, and the rest fades to particles.
 5. **Correct:** the doctor can still tap, circle or pin on the SVG; a correction updates the 3D and the transcript notes.
 6. **Send:** the transcript summary, SVG, marks and 3D camera state become the patient's home board.

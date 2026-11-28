@@ -43,3 +43,8 @@ Who: anyone on site · Opened: 2026-11-28 · Blocks: Q-001
 Known: notes/ say Gradium speech-to-text is cloud; the equipped reference uses Chrome speech ("Chrome sends your voice to Google")
 Settles it: test Gradium STT latency on site; fall back to Web Speech API for the demo
 Who: team · Opened: 2026-11-28 · Blocks: nothing (D-010 works with either)
+
+## Q-011 — Which demo diagnoses can the 3D body actually show?
+Known: human-atlas has no cruciate ligaments and no menisci, so the ACL example lights up nothing in 3D; the heart (chambers, valves, coronary arteries) and the bones are all there (PLATFORM_CONSTRAINTS.md). `prototype/heart.json` currently packs the heart only.
+Settles it: pick the three or four demo diagnoses and search each structure name in `atlas.json` before building on it
+Who: team · Opened: 2026-11-28 · Blocks: the live demo script
