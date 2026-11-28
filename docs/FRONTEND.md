@@ -1,161 +1,169 @@
 # Frontend
 
 <!--
-Status: current - changes when a page, the look or the flow changes
-Owner: frontend lane (Philipp)
+Status: current - changes when a phase, the look or the flow changes
+Owner: frontend lane (Philipp). Decided with Philipp on 2026-11-28.
 -->
 
-Everything the frontend needs in one place: the pages, the flow, the look, and the build brief for firstmate (section 4).
-Focus (D-017): the knee MRI result talk at the orthopaedist or sports doctor. Knee (ACL tear, meniscus) only; other cases later.
-Two ways in: the doctor's live visit, or the patient pastes / photographs their own MRI report on the main page and gets the same marked knee and Ask flow.
+The whole frontend in one place: the idea, the one stage and its phases, the look in detail, every reference, the 3D plan, the build steps, and the brief for firstmate (section 11).
 
-## 1. Phases of one stage (no pages, no links)
+## 1. The idea in one paragraph
 
-One URL, one stage. The phases below flow into each other like a pipeline: the body, cards and camera carry over and transition in place. No route changes, no new tabs, no slides. The only link is the one the doctor sends; it opens the same stage at the Home phase.
+Focus (D-017): the knee MRI result talk at the orthopaedist or sports doctor. Knee only (ACL tear, meniscus). A patient hears "partial ACL tear" once and goes home with questions. diaphana is **one continuous 3D stage**: a particle human stands in the middle; when the doctor talks, the body flies to the knee, the F13 drawing of exactly this problem appears, the doctor circles what is torn and it glows in 3D. At home the patient opens the same stage and keeps asking: each question flies the camera to the part it is about and answers right there. What stays unclear flows back to the doctor's view. Doctors explain once; patients see through.
 
+## 2. One stage, no pages, no links
 
-| # | Page | Who | What happens |
-|---|---|---|---|
-| 0 | Profile (start) | Doctor, or patient via the report | Patient name + case, particle body with rings per topic, topic cards left, stats right. Shows what is still unclear. "Start live visit", or "I have my MRI report" (paste / photo).  |
-| 1 | Live | Doctor drives, patient watches | Doctor talks -> audio wave + live transcript -> topic cards fill -> body zooms to the knee and becomes the F13 knee model -> doctor circles the problem in red on the F13 SVG -> it glows in 3D -> QR sheet to send. |
-| 2 | Home (via the sent link) | Patient | Same stage with the doctor's marks. Opened with the phone code. |
-| 3 | Ask | Patient | One space, no slides: every question zooms the stage into the part it is about and answers in place. Unclear questions flow back to page 0. |
+One URL, one stage. The phases flow into each other like a pipeline: the body, the cards and the camera carry over and transition in place. No route changes, no new tabs, no slides or carousels (ref 22). The only link is the one the doctor sends; it opens the same stage at the Home phase.
 
-Live pipeline (D-010; the pictures-to-3D decisions are on main): transcript -> `/api/live/prompt` (Vitor, not built) -> `/api/plan` -> `/api/jobs` (F13 draws, Gemini checks, svg2mesh builds the GLB) -> viewer.
-
-## 2. Must-haves in the look
-- Violet equipped field, white/lilac particle human from Human Atlas (refs 03, 16, 22).
-- Particle assemble / dissolve / morph transitions (refs 17-19).
-- Liquid glass cards, menus and pills (ref 20, docs/DESIGN.md 5).
-- Audio wave + transcript re-implemented in the style of Clio's (no licence, do not copy).
-
-## 3. References
-All in `frontend_references/` with a table in its README: 01-15 earlier looks, 16 profile, 17-19 particle assemble, 20 liquid glass, 21 ask box, 22 one-space stage.
-
-## 4. Build brief for firstmate
-
-Paste the block below into firstmate, or tell it: "Read docs/FRONTEND.md and build section 4."
-
-```text
-Project: diaphana (repo mmd-art/body-explained). Build the frontend for the knee (ACL tear) demo only.
-Read first: AGENTS.md, docs/LANES.md, docs/CONTRACTS.md, docs/DESIGN.md, notes/HUMAN_ATLAS.md,
-frontend_references/README.md and its images 01, 03, 11, 12, 16-20.
-
-WHERE: branch philipp_ui, in web/ (already there: kit/ glass components, doctor/ board + marking,
-live/ screen + transcript, body3d/ particle heart). Keep building there; switch the case from heart to
-knee. Borrow from frontend/ (Artem's viewer: GLB loading, viewer/AnatomyViewer.tsx, lib/sanitizeSvg.ts)
-by importing or copying, without editing frontend/. Do not edit prototype/, backend/ or
-server/routes/live.mjs. Frontend code stays on philipp_ui; docs that others need also go to main.
-
-LOOK (equipped, refs 16-20): a saturated violet field (about #7b6fd0 to #9a8ff0, soft blurred blobs).
-Figtree for text, IBM Plex Mono for small labels. A white/lilac particle human. All patient data is SAMPLE
-and labelled as sample.
-- Liquid glass (ref 20, must-have): translucent white card about 12-18% fill, backdrop-filter
-  blur(24px) saturate(140%), a 1px light rim (gradient border via mask-composite, docs/DESIGN.md 5),
-  a soft drop shadow, radius 22px. Inside: a faint header row ("Overview  2 / 2"), list rows with
-  icon + label + value on the right, and the selected row as a solid white pill with dark text.
-  Top-right pills: a solid white "CLOSE ■" / "CANCEL ■"; PREV dark, NEXT pale with an arrow chip.
-  Data cards (refs 16, 03): slightly darker violet glass, big light numbers, segmented progress bars.
-- Particles + transitions (refs 17-19, must-have): the body is THREE.Points sampled from the Human
-  Atlas meshes. Assemble on enter: frame 1 = empty, frame 2 = a loose cloud with the coloured rings
-  already at their heights but scattered sideways, frame 3 = every point settles onto its mesh
-  position. Per point: a random start position, a target position, a stagger delay; ease
-  cubic-bezier(.22,1,.36,1); 1.4-2.0 s total. The same system does dissolve-out on exit and
-  the morphs between views (whole body -> knee). Small additive-blended points with depth fade and a
-  slow idle drift. Use a ShaderMaterial so it stays at 60 fps with 30-60k points. Respect
-  prefers-reduced-motion (fade only).
-
-PAGES
-
-0) Phase Profile (start of the stage): the patient profile (ref 16). Title: "Maria · Left knee" (sample). Particle body
-   centre with coloured rings around the knee per topic (green understood, yellow unclear, white not
-   opened). Left: topic cards (ACL tear, Meniscus, Surgery, Recovery) with status + n/m bars.
-   Right: Understood x/y, Questions asked, Still unclear (with an Explain button), Profile (age, height,
-   sport). Bottom pill "Start live visit" -> the stage moves into the Live phase in place, with the particle transition.
-   Before the first visit, the liquid-glass menu (ref 20) picks the patient and case, or "Try the demo".
-
-1) Phase Live (same stage, no navigation): the doctor drives it; the patient only watches.
-   a. Same stage. Right: profile cards. Left: an empty "Topics" list.
-   b. Doctor talks: a bottom bar with a live audio wave + scrolling transcript, styled like Clio's
-      VoiceRibbon (github.com/inin-zou/Clio frontend/app/page.tsx ~470-497, globals.css ~668-753).
-      Clio has NO licence: re-implement, do not copy. Drive the wave from the microphone with a Web Audio
-      AnalyserNode. Transcript from POST /api/live/prompt (Vitor's lane, CONTRACTS.md); until it is
-      built, a scripted sample transcript labelled sample.
-   c. Topic cards fill in on the left as they are mentioned.
-   d. Zoom: on "knee", the particles fly from the whole body to the knee (900-1800 ms), then
-      cross-fade into the F13-built knee GLB (frontend/public/sample/knee.glb + manifest; live via the
-      backend's /api/plan -> /api/jobs).
-   e. Tap a topic card: it expands into the F13 SVG (sanitised, every data-part tappable). The doctor
-      draws a freehand red circle with the cursor; every named part inside the loop is marked damaged
-      (#e23d2d) and glows in 3D, matched by part name to the GLB manifest. Other views come from the
-      backend; show them as tabs when present.
-   f. End: "Send to patient" opens a liquid-glass QR sheet (link + QR + copy).
-
-2) Phase Home (same stage; the sent link opens the stage here): the patient at home, like the equipped live tutor. Same stage, the doctor's
-   marks, the same 3D. The patient asks by talking (same wave) or typing. Each question zooms to the
-   part involved and opens a new explanation board (a new F13 picture via /api/plan + /api/jobs) with
-   plain-language text. Topic cards go Not started -> Understood, which feeds the main page.
-
-3) Ask: ONE SPACE, NO SLIDES (decided by Philipp; ref 35 = 16 layout, ref 21 only for the ask box).
-   Everything happens on the same stage: the particle body stays centre, and the stage itself changes.
-   No carousel, no page changes, no card decks.
-   - The patient asks (type, talk, or a suggested-question chip). The camera flies into the part the
-     question is about; the rest of the body dissolves to faint particles; that part assembles from
-     particles into the knee model / the F13 SVG in place, and the asked-about data-part glows.
-   - The answer appears as a liquid-glass caption anchored next to that part in space (a short
-     title + 2-3 plain sentences). The left topic card for it updates its status.
-   - The next question moves the camera from where it is: deeper (the kneecap -> the cartilage behind
-     it) or back out (knee -> whole leg). A breadcrumb pill "Body > Knee > Kneecap" zooms back out.
-   - Ask box: the dark-glass box from ref 21 ("Ask your own question" + numbered suggestions,
-     Esc closes) floats at the bottom; the suggestions change with where the camera is.
-   - F13 SVGs animate with CSS only: lines draw themselves (stroke-dashoffset, staggered by part), then
-     labels fade in, and the asked-about part pulses. Reuse the visit's knee SVG and only switch the
-     highlight; ask F13 for a new picture only for a new concept (F13 keeps no memory between requests).
-     Show the caption text first, then draw the SVG in.
-   - Suggested questions for the knee demo (questions patients really have; the ANSWERS must come from
-     the backend/LLM, never hardcoded medical facts):
-       What is the ACL? / Where exactly is it torn? / What is the kneecap and what does it do?
-       How did this happen? / Was it something I did? / Will it heal by itself?
-       Do I need surgery? / What happens in surgery? / How long until I can walk / run / do sport again?
-       What can I do now, and what should I avoid? / Does it hurt more later? / Will it happen again?
-       What does the word on my report mean? / What should I ask my doctor next time?
-     Anything the answer cannot settle ends with "Ask your doctor at the next visit" and is logged as
-     still unclear for the main page.
-
-DONE WHEN: on a laptop with no keys, / plays the assemble transition, /live runs the knee demo end to end
-on the sample transcript and sample GLB, and /v/demo answers one typed question.
-Never invent anatomy labels or medical facts.
-
-WORKING LOOP: small commits straight to main, `git pull --rebase` + scripts/gate.sh before each push,
-one-sentence subjects. Report: outcome, files changed, checks run, what was skipped.
+```
+ Profile ──"Start visit"──▶ Live ──"Send"──▶ (link / QR) ──▶ Home ──▶ Ask ⟲ (zoom in / out)
+    ▲                                                                   │
+    └──────────────── still-unclear questions flow back ────────────────┘
 ```
 
-## 5. Build plan (steps; firstmate starts with step 1)
-
-| Step | What | Done when |
+| Phase | Who | What is on the stage |
 |---|---|---|
-| 1 | **Stage + look.** Violet field, liquid-glass kit restyled to refs 16/20, the main page `/` (profile layout, sample "Maria · Left knee"), and the particle body with the assemble transition (refs 17-19). The body sampled from Human Atlas, rings around the knee. | The stage opens with the body assembling from particles into the full figure, cards slide in, knee rings glow; 60 fps on a laptop; reduced-motion falls back to a fade |
-| 2 | **Knee zoom.** Particles fly whole body -> knee, then cross-fade into the F13 knee GLB (frontend/public/sample/knee.glb + manifest) | "Start live visit" plays it without keys |
-| 3 | **Live room on the knee.** Switch web/live + doctor board from heart to knee; audio wave + transcript bar (Clio-style, mic-driven); topic cards fill from the sample transcript; freehand red circle marks parts in SVG and 3D; QR sheet | the knee demo runs end to end on sample data |
-| 4 | **Home + Ask in one space.** Home phase (demo visit): same stage, ask box, camera zooms into the asked part, glass caption answer, breadcrumb back out | one typed question zooms and answers (sample answer labelled sample until /api/live/answer exists) |
-| 5 | **MRI report entry.** In the Profile phase: "I have my MRI report" -> paste text -> same flow | pasted sample report opens the marked knee |
-| 6 | **Wire the real APIs** as Vitor's lane ships them: /api/live/prompt, report source, /api/live/answer | sample fallbacks still work with no keys |
+| Profile (start) | Doctor; or patient via the MRI report | Name + case, particle body with rings, topic cards left, stat cards right |
+| Live | Doctor drives, patient watches | Audio ribbon + transcript, topic cards fill, zoom to knee, F13 drawing, red circle, QR |
+| Home | Patient, from the link | Same stage with the doctor's marks, ask box |
+| Ask | Patient | Camera flies to the asked part, answer caption in place, breadcrumb back out |
 
-## 6. Human Atlas + F13 together (both, neither replaces the other)
+Two ways in (D-017): the doctor's live visit, or "I have my MRI report" in the Profile phase (pasted text) which runs the same flow with `source: "report"` (CONTRACTS.md).
 
-Human Atlas (github.com/ashemag/human-atlas, notes/HUMAN_ATLAS.md; code MIT, anatomy CC BY 4.0: keep its ATTRIBUTION.md credit visible) is the **space**; F13 is the **explanation**.
+## 3. Each phase in detail
 
-- Atlas has the real body and the knee bones (femur, tibia, fibula, patella, muscles) but no cruciate ligaments or menisci (Q-011). F13 draws exactly those.
-- Step 1: sample the atlas body into the particle cloud. Ship a slim pack, not the ~33 MB model: a body point cloud + only the knee-region meshes, cut out like `tools/extract_heart.py` does for the heart.
-- Step 2 zoom: camera to the atlas knee; atlas bones turn solid, the rest fades to particles; then the F13 knee GLB appears between the bones, scaled and placed from the atlas bones' bounding box; the marked part glows. If the fit looks wrong, cross-fade atlas knee -> F13 model instead.
-- Ask: a question about a structure the atlas has (kneecap, femur, a muscle) lights up the real atlas mesh; one the atlas lacks (ACL, meniscus) uses the F13 part. Match by name; `patella`, `femur`, `tibia` exist in both.
+### 3.1 Profile (refs 16, 03, 20)
+- **Top**: left a dark pill `PREV ■`, a pale pill `NEXT →` (arrow in a white chip); right a white pill `CLOSE ■`. Centre title in Figtree 300-400: "Maria" in white + " · Left knee" in white 60 %. A small mono label "SAMPLE PATIENT".
+- **Centre**: the particle human (section 6) with **rings** around the knee, one per topic, coloured by status: green understood, amber unclear, white not opened. Rings are bands of brighter particles around the limb (as on ref 16's joints), slowly rotating.
+- **Left column**, heading "Left knee" then topic cards (dark violet glass): title (ACL tear / Meniscus / Surgery or physio / Recovery), status line with a dot (● Understood, ▲ Unclear, ○ Not opened), right-aligned "n / m", a footer line ("Asked 2 questions"), and a segmented progress bar (white segments, amber for unclear). The not-opened card uses a dashed border (ref 16 "Branching Recursion").
+- **Right column**: big-number cards: "Understood 3 / 5" with segmented bar, "Questions 6", "Still unclear" listing the topic + an outlined `Explain` button, "Profile" (age, height, sport: sample).
+- **Bottom centre**: a white pill `Start live visit ●`; next to it a quiet glass pill `I have my MRI report`.
+- **First visit**: before any data, the liquid-glass menu (ref 20) floats right: header "New visit  1 / 2" faint mono, rows with icon + label + value: Patient · Maria (sample), Case · Left knee, `Try the demo instead ›`; the focused row is a solid white pill.
+- Numbers are SAMPLE until Home logs real events; say so in the mono label.
+
+### 3.2 Live (refs 01, 03, 06, Clio)
+1. **Enter**: pressing Start live visit dissolves the Profile cards (fade + 6 px drop, staggered 40 ms), the body stays. The right column becomes the profile cards only; the left column becomes an empty "Topics" list.
+2. **Listening**: a bottom bar rises: the **audio ribbon** (section 7) across the full width, under it the last 2-3 transcript bubbles, a pulsing live dot and a mono timer `00:42`. A glass pill `Stop`.
+3. **Topics fill**: as the transcript mentions a structure, a topic card slides into the left list (fade up 6 px, 220 ms) with status "Mentioned".
+4. **Zoom** (section 6.3): on the first knee mention, the camera flies to the knee and the F13 knee model appears.
+5. **The drawing**: tapping a topic card expands it in place into the F13 SVG (white card, radius 22, the drawing draws itself, section 8). Tabs on top of the card for other views when the backend returns them (front / side).
+6. **Red circle**: the doctor draws freehand with the cursor (pen icon pill to arm it). The stroke is #e23d2d, 3 px, round caps, slight smoothing; on release the loop closes and every `data-part` whose box centre lies inside it is marked damaged: red fill in 2D and a red glow on the same part in 3D. Tap a part = toggle red / amber / off. Undo pill.
+7. **Send**: the pill `Send to patient` opens a liquid-glass sheet over the stage: QR code (white on glass), the link, `Copy`, "Opens with a code sent to the phone". Closing it returns to the same stage.
+
+### 3.3 Home (the link)
+- The link opens the stage after the phone code (a liquid-glass code card, 6 boxes, mono digits).
+- The body assembles (section 6.2), flies straight to the doctor's view of the knee, the doctor's red marks glow. Left: the topic cards with "Not opened". Right: a "From your visit" card with the doctor's 2-3 key sentences (from the transcript) and the visit date.
+- At the bottom the ask box (3.4).
+
+### 3.4 Ask (ref 21 for the box, ref 22 for the rule)
+- **Ask box**: dark glass (rgba(20,18,40,.72), blur 24 px), radius 14, floating bottom centre, 560 px wide. Placeholder "Ask your own question". Below it numbered suggestions in mono brackets `[1] [2] [3]`, picked for where the camera is; footer hints `Choose ↑↓  Ask ↵  Close Esc`. A mic button uses the same ribbon while the patient talks.
+- **Answering**: the camera flies to the part named in the answer (`partId`, CONTRACTS.md `/api/live/answer`); the rest of the body dims to faint particles; that part turns solid and glows. A **liquid-glass caption** appears anchored beside the part with a thin leader line: the question as title, "About the kneecap" in violet, 2-3 plain sentences, a mono tag "FROM YOUR VISIT" or "ASK YOUR DOCTOR".
+- **Going deeper / out**: the next question moves from where the camera is. A breadcrumb pill top left: `Body › Knee › Kneecap`; tapping a crumb flies back out.
+- **Status**: the matching topic card flips to Understood (patient taps "Got it" on the caption) or Unclear (they ask "Simpler please"). `askDoctor: true` answers are logged as still unclear and show on the Profile.
+- **Suggested questions for the knee** (questions patients really have; the answers come from the backend, never hardcoded):
+  What is the ACL? / Where exactly is it torn? / What is the kneecap and what does it do? / How did this happen? / Was it something I did? / Will it heal by itself? / Do I need surgery? / What happens in surgery? / How long until I can walk, run, do sport again? / What can I do now, what should I avoid? / Will it hurt more later? / Can it happen again? / What does this word on my report mean? / What should I ask my doctor next time?
+
+## 4. The look
+
+**Field (refs 16-22)**: saturated violet, not the light lavender of the older DESIGN.md (this file wins for the knee demo). Base `#7b6fd8`, a lighter top `#9b90f0`, soft blurred blobs (radial gradients of `#a99cf5` and `#5e52c4`, 40-60 % alpha) drifting very slowly; a faint particle dust in the background.
+
+**Type**: Figtree 300/400/500 (titles 300-400, big numbers 300 at 56-72 px), IBM Plex Mono 400/500 for small labels (uppercase, tracking .14em, 10-11 px). White text at 100 / 80 / 60 / 40 %.
+
+**Liquid glass (ref 20, must-have)**: fill `rgba(255,255,255,.14)`, `backdrop-filter: blur(24px) saturate(140%)`, a 1 px light rim drawn with the mask-composite border trick (DESIGN.md 5, gradient white .9 → .3 → .9), inset top highlight `inset 0 1px 0 rgba(255,255,255,.5)`, drop shadow `0 20px 50px rgba(40,30,110,.25)`, radius 22 (cards) / 14 (rows) / 999 (pills). Selected row: solid white, text `#1b1838`.
+**Data cards (refs 03, 16)**: darker violet glass `rgba(60,48,170,.55)`, 1 px inner edge `rgba(255,255,255,.12)`, radius 10, padding 18.
+**Pills**: white solid `CLOSE ■` (text `#1b1838`, a 8 px square dot), dark `PREV` (`#1b1838`, white text), pale `NEXT` (`#c9d2ff`) with a white arrow chip. Height 44, mono 12 px uppercase.
+**Marks**: damaged `#e23d2d`, important/unclear `#f5b82e`, understood `#3ddc97`. Only for marks and status, never chrome.
+**Motion**: entrances `cubic-bezier(.22,1,.36,1)`, 220-320 ms; camera 900-1800 ms; press scale .97; respect `prefers-reduced-motion` (fades only, no camera flights).
+
+## 5. References (frontend_references/, table in its README)
+
+| Ref | Use it for |
+|---|---|
+| 16 | Profile phase layout |
+| 17, 18, 19 | Particle assemble: empty → cloud with rings → formed |
+| 20 | Liquid glass menu, pills |
+| 21 | Ask box, suggestions, footer hints (not its slides) |
+| 22 | The rule: one space, the stage changes in place |
+| 03, 01 | Live layout: body centre, cards both sides |
+| 11, 12 | Particle body look |
+| 06, 07 | Agent progress (plan → draw → check → 3D) shown as a slim mono step list while F13 works |
+| 13, 14, 15 | Glass details (DESIGN.md 5.1-5.3) |
+| 02 | Level styles (kid / adult / senior), later |
+| Clio repo | Live audio ribbon + transcript (section 7) |
+| Human Atlas repo | The body and knee bones (section 6) |
+
+## 6. 3D: Human Atlas + F13 together
+
+### 6.1 Who does what
+Human Atlas (github.com/ashemag/human-atlas, notes/HUMAN_ATLAS.md; code MIT, anatomy CC BY 4.0: keep its ATTRIBUTION credit visible in a small mono footer) is the **space**: the whole body and the real knee bones (femur, tibia, fibula, patella, muscles). It has **no cruciate ligaments or menisci** (Q-011). F13 is the **explanation**: the drawing of exactly this injury, and the GLB built from it with one mesh per part (CONTRACTS.md "Pictures and 3D pipeline"). Neither replaces the other.
+
+### 6.2 Particle body and the assemble transition (refs 17-19, must-have)
+- Ship a slim pack, not the ~33 MB model: a body point cloud (30-60k points sampled over the atlas surface, weighted by area) + the knee-region meshes only, cut out like `tools/extract_heart.py` does for the heart.
+- `THREE.Points` with a ShaderMaterial: per point `start` (random in a tall column around the body, wider sideways), `target` (surface point), `delay` (0-0.6 s by height + noise). Progress `t` eases with `cubic-bezier(.22,1,.36,1)`, 1.4-2.0 s total. Frame 2 of the ref: the ring points reach their height first, scattered sideways, then everything settles.
+- Points: 1.2-2 px, additive blending, white with a lilac tint, alpha by depth; a slow idle drift (simplex noise, ±0.003). Rings: denser, brighter bands in the status colour.
+- The same shader runs **dissolve** (reverse) and **morph** (target = another shape).
+
+### 6.3 The zoom: body → knee
+1. Camera flies to the atlas knee (1.2-1.6 s).
+2. The atlas knee bones fade from points to solid meshes (soft bone white `#efe9e1`); the rest of the body dims to 15 % particles.
+3. The F13 knee GLB fades in between the bones, scaled and placed from the atlas bones' bounding box; the marked part glows (emissive pulse).
+4. If the fit looks wrong, cross-fade atlas knee → F13 model instead of overlaying.
+
+### 6.4 Matching by name
+A question about a structure the atlas has (kneecap, femur, a muscle) lights the atlas mesh; one it lacks (ACL, meniscus) lights the F13 part. Names are the F13 `data-part` names; `patella`, `femur`, `tibia` exist in both.
 
 ## 7. Live audio: the Clio reference
 
-Clio (github.com/inin-zou/Clio, Big Berlin Hack, no licence: re-implement, do not copy). Read `frontend/app/page.tsx` `VoiceRibbon` (~470-497) and `HeroCall` live transcript (~605-645, `TranscriptBubbleView` 692-725), `frontend/app/globals.css` "Voice ribbons" (~734-753) and "Transcript (chat-bubble layout)" (~668-732).
+Clio (github.com/inin-zou/Clio, a Big Berlin Hack project; **no licence: re-implement, do not copy**). Read `frontend/app/page.tsx` `VoiceRibbon` (~470-497) and the live transcript in `HeroCall` (~605-645, `TranscriptBubbleView` 692-725), `frontend/app/globals.css` "Voice ribbons" (~734-753) and "Transcript (chat-bubble layout)" (~668-732).
 
-What to take:
-- Two thin ribbons (doctor, patient): one SVG `<path>` each, viewBox 1600x96, `preserveAspectRatio="none"`, a point every 6 px; y = sin(x*f+phase)*amp + sin(x*f*0.5)*amp*0.35 (doctor amp 12, f 0.012; patient amp 9, f 0.018, phase pi/2).
-- 1 px strokes, white .95 and a tinted .85, `drop-shadow(0 0 6px rgba(255,255,255,.35))`; ribbon 200% wide scrolling translateX 0 -> -50% (8 s and 11 s reverse), opacity pulse .85-1 over 4-5 s.
-- Ours is better: drive amp from the microphone (Web Audio AnalyserNode RMS, smoothed), so the line breathes with the doctor's voice; idle = Clio's slow drift.
-- Transcript under it: short bubbles, 9 px mono uppercase label (speaker + m:ss), 13 px body, line-height 1.55, radius 14 with the speaker-side corner 4; a pulsing live dot. On our violet field: white text, glass bubbles instead of Clio's dark ones.
+- **Ribbons**: two thin lines (doctor, patient), one SVG `<path>` each, viewBox 1600×96, `preserveAspectRatio="none"`, a point every 6 px; y = sin(x·f + phase)·amp + sin(x·f·0.5)·amp·0.35. Doctor amp 12, f 0.012, phase 0; patient amp 9, f 0.018, phase π/2.
+- **Strokes**: 1 px; doctor white .95, patient lilac `rgba(220,210,255,.85)`; `filter: drop-shadow(0 0 6px rgba(255,255,255,.35))`. Each ribbon 200 % wide, scrolling `translateX(0 → -50%)` (8 s; 11 s reverse), opacity pulse .85-1 over 4-5 s.
+- **Ours is better**: amp follows the microphone (Web Audio `AnalyserNode`, RMS smoothed over ~120 ms, mapped to 4-22); silence falls back to Clio's slow drift. Only the speaking voice's ribbon swells.
+- **Transcript**: bubbles under the ribbon; 9 px mono uppercase label (speaker + `m:ss`), 13 px body, line-height 1.55, radius 14 with the speaker-side corner 4; doctor bubbles light glass, patient bubbles faint; consecutive turns merged; a pulsing live dot (`#3ddc97`).
+
+## 8. F13 drawings on the stage
+
+- Insert the SVG inline after sanitising (reuse `frontend/src/lib/sanitizeSvg.ts`); every `g[data-part]` is tappable, labels are `g[data-label]`.
+- **Draw-in**: each path gets `stroke-dasharray = length`, `stroke-dashoffset` animates to 0, staggered by part (60 ms), 700 ms each; fills fade in after; labels fade in last.
+- **Highlight**: the asked-about or marked part pulses (fill to the mark colour, 1.2 s ease-in-out, 2 cycles) and its label goes bold.
+- F13 keeps no memory between requests (PLATFORM_CONSTRAINTS.md): reuse the visit's knee SVG for most answers and only switch the highlight; ask F13 for a new picture only for a new concept (an everyday example). Show the caption text first, then draw the SVG in; F13 takes about 1-3 s.
+- While F13 works: a slim mono step list (refs 06, 07): `plan 0.8s · draw 1.9s · check · 3D` with ticks.
+
+## 9. Data and APIs (CONTRACTS.md)
+
+| Need | Route | State |
+|---|---|---|
+| Transcript or report → F13 request, marks, facts | `POST /api/live/prompt` (`source: transcript / report`) | Vitor's lane, not built: use `web/src/live/sample.ts` (labelled sample) |
+| Draw + 3D | `POST /api/plan` → `POST /api/jobs` → `GET /api/jobs/{id}` | Built on the Python backend; offline: `frontend/public/sample/knee.svg`, `knee.glb`, `knee.manifest.json` |
+| Patient answers | `POST /api/live/answer` | Not built: sample answers labelled sample |
+| Phone code | `/api/verify/start`, `/api/verify/check` | Built |
+| Events (taps, questions) | `POST /api/events` | Not built: keep them in local state for the demo |
+
+Never invent anatomy labels or medical facts; every sample text is labelled sample. No real patient data.
+
+## 10. Build steps (firstmate starts with step 1)
+
+| Step | What | Done when |
+|---|---|---|
+| 1 | **Stage + look.** Violet field, liquid-glass kit restyled (section 4), the Profile phase (3.1) on sample data, the particle body with the assemble transition and knee rings (6.2). Replace the scaffold's link list in `web/src/App.tsx` with the one stage. | The stage opens, the body assembles from empty → cloud → formed, cards slide in, rings glow; 60 fps on a laptop; reduced motion = fade |
+| 2 | **Zoom.** Body → atlas knee → F13 knee GLB (6.3), driven by a phase change, no navigation | "Start live visit" plays it with no keys |
+| 3 | **Live phase on the knee.** Move `web/src/live` + `web/src/doctor` from heart to knee; audio ribbon + transcript (7); topic cards fill from the sample transcript; topic card → F13 drawing with draw-in (8); red circle marks 2D + 3D; QR sheet | The knee visit runs end to end on sample data |
+| 4 | **Home + Ask in one space.** Phone code card, the doctor's marks, ask box, camera to the answered part, caption, breadcrumb (3.3, 3.4) | One typed question flies to the kneecap and answers in place |
+| 5 | **MRI report way in.** "I have my MRI report" → paste → same flow (`source: report`) | A pasted sample report opens the marked knee |
+| 6 | **Real APIs** as Vitor's lane ships them (9) | Sample fallbacks still work with no keys |
+
+## 11. Brief for firstmate
+
+```text
+Project: diaphana (repo mmd-art/body-explained), branch philipp_ui, folder web/.
+Read docs/FRONTEND.md completely, then AGENTS.md, docs/CONTRACTS.md, docs/DESIGN.md (glass recipes),
+notes/HUMAN_ATLAS.md and every image in frontend_references/ (README has the table).
+Build step N of section 10 (start with step 1). One stage, no pages, no links (section 2).
+web/ already has kit/ (glass components), doctor/ (board + marking), live/ (screen + transcript),
+body3d/ (particle heart): keep and reshape them; switch heart -> knee. Borrow from frontend/
+(Artem's viewer: GLB loading, sanitizeSvg) by importing or copying, without editing frontend/.
+Do not edit prototype/, backend/ or server/routes/live.mjs. Clio has no licence: re-implement.
+Never invent anatomy labels or medical facts; label every sample.
+Commit small on philipp_ui with one-sentence subjects; `git pull --rebase` and scripts/gate.sh before
+each push. Report: outcome, files changed, checks run, what was skipped. Then wait for "next step".
+```
