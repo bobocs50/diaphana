@@ -34,6 +34,7 @@ Strategy: docs/AIKIDO_STRATEGY.md (D-006).
 | real | starlette 0.38.6 resolved from fastapi>=0.115 (AIKIDO-2026-10923 critical, CVE-2026-48710 high) | Cloud SCA scan, issue group 64466853 | Fix: fastapi>=0.165 and an explicit starlette>=1.6 floor; 234 backend tests pass on fastapi 0.165.0 / starlette 1.10.0 (Python 3.12, one file at a time); MCP aikido_oss_dependency_scan clean | fix: starlette critical via aikido sca | |
 | real | matplotlib>=3.8 floor (AIKIDO-2026-10536 high) | Cloud SCA scan, issue group 64466855 | Fix: floor raised to 3.10.9; tests pass on 3.11.2; MCP oss scan clean | fix: matplotlib via aikido sca | |
 | real | numpy>=1.26 floor (3 advisories, top medium 59) | Cloud SCA scan, issue group 64466856 | Fix: floor raised to 2.5.3; shapely, triangle, trimesh and all 234 backend tests pass on numpy 2.5.5; MCP oss scan clean | fix: numpy via aikido sca | |
+| real | scipy>=1.11 floor (AIKIDO-2026-950571 medium) | Cloud SCA scan, issue group 64466859 | Fix: floor raised to 1.18.1; tests pass on 1.18.1; MCP oss scan clean | fix: scipy via aikido sca | |
 
 ## Plants (red agent, issue #10)
 
