@@ -19,3 +19,7 @@ logs/
 
 # take-home records written by server/routes/record.mjs
 /data/
+
+# MRI readers: model weights and sample volumes are fetched by mri/*/setup.sh, never committed (licences: docs/PLATFORM_CONSTRAINTS.md)
+mri/**/weights/
+mri/data/
