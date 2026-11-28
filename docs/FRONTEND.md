@@ -21,7 +21,7 @@ One stage, no page changes. Section numbers point to the detail below.
 5. The doctor just talks; the ribbon swells with the voice and the live transcript runs underneath (Clio bubbles, `/api/live/prompt`).
 6. Topics fill in by themselves: "ACL tear · mentioned", "Meniscus", "Surgery or physio".
 7. **2D first**: as the doctor explains, the F13 knee drawing appears on the stage next to the body (it draws itself line by line, section 8); the body stays as particles in the background.
-8. **The doctor marks while explaining**: circles the ACL in red with the cursor, taps parts red or amber, all while talking ("this band here is partly torn"). Marks show only in 2D at this point.
+8. **The doctor marks while explaining**: circles the ACL in red with the cursor, taps parts red or blue, all while talking ("this band here is partly torn"). Marks show only in 2D at this point.
 9. **Then 3D**: the doctor presses `Show in 3D` (or the step finishes on its own after marking): the drawing slides aside, the body flies to the knee, the Human Atlas bones turn solid, the F13 knee model fades in between them, and the marked ACL glows red with the tear effect and the healthy ↔ torn slider (6.3, 6.5).
 10. **Next**: a white pill `NEXT →` moves the same stage on to the patient's canvas. No link, QR or phone code for now (decided by Philipp; verification later).
 
@@ -40,6 +40,8 @@ One stage, no page changes. Section numbers point to the detail below.
 18. The doctor opens Maria's profile: coloured knee rings, Understood 3 / 5, 6 questions, Still unclear: Surgery. They know what to talk about.
 
 **Second way in (D-017):** at step 3 Maria presses "I have my MRI report", pastes the text, and the flow runs from step 7.
+
+**Stage demo** (D-019): a partial ACL tear, front view; a teammate plays the doctor and speaks a rehearsed English script into a real mic; the patient side reads Polish; the sample transcript is the fallback button.
 
 ## 1. The idea in one paragraph
 
@@ -80,7 +82,7 @@ Two ways in (D-017): the doctor's live visit, or "I have my MRI report" in the P
 2. **Listening**: a bottom bar rises: the **audio ribbon** (section 7) across the full width, under it the last 2-3 transcript bubbles, a pulsing live dot and a mono timer `00:42`. A glass pill `Stop`.
 3. **Topics fill**: as the transcript mentions a structure, a topic card slides into the left list (fade up 6 px, 220 ms) with status "Mentioned".
 4. **2D first**: on the first knee mention the F13 drawing (normal knee, section 8) opens as a large white card left of the body and draws itself; the body stays as particles. Tabs on the card for other views when the backend returns them (front / side). Tapping a topic card re-opens its drawing.
-5. **Mark while explaining**: the doctor draws freehand with the cursor (pen pill to arm it): stroke `#e23d2d`, 3 px, round caps, slight smoothing; on release the loop closes and every `data-part` whose box centre lies inside it is marked damaged (red fill). Tap a part = toggle red / amber / off. Undo pill. The transcript keeps running; the marks are 2D only at this point.
+5. **Mark while explaining**: the doctor draws freehand with the cursor (pen pill to arm it): stroke `#e23d2d`, 3 px, round caps, slight smoothing; on release the loop closes and every `data-part` whose box centre lies inside it is marked damaged (red fill). Tap a part = toggle red / blue / off. Undo pill. The transcript keeps running; the marks are 2D only at this point.
 6. **Then 3D**: the pill `Show in 3D` (enabled once something is marked): the card slides to the left column, the body flies to the knee (6.3), the F13 knee model fades in between the Atlas bones, and every mark appears on its mesh with glow + tear effect + healthy ↔ torn slider (6.5). Marks changed afterwards in 2D update the 3D live.
 7. **Next**: the pill `NEXT →` (pale, white arrow chip) ends the live part: the ribbon sinks, the marking tools fade, and the stage carries on into Home with everything in place. Later (not now): Send to patient with QR, link and phone code.
 
@@ -113,7 +115,7 @@ Everything the doctor said stays with the patient, on the same stage (a pill `YO
 **Liquid glass (ref 20, must-have)**: fill `rgba(255,255,255,.14)`, `backdrop-filter: blur(24px) saturate(140%)`, a 1 px light rim drawn with the mask-composite border trick (DESIGN.md 5, gradient white .9 → .3 → .9), inset top highlight `inset 0 1px 0 rgba(255,255,255,.5)`, drop shadow `0 20px 50px rgba(40,30,110,.25)`, radius 22 (cards) / 14 (rows) / 999 (pills). Selected row: solid white, text `#1b1838`.
 **Data cards (refs 03, 16)**: darker violet glass `rgba(60,48,170,.55)`, 1 px inner edge `rgba(255,255,255,.12)`, radius 10, padding 18.
 **Pills**: white solid `CLOSE ■` (text `#1b1838`, a 8 px square dot), dark `PREV` (`#1b1838`, white text), pale `NEXT` (`#c9d2ff`) with a white arrow chip. Height 44, mono 12 px uppercase.
-**Marks**: damaged `#e23d2d`, important/unclear `#f5b82e`, understood `#3ddc97`. Only for marks and status, never chrome.
+**Marks** (D-019): damaged `#e23d2d`, important `#3b5bdb` (blue: F13 already draws the ligaments yellow), unclear status `#f5b82e` on cards and rings only (never on the drawing), understood `#3ddc97`. Only for marks and status, never chrome.
 **Motion**: entrances `cubic-bezier(.22,1,.36,1)`, 220-320 ms; camera 900-1800 ms; press scale .97; respect `prefers-reduced-motion` (fades only, no camera flights).
 
 ## 5. References (frontend_references/, table in its README)
@@ -169,6 +171,14 @@ No 3D model of the injury itself: F13 draws an injury freehand (13-18 s, no `dat
 - **Label**: the note ("partial tear", from the doctor's mark, never invented) as a glass label anchored on the mesh.
 - Optional 2D extra: an F13 drawing of the injury as a picture in the patient's caption only, loaded in the background, never in 3D.
 
+### 6.6 What F13 can draw for the knee (measured by Vitor's agent, 82 calls)
+- Exactly **two fast diagrams** with `data-part` groups; the wording only picks one, part names cannot be steered.
+  - **Front (the demo, D-019)**: femur, tibia, fibula, patella, anterior-cruciate-ligament, posterior-cruciate-ligament, medial-collateral-ligament, lateral-collateral-ligament, medial-meniscus, lateral-meniscus, articular-cartilage.
+  - **Side / section**: femur, tibia, patella, articular-cartilage, meniscus, joint-capsule, patellar-ligament, quadriceps-tendon, synovial-fluid, synovial-membrane. No ACL. Use it as a second tab only.
+- Back view, menisci from above, or anything naming an injury come back as slow freehand drawings (10-20 s) without `data-part`: never ask for them on stage.
+- `femur` is **two** `<g data-part="femur">` groups: paint marks with `querySelectorAll`, never `querySelector`.
+- Labels are always English (`labelLanguage: "en"`); the text sits inside `<g data-label="<partId>">`, so swap or overlay our own translated text per part.
+
 ## 7. Live audio: the Clio reference
 
 Clio (github.com/inin-zou/Clio, a Big Berlin Hack project; **no licence: re-implement, do not copy**). Read `frontend/app/page.tsx` `VoiceRibbon` (~470-497) and the live transcript in `HeroCall` (~605-645, `TranscriptBubbleView` 692-725), `frontend/app/globals.css` "Voice ribbons" (~734-753) and "Transcript (chat-bubble layout)" (~668-732).
@@ -181,7 +191,7 @@ Clio (github.com/inin-zou/Clio, a Big Berlin Hack project; **no licence: re-impl
 ## 7a. Live translation (decided by Philipp: a step after Live)
 
 The doctor speaks their language; the patient reads it live in theirs.
-- **Pick**: a glass pill on the Profile, `Patient speaks: Türkçe` (list: German, English, Turkish, Arabic, Ukrainian, Russian, Polish; sample patient default English).
+- **Pick**: a glass pill on the Profile, `Patient speaks: Türkçe` (list: German, English, Turkish, Arabic, Ukrainian, Russian, Polish). Demo (D-019): doctor speaks English, patient reads Polish.
 - **Transcript**: each finished sentence goes to `POST /api/live/translate` (CONTRACTS.md); the bubble shows the **translation large** and the **original small and faint** underneath, so the doctor sees what the patient reads. A mono tag `MACHINE TRANSLATION`.
 - **Correct**: the doctor taps a bubble to edit the translation; edited bubbles lose the tag.
 - **Everywhere**: the F13 request carries `language` (labels in the patient's language), `/api/live/answer` gets the patient's `language`, captions and suggestions follow it.
