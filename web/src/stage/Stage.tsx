@@ -9,6 +9,7 @@ import { useSpeech } from "../live/useSpeech";
 import { useMicLevel } from "./useMicLevel";
 import { answerFor, routeFindings, type RouteFindings } from "./api";
 import { actionFor, capBoard, capDeck, chaptersOfTreatment, boardOfAnswer, boardOfSample, boardOfVisit, presentationsOf, stepParts, type Explainer } from "./board";
+import { kneeActionFor, labelsFor } from "./kneeAction";
 import type { Deck } from "./ReportPhase";
 import { HomeLight } from "./HomeLight";
 import { DragKnee } from "./DragKnee";
@@ -20,7 +21,7 @@ import { OpenPhase } from "./OpenPhase";
 import { ProfilePhase } from "./ProfilePhase";
 import { ReportPhase } from "./ReportPhase";
 import { SAMPLE_PATIENT, SAMPLE_QUESTIONS, SAMPLE_SCRIPT, SAMPLE_VISIT, SAMPLE_VISIT_CODE, SPINE_PATIENT, SPINE_SCRIPT, isSampleVisit, sampleExplanation } from "./sample";
-import { StageApiContext, createTapHub, type StageApi } from "./stageApi";
+import { StageApiContext, createTapHub, type StageApi, type ViewAngle } from "./stageApi";
 import { digestOf, segmentsOf } from "./summary";
 import { pictureOf, treatmentFor, treatmentFromText, type Choice, type Played, type Step } from "./treatment";
 import { ACL, BETWEEN_SECONDS, SHOT_SECONDS, timelineAt, angleFor, asTrigger, liftedFor, matchShot, talksOfTheKnee, problemAnimation, treatmentToPlay, triggerFromText, type Shot, type Trigger } from "./liveAnimation";
@@ -99,7 +100,7 @@ export function Stage() {
   // The damaged structure shown as a healthy one looks, instead of as it is: only a box of a board asks for it.
   const [healthy, setHealthy] = useState(false);
   // Where the camera was sent for the slide, and the structures the knee shows alone for it.
-  const [focus, setFocus] = useState<{ parts: Picked[]; key: number; seconds: number; beside?: number; fill?: { tall: number; wide: number } } | null>(null);
+  const [focus, setFocus] = useState<{ parts: Picked[]; key: number; seconds: number; beside?: number; fill?: { tall: number; wide: number }; angle?: ViewAngle } | null>(null);
   const [spot, setSpot] = useState<string[]>([]);
   const [width, setWidth] = useState(() => window.innerWidth);
   // Counts the report's sessions, so an answer that comes back after the patient has left is dropped.
@@ -112,6 +113,8 @@ export function Stage() {
   // What happens next (D-028 chapter 3): the treatment the doctor named (or the one shown when none was),
   // its steps from the server, and the animated step that is up.
   const [choice, setChoice] = useState<Choice | null>(null);
+  // The overview of the deck: all its explanations as cards, the knee out of the picture meanwhile.
+  const [overview, setOverview] = useState(false);
   // The live visit's two parts (D-030): the problem, then the treatment. Each plays its animation once on
   // the doctor's word and can be played again; the knee can always be dragged and clicked.
   const [part, setPart] = useState<LivePart>("problem");
@@ -358,6 +361,9 @@ export function Stage() {
   const stepUp = chapterUp ? chapterUp.at[Math.min(board!.step, chapterUp.at.length - 1)] : null;
   const reportPicture = useMemo(() => (script && stepUp !== null ? pictureOf(script.steps, stepUp) : null), [script, stepUp]);
   const shownPicture = picture ?? reportPicture;
+  // What the knee does for the slide that is up (kneeAction.ts): every slide shows something.
+  const slideUp = phase === "report" && board?.explainer ? board.explainer.steps[board.step] : undefined;
+  const kneeAct = useMemo(() => (slideUp && !spineDemo ? kneeActionFor(slideUp, script && stepUp !== null ? script.steps[stepUp] : undefined) : null), [slideUp, script, stepUp, spineDemo]);
   // What a treatment step is about is lit in the colour of a part worth pointing at; the doctor's own mark on it stays.
   // The part the doctor clicked is red, like a damaged one: it is what the talk is about.
   const marks = useMemo(() => ({ ...Object.fromEntries((shownPicture?.lit ?? []).map((id) => [id, "important"] as [string, MarkKind])), ...Object.fromEntries(shownFindings.filter((f) => f.pack === "knee").map((f) => [f.id, f.kind] as [string, MarkKind])), ...(phase === "live" && current ? { [current]: "damaged" as MarkKind } : {}) }), [shownFindings, shownPicture, phase, current]);
@@ -372,9 +378,12 @@ export function Stage() {
   const caseAnchor: Anchor[] = caseBone
     ? [{ key: "case", pack: "body", id: caseBone, content: <i className={home.kneeRing} aria-hidden="true" /> }]
     : [];
-  // A label stands beside each mark, except beside the deck: the slide names what it is about.
+  // A label stands beside each mark. In the take-home the knee names what the slide is about (captain, 2026-11-28).
   const anchors: Anchor[] = phase === "report"
-    ? []
+    ? (kneeAct && !overview ? labelsFor(kneeAct) : []).filter((l) => !shownPicture?.gone.includes(l.id)).map((l) => ({
+        key: `part-${l.id}`, pack: "knee" as const, id: l.id,
+        content: <div className={styles.markerLabel} data-kind="named"><strong>{l.label}</strong><i className={styles.leader} aria-hidden="true" /></div>,
+      }))
     : zoomed || onBody
     ? (spineDemo ? bodyFindings : shownFindings).map((f) => ({
         key: f.id, pack: f.pack, id: f.id,
@@ -413,7 +422,7 @@ export function Stage() {
     else bodyRef.current?.setCameraView(ids, stepAngle);
   }, [lookKey, stepMotion, stepAngle, pointsOnly, walk?.n, phase]);
   // What stands in front of the structure talked about lifts off while it is (liveAnimation.ts).
-  const lifted = useMemo(() => (phase === "live" ? liftedFor([...(picture?.look ?? []), current]) : []), [phase, picture, current]);
+  const lifted = useMemo(() => (phase === "live" ? liftedFor([...(picture?.look ?? []), current]) : phase === "report" ? kneeAct?.lifted ?? [] : []), [phase, picture, current, kneeAct]);
   // The live visit opens on the see-through body zooming in to the knee (captain, 2026-11-28); the knee drag
   // stands only for a step that shows the shin, torn and giving way or held by the new ligament.
   const dragOn = shot?.view === "drag";
@@ -563,24 +572,9 @@ export function Stage() {
   // one of its own; each counts its own slides.
   const presentations = useMemo(() => presentationsOf(deck), [deck]);
   const groups = useMemo(() => presentations.map((p) => ({ key: p.key, label: p.main ? "Your visit" : `You asked: ${p.slides[0].turn.explainer.title}`, slides: p.slides.map((x) => ({ explainer: x.turn.explainer, from: x.from, to: x.to })) })), [presentations]);
-  // The overview of the deck: all its explanations as cards, the knee out of the picture meanwhile.
-  const [overview, setOverview] = useState(false);
   const allSlides = overview && phase === "report";
   // The camera goes to the structures a slide is about and the knee shows them alone; with none named it
   // shows the whole knee.
-  const frame = (ids: readonly string[]) => {
-    if (spineDemo) {
-      setSpot([...ids]);
-      return;
-    }
-    // The thigh bone and the shin bone always stand with what the slide is about and stay in the
-    // picture, so it reads as a knee and is seen whole; which side the camera looks from follows the slide.
-    const shown = ids.length ? [...new Set([...ids, "femur", "tibia"])] : [];
-    setSpot(shown);
-    // The knee fills the room it has beside the paper (captain, 2026-11-28): the two bones are always in
-    // the picture, and the camera stands as near as they allow.
-    setFocus({ parts: (shown.length ? shown : ["femur", "tibia"]).map((id) => ({ pack: "knee" as const, id })), key: ++serial.current, seconds: GLIDE_SECONDS, fill: KNEE_FILL });
-  };
   const moving = useRef(0);
   const damagedId = shownFindings.find((f) => f.kind === "damaged" && f.pack === "knee")?.id;
   // One box of an explanation is told: its slide draws it, the camera goes to what it is about and the knee
@@ -593,13 +587,26 @@ export function Stage() {
     setBoard({ turn, explainer, waiting: null, step: at });
     // What the patient hid on the slide before comes back: the next slide may be about just that.
     setHiddenParts([]);
-    frame(stepParts(explainer, at));
-    // A step of the treatment is shown on the whole joint: what it drills, pulls through and fixes sits between the bones.
-    if (turn < 0) setSpot([]);
-    setHealthy(act.compare === "healthy");
     window.clearTimeout(moving.current);
+    if (spineDemo) {
+      // The spine visit has no open knee: its slide only says which structures it is about.
+      setSpot(turn < 0 ? [] : [...stepParts(explainer, at)]);
+      setHealthy(act.compare === "healthy");
+      if (act.motion) moving.current = window.setTimeout(() => api.playMotion(act.motion!), GLIDE_SECONDS * 1000 + 200);
+      return;
+    }
+    const chapter = turn < 0 ? chapters[-turn - 1] : undefined;
+    const knee = kneeActionFor(step, chapter && script ? script.steps[chapter.at[at]] : undefined);
+    setHealthy(act.compare === "healthy");
+    // The thigh bone and the shin bone always stand with what the slide is about, so it reads as a knee;
+    // the knee fills the room it has beside the paper, seen from the side the slide's action asks for.
+    const about = knee.named.length ? knee.named : stepParts(explainer, at);
+    const shown = [...new Set([...about, "femur", "tibia"])];
+    // A step of the operation is shown on the whole joint: what it drills, pulls through and fixes sits between the bones.
+    setSpot(turn < 0 || about.length === 0 ? [] : shown);
+    setFocus({ parts: shown.map((id) => ({ pack: "knee" as const, id })), key: ++serial.current, seconds: GLIDE_SECONDS, fill: KNEE_FILL, angle: knee.angle });
     // The movement starts when the camera has arrived, so it is seen from where the slide sent it.
-    if (act.motion) moving.current = window.setTimeout(() => api.playMotion(act.motion!), GLIDE_SECONDS * 1000 + 200);
+    if (knee.motion) moving.current = window.setTimeout(() => api.playMotion(knee.motion!), GLIDE_SECONDS * 1000 + 200);
   };
   // The patient goes through the deck a slide at a time: nothing moves on by itself. Back and on go through
   // every presentation in turn; a slide gone back to is there finished, at its last box.
@@ -650,7 +657,10 @@ export function Stage() {
     setPending(title);
     setBoard({ turn: null, explainer: null, waiting: title, step: 0 });
     setHealthy(false);
-    frame(fallback.lookAt);
+    // While the answer is on its way the knee already shows what the question is about.
+    const waitingOn = [...new Set([...fallback.lookAt, "femur", "tibia"])];
+    setSpot(spineDemo ? [...fallback.lookAt] : fallback.lookAt.length ? waitingOn : []);
+    if (!spineDemo) setFocus({ parts: waitingOn.map((id) => ({ pack: "knee" as const, id })), key: ++serial.current, seconds: GLIDE_SECONDS, fill: KNEE_FILL });
     void answerFor(visitId, question, lookingAt).then((live) => {
       if (session.current !== mine) return;
       if (!live && ready) return drawReady(ready);
@@ -829,10 +839,12 @@ export function Stage() {
   const inReport = phase === "report" && zoomed;
   const alone = inReport ? spot.join("|") : "";
   const taken = reportPicture?.gone.join("|") ?? "";
+  // What the slide names stands with the joint even when it is no part of it: the tendons a graft is taken from.
+  const also = kneeAct?.named.join("|") ?? "";
   useEffect(() => {
     if (!inReport) return;
     const body = bodyRef.current;
-    const apply = () => (alone ? body?.isolate(alone.split("|"), false, true) : body?.isolate(JOINT.filter((id) => !taken.split("|").includes(id)), true, true));
+    const apply = () => (alone ? body?.isolate(alone.split("|"), false, true) : body?.isolate([...new Set([...JOINT, ...also.split("|")])].filter((id) => id && !taken.split("|").includes(id)), true, true));
     apply();
     // The scene drops an isolate that comes before its knee is loaded and has no way to say when it is, so
     // it is told again for a few seconds. To port: a ready signal, or an `only` that keeps a trace, in StageBody.
@@ -842,7 +854,7 @@ export function Stage() {
       window.clearInterval(again);
       body?.isolate(null);
     };
-  }, [alone, taken, inReport]);
+  }, [alone, taken, also, inReport]);
   // The damaged structure as a healthy one looks, for as long as a slide asks for it and the knee is open.
   useEffect(() => {
     if (!damagedId || phase !== "report") return;

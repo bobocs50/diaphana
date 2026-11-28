@@ -1,0 +1,51 @@
+import { describe, expect, it } from "vitest";
+import { ATLAS } from "../body3d/atlas";
+import { aboutOf, kneeActionFor, labelsFor } from "./kneeAction";
+import { SAMPLE_VISIT } from "./sample";
+import type { Step } from "./treatment";
+
+const ACL = "anterior_cruciate_ligament";
+const box = (text: string, partIds: string[] = []) => ({ text, partIds });
+const operation = (does: string[]): Step => ({ id: "s", text: "", partIds: [], actions: does.map((d) => ({ do: d })), claims: [], variant: null, varies: null });
+
+describe("what the knee does while a slide is up", () => {
+  it("lights and names what the sentence is about, from the front, with the kneecap out of the way", () => {
+    const act = kneeActionFor(box("Your left knee has a complete tear of the anterior cruciate ligament, the ACL.", [ACL]));
+    expect(act).toMatchObject({ named: [ACL], angle: "front", lifted: ["patella"], motion: null });
+  });
+
+  it("names the structure first and then the bones it runs between, three at most", () => {
+    const act = kneeActionFor(box("The ACL is the band inside the knee. It runs from the thigh bone to the shin bone.", [ACL]));
+    expect(act.named).toEqual([ACL, "femur", "tibia"]);
+    expect(act.motion).toBeNull();
+  });
+
+  it("slides the shin forward when the sentence says the knee gives way or the shin slides: from the front while a structure inside is named, else from the side", () => {
+    expect(kneeActionFor(box("Without the ACL the shin bone can slide forward under the thigh bone, so the knee can give way when you turn.", [ACL]))).toMatchObject({ motion: "anterior-drawer", angle: "front" });
+    expect(kneeActionFor(box("The knee can feel unstable."))).toMatchObject({ motion: "anterior-drawer", angle: "outer", named: [] });
+  });
+
+  it("shows a step of the operation from its best side, and bends the knee only where the script does", () => {
+    expect(kneeActionFor(box("A tunnel is drilled in the thigh bone and one in the shin bone.", ["femur", "tibia"]), operation(["add_pin", "add_pin"]))).toMatchObject({ angle: "front", motion: null, named: ["femur", "tibia"] });
+    expect(kneeActionFor(box("The graft is pulled through."), operation(["add_tube"]))).toMatchObject({ angle: "outer", motion: null });
+    expect(kneeActionFor(box("Over the following weeks the graft heals."), operation(["mark", "flex"]))).toMatchObject({ motion: "knee-bend" });
+  });
+
+  it("gives every slide of the sample visit something to show", () => {
+    const acts = SAMPLE_VISIT.summary.sections.slice(0, 3).map((s) => kneeActionFor(box(s.said, s.partIds)));
+    expect(acts.every((a) => a.named.length > 0)).toBe(true);
+    expect(acts.map((a) => a.motion)).toEqual([null, "anterior-drawer", "anterior-drawer"]);
+  });
+
+  it("names only structures the knee pack has, and none it was not given or told", () => {
+    expect(aboutOf(box("The made-up band is fine.", ["made_up", ACL]))).toEqual([ACL]);
+    expect(aboutOf(box("Nothing here."))).toEqual([]);
+  });
+});
+
+describe("the names beside the knee", () => {
+  it("are the pack's own labels of what the slide names", () => {
+    expect(labelsFor(kneeActionFor(box("The ACL is torn.", [ACL])))).toEqual([{ id: ACL, label: ATLAS.knee.find((p) => p.id === ACL)!.label }]);
+    expect(labelsFor(kneeActionFor(box("Nothing here.")))).toEqual([]);
+  });
+});

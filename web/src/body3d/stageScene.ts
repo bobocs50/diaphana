@@ -677,17 +677,17 @@ export class StageScene {
    * they lie on, as `focusOn` does; with one ("front", "back", "outer", "inner", "above": cameraView.ts) it
    * looks from there, near enough that they are the picture. An empty list goes back to the open region.
    */
-  setCameraView(ids: readonly string[], angle?: ViewAngle, seconds = FLIGHT_SECONDS): void {
+  setCameraView(ids: readonly string[], angle?: ViewAngle, seconds = FLIGHT_SECONDS, fill?: { tall: number; wide: number }): void {
     const picked = ids.filter((id) => this.pieces.knee.has(id)).map((id): Picked => ({ pack: "knee", id }));
     const region = this.region && this.zoomed ? this.region : null;
-    if (!angle || !region || picked.length === 0) return this.focusOn(picked, seconds);
+    if (!angle || !region || picked.length === 0) return this.focusOn(picked, seconds, fill);
     if (this.apartGoal > 0 || this.apart > 0) return;
     this.roots.knee?.updateMatrixWorld(true);
     const box = new Box3();
     for (const p of picked) box.expandByObject(this.pieces.knee.get(p.id)!.mesh);
     const pose = focusPose({
       box: [...box.min.toArray(), ...box.max.toArray()], region: null, from: viewDirection(angle, Math.sign(region.focus[0]) || 1),
-      farthest: this.regionDepth(region), tan: Math.tan((FOV * Math.PI) / 360), aspect: this.camera.aspect, free: this.free,
+      farthest: this.regionDepth(region), tan: Math.tan((FOV * Math.PI) / 360), aspect: this.camera.aspect, free: this.free, fill,
     });
     // The picture is now the caller's, as after focusOn.
     this.framed = false;
