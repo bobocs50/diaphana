@@ -137,3 +137,12 @@ one-sentence subjects. Report: outcome, files changed, checks run, what was skip
 | 4 | **Home + Ask in one space.** `/v/demo`: same stage, ask box, camera zooms into the asked part, glass caption answer, breadcrumb back out | one typed question zooms and answers (sample answer labelled sample until /api/live/answer exists) |
 | 5 | **MRI report entry.** On `/`: "I have my MRI report" -> paste text -> same flow | pasted sample report opens the marked knee |
 | 6 | **Wire the real APIs** as Vitor's lane ships them: /api/live/prompt, report source, /api/live/answer | sample fallbacks still work with no keys |
+
+## 6. Human Atlas + F13 together (both, neither replaces the other)
+
+Human Atlas (github.com/ashemag/human-atlas, notes/HUMAN_ATLAS.md; code MIT, anatomy CC BY 4.0: keep its ATTRIBUTION.md credit visible) is the **space**; F13 is the **explanation**.
+
+- Atlas has the real body and the knee bones (femur, tibia, fibula, patella, muscles) but no cruciate ligaments or menisci (Q-011). F13 draws exactly those.
+- Step 1: sample the atlas body into the particle cloud. Ship a slim pack, not the ~33 MB model: a body point cloud + only the knee-region meshes, cut out like `tools/extract_heart.py` does for the heart.
+- Step 2 zoom: camera to the atlas knee; atlas bones turn solid, the rest fades to particles; then the F13 knee GLB appears between the bones, scaled and placed from the atlas bones' bounding box; the marked part glows. If the fit looks wrong, cross-fade atlas knee -> F13 model instead.
+- Ask: a question about a structure the atlas has (kneecap, femur, a muscle) lights up the real atlas mesh; one the atlas lacks (ACL, meniscus) uses the F13 part. Match by name; `patella`, `femur`, `tibia` exist in both.
