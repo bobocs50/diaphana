@@ -21,6 +21,9 @@
 .send:disabled { opacity: .35; cursor: default; }
 .send:not(:disabled):active { transform: scale(var(--press-scale)); }
 .send:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.voice { width: 44px; height: 44px; background: transparent; color: var(--soft-ink); }
+.voice[aria-pressed="true"] { background: var(--primary-fill); color: var(--primary-ink); }
+.palette .voiceNote { padding: 0 16px 8px 20px; color: var(--soft-muted); font-size: var(--text-mono); }
 
 /* Opens upwards: a row over the box that grows from nothing to its own height, the box staying in place */
 .more { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--duration-base) var(--ease-enter); }

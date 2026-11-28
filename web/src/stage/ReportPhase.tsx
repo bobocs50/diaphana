@@ -29,6 +29,7 @@ export type ReportPhaseProps = {
   onOpenSheet: (id: number) => void;
   onDraft: (text: string) => void;
   onAsk: (question: string, title?: string) => void;
+  onAskVoice: (question: string, signal: AbortSignal) => Promise<string>;
   onGo: (by: number) => void;
   onStep: (step: number) => void;
   onPrev: () => void;
@@ -59,7 +60,7 @@ export function ReportPhase(p: ReportPhaseProps) {
           <EpicDeck explainer={p.deck.explainer} step={p.deck.step} waitingFor={p.deck.waitingFor} deck={p.deck.at} drawing={p.drawing} mirrored={mirrored} onGo={p.onGo} onStep={p.onStep} onOverview={() => p.onOverview(true)} onEnd={() => document.querySelector<HTMLInputElement>(`.${epic.under} input`)?.focus()} />
         </div>
         <div className={epic.under} data-away={p.overview || undefined} inert={p.overview}>
-          <AskPalette draft={p.draft} busy={p.busy} offers={p.offers} onDraft={p.onDraft} onAsk={p.onAsk} />
+          <AskPalette draft={p.draft} busy={p.busy} offers={p.offers} onDraft={p.onDraft} onAsk={p.onAsk} onAskVoice={p.onAskVoice} />
         </div>
       </motion.section>
     </div>
