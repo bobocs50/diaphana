@@ -17,6 +17,8 @@ export interface Finding {
   kind: "damaged" | "important";
   /** The doctor's own words for it ("complete tear"), when the transcript route gave them. */
   note: string;
+  /** Set only for an AI pre-read of the scan (D-027): a place to look, for the doctor to confirm, never a finding of its own. */
+  preRead?: boolean;
 }
 
 /** A page to read on, from the agreed medical sites (docs/CONTRACTS.md "Trusted sources"). */
