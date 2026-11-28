@@ -163,3 +163,39 @@ async def rephrase(request: str, error: str) -> str: ...
 # app/config.py
 settings  # espresso_api_key, gemini_api_key, gemini_model, out_dir, cache_dir, f13_log_path, cors_origins
 ```
+
+### Checked pictures and estimated depth (D-016)
+
+After F13 draws a picture, Gemini checks it and, for 3D, says how the named parts sit front to back. The builder does the geometry; Gemini only supplies the layout. Depth from Gemini is an estimate and is always marked `estimated: true`.
+
+```json
+Picture adds       { "view": "front | side", "side_of": null }
+PictureStatus adds { "status": "… | checking | …", "check": Verdict | null, "layout": Layout | null }
+Verdict { "ok": true, "usable": true, "present": ["femur"], "missing": ["patella"], "note": "", "mock": false }
+Layout  { "source": "gemini | side_view | gemini+side_view", "estimated": true, "side_anterior": "left | right | null",
+          "parts": [ { "name": "femur", "z": 0.0, "depth": 1.0, "form": "solid | sheet | cord",
+                       "attached_to": ["tibia"], "source": "gemini | side_view" } ] }
+```
+
+- `status` order: `queued → drawing → checking → building_3d → done | error`.
+- `Layout.parts[].name` is a `Part.name`. `z` is the part's centre from back (−1) to front (+1). `depth` multiplies the part's default thickness, 0.2 to 2.5.
+- A picture with `side_of: "p1"` is the side view of `p1`: it is drawn and shown, never built in 3D itself, and where both views name the same part its measured depth replaces Gemini's (`source: "side_view"`).
+- `POST /api/model` adds `"use_layout": true`. `false` rebuilds with the plain stacking rules, for comparison.
+- Without a Gemini key there is no check and no layout: both are `null` and the plain rules apply.
+
+```python
+# app/svg2mesh/builder.py
+class InflationBuilder:
+    def describe(self, svg: str) -> list[dict]: ...   # [{name, label, color, kind, bbox: [minx, miny, maxx, maxy], area}] in normalized 2D
+    def build(self, svg: str, thickness: float = 1.0, layout: dict | None = None) -> tuple[bytes, list[dict]]: ...
+# app/layout.py
+async def make_layout(parts: list[dict], *, topic: str, request: str, svg: str,
+                      side_parts: list[dict] | None = None, client=None, model=None) -> dict | None: ...
+def merge_layouts(base: dict | None, measured: dict | None) -> dict | None: ...
+# app/judge.py
+async def judge_picture(*, request: str, kind: str, structures: list[str], parts: list[dict], svg: str,
+                        client=None, model=None) -> dict | None: ...   # a Verdict
+# app/svg2mesh/sideview.py
+def measure_side_view(front_svg: str, side_svg: str, anterior: str) -> dict | None: ...   # a partial Layout
+```
+

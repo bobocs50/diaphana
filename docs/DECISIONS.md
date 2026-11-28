@@ -65,3 +65,8 @@ Source: user, 2026-11-28 · Decided: 2026-11-28 · Shapes: CONTRACTS.md "Picture
 ## D-015 — The F13 key is read from ESPRESSO_API_KEY, falling back to F13_API_KEY
 Rationale: the brief names ESPRESSO_API_KEY, .env.example already had F13_API_KEY; both work so nobody's .env breaks
 Source: user brief, 2026-11-28 · Decided: 2026-11-28
+
+## D-016 — After F13 draws, Gemini checks each picture and supplies the front-to-back layout of its named parts; our code still builds the geometry, and the depth is marked as estimated
+Rationale: "have gemini after the f13 calls to judge and assemble the pieces together in a 3d way", then "yes, do it" (user, 2026-11-28). A side view from F13, where one exists, measures depth and overrides the estimate
+Rejected: rebuilding from front, back and side views: F13 keeps no memory between requests, and two back views of the knee came out different from each other and from the front
+Source: user, 2026-11-28 · Decided: 2026-11-28 · Shapes: CONTRACTS.md "Checked pictures and estimated depth"
