@@ -13,6 +13,7 @@ import path from "node:path";
 import { ROOT } from "../lib/env.mjs";
 import { send, readJson } from "../lib/http.mjs";
 import { LUMBAR_IDS } from "./mri_spine.mjs";
+import { generateJson, geminiKey, geminiModel } from "../lib/gemini.mjs";
 
 const MRI = path.join(ROOT, "mri");
 const DATA = () => process.env.MRI_DATA_DIR || path.join(MRI, "data");
@@ -143,6 +144,26 @@ function preview(reader, file) {
   });
 }
 
+// The file's ending picks the reader, but a reader scores whatever it is given: a shoulder sent as a knee file would
+// get an ACL score. So Gemini is shown the pictures and asked only which part of the body they show. It answers
+// "not-sure" freely, and only a clear other part stops the reading.
+const PARTS = ["knee", "lumbar-spine", "shoulder", "hip", "ankle", "brain", "neck", "chest", "abdomen", "other", "not-sure"];
+const PART_SYSTEM = `You are shown a few slices of one MRI scan. Say which part of the body it shows.
+- part is one of: ${PARTS.join(", ")}. "lumbar-spine" is the lower back. Answer "not-sure" when you cannot tell.
+- Do not describe findings, diagnoses or anything that looks abnormal.`;
+const PART_SCHEMA = { type: "OBJECT", properties: { part: { type: "STRING", enum: PARTS } }, required: ["part"] };
+const WANTED = { spine: "lumbar-spine", knee: "knee" };
+/** null when the pictures fit the reader or nobody can say; otherwise the part they show instead. */
+async function otherPart(reader, images) {
+  if (!images.length || !geminiKey() || !geminiModel()) return null;
+  try {
+    const raw = await generateJson({ system: PART_SYSTEM, user: "Which part of the body does this scan show?", schema: PART_SCHEMA, timeoutMs: 20_000,
+      images: images.slice(0, 3).map((u) => ({ mime: "image/png", data: u.slice(u.indexOf(",") + 1) })) });
+    const part = PARTS.includes(raw?.part) ? raw.part : "not-sure";
+    return part === "not-sure" || part === WANTED[reader] ? null : part;
+  } catch { return null; } // the check is a guard, not a gate: without an answer the reading goes ahead
+}
+
 async function upload(req, res) {
   const name = path.basename(String(new URL(req.url, "http://localhost").searchParams.get("name") || "")).slice(0, 120);
   const reader = FORMATS.find(([rx]) => rx.test(name))?.[1];
@@ -157,7 +178,20 @@ async function upload(req, res) {
     const known = reader === "spine" ? knownSpine(buf) : null;
     // The side of a sent-in knee is not known: the reader needs one to orient the stack and its ACL score barely depends on it.
     const args = reader === "spine" ? [file, ...(known ? ["--mask", known.mask, "--mask-kind", "spider"] : [])] : [file, "--side", "right"];
-    const [out, images] = await Promise.all([run(reader, args, reader === "spine" && !known ? 420_000 : 120_000), preview(reader, file)]);
+    const images = await preview(reader, file);
+    // A scan that is one of the demo scans needs no check; for any other, the check runs while the reader does.
+    const reading = run(reader, args, reader === "spine" && !known ? 420_000 : 120_000);
+    reading.catch(() => {}); // settled below, or dropped when the part is the wrong one
+    const wrong = known ? null : await otherPart(reader, images);
+    if (wrong) {
+      const shows = wrong === "other" ? "another part of the body" : `a ${wrong.replace("-", " ")}`;
+      // One of our two regions in the other one's file format: say which format it needs, not that we cannot read it.
+      const message = Object.values(WANTED).includes(wrong)
+        ? `This scan looks like ${shows}, but it was sent in the file format for a ${reader === "knee" ? "knee" : "lumbar spine"}. Send a ${wrong === "knee" ? "knee as .npy or .pck" : "lumbar spine as .mha or .nii"}.`
+        : `This scan looks like ${shows}. For now we can read a knee or a lumbar spine.`;
+      return send(res, 422, { error: { code: "other_part", message }, images });
+    }
+    const out = await reading;
     send(res, 200, { name, ...answerFor(reader, reader === "spine" ? "lumbar-spine" : "right-knee", out), images });
   } catch (e) {
     send(res, e.code === "not_installed" ? 503 : e.code === "timeout" ? 504 : 502, { error: { code: e.code || "reader_error", message: e.message } });

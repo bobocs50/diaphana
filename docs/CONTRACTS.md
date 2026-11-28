@@ -168,6 +168,7 @@ The phone number and the patient's name are not stored in ClickHouse.
 
 - A sent-in knee is filed as `right-knee`: the file does not say which knee it is.
 - A sent-in spine scan that is byte for byte one of the demo scans uses the outline that came with it (`maskSource: "expert"`) and answers in about a second. Any other spine scan is outlined by the segmenter first (`"totalspineseg"`), which takes minutes and needs `mri/spine/setup.sh --segmenter`.
+- Before an answer is given, Gemini is shown the pictures and asked which part of the body they show. A clear other part (a shoulder, a brain) is refused with 422 `other_part` and a sentence saying so; `not-sure`, no Gemini key or a failed call lets the reading go ahead. The demo scans skip the check.
 - Errors as above, and 415 `unsupported` for another kind of file, 413 over 150 MB. The file is deleted when the answer is sent. DICOM is not read.
 
 ## Transcript to the structures to point at (LLM, D-022)
@@ -186,6 +187,7 @@ The phone number and the patient's name are not stored in ClickHouse.
   "segments": [{ "text": "the front cruciate ligament in your left knee is partly torn", "ids": ["anterior_cruciate_ligament"] }],
   "facts": [{ "head": "", "body": "" }],
   "cause": { "chapter": "how-it-happened", "trigger": "turning", "text": "you planted your left foot to change direction and the knee gave out" },
+  "treatment": { "kind": "surgery", "graft": "hamstring", "text": "we will build you a new ligament from a hamstring tendon" },
   "context": ["femur", "tibia", "fibula", "patella"],
   "elsewhere": [],
   "source": "gemini"
@@ -197,6 +199,7 @@ The phone number and the patient's name are not stored in ClickHouse.
 - `segments` are the sentences of the transcript that name a structure, in order, for the take-home report. `text` is the doctor's own words: a sentence that is not in the transcript is dropped. `ids` also lists structures the sentence calls healthy, so a segment can point at more than the marks.
 - `facts` are zero to four plain-language points at the reading level, each restating something the doctor said.
 - `cause` says that someone in the room told how the injury happened, which is the cue to play stage 0 (D-032); otherwise it is `null`. `text` is the sentence that told it, word for word: a sentence that is not in the transcript is dropped, so the movement never starts on a guess. `trigger` is `turning`, `landing` or `contact`, or `null` when it was told another way; pass it to `GET /api/treatments?pack=knee&chapter=how-it-happened&trigger=` for the sentences to show. Advice ("avoid twisting"), a symptom ("it gives way when you turn") and an unanswered "how did it happen?" are not a cause. The transcript goes in whole each time, so the same `cause` comes back on every later call: play it once per `text`. It can arrive before any structure is marked. Always `null` when `source` is `sample`.
+- `treatment` says that the doctor has turned to what will be done about the problem, which is the cue to open the treatment part of the live visit by voice; otherwise it is `null`. `text` is the latest sentence that tells it, word for word: a sentence that is not in the transcript is dropped, so a treatment never opens on a guess (D-028). `kind` is `surgery`, `rehabilitation` or `other`; `graft` is `hamstring` or `patellar-tendon` when the doctor named that tendon, else `null`. Surgery named to rule it out, a question about past operations and a remark about treatments in general are not a treatment. Like `cause`, it comes back on every later call: act on a `text` once. Without a Gemini key it is always `null`.
 - `context` lists the structures to keep visible, faded, around the marks: the same list the MRI intake returns for that region.
 - `region` in the request is what the MRI intake returned: `left-knee`, `right-knee` or `lumbar-spine`; or `body` for the whole body. Without it the route reads it from the transcript's own words: knee words pick the knee (with no side named, `right-knee`, as in the MRI intake), lumbar words the lumbar spine, anything else the whole body.
 - **The whole body (D-026).** `region: "body"`, `pack: "body"`: the marks can be any of the 2,126 structures of `/anatomy/body.manifest.json`, so a shoulder, a wrist or a kidney works like the knee. What differs from the two regions:
@@ -217,7 +220,7 @@ The phone number and the patient's name are not stored in ClickHouse.
 
 - The page cuts the microphone at pauses and sends the phrases in order; the texts joined are the transcript that goes to `/api/live/prompt`.
 - `text` is empty when nobody speaks. Silence, a faint hum and steady noise never reach Gemini, and Gemini also says whether it heard speech: given silence or noise alone, it wrote words nobody said.
-- Measured on 28 Nov with `gemini-3.8-flash`: a 6.8 s phrase comes back in 2.6 to 3.8 s.
+- Runs on `gemini-3.5-flash-lite` unless `LIVE_TRANSCRIBE_MODEL` names another model. Measured on 28 Nov on sample audio (synthetic voices): a phrase of 1.3 to 11.6 s comes back in about 1 s, where `gemini-3.8-flash` took 2.6 s at the median. Not yet tried on a real voice.
 - Errors: 413 `too_large`, 503 `no_key`, 502 `llm_error`, 504 `timeout` (15 s).
 
 ## Translate a transcript sentence (LLM)
@@ -247,12 +250,15 @@ One finished sentence at a time, so the transcript can stream. Medical terms kee
   "have":  [""],
   "next":  [""],
   "watch": [""],
-  "sections": [{ "from": 0, "to": 42, "title": "What the ACL is", "said": "", "partIds": ["anterior_cruciate_ligament"] }],
-  "elsewhere": [{ "id": "right_scapula", "label": "Right scapula", "kind": "important", "note": "" }]
+  "sections": [{ "from": 0, "to": 42, "title": "What the ACL is", "said": "", "partIds": ["anterior_cruciate_ligament"], "citations": [{ "phrase": "anterior cruciate ligament", "sourceIndex": 0 }] }],
+  "elsewhere": [{ "id": "right_scapula", "label": "Right scapula", "kind": "important", "note": "" }],
+  "sources": [{ "title": "", "url": "https://...", "publisher": "AAOS OrthoInfo" }]
 }
 ```
 
-- Built only from that visit's transcript and marks; no sentence that the doctor did not say or imply. `from` / `to` are seconds into the visit, taken from the timed `segments` sent to `/api/live/prompt`; `null` when none were sent. `partIds` are manifest ids of the visit's pack.
+- Grounded in that visit's transcript and marks; never contradicts the doctor (R3). `have` / `next` / `watch` restate only what the visit says or clearly implies. `from` / `to` are seconds into the visit, taken from the timed `segments` sent to `/api/live/prompt`; `null` when none were sent. `partIds` are manifest ids of the visit's pack.
+- `sources` (D-023): up to 5 verified `https` patient pages returned by Tavily Search for the visit's primary finding/region, filtered to the exact host and path allowlist of `GET /api/sources` (`server/routes/sources.mjs`, one per site). `[]` when `TAVILY_API_KEY` is unset, Tavily fails/times out, or no allowlisted page matched; Tavily errors never fail the summary route.
+- `sections[].citations` is optional (omitted when none): `[{ phrase, sourceIndex }]` linking a phrase that appears in `section.said` to `sources[sourceIndex]`. The server drops any citation whose `sourceIndex` is out of range or whose `phrase` does not appear in `section.said`, so no URL or citation is ever invented. When `sources` are available, `sections[].said` may include concise plain-language background backed by those pages without contradicting the doctor.
 - `have` / `next` / `watch` are short plain sentences for the three summary blocks; empty lists are fine.
 - `elsewhere` is the list of the same name from the visit's latest `/api/live/prompt` call (D-038): parts of the body outside the visit's region that were mentioned, for an "also mentioned in your visit" line on the take-home. Body pack ids, not the visit's pack; `[]` when there are none. The model is told they are not the patient's problem, so they stay out of `have`, `next` and `watch`.
 - 404 `{ "error": { "code": "no_visit" } }` when no `/api/live/prompt` call exists for that visit, like `/api/live/answer`.
@@ -273,16 +279,18 @@ One finished sentence at a time, so the transcript can stream. Medical terms kee
   "body": "",
   "partId": "anterior_cruciate_ligament",
   "askDoctor": false,
-  "sources": [{ "title": "", "url": "" }],
-  "board": { "headline": "", "steps": [{ "text": "", "partIds": ["anterior_cruciate_ligament"] }] }
+  "sources": [{ "title": "", "url": "https://...", "publisher": "AAOS OrthoInfo" }],
+  "citations": [{ "phrase": "anterior cruciate ligament", "sourceIndex": 0 }],
+  "board": { "headline": "", "steps": [{ "text": "", "partIds": ["anterior_cruciate_ligament"], "citations": [{ "phrase": "anterior cruciate ligament", "sourceIndex": 0 }] }] }
 }
 ```
 
-- `board` is optional: the same answer as an explainer the take-home page can draw step by step, the way a surgeon sketches it at the desk. 2 to 4 steps in the order what the part is, what happened, what it means, what is next, as far as the visit covers them; each `text` is one plain sentence, `partIds` are manifest ids of the visit's pack and may be empty. It is left out when `askDoctor` is true or the model gave fewer than two usable steps; the page then splits `head` and `body` itself. It holds nothing the visit does not, like the rest of the answer.
-- The answer is grounded in this visit only: its transcript and marks. It never contradicts the doctor and is labelled as not medical advice.
+- `board` is optional: the same answer as an explainer the take-home page can draw step by step, the way a surgeon sketches it at the desk. 2 to 4 steps in the order what the part is, what happened, what it means, what is next, as far as the visit and trusted sources cover them; each `text` is one plain sentence, `partIds` are manifest ids of the visit's pack and may be empty, and `citations` is optional (`[{ phrase, sourceIndex }]`, omitted when none). `board` is left out when `askDoctor` is true or the model gave fewer than two usable steps; the page then splits `head` and `body` itself.
+- The visit's transcript, marks and facts are primary truth and are never contradicted (R3). When Tavily returns allowlisted medical pages for the visit's finding and question, Gemini may use them to explain general medical background and cite them inline; personal clinical decisions not covered by the visit still set `askDoctor: true`.
 - `partId` tells the frontend where to fly the camera; it is a manifest id of the visit's pack (the `pack` that `/api/live/prompt` returned), or `null`.
 - `askDoctor: true` when the visit cannot settle it; the frontend then shows "Ask your doctor at the next visit" and logs it as still unclear.
-- `sources` may be empty until Tavily has an owner (LANES.md section 6).
+- `sources` (D-023): up to 5 verified `https` patient pages from Tavily Search filtered by the same host and path allowlist as `GET /api/sources` (`server/routes/sources.mjs`, one per site), cached in memory per normalized query. `[]` without `TAVILY_API_KEY` or when Tavily fails/times out; Tavily errors never fail the answer route.
+- `citations` (top-level, matched against `body`) and `board.steps[].citations` (matched against `step.text`) are optional arrays of `{ phrase, sourceIndex }` omitted when empty. The server verifies every `phrase` appears in its text and `0 <= sourceIndex < sources.length`.
 - A visit this server process has not seen through `/api/live/prompt` is answered from its saved take-home record (`POST /api/record`): its diagnosis and summary stand in for the transcript, with its region, marks and facts. Only when `GET /api/record` would hand the record out: `visitId: "sample"`, or a visit whose phone code passed. Otherwise 404 `no_visit`, the same answer as for a visit with no record, and no model call. A visit seen live in this process still wins over its record.
 - The request's `partId` may be kebab-case (`anterior-cruciate-ligament`): it is matched with every `-` read as `_`. The answer's `partId` is always the manifest id.
 
@@ -320,7 +328,7 @@ What happens next, as steps the 3D stage can play: chapter 3 of the visit (D-028
 }
 ```
 
-- A second pack, `pack=spine` (`server/treatments/spine.json`), holds one entry, `lumbar-exercise`: the two sourced steps of the lumbar demo, the same sentences and quotes the stage's lumbar entry shows (`web/src/body3d/spine/entry.ts`), with ids of `body.manifest.json`. It has no chapters and no other treatment. Whether the option is shown to a patient is not decided here.
+- A second pack, `pack=spine` (`server/treatments/spine.json`), holds two entries with ids of `body.manifest.json` and no chapters. `lumbar-exercise`: the two sourced steps of the lumbar demo on activity and exercise. `lumbar-microdiscectomy`: the removal of the disc fragment (`move`, `motion: "remove"`) and the same schematic bend as before it (`flex`, `motion: "bend"`); its sentences describe what is drawn and say nothing about what the operation does to pain or movement, because no quote here carries that. Neither is a default: an entry is played only when the clinician names it or the explicit button is pressed (D-028).
 - Treatments today: `acl-reconstruction` (variants `hamstring`, `patellar-tendon`) and `acl-rehabilitation` (no variants). The doctor picks the treatment and the graft; the app never guesses one (D-028). Without `variant` the first one is played. An unknown treatment or variant is 404 `no_treatment`, an unknown pack 404 `no_pack`.
 - `steps` are in the order of the operation and hold only the chosen variant's steps. `tradeoffs` are what the patient weighs, not steps to animate: what each graft costs, what the trials found, where the evidence is weak.
 - `text` is one or two plain sentences and says only what its `claims` say. Each claim is a quote found on the page at `url`. Show the source next to the sentence, the way the doctor's sentences carry "from your visit".

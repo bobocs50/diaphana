@@ -126,8 +126,22 @@ test("the spine pack holds the lumbar demo's two steps, each on a quote, with id
     for (const id of s.partIds) assert.ok(body.has(id), id);
     assert.doesNotMatch(s.text, /\d\s*(mm|°|%|degrees|percent)/i);
   }
-  // No second treatment and no procedure: only what the stage's lumbar entry already shows.
-  assert.deepEqual(spine.treatments.map((t) => t.id), ["lumbar-exercise"]);
-  assert.equal(play(spine, "microdiscectomy", null), null);
+});
+
+test("the spine pack's operation is a second, named option: fragment removal and the same bend, on quotes", () => {
+  const spine = library("spine"), body = manifest("body");
+  // Exercise stays first; the operation is only ever played by its name (D-028: the doctor picks).
+  assert.deepEqual(spine.treatments.map((t) => t.id), ["lumbar-exercise", "lumbar-microdiscectomy"]);
+  assert.equal(play(spine, "unknown-treatment", null), null);
+  const played = play(spine, "lumbar-microdiscectomy", null);
+  assert.equal(played.kind, "surgical");
+  assert.deepEqual(played.steps.map((s) => s.actions[0].motion), ["remove", "bend"]);
+  for (const s of played.steps) {
+    assert.ok(s.partIds.length && s.partIds.every((id) => body.has(id)), s.id);
+    assert.ok(s.claims.length > 0 && s.claims.every((c) => c.quote && c.publisher && /^https:\/\//.test(c.url)), s.id);
+    // What the operation does to pain, nerves or movement is not ours to say without a quote for it (D-029).
+    assert.doesNotMatch(s.text, /\b(restor|recover|better|improv|reliev|heal|cure|pressing|press(es)? on)\w*/i, s.id);
+    assert.doesNotMatch(s.text, /\d\s*(mm|°|%|degrees|percent)/i);
+  }
 });
 

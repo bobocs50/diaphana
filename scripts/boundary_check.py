@@ -1,16 +1,44 @@
 """Boundary checks over source text. Files are read, never imported: nothing here can pay.
 Cost: free - reads tracked files, makes no network call."""
-import re, subprocess
+import os, re, subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SKIP = {".git", ".claude", "node_modules", "__pycache__", "dist", ".venv", "venv", "models"}
+KEY_NAME = r"[A-Z][A-Z0-9_]*_(API_KEY|API_SECRET|CLIENT_SECRET|PASSWORD|TOKEN)"
+SECRET_PATTERNS = (
+    r"(^|[^[:alnum:]_])(sk-[[:alnum:]_-]{32,}|gh[pousr]_[[:alnum:]]{36,}|"
+    r"github_pat_[[:alnum:]_]{40,}|AIza[[:alnum:]_-]{35}|tvly-[[:alnum:]_-]{24,})",
+    r"-----BEGIN ([A-Z0-9]+ )*PRIVATE KEY( BLOCK)?-----",
+    rf"(^|[^[:alnum:]_]){KEY_NAME}['\"]?[[:blank:]]*[:=][[:blank:]]*"
+    r"['\"][A-Za-z0-9_+./=-]{12,}['\"]",
+    rf"^[[:blank:]]*(export[[:blank:]]+)?{KEY_NAME}[[:blank:]]*=[[:blank:]]*"
+    r"[A-Za-z0-9_+./=-]{12,}[[:space:]]*(#.*)?$",
+)
 
 
 def git_files(*args):
     out = subprocess.run(["git", "ls-files", "-z", *args], cwd=ROOT,
                          capture_output=True, text=True, check=True).stdout
     return set(out.split("\0")) - {""}
+
+
+def staged_secret_paths():
+    staged = subprocess.check_output(
+        ["git", "diff", "--cached", "--name-only", "--no-renames", "--diff-filter=ACMT", "-z"], cwd=ROOT,
+    )
+    paths = [os.fsdecode(path) for path in staged.split(b"\0") if path]
+    command = ["git", "--literal-pathspecs", "grep", "--cached", "--no-textconv", "-I", "-l", "-z", "-E"]
+    for pattern in SECRET_PATTERNS:
+        command.extend(("-e", pattern))
+    matched = []
+    # Search the index so later unstaged edits cannot affect the result. Only Git path names reach the log.
+    for start in range(0, len(paths), 128):
+        result = subprocess.run([*command, "--", *paths[start:start + 128]], cwd=ROOT, capture_output=True)
+        if result.returncode not in (0, 1):
+            raise SystemExit("Could not scan staged file contents")
+        matched.extend(repr(os.fsdecode(path)) for path in result.stdout.split(b"\0") if path)
+    return sorted(matched)
 
 
 KNOWN = git_files("--cached", "--others", "--exclude-standard")
@@ -52,6 +80,8 @@ def main():
     env_like = lambda name: name == ".env" or (name.startswith(".env.") and name != ".env.example")  # nested and .env.local too
     bad = sorted(f for f in git_files("--cached") if env_like(Path(f).name) or f.endswith((".gguf", ".safetensors")))
     ok &= expect("no .env or model weights tracked", not bad, bad)
+    suspects = staged_secret_paths()
+    ok &= expect("no recognizable credentials in staged text", not suspects, suspects)
     print("\nALL PASSED" if ok else "\nSOME FAILED")
     raise SystemExit(0 if ok else 1)
 
