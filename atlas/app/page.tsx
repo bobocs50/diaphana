@@ -24,15 +24,24 @@ export default function Home(){
  const [caseText,setCaseText]=useState(DEMO_CASES[0][1]),[caseFound,setCaseFound]=useState<{label:string;kind:string}[]|null>(null),[kneeIds,setKneeIds]=useState<Map<string,string>|null>(null);
  useEffect(()=>{fetch('/anatomy/knee.manifest.json').then(r=>r.json() as Promise<{id:string;label:string}[]>).then(m=>setKneeIds(new Map(m.map(p=>[p.id,p.label])))).catch(()=>{});},[]);
  const showCase=(text:string)=>{if(!kneeIds)return;const found=findingsFromText(text,new Set(kneeIds.keys())) as {id:string;kind:CaseMark['kind']}[];const side=/\bleft\b/i.test(text)&&!/\bright\b/i.test(text)?'left':'right';
-  setCaseFound(found.map(f=>({label:kneeIds.get(f.id)??f.id,kind:f.kind})));setDetails(false);setPanel(null);setState(s=>({...s,selected:[],isolate:false,explode:0,rotate:false,case:{region:`${side}-knee`,marks:found.map(f=>({id:f.id,kind:f.kind}))}}));};
- const clearCase=()=>{setCaseFound(null);setState(s=>({...s,case:null}));};
+  setCaseFound(found.map(f=>({label:kneeIds.get(f.id)??f.id,kind:f.kind})));setDetails(false);setPanel(null);setState(s=>({...s,selected:[],isolate:false,explode:0,rotate:false,label:null,case:{region:`${side}-knee`,marks:found.map(f=>({id:f.id,kind:f.kind}))}}));};
+ const clearCase=()=>{setCaseFound(null);setState(s=>({...s,case:null,label:null}));};
  // The dev viewer can be embedded by a page on another localhost port.
  const parentOrigin=useMemo(()=>{const p=new URLSearchParams(location.search).get('parent')||'';return /^http:\/\/(localhost|127\.0\.0\.1):\d{2,5}$/.test(p)?p:'';},[]);
  const embedded=useMemo(()=>new URLSearchParams(location.search).has('embed'),[]);
  const messageOrigin=parentOrigin||location.origin;
  useEffect(()=>{
   const onMessage=(e:MessageEvent)=>{
-   if(e.source!==window.parent||e.origin!==messageOrigin||e.data?.type!=='body-focus')return;
+   if(e.source!==window.parent||e.origin!==messageOrigin)return;
+   if(e.data?.type==='body-label'){
+    const {id,text}=e.data;
+    if(typeof text!=='string')return;
+    const sentence=text.trim();
+    if(sentence&&(typeof id!=='string'||!id))return;
+    setState(s=>({...s,label:sentence?{id,text:sentence}:null}));
+    return;
+   }
+   if(e.data?.type!=='body-focus')return;
    const {region,marks,focus,text}=e.data;
    if(typeof region==='string'&&region&&Array.isArray(marks)){
     const caseMarks:CaseMark[]=[];
@@ -42,7 +51,7 @@ export default function Home(){
      caseMarks.push({id:mark.id,kind});
     }
     setDetails(false);setPanel(null);
-    setState(s=>({...s,selected:[],isolate:false,explode:0,rotate:false,case:{region,marks:caseMarks}}));
+    setState(s=>({...s,selected:[],isolate:false,explode:0,rotate:false,label:s.case?.region===region?s.label:null,case:{region,marks:caseMarks}}));
    }else if(typeof text==='string'&&text)showCase(text);
    else clearCase();
   };

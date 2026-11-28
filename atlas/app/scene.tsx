@@ -7,13 +7,15 @@ import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {createExplosionLayout} from './explosion-layout';
 import {decodeModelResponse} from './model-download';
 import {PointerTap} from './pointer-tap';
-import {SYSTEMS,type Atlas,type CaseMark,type SceneState} from './anatomy';
+import {SYSTEMS,type Atlas,type BodyLabel,type CaseMark,type SceneState} from './anatomy';
 interface Props {atlas:Atlas;state:SceneState;onSelect:(id:string,region:string|null)=>void;onProgress:(n:number)=>void;onError:(s:string)=>void}
 export default function AnatomyScene({atlas,state,onSelect,onProgress,onError}:Props){
  const host=useRef<HTMLDivElement>(null),latest=useRef(state),select=useRef(onSelect);
+ const labelPin=useRef<HTMLSpanElement>(null),labelText=useRef<HTMLDivElement>(null);
  latest.current=state;select.current=onSelect;
  useEffect(()=>{
-  const el=host.current!;let disposed=false,frame=0,dirty=true,ready=false,lastView='',lastReset=-1,lastIsolate='',layoutKey='',amount=0;
+  const el=host.current!,pin=labelPin.current!,bubble=labelText.current!;
+  let disposed=false,frame=0,dirty=true,ready=false,lastView='',lastReset=-1,lastIsolate='',layoutKey='',amount=0;
   let lastState:SceneState|null=null;
   const abort=new AbortController();
   let renderer:T.WebGLRenderer;
@@ -143,6 +145,42 @@ export default function AnatomyScene({atlas,state,onSelect,onProgress,onError}:P
   };
   renderer.domElement.addEventListener('pointerdown',down);renderer.domElement.addEventListener('pointermove',move);renderer.domElement.addEventListener('pointerup',up);renderer.domElement.addEventListener('pointercancel',cancel);
   const clock=new T.Clock();let lastExtent=-1;
+  const partIndices=new Map(atlas.parts.map((part,index)=>[part.id,index]));
+  const labelPoint=new T.Vector3();
+  let lastLabel:SceneState['label'];
+  const findLabelPoint=(id:string,region:string|null)=>{
+   if(region){
+    if(region!==caseRegion||!caseRoot.visible)return false;
+    const mesh=caseMeshes.find(part=>part.name===id);
+    if(!mesh||(mesh.material as T.MeshStandardMaterial).opacity<=.005)return false;
+    if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();
+    mesh.geometry.boundingBox!.getCenter(labelPoint).applyMatrix4(mesh.matrixWorld);
+    return true;
+   }
+   const index=partIndices.get(id);
+   if(index===undefined||!pickers[index]||data[index*4+3]<.5)return false;
+   labelPoint.copy(centers[index]).add(pickers[index].position);
+   return true;
+  };
+  const positionLabel=(label:BodyLabel|null|undefined,region:string|null)=>{
+   if(!label||!findLabelPoint(label.id,region)){
+    pin.hidden=bubble.hidden=true;
+    return;
+   }
+   labelPoint.project(camera);
+   if(Math.abs(labelPoint.x)>1||Math.abs(labelPoint.y)>1||Math.abs(labelPoint.z)>1){
+    pin.hidden=bubble.hidden=true;
+    return;
+   }
+   const width=el.clientWidth,height=el.clientHeight;
+   const x=(labelPoint.x+1)*width/2,y=(1-labelPoint.y)*height/2;
+   pin.hidden=bubble.hidden=false;
+   pin.style.transform=`translate(${x}px,${y}px) translate(-50%,-50%)`;
+   const inset=bubble.offsetWidth/2+8;
+   const left=T.MathUtils.clamp(x,inset,width-inset);
+   const above=y>bubble.offsetHeight+14;
+   bubble.style.transform=`translate(${left}px,${y}px) translate(-50%,${above?'calc(-100% - 10px)':'10px'})`;
+  };
   const animate=()=>{
    if(disposed)return;frame=requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.05),s=latest.current;
    const changed=lastState?.visible!==s.visible||lastState?.selected!==s.selected||lastState?.isolate!==s.isolate;
@@ -178,11 +216,16 @@ export default function AnatomyScene({atlas,state,onSelect,onProgress,onError}:P
    if(caseMeshes.length&&(caseAmount>0||caseTarget>0)){const pulse=.5+.5*Math.sin(clock.elapsedTime*4);caseMeshes.forEach(o=>{const m=o.material as T.MeshStandardMaterial,mark=caseMarks.get(o.name);m.opacity=(m.userData.target??m.userData.base)*caseAmount;m.visible=m.opacity>.005;m.emissive.copy(mark&&caseTarget?markColors[mark]:black);m.emissiveIntensity=mark==='suggested'?.08:mark?.2+.5*pulse:0;});dirty=true;}
    caseRoot.visible=caseAmount>.005;
    controls.enableRotate=amount<.8;controls.mouseButtons.LEFT=amount<.8?T.MOUSE.ROTATE:T.MOUSE.PAN;controls.touches.ONE=amount<.8?T.TOUCH.ROTATE:T.TOUCH.PAN;ground.visible=platform.visible=ring.visible=innerRing.visible=amount<.5&&!s.isolate;markers.visible=amount>.75;controls.autoRotate=s.rotate&&!s.isolate&&amount<.4;controls.autoRotateSpeed=.65;controls.update();if(controls.autoRotate)dirty=true;
+   const updateLabel=dirty||s.label!==lastLabel;
    if(dirty){renderer.render(scene,camera);targets=[];if(amount>.45){const hasSolid=atlas.parts.some((p,i)=>p.system!=='integumentary'&&data[i*4+3]>.5);atlas.parts.forEach((p,i)=>{if(data[i*4+3]<.5||(hasSolid&&p.system==='integumentary'))return;let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;for(let corner=0;corner<8;corner++){projected.set(p.bounds[(corner&1)?1:0][0]+data[i*4],p.bounds[(corner&2)?1:0][1]+data[i*4+1],p.bounds[(corner&4)?1:0][2]+data[i*4+2]).project(camera);const x=(projected.x+1)*el.clientWidth/2,y=(1-projected.y)*el.clientHeight/2;left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);}projected.copy(centers[i]).add(new T.Vector3(data[i*4],data[i*4+1],data[i*4+2])).project(camera);if(projected.z< -1||projected.z>1)return;targets.push({index:i,x:(projected.x+1)*el.clientWidth/2,y:(1-projected.y)*el.clientHeight/2,left,right,top,bottom});});}dirty=false;}
+   if(updateLabel){positionLabel(s.label,s.case?.region??null);lastLabel=s.label;}
 
   };animate();
   const contextLost=(e:Event)=>{e.preventDefault();onError('The 3D session was paused by your device. Reload to continue.');};renderer.domElement.addEventListener('webglcontextlost',contextLost);
   return()=>{disposed=true;abort.abort();cancelAnimationFrame(frame);observer.disconnect();controls.dispose();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());scene.traverse(o=>{if(o instanceof T.Mesh&&!geometries.includes(o.geometry)){o.geometry.dispose();const ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(m=>m.dispose());}});env.dispose();partTexture.dispose();selectionTexture.dispose();markerGeometry.dispose();markerMaterial.dispose();hover.remove();renderer.dispose();renderer.domElement.remove();};
  },[atlas]);
- return <div className="scene" ref={host}/>;
+ return <div className="scene" ref={host}>
+  <span className="body-label-pin" ref={labelPin} aria-hidden="true" hidden/>
+  <div className="body-label" ref={labelText} role="status" hidden>{state.label?.text}</div>
+ </div>;
 }

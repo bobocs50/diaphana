@@ -392,3 +392,4 @@ Load `/atlas/?embed=1` in an iframe. When running the atlas dev server on a diff
 
 - `{ type: "body-focus", region, marks: [{ id, kind }], focus? }` shows the region. `kind` accepts `damaged`, `noted`, and `suggested`. Suggested marks appear faintly.
 - `{ type: "body-tap", region, id }` comes from the iframe when someone taps a mesh. `region` is `null` for the whole body. Check the event’s origin and iframe window before using it.
+- `{ type: "body-label", id, text }` pins one plain-text sentence to a visible part. Send it after `body-focus` when showing a region. An empty `text` clears the pin.

@@ -102,3 +102,6 @@ h1 .edition{font-family:inherit;font-weight:500;font-size:10px;letter-spacing:.0
 
 /* Embedded in the patient's page: the case comes from the page, so its own panel and the explorer chrome step aside */
 .studio.embedded .case-panel,.studio.embedded .layers-panel,.studio.embedded .top-actions,.studio.embedded .bottom-dock,.studio.embedded .studio-footer,.studio.embedded .identity{display:none}
+.body-label-pin,.body-label{position:absolute;top:0;left:0;z-index:2;pointer-events:none}
+.body-label-pin{width:8px;height:8px;border-radius:50%;background:#234351;border:1px solid #fff}
+.body-label{max-width:min(240px,calc(100% - 16px));padding:8px 10px;border-radius:5px;background:#234351;color:#fff;font-size:13px;line-height:1.4;overflow-wrap:anywhere}

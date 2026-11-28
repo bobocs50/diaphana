@@ -119,13 +119,19 @@ function linked(text, partIds = []) {
 // ---- the 3D body (atlas viewer in a frame) and the F13 drawing
 function loadAtlas() {
   const frame = $("#atlas");
-  frame.addEventListener("load", () => { atlasReady = true; setTimeout(() => sendCase(pending), 1800); });
-  frame.src = atlasUrl.href;
-  setTimeout(() => { if (!atlasReady) $("#atlasNote").hidden = false; }, 8000);
+  const note = $("#atlasNote");
   pending = null;
+  frame.addEventListener("load", () => {
+    atlasReady = atlasUrl.origin !== location.origin || Boolean(frame.contentDocument?.getElementById("root"));
+    note.hidden = atlasReady;
+    if (atlasReady) setTimeout(() => sendCase(pending), 1800);
+  });
+  frame.src = atlasUrl.href;
+  setTimeout(() => { if (!atlasReady) note.hidden = false; }, 8000);
 }
 function sendCase(focus) {
-  if (!atlasReady || !record?.region) { pending = focus; return; }
+  pending = focus;
+  if (!atlasReady || !record?.region) return;
   $("#atlas").contentWindow.postMessage({ type: "body-focus", region: record.region, marks: record.marks.map((m) => ({ id: m.id, kind: m.kind })).concat(focus && !record.marks.some((m) => m.id === focus) ? [{ id: focus, kind: "damaged" }] : []), focus: focus || undefined }, atlasUrl.origin);
 }
 function tap(type, detail = "") {
