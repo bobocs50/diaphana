@@ -6,13 +6,14 @@ Owner: frontend lane (Philipp)
 -->
 
 Everything the frontend needs in one place: the pages, the flow, the look, and the build brief for firstmate (section 4).
-Knee (ACL tear) only for now; other cases later.
+Focus (D-017): the knee MRI result talk at the orthopaedist or sports doctor. Knee (ACL tear, meniscus) only; other cases later.
+Two ways in: the doctor's live visit, or the patient pastes / photographs their own MRI report on the main page and gets the same marked knee and Ask flow.
 
 ## 1. Pages and flow
 
 | # | Page | Who | What happens |
 |---|---|---|---|
-| 0 | Profile `/` (main) | Doctor | Patient name + case, particle body with rings per topic, topic cards left, stats right. Shows what is still unclear. "Start live visit". |
+| 0 | Profile `/` (main) | Doctor, or patient via the report | Patient name + case, particle body with rings per topic, topic cards left, stats right. Shows what is still unclear. "Start live visit", or "I have my MRI report" (paste / photo).  |
 | 1 | Live room `/live` | Doctor drives, patient watches | Doctor talks -> audio wave + live transcript -> topic cards fill -> body zooms to the knee and becomes the F13 knee model -> doctor circles the problem in red on the F13 SVG -> it glows in 3D -> QR sheet to send. |
 | 2 | Home `/v/:id` | Patient | Same stage with the doctor's marks. Opened with the phone code. |
 | 3 | Ask (inside Home) | Patient | One space, no slides: every question zooms the stage into the part it is about and answers in place. Unclear questions flow back to page 0. |

@@ -70,3 +70,8 @@ Source: user brief, 2026-11-28 · Decided: 2026-11-28
 Rationale: "have gemini after the f13 calls to judge and assemble the pieces together in a 3d way", then "yes, do it" (user, 2026-11-28). A side view from F13, where one exists, measures depth and overrides the estimate
 Rejected: rebuilding from front, back and side views: F13 keeps no memory between requests, and two back views of the knee came out different from each other and from the front
 Source: user, 2026-11-28 · Decided: 2026-11-28 · Shapes: CONTRACTS.md "Checked pictures and estimated depth"
+
+## D-017 — Focus: the knee MRI result talk at the orthopaedist or sports doctor; the patient's own MRI report is a second way in
+Rationale: "we need to narrow it down" and "yes, lock it" (Philipp, 2026-11-28). One user, one moment, one body part: active adults after a knee injury (ACL, meniscus) hearing their MRI result, where the surgery-or-physio decision is made and questions stay open. Named structures suit F13 and 3D. The report entry lets a patient start without the doctor using the app.
+Rejected: every doctor (too broad to pitch); radiologists as users (they rarely talk to the patient); other body parts and specialties (later, roadmap only)
+Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: FRONTEND.md
