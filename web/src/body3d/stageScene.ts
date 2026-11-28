@@ -163,7 +163,7 @@ interface Piece { mesh: Mesh; material: MeshStandardMaterial; base: number; base
 /** A whole system of the body drawn as one mesh: 2,126 structures would be 2,126 draw calls otherwise. */
 interface SystemPiece { mesh: Mesh; material: MeshStandardMaterial; base: number; want: number }
 /** How much of a system stays when a region matters: the body turns into a soft x-ray around it. */
-const XRAY = 0.07;
+const XRAY = 0.11;
 
 export class StageScene {
   private readonly renderer: WebGLRenderer;
