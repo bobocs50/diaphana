@@ -8,6 +8,8 @@ export { DataCard } from "./DataCard";
 export { SegmentBar } from "./SegmentBar";
 export { GlassMenu } from "./GlassMenu";
 export type { GlassMenuRow } from "./GlassMenu";
+export { GlassList } from "./GlassList";
+export type { GlassListRow } from "./GlassList";
 export { Eyebrow, Mono } from "./Eyebrow";
 export { Nav, CtaLink, CtaButton } from "./Nav";
 export type { NavItem } from "./Nav";

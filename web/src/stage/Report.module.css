@@ -24,15 +24,14 @@
 
 .deck :is(h2, h3, p, ul, ol) { margin: 0; padding: 0; list-style: none; }
 
-/* The board: near-white like the boards of reference 02, with their faint dot grid. Opaque, so the words
-   never sit on the moving body. */
+/* The board wears the stage's one card style, the soft lilac glass of the home menu (captain, 2026-11-28).
+   Its blur keeps the words readable over the moving body. */
 .card {
   display: flex; flex-direction: column; flex: none;
   border-radius: var(--glass-radius);
-  background:
-    radial-gradient(circle, var(--paper-line) 1px, transparent 1.4px) 0 0 / 18px 18px,
-    var(--paper);
-  box-shadow: var(--glass-shadow-panel);
+  background: var(--soft-fill);
+  box-shadow: inset 0 0 0 1px var(--soft-edge), var(--glass-shadow-panel);
+  backdrop-filter: blur(24px) saturate(1.25); -webkit-backdrop-filter: blur(24px) saturate(1.25);
   color: var(--paper-ink);
   overflow: hidden;
 }
@@ -106,7 +105,7 @@
 .spoken li { display: flex; align-items: baseline; gap: var(--space-3); font-size: var(--text-label); line-height: 1.5; }
 .time { flex: none; min-width: 34px; font-variant-numeric: tabular-nums; }
 
-.foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4) var(--space-3) var(--space-3); border-top: 1px solid var(--paper-line); background: var(--paper); }
+.foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4) var(--space-3) var(--space-3); border-top: 1px solid var(--paper-line); }
 .back, .next {
   display: inline-flex; align-items: center; gap: var(--space-2);
   height: var(--control); padding: 0 var(--space-3);
@@ -117,7 +116,8 @@
 }
 /* Outline family for the way back, ink for the one way forward (one primary per view) */
 .back { background: transparent; color: var(--paper-muted); }
-.next { padding: 0 var(--space-3) 0 var(--space-4); background: var(--paper-ink); color: var(--ink); }
+/* The one step forward is the card's lit row: the violet of the menu's focused row */
+.next { padding: 0 var(--space-3) 0 var(--space-4); background: var(--primary-fill); color: var(--primary-ink); box-shadow: var(--glass-row-shadow); }
 .next svg { transition: transform var(--duration-base) var(--ease-enter); }
 .back:disabled, .next:disabled { opacity: 0; cursor: default; pointer-events: none; }
 :is(.back, .next, .view, .group, .dash, .toggle):active { transform: scale(var(--press-scale)); }

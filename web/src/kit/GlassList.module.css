@@ -1,0 +1,9 @@
+/* What a list that only tells changes on the menu's sheet (GlassMenu.module.css): it fills its column, and
+   its rows are not buttons. */
+.list { width: 100%; }
+.row { cursor: default; }
+.row:active { transform: none; }
+/* A row with a second line: the label over a quieter note */
+.tall { align-items: flex-start; padding-top: 9px; padding-bottom: 9px; }
+.tall > :first-child:not(:only-child) { margin-top: 2px; }
+.note { display: block; margin-top: 3px; font-size: 13px; line-height: 1.3; letter-spacing: 0; color: var(--muted); }

@@ -1,8 +1,7 @@
 /* The patient's MRI on the Profile phase: one slice large on near-black, a strip of the others */
-.card { display: flex; flex-direction: column; gap: var(--space-2); height: 100%; min-height: 0; }
+.card { height: 100%; min-height: 0; gap: var(--space-2); }
 .card :is(p) { margin: 0; }
-.head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); font-size: var(--text-label); color: var(--ink-80); }
-.tag, .plane, .count {
+.plane, .count {
   font-family: var(--font-mono);
   font-size: var(--text-mono);
   font-weight: var(--weight-medium);

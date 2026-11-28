@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { DataCard, Pill } from "../kit";
+import { CircleAlert, Minus, User } from "lucide-react";
+import { GlassList, Pill } from "../kit";
 import { Enter } from "./Enter";
 import { MriCard } from "./MriCard";
 import type { MriCase } from "./mri";
@@ -15,18 +16,8 @@ export type ProfilePhaseProps = {
   onNext: () => void;
 };
 
-function Facts({ rows }: { rows: { label: string; value: string }[] }) {
-  return (
-    <dl className={styles.facts}>
-      {rows.map((row) => (
-        <div key={row.label} className={styles.fact}>
-          <dt>{row.label}</dt>
-          <dd>{row.value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
+const ICON = { size: 16, strokeWidth: 1.8 } as const;
+const fact = (row: { label: string; value: string }) => ({ id: row.label, icon: <Minus {...ICON} />, label: row.label, value: row.value });
 
 // The Profile phase: what the doctor starts the visit with. On the left who the patient is and what they
 // came for; on the right the patient's MRI, pictures only. The scan is read in the background (D-017), so
@@ -49,27 +40,22 @@ export function ProfilePhase({ patient, mri, onPrev, onNext }: ProfilePhaseProps
       <TopBar patient={patient} label="before the visit" back={{ label: "Change patient", onClick: onPrev }} />
       <section ref={left} className={styles.left} data-keeps-clear aria-label="Patient">
         <Enter from="left" order={1}>
-          <DataCard>
-            <p className={styles.cardLabel}>Patient{patient.sample && <span className={styles.tag}>Sample</span>}</p>
-            <p className={styles.cardName}>{patient.name}</p>
-            <Facts rows={patient.intake} />
-          </DataCard>
+          <GlassList
+            title="Patient"
+            counter={patient.sample ? "SAMPLE" : undefined}
+            rows={[{ id: "name", icon: <User {...ICON} />, label: patient.name, lit: true }, ...patient.intake.map(fact)]}
+          />
         </Enter>
         <Enter from="left" order={2}>
-          <DataCard>
-            <p className={styles.cardLabel}>This visit{patient.sample && <span className={styles.tag}>Sample</span>}</p>
-            <Facts rows={patient.visit} />
-          </DataCard>
+          <GlassList title="This visit" counter={patient.sample ? "SAMPLE" : undefined} rows={patient.visit.map(fact)} />
         </Enter>
-        <Enter from="left" order={3}><h2 className={styles.columnTitle}>Problems</h2></Enter>
-        {patient.problems.map((p, i) => (
-          <Enter key={p.id} from="left" order={i + 4}>
-            <DataCard>
-              <p className={styles.cardTitle}>{p.title}</p>
-              <p className={styles.cardNote}>{p.detail}</p>
-            </DataCard>
-          </Enter>
-        ))}
+        <Enter from="left" order={3}>
+          <GlassList
+            title="Problems"
+            counter={String(patient.problems.length)}
+            rows={patient.problems.map((p) => ({ id: p.id, icon: <CircleAlert {...ICON} />, label: p.title, note: p.detail }))}
+          />
+        </Enter>
       </section>
       <section className={styles.right} data-keeps-clear style={height ? { height } : undefined} aria-label="MRI">
         {mri && (

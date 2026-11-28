@@ -1,5 +1,5 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { DataCard } from "../kit";
+import { GlassList } from "../kit";
 import type { MriCase } from "./mri";
 import styles from "./Mri.module.css";
 
@@ -31,11 +31,7 @@ export function MriCard({ mri }: MriCardProps) {
   };
 
   return (
-    <DataCard className={styles.card} aria-label="MRI">
-      <p className={styles.head}>
-        <span>MRI</span>
-        {mri.sample && <span className={styles.tag}>Sample</span>}
-      </p>
+    <GlassList title="MRI" counter={mri.sample ? "SAMPLE" : undefined} className={styles.card}>
       <div
         ref={frame}
         className={styles.frame}
@@ -66,6 +62,6 @@ export function MriCard({ mri }: MriCardProps) {
           </button>
         ))}
       </div>
-    </DataCard>
+    </GlassList>
   );
 }
