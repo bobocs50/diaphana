@@ -31,10 +31,11 @@ Paid calls (F13, LLMs) need no approval (D-005). Never commit `.env` or real pat
 
 Keep Aikido connected and scanning the whole weekend (D-002). Every finding gets triaged with a reason:
 fix, autofix PR, or ignore with why. Log each one in docs/aikido-sidetrack.md.
+Run the plant → find → fix loop from docs/AIKIDO_STRATEGY.md (D-006): many fixes, many Aikido tools, all weekend.
 
 # Working loop
 
-Commit after every logical change: only that change's files staged, gate green first, one-sentence subject.
+Commit and push after every small change, as often as possible (D-007): only that change's files staged, gate green first, one-sentence subject.
 No "WIP", no `--no-verify`. Push straight to main (D-004). No CI, no commit-review hook (D-004).
 Fan out agents in worktrees only for work with no open decision in it; two chunks touching one file run in sequence.
 A subagent's report is a claim: read the diff and run the gate.
