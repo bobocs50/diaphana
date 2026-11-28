@@ -49,6 +49,7 @@ Strategy: docs/AIKIDO_STRATEGY.md (D-006).
 | real | POST /api/record lets anyone who knows a visit id overwrite the patient record | Deep Review 1, improper_access_control, medium | Open, owner decision: needs a doctor-side write check (server/routes/record.mjs, Artem); sent to the coordinator | | |
 | product | Send to patient shows /visit/<id>, which the server does not serve, and the SVG is not saved to /api/record | Deep Review 1, general, high (not a security issue) | Sent to the coordinator for the doctor lane; not a blue fix | | |
 | product | Marks the doctor set as important reach the patient as damaged (kind dropped in the send payload) | Deep Review 1, general, medium (medical wording, not security) | Sent to the coordinator for the doctor lane; not a blue fix | | |
+| real | innerHTML in web/src/body3d/focus.js:73 and :147, web/src/live/mri.js:44 and :151; fetch in mri.js:19 and :70 | Cloud SAST, groups 64474562 (XSS, high 80) and 64466900 (SSRF, medium 60): issues 1242034777, 1242034781, 1242074057, 1242074061, 1242074055, 1242074059 | Ignore with reason via MCP: browser code; kinds are fixed values (damaged or noted), labels come from shipped manifests and pass through esc(), positions are numbers, fetches are constant same-origin paths and ?sample= must match the fixed SAMPLES list | no code change | yes (ignored) |
 
 ## Plants (red agent, issue #10)
 
