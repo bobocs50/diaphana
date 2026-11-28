@@ -25,7 +25,7 @@ const SOLID_SECONDS = 1.1; // particles hand over to the solid body
 const FLIGHT_SECONDS = 1.4; // camera moves take 900-1800 ms (docs/FRONTEND.md 4)
 const BODY_TINT = new Color("#e6e0ff"); // white with a lilac tint
 /** What stays of the particles once the body is solid: a faint shimmer on its skin, so it never reads as a flat model. */
-const HALO = 0.5;
+const HALO = 0.36;
 /** Seconds a burst of particles lasts when the view changes. */
 const BURST_SECONDS = 1.3;
 /** The idle sway: the body faces the front and turns this many radians to each side, until someone takes hold of it. */
