@@ -1,5 +1,6 @@
 // Trusted sources: a few patient pages about a diagnosis, only from an agreed list of medical sites (D-023).
 // GET /api/sources?diagnosis=  ->  [{ title, url }]   Shape and the site list: docs/CONTRACTS.md "Trusted sources (Tavily)".
+// GET /api/sources/open?url=   ->  302 to that source page, so the patient sheet can count which sources get opened
 import { send } from "../lib/http.mjs";
 import { search, hasKey } from "../lib/tavily.mjs";
 
@@ -118,5 +119,14 @@ async function sources(req, res) {
 
 if (hasKey()) for (const key of Object.keys(DEMO)) lookup(key).catch((e) => console.error(`Tavily warm-up for "${key}": ${e.message}`));
 
-export const routes = { "GET /api/sources": sources };
+const opened = new Map();
+function open(req, res) {
+  const url = new URL(req.url, "http://localhost").searchParams.get("url") || "";
+  if (!url) return send(res, 400, { error: { code: "bad_url", message: "Pass ?url= of a source page." } });
+  opened.set(url, (opened.get(url) || 0) + 1);
+  res.writeHead(302, { Location: url, "Cache-Control": "no-store" });
+  res.end();
+}
+
+export const routes = { "GET /api/sources": sources, "GET /api/sources/open": open };
 export const health = () => ({ tavily: hasKey() });
