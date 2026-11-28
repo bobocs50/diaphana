@@ -96,8 +96,8 @@
         if (!speaking) floor = floor * 0.95 + rms * 0.05;
         if (speaking || voiced > 0) chunks.push(new Float32Array(d));
         if (speaking) { voiced += secs; silent = 0; } else if (voiced > 0) silent += secs;
-        // a phrase ends at a pause of 0.7 s, or after 10 s of talking
-        if ((voiced > 0.5 && silent > 0.7) || voiced + silent > 10) flush();
+        // a phrase ends at a pause of 0.4 s, or after 10 s of talking
+        if ((voiced > 0.5 && silent > 0.4) || voiced + silent > 10) flush();
         if (voiced === 0 && chunks.length > 4) chunks.shift();
       };
       src.connect(proc); proc.connect(ctx.destination);

@@ -86,7 +86,7 @@ export function useSpeech(lang: string): Speech {
     stopPhrases.current?.()
   }, [])
 
-  // Gemini: record, cut at pauses, send each phrase; the answers are appended in the order they were spoken.
+  // Gemini: record, cut at pauses, send each phrase as soon as it is cut; the answers are appended in the order they were spoken.
   const startPhrases = useCallback(async (): Promise<boolean> => {
     let stream: MediaStream
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } }) }
@@ -102,7 +102,10 @@ export function useSpeech(lang: string): Speech {
       const pcm = toPcm16(phrase, ctx.sampleRate)
       waiting++
       setInterim('…')
-      queue = queue.then(() => transcribe(pcm)).then(
+      // Sent now, not behind the phrase before it: one slow answer used to hold every later phrase back.
+      const heard = transcribe(pcm)
+      heard.catch(() => {}) // its failure is reported below, in its turn
+      queue = queue.then(() => heard).then(
         (text) => { if (text) { setError(''); setSegments((s) => [...s, text]) } },
         (e: unknown) => setError(e instanceof Error ? e.message : 'The phrase could not be transcribed.'),
       ).then(() => { if (--waiting === 0) setInterim('') })

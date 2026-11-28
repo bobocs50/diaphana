@@ -21,6 +21,7 @@ console.log(JSON.stringify({ region: "knee", reader: "fake-knee", seconds: 8, ac
 const preview = path.join(dir, "preview.mjs");
 writeFileSync(preview, `console.log(JSON.stringify({ images: ["data:image/png;base64,AAAA", "javascript:alert(1)"] }));`);
 process.env.MRI_PREVIEW = preview;
+process.env.GEMINI_API_KEY = ""; process.env.GEMINI_MODEL = ""; // no key: the body-part check is skipped and nothing is called
 process.env.MRI_DATA_DIR = dir; process.env.MRI_PYTHON = process.execPath; process.env.MRI_SPINE_READER = spine; process.env.MRI_KNEE_READER = knee;
 const { routes, discId, spinePreRead, kneePreRead } = await import("../routes/mri_read.mjs");
 
