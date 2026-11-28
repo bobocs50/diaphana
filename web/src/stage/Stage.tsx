@@ -6,6 +6,7 @@ import { StageBody, type Anchor, type MarkKind, type Part, type Picked } from ".
 import { answerFor, routeFindings, type RouteFindings } from "./api";
 import { HomeLight } from "./HomeLight";
 import { LivePhase } from "./LivePhase";
+import { loadMriCase, readMri, type MriCase, type MriRead } from "./mri";
 import { INITIAL, reduce, regionOpen } from "./machine";
 import { ProfilePhase } from "./ProfilePhase";
 import { ReportPhase } from "./ReportPhase";
@@ -44,6 +45,9 @@ export function Stage() {
   const [asking, setAsking] = useState(false);
   // The home screen plays its opening once; after a visit it is simply there again.
   const [returned, setReturned] = useState(false);
+  const [mri, setMri] = useState<MriCase | null>(null);
+  const [mriRead, setMriRead] = useState<MriRead | null>(null);
+  const [mriReading, setMriReading] = useState(false);
   const [date] = useState(() => new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }));
   const patient = SAMPLE_PATIENT;
   const speech = useListening("en-US");
@@ -93,6 +97,34 @@ export function Stage() {
   };
   useEffect(() => stopSample, [stopSample]);
 
+  // The patient's scan is a static sample file: loaded once, shown on the profile as soon as it is there.
+  useEffect(() => {
+    const ctrl = new AbortController();
+    void loadMriCase(undefined, ctrl.signal).then((c) => {
+      if (!ctrl.signal.aborted) setMri(c && c.slices.length ? c : null);
+    });
+    return () => ctrl.abort();
+  }, []);
+  const mriCtrl = useRef<AbortController | null>(null);
+  const readScan = () => {
+    if (!mri || mriReading) return;
+    mriCtrl.current?.abort();
+    const ctrl = new AbortController();
+    mriCtrl.current = ctrl;
+    setMriReading(true);
+    setChosenHidden(null);
+    setLook(null);
+    void readMri(mri, patient.side, ctrl.signal)
+      .then((r) => {
+        if (!ctrl.signal.aborted) setMriRead(r);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (!ctrl.signal.aborted) setMriReading(false);
+      });
+  };
+  useEffect(() => () => mriCtrl.current?.abort(), []);
+
   // What the doctor has said so far is read by the plain rules at once; the transcript route, when it
   // answers (a few seconds later), has the last word on the marks and adds the plain-word facts.
   const transcript = transcriptOf(visit.bubbles);
@@ -117,8 +149,11 @@ export function Stage() {
   // From the profile on, the case's region matters: the body turns into an x-ray around the knee. The live
   // visit also flies the camera in at once; what the doctor names is then marked inside the knee.
   const region = phase === "menu" ? null : regionFor(patient.side, patient.region);
-  const zoomed = !!region && regionOpen(phase, zoomedOut);
-  const marks = useMemo(() => Object.fromEntries(findings.map((f) => [f.id, f.kind] as [string, MarkKind])), [findings]);
+  const zoomed = !!region && regionOpen(phase, zoomedOut, !!mriRead);
+  // On the profile the 3D shows what the MRI report names; from the live visit on, what the doctor says.
+  const onProfile = phase === "profile";
+  const shownFindings = useMemo(() => (onProfile ? (mriRead?.findings ?? []) : findings), [onProfile, mriRead, findings]);
+  const marks = useMemo(() => Object.fromEntries(shownFindings.map((f) => [f.id, f.kind] as [string, MarkKind])), [shownFindings]);
   // On the home screen the case shows on the body before the visit starts: a ring on the knee it is about
   // (D-017). Of the bones the region names, the kneecap is the one that sits on the joint itself.
   const caseBone = phase === "menu" ? regionFor(patient.side, patient.region)?.bodyParts.find((id) => id.endsWith("_patella")) : undefined;
@@ -134,12 +169,12 @@ export function Stage() {
       }]
     : [];
   const anchors: Anchor[] = zoomed
-    ? findings.map((f) => ({
+    ? shownFindings.map((f) => ({
         key: f.id, pack: "knee", id: f.id,
         content: (
           <div className={styles.markerLabel} data-kind={f.kind}>
             <strong>{f.label}</strong>
-            <span>{f.note || (f.kind === "damaged" ? "The problem" : "Named in the visit")}</span>
+            <span>{onProfile ? (f.kind === "damaged" ? "From your MRI report" : "Named in your MRI report") : f.note || (f.kind === "damaged" ? "The problem" : "Named in the visit")}</span>
             <i className={styles.leader} aria-hidden="true" />
           </div>
         ),
@@ -147,14 +182,14 @@ export function Stage() {
     : caseAnchor;
   // With something marked, only the marked structures and the bones around them stay: the rest would bury
   // them. The switches on the left bring any group back.
-  const autoHidden = useMemo(() => (zoomed && findings.length > 0 ? GROUPS.map((g) => g.group).filter((g) => g !== CONTEXT_GROUP) : []), [zoomed, findings.length]);
+  const autoHidden = useMemo(() => (zoomed && shownFindings.length > 0 ? GROUPS.map((g) => g.group).filter((g) => g !== CONTEXT_GROUP) : []), [zoomed, shownFindings.length]);
   // The route says which structures to keep around the marks; they stay even when their group is hidden.
-  const keep = route?.context;
+  const keep = onProfile ? mriRead?.context : route?.context;
   const hiddenGroups = chosenHidden ?? autoHidden;
   const groups = useMemo(() => (zoomed ? GROUPS : SYSTEMS).map((g) => ({ group: g.group, count: g.parts.length, shown: !hiddenGroups.includes(g.group) })), [hiddenGroups, zoomed]);
   const toggleGroup = (group: string) => setChosenHidden(hiddenGroups.includes(group) ? hiddenGroups.filter((g) => g !== group) : [...hiddenGroups, group]);
   // The camera frames what was marked last, unless the user has asked to look at something else.
-  const lastMarked = findings.length ? findings[findings.length - 1].id : null;
+  const lastMarked = shownFindings.length ? shownFindings[shownFindings.length - 1].id : null;
   const autoLook: Picked | null = zoomed && lastMarked ? { pack: "knee", id: lastMarked } : null;
 
   const ask = (question: string) => {
@@ -182,6 +217,9 @@ export function Stage() {
   };
   const close = () => {
     leave();
+    mriCtrl.current?.abort();
+    setMriRead(null);
+    setMriReading(false);
     setVisit(EMPTY_VISIT);
     setRoute(null);
     setZoomedOut(false);
@@ -235,7 +273,18 @@ export function Stage() {
             onTake={(row) => dispatch({ type: "menu.take", row })}
           />
         )}
-        {phase === "profile" && <ProfilePhase key="profile" patient={patient} onPrev={() => step("prev")} onNext={() => step("next")} />}
+        {phase === "profile" && (
+          <ProfilePhase
+            key="profile"
+            patient={patient}
+            mri={mri}
+            mriRead={mriRead}
+            mriReading={mriReading}
+            onReadMri={readScan}
+            onPrev={() => step("prev")}
+            onNext={() => step("next")}
+          />
+        )}
         {phase === "live" && (
           <LivePhase
             key="live"

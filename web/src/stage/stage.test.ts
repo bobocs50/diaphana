@@ -1,7 +1,10 @@
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { ATLAS, KNEE_IDS, kneeGroups, partOf, regionFor } from "../body3d/atlas";
 import { parseRouteFindings } from "./api";
 import { PHRASE_RATE, PhraseCutter, resample } from "./phrases";
+import { parseMriCase, parseMriRead, sampleRead, shortCredit } from "./mri";
 import { INITIAL, menuCounter, reduce, regionOpen, type StageAction } from "./machine";
 import { SAMPLE_PATIENT, SAMPLE_SCRIPT } from "./sample";
 import { EMPTY_VISIT, clock, findingsOf, reportText, sampleAnswer, transcriptOf, type Visit } from "./visit";
@@ -41,12 +44,12 @@ describe("the visit", () => {
 
   it("gives the transcript route the last word: its note, its kind, and structures the rules missed", () => {
     const route = [
-      { id: "anterior_cruciate_ligament", kind: "damaged" as const, note: "partly torn" },
+      { id: "anterior_cruciate_ligament", kind: "damaged" as const, note: "completely torn" },
       { id: "patella", kind: "important" as const, note: "" },
       { id: "not_in_the_manifest", kind: "damaged" as const, note: "made up" },
     ];
     expect(findingsOf(transcript, route)).toEqual([
-      { id: "anterior_cruciate_ligament", label: "Anterior cruciate ligament", kind: "damaged", note: "partly torn" },
+      { id: "anterior_cruciate_ligament", label: "Anterior cruciate ligament", kind: "damaged", note: "completely torn" },
       { id: "patella", label: "Patella", kind: "important", note: "" },
     ]);
   });
@@ -66,11 +69,11 @@ describe("the visit", () => {
   });
 
   it("writes a report from what was said, with the open questions at the end", () => {
-    const visit: Visit = { ...said, findings: findingsOf(transcript, [{ id: "anterior_cruciate_ligament", kind: "damaged", note: "partial tear" }]), asked: [sampleAnswer("Do I need surgery?", said)] };
+    const visit: Visit = { ...said, findings: findingsOf(transcript, [{ id: "anterior_cruciate_ligament", kind: "damaged", note: "complete tear" }]), asked: [sampleAnswer("Do I need surgery?", said)] };
     const text = reportText(SAMPLE_PATIENT, visit, "28 Nov 2026");
     expect(text).toContain("SAMPLE DATA");
-    expect(text).toContain("- Anterior cruciate ligament (the problem): partial tear");
-    expect(text).toContain("0:08  Your left knee has a partial tear");
+    expect(text).toContain("- Anterior cruciate ligament (the problem): complete tear");
+    expect(text).toContain("0:08  Your left knee has a complete tear");
     expect(text).toContain("Questions for your next visit\n- Do I need surgery?");
     expect(text).toContain("not medical advice");
     expect(clock(75)).toBe("1:15");
@@ -98,6 +101,12 @@ describe("the stage", () => {
     expect(regionOpen("live", true)).toBe(true);
     expect(regionOpen("profile", false)).toBe(false);
     expect(regionOpen("menu", false)).toBe(false);
+  });
+
+  it("opens the knee on the profile only once the patient's MRI has been read", () => {
+    expect(regionOpen("profile", false, true)).toBe(true);
+    expect(regionOpen("profile", false, false)).toBe(false);
+    expect(regionOpen("menu", false, true)).toBe(false);
   });
 
   it("lets the patient zoom out to the whole body and back in the report", () => {
@@ -158,5 +167,47 @@ describe("cutting the voice into phrases", () => {
     expect(phrase.length / PHRASE_RATE).toBeGreaterThan(0.9);
     expect(phrase.length / PHRASE_RATE).toBeLessThan(1.6);
     expect(resample(new Int16Array([0, 100, 200, 300]), 48000, 24000)).toEqual(new Int16Array([0, 200]));
+  });
+});
+
+describe("the patient's MRI", () => {
+  const caseJson = JSON.parse(readFileSync(path.join(__dirname, "../../public/samples/mri/knee-acl-left/case.json"), "utf8"));
+
+  it("ships the sample scan with its credit, licence and a report marked as sample text", () => {
+    const mri = parseMriCase(caseJson, "/samples/mri/knee-acl-left/");
+    expect(mri.slices.map((s) => s.src)).toEqual([1, 2, 3, 4].map((n) => `/samples/mri/knee-acl-left/slice-${n}.png`));
+    expect(mri.slices[0].plane).toBe("sagittal");
+    expect(mri.sample).toBe(true);
+    expect(mri.reportNote.startsWith("Sample report text")).toBe(true);
+    expect(mri.licence).toBe("CC-BY-4.0");
+    expect(mri.credit).toContain("https://doi.org/10.7759/cureus.106046");
+    expect(shortCredit(mri.credit)).toBe("Shahare et al.");
+    for (const s of mri.slices) expect(existsSync(path.join(__dirname, "../../public", s.src))).toBe(true);
+  });
+
+  it("drops slice names that are not plain image files", () => {
+    expect(parseMriCase({ images: ["../x.png", "a.png", "b.svg", 3] }, "/m/").slices).toEqual([{ src: "/m/a.png", plane: "" }]);
+  });
+
+  it("marks the torn ACL from the sample report's words when no model reads it", () => {
+    const read = sampleRead(caseJson.report, "left");
+    expect(read).toMatchObject({ region: "left-knee", source: "sample", context: ["femur", "tibia", "fibula", "patella"] });
+    expect(read.findings).toEqual([{ id: "anterior_cruciate_ligament", label: "Anterior cruciate ligament", kind: "damaged", note: "" }]);
+  });
+
+  it("reads the intake route's answer defensively, knee only", () => {
+    const read = parseMriRead({ region: "left-knee", pack: "knee", findings: [{ id: "anterior_cruciate_ligament", kind: "damaged", note: "rupture" }, { id: "made_up", kind: "damaged" }, { id: "patella", kind: "noted" }], context: ["femur", 3, "nope"], source: "gemini" });
+    expect(read).toEqual({
+      region: "left-knee",
+      findings: [
+        { id: "anterior_cruciate_ligament", label: "Anterior cruciate ligament", kind: "damaged", note: "rupture" },
+        { id: "patella", label: "Patella", kind: "important", note: "" },
+      ],
+      context: ["femur"],
+      source: "gemini",
+    });
+    expect(parseMriRead({ region: "lumbar-spine", pack: "body", findings: [] })).toBeNull();
+    expect(parseMriRead({ region: null, pack: null })).toBeNull();
+    expect(parseMriRead(null)).toBeNull();
   });
 });
