@@ -13,12 +13,16 @@ import { useMicLevel } from "./useMicLevel";
 import { answerFor, routeFindings, type RouteFindings } from "./api";
 import { actionFor, capBoard, capDeck, chaptersOfTreatment, boardOfAnswer, boardOfSample, boardOfVisit, presentationsOf, stepParts, type Explainer } from "./board";
 import { kneeActionFor, labelsFor } from "./kneeAction";
+import { KneeScrub } from "./KneeScrub";
+import { narrationOf } from "./narration";
+import { useNarration } from "./useNarration";
 import type { Deck } from "./ReportPhase";
+import { conduct, useDemoMode } from "./demo";
 import { HomeLight } from "./HomeLight";
 import { DragKnee } from "./DragKnee";
 import { LivePhase, type AnimState, type LivePart } from "./LivePhase";
 import { onConsultation } from "../live/sentScan";
-import { loadMriCase, readMri, type MriCase, type MriRead } from "./mri";
+import { loadMriCase, readMri, sampleRead, type MriCase, type MriRead } from "./mri";
 import { INITIAL, reduce, regionOpen } from "./machine";
 import { OpenPhase } from "./OpenPhase";
 import { ProfilePhase } from "./ProfilePhase";
@@ -49,12 +53,18 @@ const GLIDE_SECONDS = 1.2;
 const JOINT = ATLAS.knee.filter((p) => ["bone", "cartilage", "meniscus", "ligament"].includes(p.group)).map((p) => p.id);
 /** How much of the picture's height and free width the knee takes in the take-home: it is the picture there. */
 const KNEE_FILL = { tall: 0.86, wide: 0.92 };
+/** A slide's first picture of the knee stands this long before the camera goes on to its second, which takes this long to reach. */
+const HOLD_MS = 1800, TURN_SECONDS = 2.2;
 /** How far a slide pulls the knee apart: its groups part and stay round the joint, well short of every piece on its own (apart.ts). */
 const KNEE_OPEN = 0.34;
+/** How far the patient's own slider pulls the knee apart at its end: its groups fully parted, every piece still by the joint (apart.ts, GROUPS_UNTIL). */
+const KNEE_SLIDER = 0.45;
 /** A knee that is to be pulled apart is looked at from a little further away. */
 const KNEE_OPEN_FILL = { tall: 0.56, wide: 0.6 };
 /** A knee pulled apart that far is together again after this long (stageScene.ts, APART_SECONDS). */
 const KNEE_CLOSES_MS = 320;
+/** After the voice has read a slide the next one comes after this long. */
+const READ_ON_MS = 700;
 /** The deck's own explanations: the visit is 0, the treatment's sheets count down from -1. Questions count up from 1. */
 const VISIT_TURN = 0, TREATMENT_TURN = -1;
 /**
@@ -125,7 +135,7 @@ export function Stage() {
   // The home screen plays its opening once; after a visit it is simply there again.
   const [returned, setReturned] = useState(false);
   const [mri, setMri] = useState<MriCase | null>(null);
-  const [mriRead, setMriRead] = useState<MriRead | null>(null);
+  const [mriAnswer, setMriRead] = useState<MriRead | null>(null);
   // What happens next (D-028 chapter 3): the treatment the doctor named (or the one shown when none was),
   // its steps from the server, and the animated step that is up.
   const [choice, setChoice] = useState<Choice | null>(null);
@@ -175,6 +185,10 @@ export function Stage() {
   const [spineDemo] = useState(() => new URLSearchParams(window.location.search).get("demo") === "spine");
   const [spineReplay, setSpineReplay] = useState(0);
   const patient = spineDemo ? SPINE_PATIENT : SAMPLE_PATIENT;
+  // The demo mode (demo.ts): no key and no microphone, the doctor's talk is a script. The spine visit has its own.
+  const demoMode = useDemoMode() && !spineDemo;
+  // Without a server to read the scan, the report's own words are read here; a scan that was sent in brings its reading.
+  const mriRead = useMemo(() => mriAnswer ?? (demoMode && mri && patient.region === "knee" ? sampleRead(mri.report, patient.side) : null), [mriAnswer, demoMode, mri, patient.region, patient.side]);
   const speech = useSpeech("en-US");
   const level = useMicLevel(speech.listening);
   const { phase } = state;
@@ -199,14 +213,16 @@ export function Stage() {
     choiceRef.current = next;
     setChoice(next);
   }, []);
-  const say = useCallback((text: string, at?: number) => {
+  const say = useCallback((text: string, at?: number, led = false) => {
     const pinned = currentRef.current;
     setVisit((v) => ({ ...v, bubbles: [...v.bubbles, { id: v.bubbles.length, at: at ?? clockRef.current, text, ...(pinned ? { parts: [pinned] } : {}) }] }));
+    if (talksOfTheKnee(text)) setKneeOpen(true);
+    // A sentence the scripted doctor says for the step that is already up (demo.ts) starts and moves nothing more.
+    if (led) return;
     // A sentence that names a treatment starts it, as if the doctor had pressed its button: the steps load,
     // begin at the first and move on by themselves. Plain rules, read once per sentence (treatment.ts).
     // Naming the treatment that is already up again does not start its steps over.
     triggerRef.current = triggerFromText(text) ?? triggerRef.current;
-    if (talksOfTheKnee(text)) setKneeOpen(true);
     const up = choiceRef.current;
     // The lumbar visit: an option of the spine pack the doctor names starts at once, as its button would;
     // naming the one that is up again does not start it over. Only words or the button pick it (D-028).
@@ -252,12 +268,15 @@ export function Stage() {
 
   // The sample visit: the script's sentences, one after another, once (docs/FRONTEND.md "Stage demo" fallback).
   const timers = useRef<number[]>([]);
+  // Counts the scripted visits (demo.ts): one that was left or started over stops at its next sentence.
+  const demoRun = useRef(0);
   const stopSample = useCallback(() => {
     timers.current.forEach((t) => window.clearTimeout(t));
     timers.current = [];
+    demoRun.current++;
     setPlaying(false);
   }, []);
-  const playSample = () => {
+  const startOver = () => {
     stopSample();
     clockRef.current = 0;
     setVisit(EMPTY_VISIT);
@@ -266,6 +285,30 @@ export function Stage() {
     pick(null);
     spine.reset();
     setPlaying(true);
+  };
+  // The demo's visit: the doctor's sentences arrive as if spoken and the visit's own buttons are pressed for
+  // them, so the knee is shown, walked through and treated without a microphone or a key (demo.ts).
+  const playDemo = () => {
+    startOver();
+    const mine = demoRun.current;
+    const wait = (ms: number) => new Promise<boolean>((done) => window.setTimeout(() => done(demoRun.current === mine), ms));
+    // A moment for the visit to open before the first word.
+    void wait(900)
+      .then((on) => (on ? conduct({
+        say: (text, led) => say(text, undefined, led),
+        part: () => partRef.current,
+        walk: () => walkRef.current,
+        showProblem: () => liveRef.current.playProblem(),
+        startTreatment: () => liveRef.current.startTreatment(),
+        goTo: (i) => liveRef.current.goTo(i),
+        wait,
+      }) : undefined))
+      .then(() => {
+        if (demoRun.current === mine) setPlaying(false);
+      });
+  };
+  const playSample = () => {
+    startOver();
     const plan = samplePlan(spineDemo ? SPINE_SCRIPT : SAMPLE_SCRIPT, SAMPLE_PACE);
     timers.current = [
       ...plan.lines.map((line) => window.setTimeout(() => say(line.text, line.at), line.afterMs)),
@@ -294,7 +337,7 @@ export function Stage() {
   // The scan is read in the background as soon as it is there: no button. By the time the visit starts the
   // 3D already knows what the report names.
   useEffect(() => {
-    if (!mri || spineDemo || mri.readerSample === "sent") return; // a sent-in scan was read already, by its reader
+    if (!mri || spineDemo || demoMode || mri.readerSample === "sent") return; // a sent-in scan was read already, by its reader
     const ctrl = new AbortController();
     void readMri(mri, patient.side, patient.region === "knee", ctrl.signal)
       .then((r) => {
@@ -302,19 +345,20 @@ export function Stage() {
       })
       .catch(() => undefined);
     return () => ctrl.abort();
-  }, [mri, patient.side, patient.region, spineDemo]);
+  }, [mri, patient.side, patient.region, spineDemo, demoMode]);
 
   // What the doctor has said so far is read by the plain rules at once; the transcript route, when it
   // answers (a few seconds later), has the last word on the marks and adds the plain-word facts.
   // The sample visit is a whole take-home on its own (sample.ts): played to the end, stopped on the way or
   // not played at all, the take-home tells all of it, so a demo never opens on an empty page.
-  const sampleOn = useMemo(() => !spineDemo && isSampleVisit(visit.bubbles), [spineDemo, visit.bubbles]);
+  // The demo's take-home is the sample visit's too, whatever its scripted doctor got to say (demo.ts).
+  const sampleOn = useMemo(() => !spineDemo && (demoMode || isSampleVisit(visit.bubbles)), [spineDemo, demoMode, visit.bubbles]);
   const said = useMemo(() => (phase === "report" && sampleOn ? SAMPLE_BUBBLES : visit.bubbles), [phase, sampleOn, visit.bubbles]);
   const transcript = transcriptOf(said);
   // A whole-body answer of the route comes back as findings of the body pack (D-026).
   const findings = useMemo(() => findingsOf(transcript, route?.marks, route?.pack === "body" ? "body" : "knee"), [transcript, route]);
   useEffect(() => {
-    if (!transcript || phase !== "live") return;
+    if (!transcript || phase !== "live" || demoMode) return;
     const ctrl = new AbortController();
     const id = window.setTimeout(() => {
       void routeFindings(visitId, transcript, patient.regionId, ctrl.signal).then((r) => {
@@ -334,10 +378,10 @@ export function Stage() {
       window.clearTimeout(id);
       ctrl.abort();
     };
-  }, [transcript, phase, visitId, patient.regionId]);
+  }, [transcript, phase, visitId, patient.regionId, demoMode]);
   // The report's first message is the server's summary of the visit, asked for when the report opens.
   const segments = useMemo(() => segmentsOf(said), [said]);
-  const { summary } = useSummary(phase === "report", { visitId, transcript, region: patient.regionId, segments });
+  const { summary } = useSummary(phase === "report" && !demoMode, { visitId, transcript, region: patient.regionId, segments });
   useEffect(() => {
     const on = () => setWidth(window.innerWidth);
     window.addEventListener("resize", on);
@@ -582,9 +626,9 @@ export function Stage() {
     setScrubT(w.shots[index].view === "drag" || spineDemo ? within : null);
   };
   // The words of a sentence reach these through a ref: the sentence handler is made once.
-  const liveRef = useRef({ goTo, startTreatment });
+  const liveRef = useRef({ goTo, startTreatment, playProblem });
   useEffect(() => {
-    liveRef.current = { goTo, startTreatment };
+    liveRef.current = { goTo, startTreatment, playProblem };
   });
 
   // The take-home's deck: the visit's own explanation first, then every topic tapped and question asked.
@@ -648,14 +692,23 @@ export function Stage() {
     // Every slide moves the knee (captain, 2026-11-28): the movement its sentence tells; a step of the
     // operation grows what it puts in; any other slide pulls the knee's parts a little apart round what it
     // is about, so that shows itself between them. What is put into the knee stands only in a knee that is whole.
-    const opens = !knee.motion && knee.angle !== "above" && (operation === null || pictureOf(script!.steps, operation).implants.length === 0);
+    const lifts = knee.lifted.some((id) => id === "femur" || id === "tibia");
+    const opens = !knee.motion && !lifts && knee.views.length === 1 && (operation === null || pictureOf(script!.steps, operation).implants.length === 0);
+    // A slide that neither moves the knee nor pulls it apart still does not stand: the camera turns to a second side.
+    const views = knee.views.length > 1 || opens || knee.motion || lifts ? knee.views : [...knee.views, { angle: knee.views[0].angle === "outer" ? "front" as const : "outer" as const }];
+    const look = (view: (typeof views)[number], seconds: number) => setFocus({ parts: (view.parts ?? shown).map((id) => ({ pack: "knee" as const, id })), key: ++serial.current, seconds, fill: opens ? KNEE_OPEN_FILL : KNEE_FILL, angle: view.angle });
     const show = () => {
       // A step of the operation is shown on the whole joint: what it drills, pulls through and fixes sits between the bones.
       setSpot(turn < 0 || about.length === 0 ? [] : shown);
       // Pulled apart the knee needs room round it; whole, it fills the room it has beside the paper.
-      setFocus({ parts: shown.map((id) => ({ pack: "knee" as const, id })), key: ++serial.current, seconds: GLIDE_SECONDS, fill: opens ? KNEE_OPEN_FILL : KNEE_FILL, angle: knee.angle });
-      // The knee moves when the camera has arrived, so it is seen from where the slide sent it.
-      moving.current = window.setTimeout(() => (knee.motion ? api.playMotion(knee.motion) : opens ? setSpread(KNEE_OPEN) : undefined), GLIDE_SECONDS * 1000 + 200);
+      look(views[0], GLIDE_SECONDS);
+      // The knee moves when the camera has arrived, so it is seen from where the slide sent it; then the
+      // camera goes on to the slide's next picture, slowly, while the slide is read.
+      moving.current = window.setTimeout(() => {
+        if (knee.motion) api.playMotion(knee.motion);
+        else if (opens) setSpread(KNEE_OPEN);
+        if (views[1]) moving.current = window.setTimeout(() => look(views[1], TURN_SECONDS), HOLD_MS);
+      }, GLIDE_SECONDS * 1000 + 200);
     };
     // The camera does not move a knee that is pulled apart (stageScene.ts): it comes together first.
     const closes = spreadRef.current > 0;
@@ -689,6 +742,31 @@ export function Stage() {
     waitingFor: board?.waiting ?? null,
     at: board?.explainer && mine ? { at: mine.slides.indexOf(slides[here]) + 1, total: mine.slides.length, n: here + 1, last: here === slides.length - 1 } : null,
   };
+
+  // The slides are read aloud (captain, 2026-11-28): the voice says the slide's own sentences while it is
+  // drawn and the knee moves, and when it has finished the presentation goes on to its next slide. Next
+  // does the same at any time. A presentation that answers a question asked out loud has its own spoken
+  // reply (useTakeHomeVoice.ts) and is not read a second time.
+  const [muted, setMuted] = useState(false);
+  const replied = useRef(new Set<number>());
+  const up = slides[here];
+  const reads = phase === "report" && !allSlides && !muted && pending === null && !!up && !replied.current.has(up.turn.id) && !spineDemo && !demoMode;
+  const voice = useNarration(up ? narrationOf(up.turn.explainer, up.from, up.to) : null, up ? `${up.turn.explainer.key}:${up.from}` : "", reads, () => {
+    window.clearTimeout(reading.current);
+    reading.current = window.setTimeout(() => readOn.current(), READ_ON_MS);
+  });
+  const reading = useRef(0);
+  const readOn = useRef(() => undefined as void);
+  useEffect(() => {
+    // On to the next slide of the same presentation; its last slide stays up.
+    readOn.current = () => {
+      const next = slides[here + 1];
+      if (phase === "report" && !allSlides && pending === null && next && mine?.slides.includes(next)) go(1);
+    };
+  });
+  // A slide that changes by any other way takes the voice's next step with it.
+  const readId = up ? `${up.turn.explainer.key}:${up.from}` : "";
+  useEffect(() => () => window.clearTimeout(reading.current), [readId, muted, allSlides]);
 
   const ask = async (question: string, title = question, voiceSignal?: AbortSignal) => {
     if (pending !== null) return "";
@@ -726,7 +804,8 @@ export function Stage() {
       if (closes) moving.current = window.setTimeout(look, KNEE_CLOSES_MS);
       else look();
     }
-    const live = await answerFor(visitId, question, lookingAt, voiceSignal);
+    // The demo asks no model: a question the sample has no explanation for is answered from the visit's own sentences.
+    const live = demoMode ? null : await answerFor(visitId, question, lookingAt, voiceSignal);
     if (session.current !== mine) return "";
     if (!live && ready && !voiceSignal?.aborted) {
       drawReady(ready);
@@ -743,6 +822,7 @@ export function Stage() {
     const turn: Turn = { id, kind: "asked", explainer: capBoard(boardOfAnswer(asked, `turn-${id}`)) };
     setVisit((v) => ({ ...v, asked: [...v.asked, asked] }));
     setTurns((all) => [...all, turn]);
+    if (voiceSignal && live?.speech) replied.current.add(id);
     tell(turn.id, turn.explainer, 0);
     return live?.speech ?? "";
   };
@@ -825,9 +905,12 @@ export function Stage() {
       setKneeOpen(false);
       pinTo(null);
     }
+    // The demo's doctor is a script: it starts with the visit, and is not started again on the way back from the hand-over.
     // The lumbar visit listens too, so the doctor's own words drive it as they drive the knee's; its
     // recorded visit plays only when the microphone does not answer, as the knee's does (noMic below).
-    if (speech.supported) speech.start();
+    if (demoMode) {
+      if (state.phase === "profile") playDemo();
+    } else if (speech.supported) speech.start();
     else playSample();
   };
   // Without a microphone that answers, the visit's own recording plays instead, so the stage is never silent.
@@ -1075,6 +1158,7 @@ export function Stage() {
             current={mine ? { group: mine.key, slide: mine.slides.indexOf(slides[here]) } : null}
             overview={allSlides}
             onOverview={setOverview}
+            voice={voice.silent || spineDemo || demoMode ? null : { speaking: voice.speaking, muted, onMute: setMuted }}
             busy={pending !== null}
             offers={offers}
             draft={draft}
@@ -1118,6 +1202,20 @@ export function Stage() {
             </button>
           )}
         </Glass>
+      )}
+      {/* The patient's own slider on every slide (captain, 2026-11-28), the live visit's: it pulls the knee apart
+          and puts it together again, by hand or played. What the slide itself was about to do gives way to the hand. */}
+      {onDeck && !allSlides && !spineDemo && zoomed && width > NARROW && (
+        <div className={styles.deckScrub}>
+          <KneeScrub
+            t={Math.min(1, spread / KNEE_SLIDER)}
+            seconds={2.4}
+            onT={(t) => {
+              window.clearTimeout(moving.current);
+              setSpread(t * KNEE_SLIDER);
+            }}
+          />
+        </div>
       )}
       {hides && hiddenParts.length > 0 && (
         <button type="button" className={styles.showAll} onClick={() => setHiddenParts([])}>Show all</button>

@@ -4,6 +4,7 @@ import { AskPalette, type Offer } from "./AskPalette";
 import type { Explainer } from "./board";
 import { DeckOverview, EpicDeck, type DeckAt, type DeckGroup } from "./EpicDeck";
 import type { Patient } from "./profile";
+import { Ribbon } from "./Ribbon";
 import { TopBar } from "./TopBar";
 import epic from "./EpicReport.module.css";
 import styles from "./Stage.module.css";
@@ -18,6 +19,8 @@ export type ReportPhaseProps = {
   groups: readonly DeckGroup[];
   current: { group: string; slide: number } | null;
   overview: boolean;
+  /** The voice that reads the slides: whether it is speaking, whether it is switched off, and the switch. null when there is none. */
+  voice: { speaking: boolean; muted: boolean; onMute: (muted: boolean) => void } | null;
   /** A question is being answered right now. */
   busy: boolean;
   /** What the ask box offers to take. */
@@ -65,8 +68,10 @@ export function ReportPhase(p: ReportPhaseProps) {
           {p.overview && <DeckOverview key="overview" groups={p.groups} current={p.current} drawing={p.drawing} mirrored={mirrored} onOpen={p.onOpenSlide} />}
         </AnimatePresence>
         <div className={epic.slot} data-away={p.overview || undefined} inert={p.overview}>
-          <EpicDeck explainer={p.deck.explainer} from={p.deck.from} to={p.deck.to} presentation={p.deck.presentation} waitingFor={p.deck.waitingFor} deck={p.deck.at} drawing={p.drawing} mirrored={mirrored} onGo={p.onGo} onBox={p.onBox} onOverview={() => p.onOverview(true)} onEnd={() => document.querySelector<HTMLInputElement>(`.${epic.under} input`)?.focus()} />
+          <EpicDeck explainer={p.deck.explainer} from={p.deck.from} to={p.deck.to} presentation={p.deck.presentation} waitingFor={p.deck.waitingFor} deck={p.deck.at} drawing={p.drawing} mirrored={mirrored} voice={p.voice} onGo={p.onGo} onBox={p.onBox} onOverview={() => p.onOverview(true)} onEnd={() => document.querySelector<HTMLInputElement>(`.${epic.under} input`)?.focus()} />
         </div>
+        {/* The voice line of the visit runs along the foot while the slides are read aloud, behind the ask box */}
+        <div className={epic.voice} data-on={(p.voice?.speaking && !p.overview) || undefined} aria-hidden="true"><Ribbon doctor={p.voice?.speaking ? 0.5 : 0} /></div>
         <div className={epic.under} data-away={p.overview || undefined} inert={p.overview}>
           <AskPalette draft={p.draft} busy={p.busy} offers={p.offers} onDraft={p.onDraft} onAsk={p.onAsk} onAskVoice={p.onAskVoice} />
         </div>

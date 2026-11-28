@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { ArrowDown, ArrowUp, CornerDownLeft, Mic, Square } from "lucide-react";
 import { LIGHT, lightProps } from "../kit";
 import styles from "./AskPalette.module.css";
+import { useDemoMode } from "./demo";
 import { useTakeHomeVoice } from "./useTakeHomeVoice";
 
 /** A question offered under the ask box: what it says there, and what is asked when it is taken. */
@@ -33,6 +34,8 @@ export function AskPalette({ draft, busy, offers, onDraft, onAsk, onAskVoice }: 
     setChosen(-1);
     return onAskVoice(question, signal);
   });
+  // The demo mode has no microphone and no voice on the server (demo.ts): questions are typed or taken there.
+  const silent = useDemoMode();
   const voiceBusy = voice.phase !== "idle";
   const recording = voice.phase === "recording";
 
@@ -119,7 +122,7 @@ export function AskPalette({ draft, busy, offers, onDraft, onAsk, onAskVoice }: 
           enterKeyHint="send"
           disabled={voiceBusy}
         />
-        <button
+        {!silent && <button
           type="button"
           className={`${styles.send} ${styles.voice}`}
           aria-label={recording ? "Stop and send voice question" : "Ask out loud"}
@@ -128,7 +131,7 @@ export function AskPalette({ draft, busy, offers, onDraft, onAsk, onAskVoice }: 
           onClick={() => { setOpen(false); setChosen(-1); void voice.toggle(); }}
         >
           {recording ? <Square size={15} aria-hidden="true" /> : <Mic size={17} aria-hidden="true" />}
-        </button>
+        </button>}
         <button type="submit" className={styles.send} disabled={busy || voiceBusy || (!draft.trim() && chosen < 0)} aria-label="Ask"><ArrowUp size={16} strokeWidth={2.2} aria-hidden="true" /></button>
       </div>
       {voice.note && <p className={styles.voiceNote} role="status">{voice.note}</p>}

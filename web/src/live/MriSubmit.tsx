@@ -5,6 +5,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { partOf, regionFor, type PackId, type Region } from "../body3d/atlas";
+import { demoScan, useDemoMode } from "../stage/demo";
 import { startConsultation } from "./sentScan";
 import styles from "./MriSubmit.module.css";
 
@@ -71,6 +72,8 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
   const [sent, setSent] = useState<SentScan | null>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  // In the demo mode no reader runs: whatever file is picked, the sample case's reading comes back (stage/demo.ts).
+  const demo = useDemoMode();
   // The home screen's own words and menu are hidden while the answer stands in their place (MriSubmit.module.css).
   useEffect(() => {
     if (!sent) return;
@@ -81,7 +84,7 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
 
   const pick = async (file: File) => {
     setBusy(true); setNote(`Reading ${file.name}…`);
-    const answer = await send(file);
+    const answer = demo ? ((await demoScan(file.name)) ?? { error: "The scan could not be read." }) : await send(file);
     setBusy(false);
     if ("error" in answer) return setNote(answer.error);
     setNote(""); setSent(answer); onView(viewOf(answer));
@@ -119,7 +122,7 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
       <div className={styles.send}>
         <label className={styles.pick} aria-busy={busy}>
           {busy ? "Reading the scan…" : "Submit an MRI"}
-          <input type="file" accept=".mha,.nii,.gz,.npy,.pck" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void pick(f); }} />
+          <input type="file" accept={demo ? undefined : ".mha,.nii,.gz,.npy,.pck"} disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void pick(f); }} />
         </label>
         {note && !busy && <p className={styles.note} role="status">{note}</p>}
       </div>

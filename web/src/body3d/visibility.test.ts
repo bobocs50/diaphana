@@ -68,6 +68,13 @@ describe("marks anywhere on the body (D-026)", () => {
     expect(bodyOpacity({ base: 0.02, marked: false, context: false, anyMarked: true })).toBe(0.02);
   });
 
+  it("keeps the lumbar backdrop faint while marks and surrounding vertebrae stay visible", () => {
+    const backdrop = { base: 1, marked: false, context: false, anyMarked: true, lumbar: true };
+    expect(bodyOpacity(backdrop)).toBe(0.008);
+    expect(bodyOpacity({ ...backdrop, context: true })).toBe(0.4);
+    expect(bodyOpacity({ ...backdrop, marked: true })).toBe(1);
+  });
+
   it("frames the marks themselves: a small part fills the view, from its own side of the body", () => {
     const wrist = frameMarks([[0.3, 0.8, -0.02, 0.34, 0.85, 0.02]])!;
     expect(wrist.look[0]).toBeCloseTo(0.32, 6);

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
-import { ArrowLeft, ArrowRight, LayoutGrid, MessageCircleQuestion } from "lucide-react";
+import { ArrowLeft, ArrowRight, LayoutGrid, MessageCircleQuestion, Volume2, VolumeX } from "lucide-react";
 import { partOf } from "../body3d/atlas";
 import { sanitizeSvg } from "../live/svg";
 import { partsOnDrawing, stepParts, type Explainer } from "./board";
@@ -38,6 +38,8 @@ export type EpicDeckProps = {
   onEnd: () => void;
   /** Opens the overview of every presentation in the deck. */
   onOverview: () => void;
+  /** The voice that reads the slides: whether it is off, and the switch. null when there is no voice to switch. */
+  voice: { muted: boolean; onMute: (muted: boolean) => void } | null;
 };
 
 /** A presentation of the deck, for the overview: what it is called, and its slides. */
@@ -263,7 +265,7 @@ const fitOf = (letters: number) => (letters > 360 ? "l" : letters > 270 ? "m" : 
 // and its sentence, and last the red loop round what the sentence is about. With several it draws them one
 // after another, each in full, and says which one it has come to, so the knee can follow. A slide gone back
 // to is simply there, finished.
-function Sheet({ explainer, from, to, deck, drawing, mirrored, onGo, onBox, onEnd, onOverview, way, ...came }: SheetProps) {
+function Sheet({ explainer, from, to, deck, drawing, mirrored, onGo, onBox, onEnd, onOverview, voice, way, ...came }: SheetProps) {
   const reduce = useReducedMotion() ?? false;
   const present = useIsPresent();
   const root = useRef<HTMLElement>(null);
@@ -319,6 +321,8 @@ function Sheet({ explainer, from, to, deck, drawing, mirrored, onGo, onBox, onEn
           <Frame className={styles.tag} seed={1} run="intro" at={0.2} lasts={0.35}><Written text={explainer.title} run="intro" at={0.3} lasts={0.35} /></Frame>
           <p className={styles.meta}>
             {deck && <span className={styles.count} aria-label={`Slide ${deck.at} of ${deck.total}`}>{deck.at} / {deck.total}</span>}
+            {/* The voice that reads the slides is switched off and on here: an icon, no word (captain, 2026-11-28) */}
+            {deck && voice && <button type="button" className={styles.all} aria-label={voice.muted ? "Turn the voice on" : "Turn the voice off"} aria-pressed={voice.muted} onClick={(e) => { e.stopPropagation(); voice.onMute(!voice.muted); }}>{voice.muted ? <VolumeX size={15} strokeWidth={2.1} aria-hidden="true" /> : <Volume2 size={15} strokeWidth={2.1} aria-hidden="true" />}</button>}
             {/* The way to every slide at once is on the paper itself, in its corner (captain, 2026-11-28); Esc does the same */}
             {deck && <button type="button" className={styles.all} aria-label="All slides" onClick={(e) => { e.stopPropagation(); onOverview(); }}><LayoutGrid size={15} strokeWidth={2.1} aria-hidden="true" /></button>}
           </p>
@@ -479,7 +483,7 @@ export function DeckOverview({ groups, current, drawing, mirrored, onOpen }: { g
               <li key={k} className={`${styles.slip} ${LIGHT}`} data-light="tint" data-current={(current?.group === group.key && current.slide === k) || undefined} {...lightProps}>
                 <div className={styles.thumb} aria-hidden="true" inert>
                   <div className={styles.thumbScale}>
-                    <Sheet thumb explainer={slide.explainer} from={slide.from} to={slide.to} deck={null} drawing={drawing} mirrored={mirrored} way={-1} intro={false} fresh={false} onGo={nothing} onBox={nothing} onEnd={nothing} onOverview={nothing} />
+                    <Sheet thumb explainer={slide.explainer} from={slide.from} to={slide.to} deck={null} drawing={drawing} mirrored={mirrored} way={-1} intro={false} fresh={false} voice={null} onGo={nothing} onBox={nothing} onEnd={nothing} onOverview={nothing} />
                   </div>
                 </div>
                 <span className={styles.slipNumber} aria-hidden="true">{k + 1}</span>
