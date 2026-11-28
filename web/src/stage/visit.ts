@@ -146,3 +146,9 @@ export function diagnosisOf(visit: Visit): string {
   const main = visit.findings.find((f) => f.kind === "damaged");
   return main ? [main.label, main.note].filter(Boolean).join(", ") : "";
 }
+
+/** What someone typed as a visit code, as its digits: at most six, whatever spaces or dashes came with them. */
+export const codeDigits = (typed: string) => typed.replace(/\D/g, "").slice(0, 6);
+
+/** Whether a typed code opens the visit: all six digits, the same as the visit's own. */
+export const codeOpens = (typed: string, code: string) => /^\d{6}$/.test(code) && codeDigits(typed) === code && typed.replace(/\D/g, "").length === 6;

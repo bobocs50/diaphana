@@ -3,6 +3,8 @@
 // knee drawing with the structure in question circled. Every word on it comes from the server's answer or
 // summary, or from the doctor's own sentences; nothing is written here (R3).
 import { KNEE_IDS } from "../body3d/atlas";
+import { findingsFromText } from "../body3d/findings.js";
+import type { MotionName } from "../body3d/motions";
 import { kneeIdFor } from "./sketch";
 import type { Topic } from "./summary";
 import type { Asked, BoardStep, Bubble } from "./visit";
@@ -39,6 +41,20 @@ function boxes(sentences: string[]): string[] {
 }
 
 const knee = (ids: readonly string[]) => [...new Set(ids.filter((id) => KNEE_IDS.has(id)))];
+/** A sentence as a box, with the knee structures it names: read by the rules that read the doctor's words. */
+const boxOf = (text: string): BoardStep => ({ text, partIds: findingsFromText(text, KNEE_IDS).map((f) => f.id) });
+
+/**
+ * The fixed movement of the knee that shows what a box is about, if the stage has one (stageApi.ts, D-028):
+ * the shin sliding forward for the anterior cruciate ligament, the load on a meniscus, the knee bending for
+ * a box that is only about its bones. Each is an illustration, and is labelled so where it is played.
+ */
+export function motionFor(partIds: readonly string[]): { name: MotionName; label: string } | null {
+  if (partIds.includes("anterior_cruciate_ligament")) return { name: "anterior-drawer", label: "Show the shin sliding forward" };
+  if (partIds.some((id) => id.endsWith("_meniscus"))) return { name: "meniscus-load", label: "Show the meniscus under load" };
+  if (partIds.some((id) => id === "femur" || id === "tibia" || id === "patella")) return { name: "knee-bend", label: "Show the knee bending" };
+  return null;
+}
 
 /**
  * The board of an answer. The route's own steps when it drew them; otherwise the answer's sentences, one a
@@ -47,7 +63,7 @@ const knee = (ids: readonly string[]) => [...new Set(ids.filter((id) => KNEE_IDS
 export function boardOfAnswer(asked: Asked, key: string): Explainer {
   const steps = asked.board
     ? asked.board.steps.slice(0, MAX_STEPS).map((s) => ({ text: s.text, partIds: knee(s.partIds) }))
-    : boxes(sentencesOf(asked.body)).map((text) => ({ text, partIds: [] }));
+    : boxes(sentencesOf(asked.body)).map(boxOf);
   return {
     key,
     tag: asked.question,
@@ -69,7 +85,7 @@ export function boardOfTopic(topic: Topic, words: readonly Bubble[], fromSummary
     key,
     tag: fromSummary ? "From your visit" : "Your doctor said",
     headline: topic.title,
-    steps: boxes(lines.length ? lines : sentencesOf(topic.said)).map((text) => ({ text, partIds: [] })),
+    steps: boxes(lines.length ? lines : sentencesOf(topic.said)).map(boxOf),
     partIds: knee(topic.partIds),
     source: fromSummary ? "summary" : "doctor",
     askDoctor: false,

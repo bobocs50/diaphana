@@ -1,9 +1,11 @@
 // The one stage and its phases (docs/FRONTEND.md 2): the phase changes, the page never does.
 // Menu -> Profile (intake data) -> Mark (the doctor talks and marks a knee drawing) -> Live (the 3D knee, the
-// marks in red) -> Report (the patient's copy).
+// marks in red) -> Open (the doctor hands over the visit code, the patient opens the visit with it) ->
+// Report (the patient's copy).
 
-export type Phase = "menu" | "profile" | "mark" | "live" | "report";
-const ORDER: readonly Phase[] = ["menu", "profile", "mark", "live", "report"];
+export type Phase = "menu" | "profile" | "mark" | "live" | "open" | "report";
+const ORDER: readonly Phase[] = ["menu", "profile", "mark", "live", "open", "report"];
+const LIVE = ORDER.indexOf("live");
 
 export const MENU_ROWS = ["patient", "case", "demo"] as const;
 export type MenuRow = (typeof MENU_ROWS)[number];
@@ -36,6 +38,8 @@ export function reduce(state: StageState, action: StageAction): StageState {
     case "next":
       return at > 0 && at < ORDER.length - 1 ? { ...state, phase: ORDER[at + 1] } : state;
     case "prev":
+      // Back from the hand-over or the report is back to the visit: a code that was entered is not asked for again on the way.
+      if (at > LIVE) return { ...state, phase: "live" };
       return at > 0 ? { ...state, phase: ORDER[at - 1], menuRow: at === 1 ? "patient" : state.menuRow } : state;
     case "close":
       return INITIAL;
@@ -46,7 +50,7 @@ export function reduce(state: StageState, action: StageAction): StageState {
  * Whether the camera is in on the case's region. The live visit opens it at once: the case already says
  * which region the visit is about, so the zoom never waits for a word in the transcript. In the report the
  * patient chooses between the region and the whole body. The profile stays on the whole body: what the MRI
- * names is shown on it from afar.
+ * names is shown on it from afar; so does the hand-over, where the visit is closed and not yet opened again.
  */
 export function regionOpen(phase: Phase, zoomedOut: boolean): boolean {
   return phase === "live" || (phase === "report" && !zoomedOut);

@@ -63,8 +63,17 @@
 .time { flex: none; min-width: 30px; font-variant-numeric: tabular-nums; }
 .toggle { align-self: flex-start; padding: 2px 0; border: 0; background: transparent; font-family: var(--font-sans); font-size: 13px; color: var(--soft-ink-80); text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 4px; cursor: pointer; transition: text-decoration-color var(--duration-fast) var(--ease), transform var(--duration-fast) var(--ease-enter); }
 
+/* What the doctor marked, under the summary's first line: a dot in the mark's colour, the name, the doctor's word */
+.findings { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.findings li { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); min-height: 26px; padding: 3px 10px 3px 8px; border-radius: var(--radius); background: color-mix(in srgb, var(--on-solid) 5%, transparent); font-size: 13px; line-height: 1.35; }
+.findings li::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--mark-important); }
+.findings li[data-kind="damaged"]::before { background: var(--mark-damaged); }
+.findings span { color: var(--soft-muted); }
+.fact { font-size: var(--text-label); font-weight: var(--weight-medium); line-height: 1.35; }
+.links { display: flex; flex-direction: column; gap: 6px; font-size: var(--text-label); line-height: 1.4; }
+
 .sources { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--space-3); font-size: 12.5px; line-height: 1.5; }
-.sources a { color: var(--accent); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent); text-underline-offset: 3px; }
+.sources a, .links a { color: var(--accent); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent); text-underline-offset: 3px; }
 
 /* Waiting for the model: the words shimmer (a sweep, as for any work of unknown length) */
 .waiting {
@@ -90,12 +99,19 @@
 @media (hover: hover) and (pointer: fine) {
   .topic:hover, .starter:not(:disabled):hover { background: color-mix(in srgb, var(--pill-white) 78%, transparent); border-color: var(--accent); color: var(--soft-ink); }
   .toggle:hover { text-decoration-color: var(--soft-ink); }
-  .sources a:hover { text-decoration-color: var(--accent); }
+  .sources a:hover, .links a:hover { text-decoration-color: var(--accent); }
+  .compare button:hover { color: var(--ink); }
 }
 
 /* On the 3D side: the way back to the whole knee, and the knee opened up. Bottom left, clear of the board. */
 .tools { grid-column: 1; grid-row: 3; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding-top: var(--space-3); pointer-events: none; }
 .tools > * { pointer-events: auto; }
+/* The damaged structure as it is, or as a healthy one looks: two sides of one quiet glass control */
+.compare { display: inline-flex; gap: 2px; height: var(--control); padding: 3px; border-radius: var(--radius-pill); background: var(--glass-fill); box-shadow: var(--button-quiet-shadow), inset 0 0 0 1px var(--glass-edge); }
+.compare button { min-width: 64px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-pill); background: transparent; font-family: var(--font-sans); font-size: var(--text-label); font-weight: var(--weight-medium); color: var(--muted); cursor: pointer; transition: background-color var(--duration-fast) var(--ease), color var(--duration-fast) var(--ease), transform var(--duration-fast) var(--ease-enter); }
+.compare button[aria-pressed="true"] { background: var(--primary-fill); color: var(--primary-ink); box-shadow: var(--glass-row-shadow); }
+.compare button:active { transform: scale(var(--press-scale)); }
+.compare button:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 
 /* Narrow screens: one column, the chat under the body, as long as it needs to be */
 @media (max-width: 900px) {

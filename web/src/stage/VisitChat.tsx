@@ -3,7 +3,8 @@ import { motion, useReducedMotion } from "motion/react";
 import { ArrowUp } from "lucide-react";
 import { DURATION, EASE_ENTER } from "../kit";
 import { saidAt, type Digest, type DigestSource, type Topic } from "./summary";
-import { clock, type Asked, type Bubble, type Source } from "./visit";
+import type { Fact } from "../live/types";
+import { clock, type Asked, type Bubble, type Finding, type Source } from "./visit";
 import styles from "./Chat.module.css";
 
 /** One turn of the chat after the summary: a question with its answer, or a topic the patient tapped. */
@@ -17,6 +18,12 @@ export type VisitChatProps = {
   /** The summary is still being written. */
   loading: boolean;
   bubbles: readonly Bubble[];
+  /** What the doctor marked: named under the summary's first line, each with the doctor's own word for it. */
+  findings: readonly Finding[];
+  /** The visit's plain-word facts, when they are not already the summary. */
+  facts: readonly Fact[];
+  /** Pages to read on, found for what the visit calls the problem. */
+  sources: readonly Source[];
   turns: readonly Turn[];
   /** The question that is being answered right now. */
   pending: string | null;
@@ -61,7 +68,7 @@ function Sources({ sources }: { sources: readonly Source[] }) {
 
 // The take-home as a chat on the right: first the summary of the visit, then what the doctor said, then
 // whatever the patient asks. Every answer also draws itself on the board in the 3D scene (ReportPhase).
-export function VisitChat({ date, digest, loading, bubbles, turns, pending, suggestions, draft, onBoard, onDraft, onAsk, onTopic, onSketch }: VisitChatProps) {
+export function VisitChat({ date, digest, loading, bubbles, findings, facts, sources, turns, pending, suggestions, draft, onBoard, onDraft, onAsk, onTopic, onSketch }: VisitChatProps) {
   const reduce = useReducedMotion() ?? false;
   const log = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -122,6 +129,17 @@ export function VisitChat({ date, digest, loading, bubbles, turns, pending, sugg
                   <section key={b.key} className={styles.block}>
                     <h3 className={styles.label}>{b.kicker}</h3>
                     <ul className={styles.rows} data-lead={i === 0 || undefined}>{b.lines.map((line, k) => <li key={k}>{line}</li>)}</ul>
+                    {i === 0 && findings.length > 0 && (
+                      <ul className={styles.findings} aria-label="Named in your visit">
+                        {findings.map((f) => (
+                          <li key={f.id} data-kind={f.kind}>
+                            {f.label}
+                            {/* Without a model the route's note is only the name the doctor used, which the label already says. */}
+                            {f.note && f.note.toLowerCase() !== f.label.toLowerCase() && <span>{f.note}</span>}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </section>
                 ))}
                 {digest.topics.length > 0 && (
@@ -157,6 +175,30 @@ export function VisitChat({ date, digest, loading, bubbles, turns, pending, sugg
               {bubbles.length > FEW && (
                 <button type="button" className={styles.toggle} aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Full transcript"}</button>
               )}
+            </article>
+          )}
+
+          {!empty && facts.length > 0 && (
+            <article className={styles.said} aria-label="Good to know">
+              <header className={styles.kicker}><span>Good to know</span></header>
+              {facts.slice(0, 4).map((f, i) => (
+                <section key={i} className={styles.block}>
+                  <h3 className={styles.fact}>{f.head}</h3>
+                  {f.body && <p className={styles.text}>{f.body}</p>}
+                </section>
+              ))}
+            </article>
+          )}
+          {!empty && sources.length > 0 && (
+            <article className={styles.said} aria-label="Read more">
+              <header className={styles.kicker}>
+                <span>Read more</span>
+                {sources.some((s) => s.sample) && <span className={styles.tag}>Sample</span>}
+              </header>
+              <p className={styles.fine}>Trusted medical sites, found for your diagnosis.</p>
+              <ul className={styles.links}>
+                {sources.slice(0, 4).map((s) => <li key={s.url}><a href={s.url} target="_blank" rel="noopener noreferrer">{s.title}</a></li>)}
+              </ul>
             </article>
           )}
 

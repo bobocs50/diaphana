@@ -13,9 +13,10 @@ import { LivePhase } from "./LivePhase";
 import { loadMriCase, readMri, type MriCase, type MriRead } from "./mri";
 import { INITIAL, reduce, regionOpen } from "./machine";
 import { MarkPhase } from "./MarkPhase";
+import { OpenPhase } from "./OpenPhase";
 import { ProfilePhase } from "./ProfilePhase";
 import { ReportPhase } from "./ReportPhase";
-import { SAMPLE_PATIENT, SAMPLE_SCRIPT } from "./sample";
+import { SAMPLE_PATIENT, SAMPLE_SCRIPT, SAMPLE_VISIT_CODE } from "./sample";
 import { StageApiContext, createTapHub, type StageApi } from "./stageApi";
 import { segmentsOf, wordsOf, type Topic } from "./summary";
 import { useSummary } from "./useSummary";
@@ -224,7 +225,7 @@ export function Stage() {
   // visit also flies the camera in at once; what the doctor names is then marked inside the knee.
   // The transcript route may answer for the whole body instead of the case's region, when the doctor's words
   // point somewhere else (D-026): its marks are then on the body pack and there is no region to open.
-  const elsewhere = useMemo<Finding[]>(() => (phase === "live" || phase === "report" ? findings.filter((f) => f.pack === "body") : []), [findings, phase]);
+  const elsewhere = useMemo<Finding[]>(() => (phase === "live" || phase === "open" || phase === "report" ? findings.filter((f) => f.pack === "body") : []), [findings, phase]);
   const onBody = elsewhere.length > 0;
   // Only the menu shows the whole solid person. From the profile on the region is what matters: the body is
   // a see-through x-ray round it and the detailed pack stands solid in its place.
@@ -449,7 +450,7 @@ export function Stage() {
           width: BOARD.width,
           content: (
             <AnimatePresence>
-              {board && <ExplainerBoard key="board" explainer={board.explainer} waitingFor={board.waiting} drawing={kneeDrawing} mirrored={patient.side === "left"} />}
+              {board && <ExplainerBoard key="board" explainer={board.explainer} waitingFor={board.waiting} drawing={kneeDrawing} mirrored={patient.side === "left"} onMotion={api.playMotion} />}
             </AnimatePresence>
           ),
         } : null}
@@ -542,6 +543,16 @@ export function Stage() {
             onNext={() => step("next")}
           />
         )}
+        {phase === "open" && (
+          <OpenPhase
+            key="open"
+            patient={patient}
+            code={SAMPLE_VISIT_CODE}
+            sample
+            onPrev={() => step("prev")}
+            onOpen={() => step("next")}
+          />
+        )}
         {phase === "report" && (
           <ReportPhase
             key="report"
@@ -550,6 +561,7 @@ export function Stage() {
             date={date}
             summary={summary}
             summaryLoading={summaryLoading}
+            sources={sources}
             turns={turns}
             pending={pending}
             draft={draft}

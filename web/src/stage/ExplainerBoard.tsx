@@ -1,9 +1,11 @@
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { motion } from "motion/react";
+import { Play } from "lucide-react";
 import { partOf } from "../body3d/atlas";
 import { DURATION, EASE_ENTER } from "../kit";
 import { sanitizeSvg } from "../live/svg";
-import { BOARD, partsOnDrawing, type BoardSource, type Explainer } from "./board";
+import { BOARD, motionFor, partsOnDrawing, type BoardSource, type Explainer } from "./board";
+import type { MotionName } from "./stageApi";
 import { roughArrow, roughLine, roughLoop, roughRect } from "./rough";
 import styles from "./Explainer.module.css";
 
@@ -16,6 +18,8 @@ export type ExplainerBoardProps = {
   drawing: string;
   /** The drawing shows a right knee; a left knee is the same drawing mirrored. */
   mirrored: boolean;
+  /** Play one of the knee's fixed movements in the scene beside the board. */
+  onMotion: (name: MotionName) => void;
 };
 
 const FOOT: Record<BoardSource, string> = {
@@ -114,8 +118,20 @@ function KneeSketch({ drawing, mirrored, names, label }: { drawing: string; mirr
 // The explainer board: paper with dots, a handwritten headline, a few boxes joined by arrows, and the knee
 // drawing with the part in question circled, all drawn in as if by a pen. It stands in the 3D scene beside
 // the knee (StageBody `stand`), so its size is fixed and its words must fit: longer text is written smaller.
-export function ExplainerBoard({ explainer, waitingFor, drawing, mirrored }: ExplainerBoardProps) {
+export function ExplainerBoard({ explainer, waitingFor, drawing, mirrored, onMotion }: ExplainerBoardProps) {
   const onDrawing = useMemo(() => partsOnDrawing(drawing), [drawing]);
+  // The board a movement was last played from: it then says that the movement is an illustration (D-028).
+  const [played, setPlayed] = useState<string | null>(null);
+  // A movement is offered once, on the first box it belongs to.
+  const moves = useMemo(() => {
+    const seen = new Set<string>();
+    return (explainer?.steps ?? []).map((s) => {
+      const m = motionFor(s.partIds);
+      if (!m || seen.has(m.name)) return null;
+      seen.add(m.name);
+      return m;
+    });
+  }, [explainer]);
   const circled = explainer?.partIds.find((id) => onDrawing.has(id));
   const letters = explainer ? explainer.headline.length + explainer.steps.reduce((sum, s) => sum + s.text.length, 0) : 0;
   const steps = explainer?.steps ?? [];
@@ -144,13 +160,18 @@ export function ExplainerBoard({ explainer, waitingFor, drawing, mirrored }: Exp
                   {i > 0 && <svg className={styles.arrow} width="20" height="18" viewBox="0 0 20 18" aria-hidden="true"><Ink d={roughArrow(18, 20 + i)} at={DRAW * 0.25 + i * gap - 0.12} lasts={0.16} /></svg>}
                   <Frame className={styles.box} seed={30 + i} at={DRAW * 0.25 + i * gap} lasts={0.34}>
                     <span className={styles.written} style={when(DRAW * 0.25 + i * gap + 0.05, 0.3)}>{s.text}</span>
+                    {moves[i] && (
+                      <button type="button" className={`${styles.play} ${styles.written}`} style={when(DRAW * 0.25 + i * gap + 0.2, 0.3)} aria-label={moves[i].label} title={moves[i].label} onClick={() => { onMotion(moves[i]!.name); setPlayed(explainer.key); }}>
+                        <Play size={11} strokeWidth={2.4} aria-hidden="true" />
+                      </button>
+                    )}
                   </Frame>
                 </li>
               ))}
             </ol>
             {circled && <KneeSketch drawing={drawing} mirrored={mirrored} names={onDrawing.get(circled) ?? []} label={partOf("knee", circled)?.label ?? circled} />}
           </div>
-          <p className={styles.foot} style={when(DRAW * 0.9, 0.3)}>{FOOT[explainer.source]}{explainer.askDoctor && " · Ask your doctor at your next visit"}</p>
+          <p className={styles.foot} style={when(DRAW * 0.9, 0.3)}>{FOOT[explainer.source]}{explainer.askDoctor && " · Ask your doctor at your next visit"}{played === explainer.key && " · Illustration, movement exaggerated"}</p>
         </div>
       ) : (
         <div key="waiting" className={styles.sketch}>
