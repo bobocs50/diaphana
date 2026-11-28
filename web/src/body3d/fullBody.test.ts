@@ -25,9 +25,9 @@ const tri = (x: number) => ({ positions: [x, 0, 0, x + 1, 0, 0, x, 2, 0], indice
 const first = chunkOf([tri(0), tri(10)]), second = chunkOf([tri(20), tri(30)]);
 const index: FullIndex = {
   chunks: [{ url: "/models/body-0.bin", bytes: first.data.byteLength }, { url: "/models/body-1.bin", bytes: second.data.byteLength }],
-  parts: [{ id: "A", chunk: 0, ...first.rows[0] }, { id: "B", chunk: 0, ...first.rows[1] }, { id: "C", chunk: 1, ...second.rows[0] }, { id: "X", chunk: 1, ...second.rows[1] }],
+  parts: [{ id: "A", name: "Femur", system: "skeletal", chunk: 0, ...first.rows[0] }, { id: "B", name: "Biceps", system: "muscular", chunk: 0, ...first.rows[1] }, { id: "C", name: "Tibia", system: "skeletal", chunk: 1, ...second.rows[0] }, { id: "X", name: "Left out", system: "skeletal", chunk: 1, ...second.rows[1] }],
 };
-const named = (id: string) => ({ A: { id: "femur", group: "skeletal" }, B: { id: "biceps", group: "muscular" }, C: { id: "tibia", group: "skeletal" } })[id];
+const named = (p: { id: string }) => ({ A: { id: "femur", group: "skeletal" }, B: { id: "biceps", group: "muscular" }, C: { id: "tibia", group: "skeletal" } })[p.id];
 
 describe("the full body", () => {
   it("puts the structures of a system into one set of buffers, whatever chunk they came in", () => {
@@ -70,8 +70,8 @@ describe("the full body", () => {
 
   it("refuses an index that is not one", () => {
     expect(() => parseFullIndex({ chunks: [], parts: "no" })).toThrow();
-    expect(() => parseFullIndex({ chunks: [{ url: "a", bytes: 4 }], parts: [{ id: "A", chunk: 1, positions: 0, normals: 0, indices: 0, vertexCount: 0, indexCount: 0 }] })).toThrow();
-    expect(() => parseFullIndex({ chunks: [{ url: "a", bytes: 4 }], parts: [{ id: "A", chunk: 0, positions: -1, normals: 0, indices: 0, vertexCount: 0, indexCount: 0 }] })).toThrow();
+    expect(() => parseFullIndex({ chunks: [{ url: "a", bytes: 4 }], parts: [{ id: "A", name: "A", system: "s", chunk: 1, positions: 0, normals: 0, indices: 0, vertexCount: 0, indexCount: 0 }] })).toThrow();
+    expect(() => parseFullIndex({ chunks: [{ url: "a", bytes: 4 }], parts: [{ id: "A", name: "A", system: "s", chunk: 0, positions: -1, normals: 0, indices: 0, vertexCount: 0, indexCount: 0 }] })).toThrow();
     expect(parseFullIndex(JSON.parse(JSON.stringify(index)))).toEqual(index);
   });
 

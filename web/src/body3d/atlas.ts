@@ -49,11 +49,27 @@ const fullChunks = new Map(Object.entries(import.meta.glob("../../../atlas/publi
   .map(([path, url]) => [path.slice(path.lastIndexOf("/") + 1), url]));
 const bySource = new Map((bodyManifest as ManifestRow[]).filter((p) => p.sourceId).map((p) => [p.sourceId!, { id: p.id, group: p.group }]));
 
-/** Where the body in full detail is, and which of the stage's structures each of its meshes is (body.manifest.json: sourceId). */
+// The full model holds 108 meshes the light body leaves out (the eyes' parts, fasciae and ligaments, a few
+// organs). They are shown as the atlas viewer shows them, under the name and system the model itself gives.
+const extras = new Map<string, Part>();
+const taken = new Set(bodyManifest.map((p) => (p as ManifestRow).id));
+
+/** Where the body in full detail is, and what each of its meshes is on the stage (body.manifest.json: sourceId). */
 export const FULL_BODY = {
   indexUrl: fullIndexUrl,
   chunkUrl: (listed: string) => fullChunks.get(listed.slice(listed.lastIndexOf("/") + 1)),
-  named: (sourceId: string) => bySource.get(sourceId),
+  named: (mesh: { id: string; name: string; system: string }): { id: string; group: string } => {
+    const known = bySource.get(mesh.id) ?? extras.get(mesh.id);
+    if (known) return known;
+    const slug = mesh.name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+    // Two meshes of the model can carry one name; the model's own id keeps them apart.
+    const id = taken.has(slug) ? `${slug}_${mesh.id.toLowerCase()}` : slug;
+    taken.add(id);
+    const part: Part = { id, label: mesh.name, group: mesh.system, pack: "body", source: "BodyParts3D" };
+    extras.set(mesh.id, part);
+    BY_ID.body.set(id, part);
+    return part;
+  },
 };
 
 /**

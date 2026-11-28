@@ -172,9 +172,9 @@ export function Stage() {
   // point somewhere else (D-026): its marks are then on the body pack and there is no region to open.
   const elsewhere = useMemo<Finding[]>(() => (phase === "live" || phase === "report" ? findings.filter((f) => f.pack === "body") : []), [findings, phase]);
   const onBody = elsewhere.length > 0;
-  // On the profile the body is the whole solid person, as on the menu; it turns into an x-ray round the
-  // region only from the step where the region is what is looked at.
-  const region = phase === "menu" || phase === "profile" || onBody ? null : regionFor(patient.side, patient.region);
+  // Only the menu shows the whole solid person. From the profile on the region is what matters: the body is
+  // a see-through x-ray round it and the detailed pack stands solid in its place.
+  const region = phase === "menu" || onBody ? null : regionFor(patient.side, patient.region);
   const zoomed = !!region && regionOpen(phase, zoomedOut);
   // The 3D starts from what the MRI report names; from the live visit on, what the doctor says is added to
   // it and has the last word on a structure both name. Marks elsewhere on the body stand alone.

@@ -3,7 +3,7 @@
 // fetches this one behind it and lets it take the light one's place. This file reads the chunks into one
 // set of buffers per system, so a system is still one draw call. It knows nothing of three.js.
 
-export interface FullIndexPart { id: string; chunk: number; positions: number; normals: number; indices: number; vertexCount: number; indexCount: number }
+export interface FullIndexPart { id: string; name: string; system: string; chunk: number; positions: number; normals: number; indices: number; vertexCount: number; indexCount: number }
 export interface FullIndex { chunks: { url: string; bytes: number; gzip?: string }[]; parts: FullIndexPart[] }
 
 /** Positions in metres, normals as signed shorts (the graphics card normalises them), indices into both. */
@@ -30,20 +30,20 @@ export function parseFullIndex(json: unknown): FullIndex {
   });
   const parts = j.parts.map((p: Record<string, unknown>) => {
     if (typeof p?.id !== "string" || count(p.chunk) >= chunks.length) throw new Error("the full body's index is not what was expected");
-    return { id: p.id, chunk: count(p.chunk), positions: count(p.positions), normals: count(p.normals), indices: count(p.indices), vertexCount: count(p.vertexCount), indexCount: count(p.indexCount) };
+    return { id: p.id, name: typeof p.name === "string" ? p.name : p.id, system: typeof p.system === "string" ? p.system : "", chunk: count(p.chunk), positions: count(p.positions), normals: count(p.normals), indices: count(p.indices), vertexCount: count(p.vertexCount), indexCount: count(p.indexCount) };
   });
   return { chunks, parts };
 }
 
 /**
- * Room for every structure the stage knows, before a single chunk has arrived. `named` turns the model's
- * own id into the stage's id and system (structures it does not know are left out); the ids in `alone`
- * get buffers of their own instead of a place in their system's.
+ * Room for every structure of the model, before a single chunk has arrived. `named` gives a mesh of the
+ * model its id and system on the stage (undefined leaves it out); the ids in `alone` get buffers of their
+ * own instead of a place in their system's.
  */
-export function planFullBody(index: FullIndex, named: (sourceId: string) => { id: string; group: string } | undefined, alone: ReadonlySet<string>): FullPlan {
+export function planFullBody(index: FullIndex, named: (part: FullIndexPart) => { id: string; group: string } | undefined, alone: ReadonlySet<string>): FullPlan {
   const sizes = new Map<string, { vertices: number; indices: number }>();
   const slots = index.parts.map((p): Slot | null => {
-    const name = named(p.id);
+    const name = named(p);
     if (!name) return null;
     const key = alone.has(name.id) ? `part:${name.id}` : name.group;
     const size = sizes.get(key) ?? { vertices: 0, indices: 0 };
@@ -101,7 +101,7 @@ export interface FullSource {
   indexUrl: string;
   /** The address of a chunk file, from the name the index gives it; undefined when this build does not ship it. */
   chunkUrl: (listed: string) => string | undefined;
-  named: (sourceId: string) => { id: string; group: string } | undefined;
+  named: (part: FullIndexPart) => { id: string; group: string } | undefined;
 }
 
 /** Fetches the whole model, three chunks at a time. Rejects on the first thing that goes wrong. */

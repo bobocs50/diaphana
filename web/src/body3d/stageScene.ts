@@ -5,7 +5,7 @@
 // the ones of web/src/body3d/focus.js (F13-to-3D lane), moved into the stage's own scene.
 import {
   ACESFilmicToneMapping, Box3, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, DirectionalLight,
-  DoubleSide, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial, PMREMGenerator, PerspectiveCamera, Points,
+  DoubleSide, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial, PMREMGenerator, PerspectiveCamera, Points, type PointLight,
   Raycaster, Scene, ShaderMaterial, Sphere, Vector2, Vector3, WebGLRenderer, type Object3D,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -33,8 +33,8 @@ const REGION_TALL = 0.78;
 const REGION_WIDE = 0.85;
 /** Seconds the full-detail body takes to stand where the light one stood. */
 const SWAP_SECONDS = 0.4;
-/** How much of the room environment lights the body (see the constructor). */
-const ENVIRONMENT = 0.45;
+/** The strength of the lamp in the room environment, as in the atlas viewer (see the constructor). */
+const ROOM_LAMP = 5;
 /** The idle sway: the body turns about 20 degrees to each side of where it faces, very slowly. */
 const SWAY = 0.35;
 /** Seconds for one full sway, there and back. */
@@ -255,10 +255,13 @@ export class StageScene {
     this.renderer.toneMapping = ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
     const pmrem = new PMREMGenerator(this.renderer), room = new RoomEnvironment();
+    // The viewer runs three 0.159. Built the way the viewer builds it, that version's room has a lamp of
+    // strength 5 and stands with its floor just under the origin; the three of this app gives the lamp 900
+    // and sets the room 3.5 lower, and the body came out pale and flat. Both are put back to what the viewer
+    // has (compared in the two versions' RoomEnvironment.js), so the light on the body is the viewer's.
+    room.position.y = 0;
+    room.traverse((o) => { if ((o as PointLight).isPointLight) (o as PointLight).intensity = ROOM_LAMP; });
     this.scene.environment = pmrem.fromScene(room, 0.04).texture;
-    // The viewer runs three 0.159; in the three this app uses the same room lights the body noticeably
-    // brighter, so its share is turned down until the muscles sit at the tone of the viewer's own picture.
-    this.scene.environmentIntensity = ENVIRONMENT;
     room.dispose();
     pmrem.dispose();
     this.scene.add(new HemisphereLight(0xffffff, 0xa7acb2, 1.05));
@@ -371,8 +374,9 @@ export class StageScene {
   /**
    * The same body in full detail (fullBody.ts), to take the place of the light one that is on screen. It is
    * handed to the graphics card one mesh a frame, unseen, so no frame stalls on it; then the two cross-fade.
-   * Camera, switches, marks and x-ray stay as they are: only the meshes change. A body that does not hold
-   * every structure of the light one is not taken.
+   * Camera, switches, marks and x-ray stay as they are: only the meshes change. What the full body has and
+   * the light one lacks (whole systems, even) fades in with it. A body that does not hold every structure
+   * of the light one is not taken.
    */
   setFullBody(full: FullBody): void {
     if (this.disposed || this.incoming || this.swapT !== null || this.detailed || this.systems.size === 0) return;
@@ -400,7 +404,6 @@ export class StageScene {
     const incoming: Incoming = { systems: new Map(), pieces: new Map(), parts: new Map(), warm: [], warmed: null };
     const around = new Map<string, Box3>();
     for (const part of full.parts) {
-      if (!this.bodyParts.has(part.id)) continue;
       const box = new Box3(new Vector3().fromArray(part.min), new Vector3().fromArray(part.max));
       const alone = this.pieces.body.get(part.id);
       const mesh = new Mesh(geometryOf(part.buffers, box, part.start, part.count), alone ? unseen(alone.material) : undefined);
@@ -416,8 +419,8 @@ export class StageScene {
     }
     for (const [group, box] of around) {
       const light = this.systems.get(group);
-      if (!light) continue;
-      const mesh = new Mesh(geometryOf(group, box), unseen(light.material));
+      const material = light ? unseen(light.material) : new MeshStandardMaterial({ color: SYSTEM_LOOK.color[group] ?? "#aebbb8", metalness: SYSTEM_LOOK.metalness, roughness: SYSTEM_LOOK.roughness, transparent: true, opacity: 0, depthWrite: false, side: DoubleSide });
+      const mesh = new Mesh(geometryOf(group, box), material);
       mesh.visible = false;
       this.scene.add(mesh);
       incoming.systems.set(group, mesh);
@@ -716,15 +719,21 @@ export class StageScene {
         p.material.emissive.copy(p.old.material.emissive);
         p.material.emissiveIntensity = p.old.material.emissiveIntensity;
       };
-      for (const [group, mesh] of inc.systems) take(this.systems.get(group)!, mesh);
+      for (const [group, mesh] of inc.systems) {
+        const light = this.systems.get(group);
+        if (light) take(light, mesh);
+        else this.systems.set(group, { mesh, material: mesh.material as MeshStandardMaterial, base: 1, want: 0, level: 0 });
+      }
       for (const [id, mesh] of inc.pieces) take(this.pieces.body.get(id)!, mesh);
       for (const [id, part] of inc.parts) {
-        this.outgoing.push(this.bodyParts.get(id)!.mesh.geometry);
+        const light = this.bodyParts.get(id);
+        if (light) this.outgoing.push(light.mesh.geometry);
         this.bodyParts.set(id, part);
         const single = this.singles.get(id);
         if (single) single.mesh.geometry = part.mesh.geometry;
       }
       this.swapT = 0;
+      this.applyRegion();
     }
     if (this.swapT === null) return;
     this.swapT = this.reduced ? 1 : Math.min(1, this.swapT + dt / SWAP_SECONDS);
