@@ -1,9 +1,0 @@
-/* The result of a scan sent in from the home screen: where the menu stood, the same glass card style. */
-.card { position: absolute; z-index: 3; right: clamp(24px, 6vw, 96px); top: 50%; transform: translateY(-50%); width: min(360px, calc(100% - 48px)); display: flex; flex-direction: column; gap: 14px; align-items: flex-start; pointer-events: auto; animation: rise 420ms ease-out backwards; }
-.card > :first-child { width: 100%; }
-@keyframes rise { from { opacity: 0; transform: translateY(calc(-50% + 12px)); } }
-.strip { display: flex; gap: 6px; overflow-x: auto; padding: 10px 16px 4px; }
-.strip img { height: 132px; border-radius: 8px; background: #000; flex: none; }
-.notice { margin: 0; padding: 8px 16px 0; font-size: 12px; line-height: 1.45; opacity: 0.72; }
-.file { margin: 0; padding: 4px 16px 14px; font-size: 11px; opacity: 0.5; word-break: break-all; }
-@media (prefers-reduced-motion: reduce) { .card { animation: none; } }

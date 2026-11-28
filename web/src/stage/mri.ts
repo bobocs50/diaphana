@@ -101,7 +101,8 @@ export function parsePreRead(json: unknown): MriPreRead | null {
   if (!pack || j.source !== "model" || !notice) return null;
   const items = list(j.preRead).flatMap((p, i) => {
     const part = partOf(pack, str(p?.id));
-    return part ? [{ id: part.id, pack, label: part.label, kind: "important" as const, note: str(p.note), preRead: true, rank: typeof p.rank === "number" ? p.rank : i + 1, flagged: p.flagged === true }] : [];
+    // The route's own name for a disc ("L3-L4 disc") reads better than the pack's; the id is still checked against the pack.
+    return part ? [{ id: part.id, pack, label: str(p.label) || part.label, kind: "important" as const, note: str(p.note), preRead: true, rank: typeof p.rank === "number" ? p.rank : i + 1, flagged: p.flagged === true }] : [];
   });
   const context = (Array.isArray(j.context) ? j.context : []).filter((id): id is string => typeof id === "string" && !!partOf(pack, id));
   return { items, context, reader: str(j.reader), notice };
