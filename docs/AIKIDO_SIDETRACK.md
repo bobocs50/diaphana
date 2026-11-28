@@ -36,6 +36,7 @@ Strategy: docs/AIKIDO_STRATEGY.md (D-006).
 | real | numpy>=1.26 floor (3 advisories, top medium 59) | Cloud SCA scan, issue group 64466856 | Fix: floor raised to 2.5.3; shapely, triangle, trimesh and all 234 backend tests pass on numpy 2.5.5; MCP oss scan clean | fix: numpy via aikido sca | |
 | real | scipy>=1.11 floor (AIKIDO-2026-950571 medium) | Cloud SCA scan, issue group 64466859 | Fix: floor raised to 1.18.1; tests pass on 1.18.1; MCP oss scan clean | fix: scipy via aikido sca | |
 | real | stdlib ElementTree parses untrusted F13 SVG in backend/app/judge.py:69 and backend/app/svg2mesh/parse.py:111 | Cloud SAST, issue group 64466899 (2 instances, medium 65) | Fix: defusedxml (fromstring in judge, DefusedXMLParser with the comment-keeping TreeBuilder in parse); an entity payload is now refused (EntitiesForbidden), 22 judge + 6 parse + 140 pipeline/api/jobs tests pass; MCP scan_paths clean | fix: XML parsing via aikido sast | |
+| real | frontend lockfile pulled postcss 8.5.34 and @babel/runtime 7.29.16, both published 27/11, one day old | Safe Chain (`npx -p @aikidosec/safe-chain aikido-npm ci`): blocked both downloads on its minimum package age check | Fix: lock pinned to the previous releases, postcss 8.5.33 (vite wants ^8.5.33) and @babel/runtime 7.29.15; Safe Chain install then passes, frontend build green, MCP oss scan clean | fix: too-new packages via aikido safe chain | |
 
 ## Plants (red agent, issue #10)
 
