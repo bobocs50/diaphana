@@ -263,10 +263,12 @@ One finished sentence at a time, so the transcript can stream. Medical terms kee
   "body": "",
   "partId": "anterior_cruciate_ligament",
   "askDoctor": false,
-  "sources": [{ "title": "", "url": "" }]
+  "sources": [{ "title": "", "url": "" }],
+  "board": { "headline": "", "steps": [{ "text": "", "partIds": ["anterior_cruciate_ligament"] }] }
 }
 ```
 
+- `board` is optional: the same answer as an explainer the take-home page can draw step by step, the way a surgeon sketches it at the desk. 2 to 4 steps in the order what the part is, what happened, what it means, what is next, as far as the visit covers them; each `text` is one plain sentence, `partIds` are manifest ids of the visit's pack and may be empty. It is left out when `askDoctor` is true or the model gave fewer than two usable steps; the page then splits `head` and `body` itself. It holds nothing the visit does not, like the rest of the answer.
 - The answer is grounded in this visit only: its transcript and marks. It never contradicts the doctor and is labelled as not medical advice.
 - `partId` tells the frontend where to fly the camera; it is a manifest id of the visit's pack (the `pack` that `/api/live/prompt` returned), or `null`.
 - `askDoctor: true` when the visit cannot settle it; the frontend then shows "Ask your doctor at the next visit" and logs it as still unclear.

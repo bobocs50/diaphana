@@ -367,6 +367,20 @@ test("answer: an invented partId becomes null, 'none' keeps the part the patient
   assert.equal((await answer({ partId: "sample_invented_part" })).body.partId, null);
 });
 
+test("answer: the board keeps steps with text and this visit's part ids, and is left out when it is no explainer", async () => {
+  await prompt();
+  const step = (text, partIds) => ({ text, partIds });
+  const withBoard = (board, askDoctor = false) => { fakes.answer = () => ({ json: { head: "Sample", body: "Sample.", partId: "femur", askDoctor, board } }); };
+  withBoard({ headline: "Sample headline", steps: [step("Sample one.", ["femur", "sample_invented_part", "femur"]), step("", ["femur"]), step("Sample two.", "femur"), step("3", []), step("4", []), step("5", [])] });
+  assert.deepEqual((await answer()).body.board, { headline: "Sample headline", steps: [step("Sample one.", ["femur"]), step("Sample two.", []), step("3", []), step("4", [])] });
+  withBoard({ headline: "Sample", steps: [step("Only one step.", [])] });
+  assert.equal("board" in (await answer()).body, false);
+  withBoard({ headline: "Sample", steps: [step("Sample one.", []), step("Sample two.", [])] }, true);
+  assert.equal("board" in (await answer()).body, false);
+  withBoard("nonsense");
+  assert.equal("board" in (await answer()).body, false);
+});
+
 test("answer: askDoctor passes through as a boolean, and over-long text is trimmed", async () => {
   await prompt();
   fakes.answer = () => ({ json: { head: "h".repeat(200), body: "b".repeat(2000), partId: "femur", askDoctor: true } });
