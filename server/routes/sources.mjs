@@ -12,10 +12,13 @@ export const SITES = [
   "www.niams.nih.gov",
   "www.healthdirect.gov.au",
 ];
-// Cleveland Clinic also returns booking pages under /services/; only its /health/ pages explain a condition.
-const PATHS = { "my.clevelandclinic.org": "/health/" };
+// Two sites also return booking pages and pages written for doctors; only these sections are written for patients.
+const PATHS = {
+  "my.clevelandclinic.org": ["/health/"],
+  "www.mayoclinic.org": ["/diseases-conditions/", "/tests-procedures/"],
+};
 const MAX = 5;
-const PER_SITE = 2;
+const PER_SITE = 1;
 
 // The two demo cases (D-019, D-022). Their pages are fetched at server start; these copies are served,
 // marked as sample, only when there is no key or Tavily fails before the first answer.
@@ -47,7 +50,7 @@ function pick(results) {
     let u;
     try { u = new URL(r.url); } catch { continue; }
     if (u.protocol !== "https:" || !SITES.includes(u.hostname) || /\.pdf$/i.test(u.pathname)) continue;
-    if (PATHS[u.hostname] && !u.pathname.startsWith(PATHS[u.hostname])) continue;
+    if (PATHS[u.hostname] && !PATHS[u.hostname].some((p) => u.pathname.startsWith(p))) continue;
     const n = perSite.get(u.hostname) || 0;
     if (n >= PER_SITE) continue;
     perSite.set(u.hostname, n + 1);

@@ -70,13 +70,14 @@ test("warms both demo cases at start with one basic search each, limited to the 
   }
 });
 
-test("returns only https pages on the exact agreed hosts, no PDFs, Cleveland Clinic /health/ only, at most two per site and five in all", async () => {
+test("returns only https pages on the exact agreed hosts, no PDFs, patient sections only on Mayo and Cleveland Clinic, one per site and five in all", async () => {
   const { get, close } = await startApp();
   await settle();
   fakeTavily.results = [
-    page("https://www.mayoclinic.org/a", "Mayo A"),
-    page("https://www.mayoclinic.org/b"),
-    page("https://www.mayoclinic.org/c"),
+    page("https://www.mayoclinic.org/diseases-conditions/a", "Mayo A"),
+    page("https://www.mayoclinic.org/medical-professionals/news/x"),
+    page("https://www.mayoclinic.org/tests-procedures/b"),
+    page("https://www.mayoclinic.org/diseases-conditions/c"),
     page("https://newsnetwork.mayoclinic.org/x"),
     page("https://www.nth.nhs.uk/leaflet"),
     page("http://medlineplus.gov/plain-http"),
@@ -95,8 +96,7 @@ test("returns only https pages on the exact agreed hosts, no PDFs, Cleveland Cli
   close();
   assert.equal(r.status, 200);
   assert.deepEqual(r.body, [
-    { title: "Mayo A", url: "https://www.mayoclinic.org/a" },
-    { title: "A page", url: "https://www.mayoclinic.org/b" },
+    { title: "Mayo A", url: "https://www.mayoclinic.org/diseases-conditions/a" },
     { title: "A page", url: "https://medlineplus.gov/m" },
     { title: "A page", url: "https://www.nhs.uk/conditions/x" },
     { title: "A page", url: "https://orthoinfo.aaos.org/o" },
