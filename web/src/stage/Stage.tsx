@@ -10,6 +10,7 @@ import { useMicLevel } from "./useMicLevel";
 import { answerFor, routeFindings, type RouteFindings } from "./api";
 import { actionFor, capBoard, capDeck, chaptersOfTreatment, boardOfAnswer, boardOfSample, boardOfVisit, presentationsOf, stepParts, type Explainer } from "./board";
 import { kneeActionFor, labelsFor } from "./kneeAction";
+import { KneeScrub } from "./KneeScrub";
 import { narrationOf } from "./narration";
 import { useNarration } from "./useNarration";
 import type { Deck } from "./ReportPhase";
@@ -52,6 +53,8 @@ const KNEE_FILL = { tall: 0.86, wide: 0.92 };
 const HOLD_MS = 1800, TURN_SECONDS = 2.2;
 /** How far a slide pulls the knee apart: its groups part and stay round the joint, well short of every piece on its own (apart.ts). */
 const KNEE_OPEN = 0.34;
+/** How far the patient's own slider pulls the knee apart at its end: its groups fully parted, every piece still by the joint (apart.ts, GROUPS_UNTIL). */
+const KNEE_SLIDER = 0.45;
 /** A knee that is to be pulled apart is looked at from a little further away. */
 const KNEE_OPEN_FILL = { tall: 0.56, wide: 0.6 };
 /** A knee pulled apart that far is together again after this long (stageScene.ts, APART_SECONDS). */
@@ -1112,6 +1115,20 @@ export function Stage() {
             </button>
           )}
         </Glass>
+      )}
+      {/* The patient's own slider on every slide (captain, 2026-11-28), the live visit's: it pulls the knee apart
+          and puts it together again, by hand or played. What the slide itself was about to do gives way to the hand. */}
+      {onDeck && !allSlides && !spineDemo && zoomed && width > NARROW && (
+        <div className={styles.deckScrub}>
+          <KneeScrub
+            t={Math.min(1, spread / KNEE_SLIDER)}
+            seconds={2.4}
+            onT={(t) => {
+              window.clearTimeout(moving.current);
+              setSpread(t * KNEE_SLIDER);
+            }}
+          />
+        </div>
       )}
       {hides && hiddenParts.length > 0 && (
         <button type="button" className={styles.showAll} onClick={() => setHiddenParts([])}>Show all</button>
