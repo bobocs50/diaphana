@@ -1,5 +1,6 @@
 import type { KeyboardEvent } from "react";
 import { motion, useReducedMotion } from "motion/react";
+import { ArrowRight } from "lucide-react";
 import { DURATION, EASE_ENTER } from "../kit";
 import type { Fact } from "../live/types";
 import { saidAt, type Digest, type DigestSource, type Topic } from "./summary";
@@ -51,105 +52,119 @@ const SOURCE: Record<DigestSource, { tag: string; line: string }> = {
   demo: { tag: "Sample", line: "Sample visit, written for the demo: not from a real visit" },
 };
 
-// "Your visit": the visit as it was, on the right of the whole body. Its summary, the structures the doctor
-// marked, its topics (a tap draws one on the deck), what the doctor said with the time of each sentence,
-// and the questions kept for the doctor. The other page, Explore, is the deck and its ask box (ReportPhase).
+// "Your visit": the visit as it was, as a page of glass cards beside the whole body. What you have stands
+// first and large, with the structures the doctor marked; then what happens next and what to watch for,
+// the parts of the visit with their times (a tap draws one on the deck), the questions kept for the
+// doctor, and everything the doctor said, sentence by sentence. The other page, Explore, is the deck and
+// its ask box (ReportPhase).
 export function TakeHome(p: TakeHomeProps) {
   const reduce = useReducedMotion() ?? false;
   const empty = p.bubbles.length === 0;
   const { digest } = p;
-
+  const [first, ...rest] = digest.blocks;
   return (
     <motion.section
       className={styles.home}
+      id="takehome-page"
+      role="tabpanel"
+      aria-labelledby="takehome-visit"
       aria-label="Your visit"
       data-keeps-clear
       initial={reduce ? { opacity: 0 } : { opacity: 0, x: 16 }}
       animate={{ opacity: 1, x: 0, transition: { duration: reduce ? DURATION.mid : DURATION.slow, ease: EASE_ENTER, delay: reduce ? 0 : 0.12 } }}
       exit={{ opacity: 0, transition: { duration: DURATION.fast, ease: EASE_ENTER } }}
     >
-      <div className={styles.panel} id="takehome-page" role="tabpanel" aria-labelledby="takehome-visit">
-          <div className={styles.page}>
-            <header className={styles.kicker}>
-              <span>Your visit · {p.date}</span>
-              {!p.loading && !empty && <span className={styles.tag}>{SOURCE[digest.source].tag}</span>}
-            </header>
-            {p.loading ? (
-              <p className={`${styles.lead} ${styles.waiting}`} role="status">Putting your visit into plain words</p>
-            ) : empty ? (
-              <>
-                <p className={styles.lead}>Nothing was recorded in this visit.</p>
-                <p className={styles.text}>Go back to the visit and press Listen, or play the sample visit.</p>
-              </>
-            ) : (
-              <>
-                {digest.blocks.map((b, i) => (
-                  <section key={b.key} className={styles.block}>
-                    <h3 className={styles.label}>{b.kicker}</h3>
-                    <ul className={styles.rows} data-lead={i === 0 || undefined}>{b.lines.map((line, k) => <li key={k}>{line}</li>)}</ul>
-                    {i === 0 && p.findings.length > 0 && (
-                      <ul className={styles.findings} aria-label="Named in your visit">
-                        {p.findings.map((f) => (
-                          <li key={f.id} data-kind={f.kind}>
-                            {f.label}
-                            {/* Without a model the route's note is only the name the doctor used, which the label already says. */}
-                            {f.note && f.note.toLowerCase() !== f.label.toLowerCase() && <span>{f.note}</span>}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </section>
+      <article className={`${styles.sheet} ${styles.hero}`}>
+        <header className={styles.kicker}>
+          <span>Your visit · {p.date}</span>
+          {!p.loading && !empty && <span className={styles.tag}>{SOURCE[digest.source].tag}</span>}
+        </header>
+        {p.loading ? (
+          <p className={`${styles.headline} ${styles.waiting}`} role="status">Putting your visit into plain words</p>
+        ) : empty || !first ? (
+          <>
+            <h2 className={styles.headline}>Nothing was recorded in this visit.</h2>
+            <p className={styles.text}>Go back to the visit and press Listen, or play the sample visit.</p>
+          </>
+        ) : (
+          <>
+            <p className={styles.label}>{first.kicker}</p>
+            <h2 className={styles.headline}>{first.lines[0]}</h2>
+            {first.lines.slice(1).map((line, i) => <p key={i} className={styles.second}>{line}</p>)}
+            {p.findings.length > 0 && (
+              <ul className={styles.findings} aria-label="Named in your visit">
+                {p.findings.map((f) => (
+                  <li key={f.id} data-kind={f.kind}>
+                    {f.label}
+                    {/* Without a model the route's note is only the name the doctor used, which the label already says. */}
+                    {f.note && f.note.toLowerCase() !== f.label.toLowerCase() && <span>{f.note}</span>}
+                  </li>
                 ))}
-                {digest.topics.length > 0 && (
-                  <section className={styles.block}>
-                    <h3 className={styles.label}>Parts of your visit</h3>
-                    <div className={styles.topics}>
-                      {digest.topics.map((t) => (
-                        <button key={t.key} type="button" className={styles.topic} onClick={() => p.onTopic(t)}>
-                          {t.title}
-                          {saidAt(t) && <span>{clock(t.from ?? 0)}</span>}
-                        </button>
-                      ))}
-                    </div>
-                    <p className={styles.fine}>Tap one to see it drawn beside your knee.</p>
-                  </section>
-                )}
-                <section className={styles.block}>
-                  <h3 className={styles.label}>What your doctor said</h3>
-                  <ol className={styles.spoken}>{p.bubbles.map((b) => <li key={b.id}><span className={styles.time}>{clock(b.at)}</span>{b.text}</li>)}</ol>
-                </section>
-                {digest.forDoctor.length > 0 && (
-                  <section className={styles.block}>
-                    <h3 className={styles.label}>For my doctor</h3>
-                    <ul className={styles.rows}>{digest.forDoctor.map((q) => <li key={q}>{q}</li>)}</ul>
-                  </section>
-                )}
-                {p.facts.length > 0 && (
-                  <section className={styles.block}>
-                    <h3 className={styles.label}>Good to know</h3>
-                    {p.facts.slice(0, 4).map((f, i) => (
-                      <div key={i}>
-                        <p className={styles.fact}>{f.head}</p>
-                        {f.body && <p className={styles.text}>{f.body}</p>}
-                      </div>
-                    ))}
-                  </section>
-                )}
-                {p.sources.length > 0 && (
-                  <section className={styles.block}>
-                    <h3 className={styles.label}>Read more{p.sources.some((s) => s.sample) && " · sample"}</h3>
-                    <ul className={styles.links}>
-                      {p.sources.slice(0, 4).map((s) => <li key={s.url}><a href={s.url} target="_blank" rel="noopener noreferrer">{s.title}</a></li>)}
-                    </ul>
-                    <p className={styles.fine}>Trusted medical sites, found for your diagnosis.</p>
-                  </section>
-                )}
-                <p className={styles.fine}>{SOURCE[digest.source].line}</p>
-              </>
+              </ul>
             )}
-          </div>
-      </div>
-      <p className={styles.note}>Not medical advice</p>
+          </>
+        )}
+      </article>
+
+      {!p.loading && !empty && (
+        <>
+          {rest.map((b) => (
+            <article key={b.key} className={styles.sheet}>
+              <h3 className={styles.label}>{b.kicker}</h3>
+              <ul className={styles.rows}>{b.lines.map((line, k) => <li key={k}>{line}</li>)}</ul>
+            </article>
+          ))}
+          {digest.topics.length > 0 && (
+            <article className={styles.sheet}>
+              <h3 className={styles.label}>Parts of your visit</h3>
+              <ul className={styles.parts}>
+                {digest.topics.map((t) => (
+                  <li key={t.key}>
+                    <button type="button" onClick={() => p.onTopic(t)}>
+                      <span className={styles.time}>{saidAt(t) ? clock(t.from ?? 0) : ""}</span>
+                      <span>{t.title}</span>
+                      <ArrowRight size={15} strokeWidth={2} aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <p className={styles.fine}>Tap one to see it drawn beside your knee.</p>
+            </article>
+          )}
+          {digest.forDoctor.length > 0 && (
+            <article className={styles.sheet}>
+              <h3 className={styles.label}>For my doctor</h3>
+              <ul className={styles.rows}>{digest.forDoctor.map((q) => <li key={q}>{q}</li>)}</ul>
+              <p className={styles.fine}>Questions this visit left open, to bring to the next one.</p>
+            </article>
+          )}
+          <article className={`${styles.sheet} ${styles.wide}`}>
+            <h3 className={styles.label}>What your doctor said</h3>
+            <ol className={styles.spoken}>{p.bubbles.map((b) => <li key={b.id}><span className={styles.time}>{clock(b.at)}</span>{b.text}</li>)}</ol>
+          </article>
+          {p.facts.length > 0 && (
+            <article className={styles.sheet}>
+              <h3 className={styles.label}>Good to know</h3>
+              {p.facts.slice(0, 4).map((f, i) => (
+                <div key={i}>
+                  <p className={styles.fact}>{f.head}</p>
+                  {f.body && <p className={styles.text}>{f.body}</p>}
+                </div>
+              ))}
+            </article>
+          )}
+          {p.sources.length > 0 && (
+            <article className={styles.sheet}>
+              <h3 className={styles.label}>Read more{p.sources.some((s) => s.sample) && " · sample"}</h3>
+              <ul className={styles.links}>
+                {p.sources.slice(0, 4).map((s) => <li key={s.url}><a href={s.url} target="_blank" rel="noopener noreferrer">{s.title}</a></li>)}
+              </ul>
+              <p className={styles.fine}>Trusted medical sites, found for your diagnosis.</p>
+            </article>
+          )}
+          <p className={`${styles.fine} ${styles.wide}`}>{SOURCE[digest.source].line} · Not medical advice</p>
+        </>
+      )}
     </motion.section>
   );
 }

@@ -39,12 +39,12 @@ const GLIDE_SECONDS = 1.2;
 const NARROW = 900;
 /**
  * How far the picture moves left in the take-home, as a share of the stage's width: into the middle of what
- * the right column leaves free. The column's width is TakeHome.module.css's: a third of the row for the
- * visit's page, wider for the deck.
+ * the right column leaves free. The column's width is TakeHome.module.css's: about half the row for the
+ * deck, two thirds for the visit's page.
  */
 function reportShift(width: number, tab: Tab): number {
   const row = width - 2 * 56 - 28;
-  const column = tab === "explore" ? Math.min(0.48 * row, 660) : Math.max(340, row / 3);
+  const column = tab === "explore" ? Math.min(0.48 * row, 660) : Math.min(0.64 * row, 900);
   return -(column + 56 + 12) / (2 * width);
 }
 /** The sample visit's sentences as the transcript holds them. */

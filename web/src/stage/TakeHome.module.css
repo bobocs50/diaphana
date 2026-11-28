@@ -2,68 +2,81 @@
    (frontend_references/21 for the ask box). Colours come from styles/tokens.css only. */
 
 /* Doubled on purpose: it has to win over Stage.module.css `.phase` whichever file the bundler emits last. */
-.report.report { grid-template-columns: minmax(0, 2fr) minmax(340px, 1fr); }
+.report.report { grid-template-columns: minmax(0, 1fr) minmax(340px, 1fr); }
 .report.report > header { grid-column: 1 / -1; }
-
-.home { grid-column: 2; grid-row: 2 / 4; display: flex; flex-direction: column; gap: var(--space-2); min-height: 0; pointer-events: auto; }
-.home :where(h3, p, ul, ol) { margin: 0; padding: 0; list-style: none; }
 
 /* The take-home's two pages as one small control under the name: the open page its lit side */
 .tabs { display: inline-flex; gap: 2px; margin-top: var(--space-2); padding: 3px; border-radius: var(--radius-pill); background: var(--glass-fill); box-shadow: var(--button-quiet-shadow), inset 0 0 0 1px var(--glass-edge); }
 .tabs button { min-width: 86px; height: 28px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-pill); background: transparent; font-family: var(--font-sans); font-size: 13px; font-weight: var(--weight-medium); color: var(--muted); white-space: nowrap; cursor: pointer; transition: background-color var(--duration-fast) var(--ease), color var(--duration-fast) var(--ease), transform var(--duration-fast) var(--ease-enter); }
 .tabs button[aria-selected="true"] { background: var(--primary-fill); color: var(--primary-ink); box-shadow: var(--glass-row-shadow); }
 
-/* The stage's one card style: the soft lilac glass of the home menu (captain, 2026-11-28) */
-.panel {
-  display: flex; flex-direction: column; flex: 1; min-height: 0;
-  border-radius: var(--glass-radius);
-  background: var(--soft-fill);
-  box-shadow: inset 0 0 0 1px var(--soft-edge), var(--glass-shadow-panel);
-  backdrop-filter: blur(24px) saturate(1.25); -webkit-backdrop-filter: blur(24px) saturate(1.25);
-  color: var(--soft-ink);
-  overflow: hidden;
+/* "Your visit": a page of glass cards on the right two thirds, the whole body beside it. Two columns of
+   cards under one wide first card; the page scrolls when the visit is long. */
+.report.report[data-tab="visit"] { grid-template-columns: minmax(0, 1fr) min(64%, 900px); }
+.home {
+  grid-column: 2; grid-row: 2 / 4;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: var(--space-4);
+  min-height: 0; padding: var(--space-3) var(--space-2) var(--space-6);
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
+  /* Cards that scroll away dissolve at the top and the foot instead of being cut by an edge */
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 28px), transparent 100%);
+  pointer-events: auto;
 }
-.page { display: flex; flex-direction: column; gap: var(--space-4); flex: 1; min-height: 0; padding: var(--space-5) var(--space-5) var(--space-4); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--soft-edge) transparent; animation: arrive 320ms var(--ease-enter) both; }
-@keyframes arrive { from { opacity: 0; transform: translateY(7px); } }
+.home :where(h2, h3, p, ul, ol) { margin: 0; padding: 0; list-style: none; }
 
-.kicker { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); font-size: var(--text-label); font-weight: var(--weight-medium); line-height: 1.3; }
-.label, .tag, .time, .topic span {
+/* The stage's one card style: the soft lilac glass of the home menu (captain, 2026-11-28) */
+.sheet {
+  display: flex; flex-direction: column; gap: var(--space-3);
+  padding: var(--space-5);
+  border-radius: var(--glass-radius);
+  /* No blur here: nothing but the field lies behind these cards, and a blurred card inside a page that
+     scrolls draws the edge of the page as a band. The fill is a little fuller instead. */
+  background: var(--soft-fill), color-mix(in srgb, var(--pill-white) 30%, transparent);
+  box-shadow: inset 0 0 0 1px var(--soft-edge), var(--soft-shadow);
+  color: var(--soft-ink);
+  animation: arrive 420ms var(--ease-enter) both;
+}
+.sheet:nth-child(2) { animation-delay: 40ms; }
+.sheet:nth-child(3) { animation-delay: 80ms; }
+.sheet:nth-child(n + 4) { animation-delay: 120ms; }
+@keyframes arrive { from { opacity: 0; transform: translateY(8px); } }
+.wide, .hero { grid-column: 1 / -1; }
+/* The first card says what you have: the one large sentence of the page */
+.hero { gap: var(--space-3); padding: var(--space-6) var(--space-6) var(--space-5); }
+.headline { max-width: 22em; font-size: clamp(1.75rem, 2.5vw, 2.5rem); font-weight: var(--weight-light); line-height: 1.12; letter-spacing: -.024em; text-wrap: balance; }
+.second { font-size: var(--text-card); line-height: 1.4; color: var(--soft-ink-80); }
+
+.kicker { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); font-size: var(--text-label); font-weight: var(--weight-medium); line-height: 1.3; color: var(--soft-ink-80); }
+.label, .tag, .time {
   font-family: var(--font-mono); font-size: var(--text-mono); font-weight: var(--weight-medium);
   letter-spacing: var(--eyebrow-tracking); text-transform: uppercase; color: var(--soft-muted);
 }
-.tag { flex: none; }
-.block { display: flex; flex-direction: column; gap: 6px; }
-.rows { display: flex; flex-direction: column; gap: 4px; font-size: var(--text-body); line-height: 1.45; }
-/* The first thing the summary says is the one to read */
-.rows[data-lead] li:first-child, .lead { font-size: 21px; line-height: 1.26; letter-spacing: -.012em; text-wrap: pretty; }
-.text { font-size: var(--text-label); line-height: 1.5; color: var(--soft-ink-80); text-wrap: pretty; }
+.tag { flex: none; padding: 3px 10px; border-radius: var(--radius-pill); box-shadow: inset 0 0 0 1px var(--soft-edge); }
+.rows { display: flex; flex-direction: column; gap: var(--space-2); font-size: var(--text-card); line-height: 1.4; text-wrap: pretty; }
+.text { font-size: var(--text-body); line-height: 1.5; color: var(--soft-ink-80); text-wrap: pretty; }
 .fine { font-size: 12.5px; line-height: 1.4; color: var(--soft-muted); }
 
-/* What the doctor marked, under the summary's first line: a dot in the mark's colour, the name, the doctor's word */
-.findings { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
-.findings li { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); min-height: 26px; padding: 3px 10px 3px 8px; border-radius: var(--radius); background: color-mix(in srgb, var(--pill-white) 60%, transparent); font-size: 13px; line-height: 1.35; }
+/* What the doctor marked, under the headline: a dot in the mark's colour, the name, the doctor's word */
+.findings { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-1); }
+.findings li { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); min-height: 30px; padding: 4px 12px 4px 10px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--pill-white) 66%, transparent); font-size: var(--text-label); line-height: 1.35; }
 .findings li::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--mark-important); }
 .findings li[data-kind="damaged"]::before { background: var(--mark-damaged); }
 .findings span { color: var(--soft-muted); }
-.fact { font-size: var(--text-label); font-weight: var(--weight-medium); line-height: 1.35; }
-.links { display: flex; flex-direction: column; gap: 6px; font-size: var(--text-label); line-height: 1.4; }
+.fact { font-size: var(--text-body); font-weight: var(--weight-medium); line-height: 1.35; }
+.links { display: flex; flex-direction: column; gap: var(--space-2); font-size: var(--text-body); line-height: 1.4; }
 .links a { color: var(--accent); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent); text-underline-offset: 3px; }
 
-/* The visit's topics: chips that are drawn on the deck when tapped */
-.topics { display: flex; flex-wrap: wrap; gap: 6px; }
-.topic {
-  display: inline-flex; align-items: center; gap: var(--space-2);
-  min-height: 30px; max-width: 100%; padding: 4px 12px;
-  border: 1px solid var(--soft-edge); border-radius: var(--radius-pill); background: color-mix(in srgb, var(--pill-white) 46%, transparent);
-  font-family: var(--font-sans); font-size: 13px; line-height: 1.25; color: var(--soft-ink); text-align: left;
-  cursor: pointer;
-  transition: background-color var(--duration-fast) var(--ease), border-color var(--duration-fast) var(--ease), transform var(--duration-fast) var(--ease-enter);
-}
-.topic span { font-variant-numeric: tabular-nums; }
+/* The parts of the visit: rows with the time each was spoken; a tap draws the part on the deck */
+.parts { display: flex; flex-direction: column; gap: 2px; margin: 0 calc(-1 * var(--space-3)); }
+.parts button { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: var(--pill-height); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-small); background: transparent; font-family: var(--font-sans); font-size: var(--text-card); line-height: 1.25; color: var(--soft-ink); text-align: left; cursor: pointer; transition: background-color var(--duration-fast) var(--ease), transform var(--duration-fast) var(--ease-enter); }
+.parts button > span:nth-child(2) { flex: 1; min-width: 0; }
+.parts svg { flex: none; color: var(--soft-muted); transition: transform var(--duration-base) var(--ease-enter), color var(--duration-fast) var(--ease); }
 
-.spoken { display: flex; flex-direction: column; gap: var(--space-2); }
-.spoken li { display: flex; align-items: baseline; gap: var(--space-3); font-size: var(--text-body); line-height: 1.45; color: var(--soft-ink); }
-.time { flex: none; min-width: 30px; font-variant-numeric: tabular-nums; }
+/* Everything the doctor said: the time, then the sentence, in two columns where there is room */
+.spoken { columns: 2; column-gap: var(--space-6); }
+.spoken li { display: flex; align-items: baseline; gap: var(--space-3); padding: 5px 0; break-inside: avoid; font-size: var(--text-body); line-height: 1.45; color: var(--soft-ink); }
+.time { flex: none; min-width: 32px; font-variant-numeric: tabular-nums; }
 
 /* Waiting for the model: the words shimmer (a sweep, as for any work of unknown length) */
 .waiting {
@@ -89,26 +102,28 @@
 
 .note { padding: 0 var(--space-2); font-size: 12.5px; line-height: 1.4; color: var(--ink-80); text-shadow: var(--text-lift); }
 
-:is(.topic, .tabs button):active { transform: scale(var(--press-scale)); }
-:is(.topic, .tabs button):focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+:is(.parts button, .tabs button):active { transform: scale(var(--press-scale)); }
+:is(.parts button, .tabs button):focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 @media (hover: hover) and (pointer: fine) {
-  .topic:hover { background: color-mix(in srgb, var(--pill-white) 82%, transparent); border-color: var(--accent); color: var(--soft-ink); }
+  .parts button:hover { background: color-mix(in srgb, var(--pill-white) 62%, transparent); }
+  .parts button:hover svg { color: var(--accent); transform: translateX(3px); }
   .links a:hover { text-decoration-color: var(--accent); }
   .tabs button:not([aria-selected="true"]):hover { color: var(--ink); background: color-mix(in srgb, var(--pill-white) 50%, transparent); }
 }
 
 /* Narrow screens: one column, the page or the deck under the body, the deck flat */
 @media (max-width: 900px) {
-  .report.report, .report.report[data-tab="explore"] { grid-template-columns: minmax(0, 1fr); }
-  .home { grid-column: 1; grid-row: auto; margin-top: 56vh; }
-  .page { max-height: none; overflow: visible; }
+  .report.report, .report.report[data-tab="explore"], .report.report[data-tab="visit"] { grid-template-columns: minmax(0, 1fr); }
+  .home { grid-column: 1; grid-row: auto; grid-template-columns: minmax(0, 1fr); margin-top: 56vh; overflow: visible; -webkit-mask-image: none; mask-image: none; }
+  .hero { padding: var(--space-5); }
+  .spoken { columns: 1; }
   .deck { grid-column: 1; grid-row: auto; margin-top: 56vh; container-type: inline-size; perspective: none; }
   .slot { width: 100%; transform: none; }
   .asking { grid-row: auto; margin-top: var(--space-3); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .page { animation-name: appear; }
+  .sheet { animation-name: appear; }
   @keyframes appear { from { opacity: 0; } }
   /* A sweep cannot be shortened to nothing without strobing, so the waiting words are plain */
   .waiting { animation: none; background: none; color: var(--soft-muted); }
