@@ -144,6 +144,11 @@ export function KneeDragPage() {
   };
 
   const shown = replay ? said.slice(0, replay.shown) : said;
+  const pinsRef = useRef<HTMLDivElement>(null);
+  // The newest sentence is kept in view, however long the list has grown.
+  useEffect(() => {
+    pinsRef.current?.querySelector("[data-latest]")?.closest("section")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [shown.length]);
   const groups = pinnedByPart(shown);
   const latest = shown[shown.length - 1];
 
@@ -197,10 +202,11 @@ export function KneeDragPage() {
         <Glass className={[styles.box, styles.pins].join(" ")} aria-label="Pinned sentences">
           <Eyebrow>Pinned to the knee</Eyebrow>
           {groups.length === 0 && <p className={styles.empty}>Nothing said yet. Each sentence sticks to the part that is current when it is said.</p>}
+          <div ref={pinsRef} className={styles.groups}>
           {groups.map((g) => (
             <section key={g.part ?? "none"} className={styles.group} data-current={g.part === current ? "" : undefined}>
               <h3 className={styles.part}>
-                {g.part && <span className={styles.dot} aria-hidden="true" />}
+                {g.part && <span className={g.part === current ? styles.dot : styles.dotQuiet} aria-hidden="true" />}
                 {label(g.part)}
               </h3>
               <ul className={styles.sentences}>
@@ -213,6 +219,7 @@ export function KneeDragPage() {
               </ul>
             </section>
           ))}
+          </div>
         </Glass>
       </aside>
     </main>
