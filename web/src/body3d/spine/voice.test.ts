@@ -107,12 +107,12 @@ describe("the discs the doctor names", () => {
 
   it("takes the route's lumbar marks with the level it names, and nothing outside the lumbar spine (D-038)", () => {
     const heard = heardSpineFindings([
-      { id: disc4, kind: "damaged", note: "herniated, the doctor says", label: "L4-L5 disc" },
+      { id: disc4, kind: "important", note: "bulging, the doctor says", label: "L4-L5 disc" },
       { id: "left_patella", kind: "damaged", note: "", label: "Left patella" },
       { id: disc2, kind: "important", note: "" },
     ]);
     expect(heard).toEqual([
-      { id: disc4, pack: "body", label: "L4-L5 disc", kind: "damaged", note: "herniated, the doctor says" },
+      { id: disc4, pack: "body", label: "L4-L5 disc", kind: "important", note: "bulging, the doctor says" },
       // No label from the route and none on the scan: the manifest's own name, never one of ours.
       { id: disc2, pack: "body", label: "Intervertebral disk of second lumbar vertebra", kind: "important", note: "" },
     ]);
@@ -123,12 +123,30 @@ describe("the discs the doctor names", () => {
     expect(heardSpineFindings([{ id: spineFindings[0].id, kind: "damaged", note: "" }])).toEqual([{ ...spineFindings[0] }]);
   });
 
+  it("keeps the scan's grading for a disc it grades: the route's kind does not make a bulging disc damaged", () => {
+    // What the live route answered on 29 Nov for "L3-L4 is herniated. The two discs below it are bulging."
+    const route = [
+      { id: spineFindings[0].id, kind: "damaged" as const, note: "Herniated disc", label: "L3-L4 disc" },
+      { id: spineFindings[1].id, kind: "damaged" as const, note: "Bulging disc", label: "L4-L5 disc" },
+      { id: spineFindings[2].id, kind: "damaged" as const, note: "Bulging disc", label: "L5-S1 disc" },
+    ];
+    expect(spineFindingsWith(heardSpineFindings(route)).map((f) => [f.label, f.kind, f.note])).toEqual([
+      ["L3-L4 disc", "damaged", "Herniated disc"],
+      ["L4-L5 disc", "important", "Bulging disc"],
+      ["L5-S1 disc", "important", "Bulging disc"],
+    ]);
+    // Nor does the route's softer kind make the herniation less than the scan graded it.
+    expect(heardSpineFindings([{ id: spineFindings[0].id, kind: "important", note: "" }])[0].kind).toBe("damaged");
+  });
+
   it("lays what was heard over the scan's findings, as the knee does with its MRI, and shows the scan's alone without it", () => {
     expect(spineFindingsWith([])).toEqual(spineFindings);
-    const heard = heardSpineFindings([{ id: disc4, kind: "damaged", note: "worse than it looked", label: "L4-L5 disc" }, { id: disc2, kind: "important", note: "slightly bulging", label: "L2-L3 disc" }]);
+    const heard = heardSpineFindings([{ id: disc4, kind: "damaged", note: "worse than it looked", label: "L4-L5 disc" }, { id: disc2, kind: "damaged", note: "slightly bulging", label: "L2-L3 disc" }]);
     const shown = spineFindingsWith(heard);
     expect(shown.map((f) => f.id)).toEqual([spineFindings[0].id, spineFindings[2].id, disc4, disc2]);
-    expect(shown.find((f) => f.id === disc4)).toMatchObject({ kind: "damaged", note: "worse than it looked", label: "L4-L5 disc" });
+    expect(shown.find((f) => f.id === disc4)).toMatchObject({ kind: "important", note: "worse than it looked", label: "L4-L5 disc" });
+    // A disc the scan does not list keeps what the route said of it.
+    expect(shown.find((f) => f.id === disc2)).toMatchObject({ kind: "damaged", note: "slightly bulging", label: "L2-L3 disc" });
   });
 });
 

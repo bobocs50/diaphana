@@ -62,15 +62,18 @@ export function talksOfTheBack(text: string): boolean {
 /**
  * The lumbar structures the transcript route marked, named by the level the route gives them ("L4-L5
  * disc", docs/CONTRACTS.md "Transcript to the structures to point at"), else the scan's or the manifest's
- * own name. Only structures of the lumbar spine: the visit stays on its region (D-038). Where the route
- * has no words of the doctor's for a structure, the scan's note stays.
+ * own name. Only structures of the lumbar spine: the visit stays on its region (D-038). For a disc the
+ * scan grades, the grading keeps its kind and what was heard gives only the doctor's words for the note:
+ * the grading says how bad a disc is, while the model reading the transcript names and explains and grades
+ * nothing (D-027), and called both bulging discs damaged on 29 Nov. A structure the scan does not list
+ * keeps the route's kind. Where the route has no words of the doctor's, the scan's note stays.
  */
 export function heardSpineFindings(marks: readonly RouteMark[] | undefined): Finding[] {
   return (marks ?? []).flatMap((m): Finding[] => {
     if (!lumbarContext.includes(m.id)) return [];
     const scan = spineFindings.find((f) => f.id === m.id);
     const label = m.label || scan?.label || partOf("body", m.id)?.label;
-    return label ? [{ id: m.id, pack: "body", label, kind: m.kind, note: m.note || scan?.note || "" }] : [];
+    return label ? [{ id: m.id, pack: "body", label, kind: scan?.kind ?? m.kind, note: m.note || scan?.note || "" }] : [];
   });
 }
 
