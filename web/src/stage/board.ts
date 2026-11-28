@@ -174,7 +174,7 @@ export function capDeck<T extends { kind: string; explainer: Explainer }>(turns:
 }
 
 /** One sheet of the treatment in the deck: its explanation, and which step of the script each of its slides is. */
-export interface Chapter { explainer: Explainer; at: number[] }
+export interface Chapter { explainer: Explainer; at: number[]; /** What the sheet is called where there is little room: under its ticks on the slide. */ short: string }
 
 // What a step does in the knee, by its actions (treatment.ts): something is taken or put in, or the step
 // only points and talks.
@@ -194,19 +194,19 @@ export function chaptersOfTreatment(played: Played, key: string): Chapter[] {
   const last = played.steps.length - 1;
   const told = played.steps.map((_, i) => i).filter((i) => i === 0 || i === last || !played.steps[i].actions.every((a) => ONLY_TALK.has(a.do)));
   if (told.length === 0) return [];
-  const sheet = (name: string, title: string, at: number[]): Chapter => {
+  const sheet = (name: string, title: string, short: string, at: number[]): Chapter => {
     const steps = at.map((i) => ({ text: played.steps[i].text, partIds: knee(played.steps[i].partIds) }));
-    return { at, explainer: { key: `${key}-${name}`, title, headline: played.title, steps, partIds: knee(steps.flatMap((s) => s.partIds)), source: "doctor", askDoctor: false } };
+    return { at, short, explainer: { key: `${key}-${name}`, title, headline: played.title, steps, partIds: knee(steps.flatMap((s) => s.partIds)), source: "doctor", askDoctor: false } };
   };
   const begins = told.find((i) => does(played, i, TAKES_OR_PUTS)), ends = [...told].reverse().find((i) => does(played, i, PUTS));
   if (begins === undefined || ends === undefined) {
     const sheets: Chapter[] = [];
-    for (let n = 0; n < told.length; n += MAX_STEPS) sheets.push(sheet(String(sheets.length + 1), "Your treatment", told.slice(n, n + MAX_STEPS)));
+    for (let n = 0; n < told.length; n += MAX_STEPS) sheets.push(sheet(String(sheets.length + 1), "Your treatment", "Your treatment", told.slice(n, n + MAX_STEPS)));
     return sheets;
   }
   return [
-    sheet("before", "Before the operation", told.filter((i) => i < begins)),
-    sheet("during", "The operation", told.filter((i) => i >= begins && i <= ends)),
-    sheet("after", "After the operation", told.filter((i) => i > ends)),
+    sheet("before", "Before the operation", "Before", told.filter((i) => i < begins)),
+    sheet("during", "The operation", "The operation", told.filter((i) => i >= begins && i <= ends)),
+    sheet("after", "After the operation", "After", told.filter((i) => i > ends)),
   ].filter((c) => c.at.length > 0);
 }

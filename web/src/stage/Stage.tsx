@@ -65,7 +65,7 @@ function reportShift(width: number): number {
 /** The sample visit's sentences as the transcript holds them. */
 const SAMPLE_BUBBLES = SAMPLE_SCRIPT.map((line, id) => ({ id, ...line }));
 /** One explanation in the deck: the visit's own, a topic of it, or an answer to a question. */
-interface Turn { id: number; kind: "visit" | "treatment" | "topic" | "asked"; explainer: Explainer }
+interface Turn { id: number; kind: "visit" | "treatment" | "topic" | "asked"; explainer: Explainer; /** A treatment sheet's short name (board.ts, Chapter). */ short?: string }
 
 // The whole product is this one stage (docs/FRONTEND.md 2): the field and the body stay, the phase changes
 // what stands around them. No routes, no links.
@@ -532,7 +532,7 @@ export function Stage() {
     // first three parts), then the treatment a step a slide, then whatever was asked.
     const all: Turn[] = [
       ...(own ? [{ id: VISIT_TURN, kind: "visit" as const, explainer: { ...own, steps: own.steps.slice(0, 3) } }] : []),
-      ...chapters.map((c, i) => ({ id: TREATMENT_TURN - i, kind: "treatment" as const, explainer: c.explainer })),
+      ...chapters.map((c, i) => ({ id: TREATMENT_TURN - i, kind: "treatment" as const, explainer: c.explainer, short: c.short })),
       ...turns,
     ];
     return capDeck(all);
@@ -572,9 +572,14 @@ export function Stage() {
     // The movement starts when the camera has arrived, so it is seen from where the slide sent it.
     if (act.motion) moving.current = window.setTimeout(() => api.playMotion(act.motion!), GLIDE_SECONDS * 1000 + 200);
   };
-  // The patient goes through the deck a slide at a time: nothing moves on by itself.
-  const toStep = (at: number) => {
-    if (board?.explainer && board.turn !== null) tell(board.turn, board.explainer, Math.min(Math.max(0, at), board.explainer.steps.length - 1));
+  // The patient goes through the deck a slide at a time: nothing moves on by itself. A tick of the paper or
+  // a slide of the overview goes straight to that slide, counted from 1 over the whole deck.
+  const toSlide = (n: number) => {
+    let first = 1;
+    for (const t of deck) {
+      if (n < first + t.explainer.steps.length) return tell(t.id, t.explainer, Math.max(0, n - first));
+      first += t.explainer.steps.length;
+    }
   };
   // One slide back or on, through every explanation of the deck.
   const go = (by: number) => {
@@ -592,7 +597,12 @@ export function Stage() {
     step: board?.step ?? 0,
     waitingFor: board?.waiting ?? null,
     at: board?.explainer && board.turn !== null
-      ? { at: before + board.step + 1, total: deck.reduce((n, t) => n + t.explainer.steps.length, 0) }
+      ? {
+          at: before + board.step + 1,
+          total: deck.reduce((n, t) => n + t.explainer.steps.length, 0),
+          // The sections under the paper's ticks, by the short names the deck is told in.
+          sections: deck.map((t) => ({ label: t.kind === "visit" ? "Your visit" : t.kind === "asked" ? "You asked" : t.short ?? t.explainer.title, count: t.explainer.steps.length })),
+        }
       : null,
   };
 
@@ -940,14 +950,8 @@ export function Stage() {
             patient={patient}
             deck={shown}
             sheets={sheets}
-            current={board?.turn ?? null}
             overview={allSlides}
             onOverview={setOverview}
-            onOpenSheet={(id) => {
-              const t = deck.find((x) => x.id === id);
-              setOverview(false);
-              if (t) tell(t.id, t.explainer, 0);
-            }}
             busy={pending !== null}
             offers={offers}
             draft={draft}
@@ -955,14 +959,17 @@ export function Stage() {
             onDraft={setDraft}
             onAsk={ask}
             onGo={go}
-            onStep={toStep}
+            onSlide={(n) => {
+              setOverview(false);
+              toSlide(n);
+            }}
             onPrev={() => step("prev")}
             onClose={close}
           />
         )}
       </AnimatePresence>
       </StageApiContext>
-      {named && phase !== "menu" && (
+      {named && phase !== "menu" && !allSlides && (
         <Glass className={styles.picked} role="status">
           <span className={styles.pickedSystem}>{named.group}</span>
           <strong>{named.label}</strong>
