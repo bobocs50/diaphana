@@ -11,7 +11,7 @@ import type { Digest, Topic } from "./summary";
 import type { Asked, BoardStep, Bubble } from "./visit";
 
 /** Where a board's words came from; the board says so at its foot. */
-export type BoardSource = "answer" | "sample" | "summary" | "doctor";
+export type BoardSource = "answer" | "sample" | "summary" | "doctor" | "demo";
 
 export interface Explainer {
   /** A new key is a new board: it draws itself again. */
@@ -72,17 +72,23 @@ export function boardOfAnswer(asked: Asked, key: string): Explainer {
  * The board of a topic of the visit: the summary's restatement of it, or, when there is no summary, the
  * doctor's own sentences from that part of the visit.
  */
-export function boardOfTopic(topic: Topic, words: readonly Bubble[], fromSummary: boolean, key: string): Explainer {
-  const lines = fromSummary ? sentencesOf(topic.said) : words.map((b) => `"${b.text}"`);
+export function boardOfTopic(topic: Topic, words: readonly Bubble[], told: "summary" | "demo" | "doctor", key: string): Explainer {
+  const lines = told === "doctor" ? words.map((b) => `"${b.text}"`) : sentencesOf(topic.said);
   return {
     key,
     title: topic.title,
     headline: topic.title,
     steps: boxes(lines.length ? lines : sentencesOf(topic.said)).map(boxOf),
     partIds: knee(topic.partIds),
-    source: fromSummary ? "summary" : "doctor",
+    source: told,
     askDoctor: false,
   };
+}
+
+/** The board of one of the sample visit's ready explanations (sample.ts), labelled as written for the demo. */
+export function boardOfSample(sample: { question: string; headline: string; steps: readonly BoardStep[] }, key: string): Explainer {
+  const steps = sample.steps.slice(0, MAX_STEPS).map((s) => ({ text: s.text, partIds: knee(s.partIds) }));
+  return { key, title: sample.question, headline: sample.headline, steps, partIds: knee(steps.flatMap((s) => s.partIds)), source: "demo", askDoctor: false };
 }
 
 /** The knee structures a drawing shows, each with the drawing's own names for it (its `data-part` groups). */
@@ -144,8 +150,9 @@ export function stepParts(explainer: Explainer, at: number): string[] {
  * visit with no topic to draw.
  */
 export function boardOfVisit(digest: Digest, key: string): Explainer | null {
-  const own = digest.source !== "summary";
-  const steps = digest.topics.slice(0, MAX_STEPS).map((t) => ({ text: own ? `"${t.said}"` : t.said, partIds: knee(t.partIds) }));
+  // A summary restates the visit; without one the boxes are the doctor's own sentences, in quotes.
+  const source = digest.source === "summary" ? "summary" : digest.source === "demo" ? "demo" : "doctor";
+  const steps = digest.topics.slice(0, MAX_STEPS).map((t) => ({ text: source === "doctor" ? `"${t.said}"` : t.said, partIds: knee(t.partIds) }));
   if (steps.length === 0) return null;
-  return { key, title: "Your doctor, in the visit", headline: "Your visit", steps, partIds: knee(steps.flatMap((s) => s.partIds)), source: own ? "doctor" : "summary", askDoctor: false };
+  return { key, title: "Your doctor, in the visit", headline: "Your visit", steps, partIds: knee(steps.flatMap((s) => s.partIds)), source, askDoctor: false };
 }

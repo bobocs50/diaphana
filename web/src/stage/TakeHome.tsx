@@ -48,6 +48,7 @@ const SOURCE: Record<DigestSource, { tag: string; line: string }> = {
   summary: { tag: "AI summary", line: "Written by AI from your doctor's words" },
   facts: { tag: "From your visit", line: "From your visit, in plain words" },
   sample: { tag: "Sample", line: "Sample: your doctor's own words, no AI summary" },
+  demo: { tag: "Sample", line: "Sample visit, written for the demo: not from a real visit" },
 };
 
 // "Your visit": the visit as it was, on the right of the whole body. Its summary, the structures the doctor

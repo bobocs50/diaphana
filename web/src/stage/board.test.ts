@@ -45,8 +45,8 @@ describe("the board of a topic", () => {
   const topic = { key: "t", title: "What the ACL is", said: "It is a band. It keeps the shin bone in place.", partIds: [ACL], from: 8, to: 15 };
 
   it("draws the summary's restatement, or the doctor's own words when there is no summary", () => {
-    expect(boardOfTopic(topic, bubbles.slice(2, 4), true, "k")).toMatchObject({ title: "What the ACL is", headline: "What the ACL is", source: "summary", steps: [{ text: "It is a band." }, { text: "It keeps the shin bone in place." }], partIds: [ACL] });
-    const own = boardOfTopic(topic, bubbles.slice(2, 4), false, "k");
+    expect(boardOfTopic(topic, bubbles.slice(2, 4), "summary", "k")).toMatchObject({ title: "What the ACL is", headline: "What the ACL is", source: "summary", steps: [{ text: "It is a band." }, { text: "It keeps the shin bone in place." }], partIds: [ACL] });
+    const own = boardOfTopic(topic, bubbles.slice(2, 4), "doctor", "k");
     expect(own.source).toBe("doctor");
     expect(own.steps.map((s) => s.text)).toEqual(bubbles.slice(2, 4).map((b) => `"${b.text}"`));
   });

@@ -23,8 +23,12 @@ export interface Topic {
   to: number | null;
 }
 
-/** Where the words came from, so a stand-in is never shown as an AI summary (AGENTS.md). */
-export type DigestSource = "summary" | "facts" | "sample";
+/**
+ * Where the words came from, so a stand-in is never shown as an AI summary (AGENTS.md): the model's summary,
+ * the live visit's plain-word facts, the doctor's own sentences ("sample"), or the sample visit's own
+ * summary, written for the demo ("demo").
+ */
+export type DigestSource = "summary" | "facts" | "sample" | "demo";
 export interface Digest {
   source: DigestSource;
   /** The short lists of the message, each under its own small heading. */
@@ -97,16 +101,19 @@ function topicsFromSentences(bubbles: readonly Bubble[]): Topic[] {
 }
 
 /**
- * The first message of the chat. The AI summary when the server gave one; else the plain-word facts of the
- * live visit; else the doctor's own sentences, which the chat labels as a sample.
+ * The visit told again, for its page. The AI summary when the server gave one; else, for the sample visit,
+ * the summary written for it (`demo`), labelled so; else the plain-word facts of the live visit; else the
+ * doctor's own sentences, labelled as a sample.
  */
-export function digestOf(summary: Summary | null, visit: Visit): Digest {
-  const forDoctor = [...new Set(visit.asked.filter((a) => a.askDoctor).map((a) => a.question))];
-  if (summary) {
-    const topics = summary.sections.slice(0, MAX_TOPICS).map((s, i) => ({ key: `section-${i}`, title: s.title || s.said, said: s.said || s.title, partIds: s.partIds, from: s.from, to: s.to }));
+export function digestOf(summary: Summary | null, visit: Visit, demo: { summary: Summary; forDoctor: string[] } | null = null): Digest {
+  const told = summary ?? demo?.summary;
+  // The sample visit comes with the questions it left open; they stand before the patient's own.
+  const forDoctor = [...new Set([...(summary ? [] : demo?.forDoctor ?? []), ...visit.asked.filter((a) => a.askDoctor).map((a) => a.question)])];
+  if (told) {
+    const topics = told.sections.slice(0, MAX_TOPICS).map((s, i) => ({ key: `section-${i}`, title: s.title || s.said, said: s.said || s.title, partIds: s.partIds, from: s.from, to: s.to }));
     return {
-      source: "summary",
-      blocks: [...block("have", "What you have", summary.have), ...block("next", "What happens next", summary.next), ...block("watch", "What to watch for", summary.watch)],
+      source: summary ? "summary" : "demo",
+      blocks: [...block("have", "What you have", told.have), ...block("next", "What happens next", told.next), ...block("watch", "What to watch for", told.watch)],
       topics,
       forDoctor,
     };

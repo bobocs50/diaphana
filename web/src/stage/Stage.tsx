@@ -6,7 +6,7 @@ import { StageBody, type Anchor, type MarkKind, type Part, type Picked, type Sta
 import { useSpeech } from "../live/useSpeech";
 import { useMicLevel } from "./useMicLevel";
 import { answerFor, routeFindings, sourcesFor, type RouteFindings } from "./api";
-import { actionFor, boardOfAnswer, boardOfTopic, boardOfVisit, stepParts, stepSeconds, type Explainer } from "./board";
+import { actionFor, boardOfAnswer, boardOfSample, boardOfTopic, boardOfVisit, stepParts, stepSeconds, type Explainer } from "./board";
 import type { Deck } from "./ReportPhase";
 import { HomeLight } from "./HomeLight";
 import { LivePhase } from "./LivePhase";
@@ -16,7 +16,7 @@ import { MarkPhase } from "./MarkPhase";
 import { OpenPhase } from "./OpenPhase";
 import { ProfilePhase } from "./ProfilePhase";
 import { ReportPhase } from "./ReportPhase";
-import { SAMPLE_PATIENT, SAMPLE_SCRIPT, SAMPLE_VISIT_CODE } from "./sample";
+import { SAMPLE_PATIENT, SAMPLE_QUESTIONS, SAMPLE_SCRIPT, SAMPLE_VISIT, SAMPLE_VISIT_CODE, isSampleVisit, sampleExplanation } from "./sample";
 import { StageApiContext, createTapHub, type StageApi } from "./stageApi";
 import { digestOf, segmentsOf, wordsOf, type Topic } from "./summary";
 import { useSummary } from "./useSummary";
@@ -47,6 +47,8 @@ function reportShift(width: number, tab: Tab): number {
   const column = tab === "explore" ? Math.min(0.46 * row, 620) : Math.max(340, row / 3);
   return -(column + 56 + 12) / (2 * width);
 }
+/** The sample visit's sentences as the transcript holds them. */
+const SAMPLE_BUBBLES = SAMPLE_SCRIPT.map((line, id) => ({ id, ...line }));
 /** One explanation in the deck: the visit's own, a topic of it, or an answer to a question. */
 interface Turn { id: number; kind: "visit" | "topic" | "asked"; explainer: Explainer }
 /** The whole body's systems, by the pack's own group names, with how many structures each has. */
@@ -183,7 +185,11 @@ export function Stage() {
 
   // What the doctor has said so far is read by the plain rules at once; the transcript route, when it
   // answers (a few seconds later), has the last word on the marks and adds the plain-word facts.
-  const transcript = transcriptOf(visit.bubbles);
+  // The sample visit is a whole take-home on its own (sample.ts): played to the end, stopped on the way or
+  // not played at all, the take-home tells all of it, so a demo never opens on an empty page.
+  const sampleOn = useMemo(() => isSampleVisit(visit.bubbles), [visit.bubbles]);
+  const said = useMemo(() => (phase === "report" && sampleOn ? SAMPLE_BUBBLES : visit.bubbles), [phase, sampleOn, visit.bubbles]);
+  const transcript = transcriptOf(said);
   // What the doctor drew on the knee is marked in 3D too, in red, whatever the transcript called it. A
   // whole-body answer of the route comes back as findings of the body pack (D-026).
   const findings = useMemo(() => withSketch(findingsOf(transcript, route?.marks, route?.pack === "body" ? "body" : "knee"), sketch.marks), [transcript, route, sketch.marks]);
@@ -204,14 +210,14 @@ export function Stage() {
     };
   }, [transcript, phase, visitId, patient.side, patient.region]);
   // The report's first message is the server's summary of the visit, asked for when the report opens.
-  const segments = useMemo(() => segmentsOf(visit.bubbles), [visit.bubbles]);
+  const segments = useMemo(() => segmentsOf(said), [said]);
   const { loading: summaryLoading, summary } = useSummary(phase === "report", { visitId, transcript, region: `${patient.side}-${patient.region}`, segments });
   useEffect(() => {
     const on = () => setWidth(window.innerWidth);
     window.addEventListener("resize", on);
     return () => window.removeEventListener("resize", on);
   }, []);
-  const shownVisit = useMemo<Visit>(() => ({ ...visit, findings: mergeFindings(mriRead?.findings ?? [], findings) }), [visit, mriRead, findings]);
+  const shownVisit = useMemo<Visit>(() => ({ ...visit, bubbles: said, findings: mergeFindings(mriRead?.findings ?? [], findings) }), [visit, said, mriRead, findings]);
 
   // Pages to read on, looked up once for what the visit calls the problem; each answer links to a few of them.
   const diagnosis = phase === "report" ? diagnosisOf(shownVisit) : "";
@@ -271,7 +277,11 @@ export function Stage() {
   const autoLook: Picked | null = zoomed && lastMarked && !onBody ? { pack: "knee", id: lastMarked } : null;
 
   // The take-home's deck: the visit's own explanation first, then every topic tapped and question asked.
-  const digest = useMemo(() => digestOf(summary, shownVisit), [summary, shownVisit]);
+  // What the model did not write, the sample visit brings itself, labelled as a sample.
+  const demo = phase === "report" && sampleOn;
+  const digest = useMemo(() => digestOf(summary, shownVisit, demo ? SAMPLE_VISIT : null), [summary, shownVisit, demo]);
+  // Whether a model has answered for this visit yet: without one the sample's ready explanations are drawn at once.
+  const modelOn = route?.source === "gemini" || summary !== null;
   const deck = useMemo<Turn[]>(() => {
     const own = boardOfVisit(digest, `visit-${digest.source}`);
     return own ? [{ id: 0, kind: "visit", explainer: own }, ...turns] : turns;
@@ -348,6 +358,18 @@ export function Stage() {
   const ask = (question: string, title = question) => {
     if (pending !== null) return;
     const mine = session.current;
+    // The sample visit has explanations ready (sample.ts). With no model about, one is drawn at once; with
+    // one, the model answers first and the ready one stands in if it does not.
+    const ready = demo ? sampleExplanation(question) : null;
+    const drawReady = (from: NonNullable<typeof ready>) => {
+      const id = ++serial.current;
+      const turn: Turn = { id, kind: "asked", explainer: boardOfSample({ ...from, question: title }, `turn-${id}`) };
+      setVisit((v) => ({ ...v, asked: [...v.asked, { question: title, head: from.headline, body: from.steps.map((x) => x.text).join(" "), askDoctor: false, sample: true, lookAt: turn.explainer.partIds, board: null, sources: [] }] }));
+      setTurns((all) => [...all, turn]);
+      setPending(null);
+      tell(turn.id, turn.explainer, 0, true);
+    };
+    if (ready && !modelOn) return drawReady(ready);
     // Until the route exists or answers: only the doctor's own sentences, labelled as a sample.
     const fallback = sampleAnswer(question, shownVisit);
     const lookingAt = spot[0] ?? null;
@@ -358,6 +380,7 @@ export function Stage() {
     frame(fallback.lookAt);
     void answerFor(visitId, question, lookingAt).then((live) => {
       if (session.current !== mine) return;
+      if (!live && ready) return drawReady(ready);
       // The route names the structure its answer is about; only a knee structure of the manifest is shown for it.
       const lookAt = [...new Set([...(live && KNEE_IDS.has(live.partId) ? [live.partId] : []), ...fallback.lookAt])];
       const asked: Asked = { ...(live ? { head: live.head, body: live.body, askDoctor: live.askDoctor, sample: false, board: live.board, sources: live.sources } : fallback), question: title, lookAt };
@@ -373,7 +396,7 @@ export function Stage() {
   // A topic of the visit, tapped on its page: Explore opens and the deck draws it.
   const openTopic = (topic: Topic) => {
     const had = turns.find((t) => t.kind === "topic" && t.explainer.key === `topic-${topic.key}`);
-    const turn: Turn = had ?? { id: ++serial.current, kind: "topic", explainer: boardOfTopic(topic, wordsOf(topic, visit.bubbles), summary !== null, `topic-${topic.key}`) };
+    const turn: Turn = had ?? { id: ++serial.current, kind: "topic", explainer: boardOfTopic(topic, wordsOf(topic, said), digest.source === "summary" ? "summary" : digest.source === "demo" ? "demo" : "doctor", `topic-${topic.key}`) };
     if (!had) setTurns((all) => [...all, turn]);
     tell(turn.id, turn.explainer, 0, true);
   };
@@ -401,8 +424,10 @@ export function Stage() {
       ...(part ? [{ label: "What is this part?", question: whatIs(part) }] : []),
     ];
     const rest = suggestionsFor(shownVisit).filter((q) => !about.some((o) => o.question === q)).map((q) => ({ label: q, question: q }));
+    // Without a model only the sample's own questions are sure of an answer: those are what is offered.
+    if (demo && !modelOn) return SAMPLE_QUESTIONS.filter((q) => !shownVisit.asked.some((a) => a.question === q)).slice(0, 3).map((q) => ({ label: q, question: q }));
     return [...about, ...rest].slice(0, 3);
-  }, [board, spot, shownVisit]);
+  }, [board, spot, shownVisit, demo, modelOn]);
 
   const leave = () => {
     speech.stop();
