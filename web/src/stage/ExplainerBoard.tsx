@@ -35,10 +35,10 @@ export type ExplainerBoardProps = {
 
 const FROM: Record<BoardSource, string> = {
   answer: "From your visit · AI answer",
-  sample: "Sample · your doctor's own words",
+  sample: "Your doctor's own words",
   summary: "From your visit · AI summary",
   doctor: "Your doctor's own words",
-  demo: "Sample explanation, written for the demo",
+  demo: "From your visit",
 };
 /** The pen starts a moment after a new explanation is on the deck, once the eye is there. */
 const START = 0.25;

@@ -42,10 +42,10 @@ export function ProfilePhase({ patient, mri, onProblem, onPrev, onNext }: Profil
       <TopBar patient={patient} label="before the visit" back={{ label: "Change patient", onClick: onPrev }} />
       <section ref={left} className={styles.left} data-keeps-clear aria-label="Patient">
         <Enter from="left" order={1}>
-          <GlassList title="Patient" counter={patient.sample ? "SAMPLE" : undefined} lead={patient.name} rows={patient.intake.map(fact)} />
+          <GlassList title="Patient" lead={patient.name} rows={patient.intake.map(fact)} />
         </Enter>
         <Enter from="left" order={2}>
-          <GlassList title="This visit" counter={patient.sample ? "SAMPLE" : undefined} rows={patient.visit.map(fact)} />
+          <GlassList title="This visit" rows={patient.visit.map(fact)} />
         </Enter>
         <Enter from="left" order={3}>
           <GlassList

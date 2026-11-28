@@ -30,7 +30,6 @@ export function TopBar({ patient, label, back, primary, children }: TopBarProps)
         <h1 className={styles.title}>
           {patient.name}
           {/* Sample data says so wherever it stands; it used to say so in the line under the name. */}
-          {patient.sample && <span className={styles.titleCase}> (sample)</span>}
           <span className={styles.titleCase}> · {patient.caseLabel}</span>
         </h1>
         {children}

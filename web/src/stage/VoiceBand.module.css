@@ -37,7 +37,6 @@
   letter-spacing: var(--eyebrow-tracking); font-variant-numeric: tabular-nums; color: var(--ink-80);
 }
 /* A replay of the sample recording says so, beside its clock */
-.sample { font-family: var(--font-mono); font-size: var(--text-mono); font-weight: var(--weight-medium); letter-spacing: var(--eyebrow-tracking); text-transform: uppercase; color: var(--muted); }
 .liveDot { width: 6px; height: 6px; border-radius: 50%; background: var(--mark-understood); animation: pulse 1.4s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .35; } }
 
