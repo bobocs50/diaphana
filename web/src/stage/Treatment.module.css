@@ -14,9 +14,10 @@
 .progress { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-3); }
 .progress > :first-child { flex: 1; }
 .progress span { font-family: var(--font-mono); font-size: var(--text-mono); color: var(--muted); white-space: nowrap; }
-/* A new step comes up the way a card enters the stage: a short rise, no bounce. */
+/* A new step comes up with a short rise. It never starts see-through: on a machine too busy to run the
+   animation at once, a sentence that began at opacity 0 stayed invisible until the animation got its turn. */
 .step { margin-top: var(--space-3); animation: rise var(--duration-slow) var(--ease-enter); }
-@keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+@keyframes rise { from { transform: translateY(6px); } }
 @media (prefers-reduced-motion: reduce) { .step { animation: none; } }
 .text { font-size: var(--text-body); line-height: 1.45; }
 .sources { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-top: var(--space-2) !important; font-family: var(--font-mono); font-size: var(--text-mono); color: var(--muted); }
