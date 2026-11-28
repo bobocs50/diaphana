@@ -24,17 +24,12 @@ export const SAMPLE_PATIENT: Patient = {
   side: "left",
   sample: true,
   problems: [
-    { id: "pain", title: "Knee pain", detail: "Left knee, since a twist at football" },
-    { id: "unstable", title: "Knee gives way", detail: "Feels unstable on stairs" },
+    { id: "pain", title: "Knee pain", detail: "Since football" },
+    { id: "unstable", title: "Knee gives way", detail: "On stairs" },
   ],
   intake: [
     { label: "Age", value: "34" },
-    { label: "Height", value: "168 cm" },
     { label: "Sport", value: "Football" },
-  ],
-  visit: [
-    { label: "Reason", value: "MRI result talk" },
-    { label: "Region", value: "Left knee" },
   ],
 };
 

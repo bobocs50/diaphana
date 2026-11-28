@@ -16,7 +16,7 @@ Decided by Philipp on 2026-11-28 (evening). This is the current word; where a se
 | # | Screen | What is there |
 |---|---|---|
 | 1 | Menu | The solid body; pick the patient and the case, or the demo |
-| 2 | Profile | Side cards tilted towards the body (D-035): Patient, This visit, Problems on the left, the MRI on the right. The body is see-through with the knee solid |
+| 2 | Profile | Side panels tilted towards the body, as glass slabs with their cards floating in front (D-035): Patient (name, age, sport) and Problems (two short rows) on the left, the MRI on the right. What the visit is about stands in the title only. The body is see-through with the knee solid |
 | 3 | Live visit (D-033) | No 2D step (D-030). The microphone and the live transcription start by themselves; what is said is quiet text under the voice line. `Show the problem` plays the problem animation, then `Replay` or `Next: treatment`. The treatment animation plays (tunnels, graft, screw, button, from the treatment script, D-029), then `Replay` or `Finish visit`. The model picks among the ready animations from what the doctor says, as they say it |
 | 4 | Visit code | The code the doctor hands to the patient |
 | 5 | Take-home (D-034) | One screen. Left: the knee alone, animating. Right: a tilted, pen-drawn slide deck that replays the visit, the problem then the treatment, a summary slide per moment; pages turn; ten slides at most; `All slides` overview. An ask box makes new slides from the visit's own data. Three one-line fact boxes |
