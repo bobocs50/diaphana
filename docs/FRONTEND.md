@@ -1,6 +1,36 @@
-# Build brief: diaphana frontend (knee demo)
+# Frontend
 
-Paste this into firstmate. Decided with Philipp (frontend lane) on 2026-11-28.
+<!--
+Status: current - changes when a page, the look or the flow changes
+Owner: frontend lane (Philipp)
+-->
+
+Everything the frontend needs in one place: the pages, the flow, the look, and the build brief for firstmate (section 4).
+Knee (ACL tear) only for now; other cases later.
+
+## 1. Pages and flow
+
+| # | Page | Who | What happens |
+|---|---|---|---|
+| 0 | Profile `/` (main) | Doctor | Patient name + case, particle body with rings per topic, topic cards left, stats right. Shows what is still unclear. "Start live visit". |
+| 1 | Live room `/live` | Doctor drives, patient watches | Doctor talks -> audio wave + live transcript -> topic cards fill -> body zooms to the knee and becomes the F13 knee model -> doctor circles the problem in red on the F13 SVG -> it glows in 3D -> QR sheet to send. |
+| 2 | Home `/v/:id` | Patient | Same stage with the doctor's marks. Opened with the phone code. |
+| 3 | Ask (inside Home) | Patient | One space, no slides: every question zooms the stage into the part it is about and answers in place. Unclear questions flow back to page 0. |
+
+Live pipeline (D-010, D-014, D-016): transcript -> `/api/live/prompt` (Vitor, not built) -> `/api/plan` -> `/api/jobs` (F13 draws, Gemini checks, svg2mesh builds the GLB) -> viewer.
+
+## 2. Must-haves in the look
+- Violet equipped field, white/lilac particle human from Human Atlas (refs 03, 16, 22).
+- Particle assemble / dissolve / morph transitions (refs 17-19).
+- Liquid glass cards, menus and pills (ref 20, docs/DESIGN.md 5).
+- Audio wave + transcript re-implemented in the style of Clio's (no licence, do not copy).
+
+## 3. References
+All in `frontend_references/` with a table in its README: 01-15 earlier looks, 16 profile, 17-19 particle assemble, 20 liquid glass, 21 ask box, 22 one-space stage.
+
+## 4. Build brief for firstmate
+
+Paste the block below into firstmate, or tell it: "Read docs/FRONTEND.md and build section 4."
 
 ```text
 Project: diaphana (repo mmd-art/body-explained). Build the frontend for the knee (ACL tear) demo only.

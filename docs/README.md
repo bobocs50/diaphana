@@ -15,6 +15,7 @@ Every fact has one owner; others point at it. When two disagree, the owner is ri
 | [PRODUCT.md](PRODUCT.md) | Goal, problem, users, what it is and is not | Build order | The goal or users change |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | The map: screens, server, services, agent loop, 2D to 3D mapping | Request shapes (CONTRACTS) | A service, screen or contract is added |
 | [DESIGN.md](DESIGN.md) | Fonts, colours, glass, motion, 3D look, layout per mode | Raw repo evidence (notes/DESIGN_SURVEY.md) | The look changes |
+| [FRONTEND.md](FRONTEND.md) | Pages, flow, must-have look and the firstmate build brief for the knee demo | Screenshots (frontend_references/) | A page, the look or the flow changes |
 | [F13_TRACK.md](F13_TRACK.md) | F13 brief, full workflow, build priority, demo script | Vendor facts | The plan moves |
 | [CONTRACTS.md](CONTRACTS.md) | Request and response shapes between screens and services | Vendor facts | An API changes |
 
