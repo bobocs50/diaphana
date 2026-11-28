@@ -48,3 +48,7 @@ Who: team · Opened: 2026-11-28 · Blocks: nothing (D-010 works with either)
 Known: human-atlas has no cruciate ligaments and no menisci, so the ACL example lights up nothing in 3D; the heart (chambers, valves, coronary arteries) and the bones are all there (PLATFORM_CONSTRAINTS.md). `prototype/heart.json` currently packs the heart only.
 Settles it: pick the three or four demo diagnoses and search each structure name in `atlas.json` before building on it
 Who: team · Opened: 2026-11-28 · Blocks: the live demo script
+
+## Q-012 — How fast does Aikido rescan after a push, and can agents list findings without the dashboard (MCP or CLI)?
+Settles it: after the owner connects Aikido (issue #9), push one plant, time until it shows in the feed; try `/aikido:setup` and `aikido-api-client` and see what each returns
+Who: Aikido side track · Opened: 2026-11-28 · Blocks: batch size for D-011
