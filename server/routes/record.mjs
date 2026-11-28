@@ -69,6 +69,13 @@ async function getRecord(req, res) {
   send(res, 200, record);
 }
 
+// For /api/live/answer (server/routes/live.mjs), which answers the patient's questions from this record: the same
+// gate as GET /api/record, so a guessed visitId never has a locked patient's record read out.
+export function recordFor(visitId) {
+  if (visitId === "sample") return sampleRecord();
+  return VISIT_ID.test(String(visitId)) && isUnlocked(visitId) ? load(visitId) : null;
+}
+
 // The sample visit: a knee case built from real assets in the repo (an F13 drawing in samples/). Its texts are
 // sample wording for the demo, marked as such on the page, not a medical statement about a real patient.
 let sample = null;

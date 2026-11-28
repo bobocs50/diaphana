@@ -238,6 +238,8 @@ One finished sentence at a time, so the transcript can stream. Medical terms kee
 - `partId` tells the frontend where to fly the camera; it is a manifest id of the visit's pack (the `pack` that `/api/live/prompt` returned), or `null`.
 - `askDoctor: true` when the visit cannot settle it; the frontend then shows "Ask your doctor at the next visit" and logs it as still unclear.
 - `sources` may be empty until Tavily has an owner (LANES.md section 6).
+- A visit this server process has not seen through `/api/live/prompt` is answered from its saved take-home record (`POST /api/record`): its diagnosis and summary stand in for the transcript, with its region, marks and facts. Only when `GET /api/record` would hand the record out: `visitId: "sample"`, or a visit whose phone code passed. Otherwise 404 `no_visit`, the same answer as for a visit with no record, and no model call. A visit seen live in this process still wins over its record.
+- The request's `partId` may be kebab-case (`anterior-cruciate-ligament`): it is matched with every `-` read as `_`. The answer's `partId` is always the manifest id.
 
 ## Ask out loud (voice assistant)
 

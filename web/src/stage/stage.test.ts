@@ -38,7 +38,7 @@ describe("the atlas packs", () => {
 describe("the visit", () => {
   it("marks the torn ligament as the problem and leaves alone what looks fine", () => {
     const findings = findingsOf(transcript);
-    expect(findings).toEqual([{ id: "anterior_cruciate_ligament", label: "Anterior cruciate ligament", kind: "damaged", note: "" }]);
+    expect(findings).toEqual([{ id: "anterior_cruciate_ligament", pack: "knee", label: "Anterior cruciate ligament", kind: "damaged", note: "" }]);
   });
 
   it("gives the transcript route the last word: its note, its kind, and structures the rules missed", () => {
@@ -48,8 +48,18 @@ describe("the visit", () => {
       { id: "not_in_the_manifest", kind: "damaged" as const, note: "made up" },
     ];
     expect(findingsOf(transcript, route)).toEqual([
-      { id: "anterior_cruciate_ligament", label: "Anterior cruciate ligament", kind: "damaged", note: "completely torn" },
-      { id: "patella", label: "Patella", kind: "important", note: "" },
+      { id: "anterior_cruciate_ligament", pack: "knee", label: "Anterior cruciate ligament", kind: "damaged", note: "completely torn" },
+      { id: "patella", pack: "knee", label: "Patella", kind: "important", note: "" },
+    ]);
+  });
+
+  it("takes a whole-body answer as it is: body structures only, without the knee rules beside them (D-026)", () => {
+    const route = [
+      { id: "right_supraspinatus", kind: "damaged" as const, note: "sample note" },
+      { id: "anterior_cruciate_ligament", kind: "damaged" as const, note: "a knee-pack id in a body answer" },
+    ];
+    expect(findingsOf(transcript, route, "body")).toEqual([
+      { id: "right_supraspinatus", pack: "body", label: "Right supraspinatus", kind: "damaged", note: "sample note" },
     ]);
   });
 
@@ -119,8 +129,8 @@ describe("the stage", () => {
   });
 
   it("starts the visit from what the MRI names and lets the doctor's words have the last say", () => {
-    const mri = [{ id: "anterior_cruciate_ligament", label: "Anterior cruciate ligament", kind: "damaged" as const, note: "" }, { id: "patella", label: "Patella", kind: "important" as const, note: "" }];
-    const said = [{ id: "anterior_cruciate_ligament", label: "Anterior cruciate ligament", kind: "damaged" as const, note: "partly torn" }];
+    const mri = [{ id: "anterior_cruciate_ligament", pack: "knee" as const, label: "Anterior cruciate ligament", kind: "damaged" as const, note: "" }, { id: "patella", pack: "knee" as const, label: "Patella", kind: "important" as const, note: "" }];
+    const said = [{ id: "anterior_cruciate_ligament", pack: "knee" as const, label: "Anterior cruciate ligament", kind: "damaged" as const, note: "partly torn" }];
     expect(mergeFindings(mri, said)).toEqual([mri[1], said[0]]);
     expect(mergeFindings(mri, [])).toEqual(mri);
     expect(mergeFindings([], said)).toEqual(said);
@@ -163,7 +173,7 @@ describe("the patient's MRI", () => {
   it("marks the torn ACL from the sample report's words when no model reads it", () => {
     const read = sampleRead(caseJson.report, "left");
     expect(read).toMatchObject({ region: "left-knee", source: "sample", context: ["femur", "tibia", "fibula", "patella"] });
-    expect(read.findings).toEqual([{ id: "anterior_cruciate_ligament", label: "Anterior cruciate ligament", kind: "damaged", note: "" }]);
+    expect(read.findings).toEqual([{ id: "anterior_cruciate_ligament", pack: "knee" as const, label: "Anterior cruciate ligament", kind: "damaged", note: "" }]);
   });
 
   it("reads the intake route's answer defensively, knee only", () => {
@@ -171,8 +181,8 @@ describe("the patient's MRI", () => {
     expect(read).toEqual({
       region: "left-knee",
       findings: [
-        { id: "anterior_cruciate_ligament", label: "Anterior cruciate ligament", kind: "damaged", note: "rupture" },
-        { id: "patella", label: "Patella", kind: "important", note: "" },
+        { id: "anterior_cruciate_ligament", pack: "knee" as const, label: "Anterior cruciate ligament", kind: "damaged", note: "rupture" },
+        { id: "patella", pack: "knee" as const, label: "Patella", kind: "important", note: "" },
       ],
       context: ["femur"],
       source: "gemini",

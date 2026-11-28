@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
 import { AnimatePresence } from "motion/react";
 import { Glass } from "../kit";
-import { ATLAS, KNEE_IDS, kneeGroups, partOf, regionFor } from "../body3d/atlas";
+import { ATLAS, KNEE_IDS, kneeGroups, regionFor } from "../body3d/atlas";
 import { StageBody, type Anchor, type MarkKind, type Part, type Picked } from "../body3d/StageBody";
 import { useSpeech } from "../live/useSpeech";
 import { useMicLevel } from "./useMicLevel";
@@ -138,8 +138,9 @@ export function Stage() {
   // What the doctor has said so far is read by the plain rules at once; the transcript route, when it
   // answers (a few seconds later), has the last word on the marks and adds the plain-word facts.
   const transcript = transcriptOf(visit.bubbles);
-  // What the doctor drew on the knee is marked in 3D too, in red, whatever the transcript called it.
-  const findings = useMemo(() => withSketch(findingsOf(transcript, route?.marks), sketch.marks), [transcript, route, sketch.marks]);
+  // What the doctor drew on the knee is marked in 3D too, in red, whatever the transcript called it. A
+  // whole-body answer of the route comes back as findings of the body pack (D-026).
+  const findings = useMemo(() => withSketch(findingsOf(transcript, route?.marks, route?.pack === "body" ? "body" : "knee"), sketch.marks), [transcript, route, sketch.marks]);
   const tags = useMemo(() => linkMarks(visit.bubbles, sketch.marks), [visit.bubbles, sketch.marks]);
   useEffect(() => {
     if (!transcript || (phase !== "live" && phase !== "mark")) return;
@@ -162,22 +163,16 @@ export function Stage() {
   // visit also flies the camera in at once; what the doctor names is then marked inside the knee.
   // The transcript route may answer for the whole body instead of the case's region, when the doctor's words
   // point somewhere else (D-026): its marks are then on the body pack and there is no region to open.
-  const elsewhere = useMemo<Finding[]>(() => {
-    if (route?.pack !== "body" || (phase !== "live" && phase !== "report")) return [];
-    return route.marks.flatMap((m) => {
-      const part = partOf("body", m.id);
-      return part ? [{ id: m.id, label: part.label, kind: m.kind, note: m.note }] : [];
-    });
-  }, [route, phase]);
+  const elsewhere = useMemo<Finding[]>(() => (phase === "live" || phase === "report" ? findings.filter((f) => f.pack === "body") : []), [findings, phase]);
   const onBody = elsewhere.length > 0;
   const region = phase === "menu" || onBody ? null : regionFor(patient.side, patient.region);
   const zoomed = !!region && regionOpen(phase, zoomedOut);
-  const bodyMarks = useMemo(() => Object.fromEntries(elsewhere.map((f) => [f.id, f.kind] as [string, MarkKind])), [elsewhere]);
   // The 3D starts from what the MRI report names; from the live visit on, what the doctor says is added to
-  // it and has the last word on a structure both name.
+  // it and has the last word on a structure both name. Marks elsewhere on the body stand alone.
   const onProfile = phase === "profile";
-  const shownFindings = useMemo(() => (phase === "menu" ? [] : onProfile ? (mriRead?.findings ?? []) : mergeFindings(mriRead?.findings ?? [], findings)), [phase, onProfile, mriRead, findings]);
-  const marks = useMemo(() => Object.fromEntries(shownFindings.map((f) => [f.id, f.kind] as [string, MarkKind])), [shownFindings]);
+  const shownFindings = useMemo(() => (phase === "menu" ? [] : onProfile ? (mriRead?.findings ?? []) : onBody ? elsewhere : mergeFindings(mriRead?.findings ?? [], findings)), [phase, onProfile, onBody, elsewhere, mriRead, findings]);
+  const marks = useMemo(() => Object.fromEntries(shownFindings.filter((f) => f.pack === "knee").map((f) => [f.id, f.kind] as [string, MarkKind])), [shownFindings]);
+  const bodyMarks = useMemo(() => Object.fromEntries(elsewhere.map((f) => [f.id, f.kind] as [string, MarkKind])), [elsewhere]);
   // While the menu's "Case" row is focused, the case shows on the body: a ring on the knee it is about
   // (D-017), and nothing else. Of the bones the region names, the kneecap is the one that sits on the joint.
   const caseBone = phase === "menu" && state.menuRow === "case" ? regionFor(patient.side, patient.region)?.bodyParts.find((id) => id.endsWith("_patella")) : undefined;
@@ -185,8 +180,8 @@ export function Stage() {
     ? [{ key: "case", pack: "body", id: caseBone, content: <i className={home.kneeRing} aria-hidden="true" /> }]
     : [];
   const anchors: Anchor[] = zoomed || onBody
-    ? (onBody ? elsewhere : shownFindings).map((f) => ({
-        key: f.id, pack: onBody ? "body" : "knee", id: f.id,
+    ? shownFindings.map((f) => ({
+        key: f.id, pack: f.pack, id: f.id,
         content: (
           <div className={styles.markerLabel} data-kind={f.kind}>
             <strong>{f.label}</strong>
@@ -197,12 +192,12 @@ export function Stage() {
       }))
     : caseAnchor;
   // The route says which structures to keep around the marks; they stay even when their group is hidden.
-  const keep = onProfile ? mriRead?.context : route?.context;
+  const keep = onProfile ? mriRead?.context : route?.pack === "body" ? undefined : route?.context;
   const groups = useMemo(() => (zoomed ? GROUPS : SYSTEMS).map((g) => ({ group: g.group, count: g.parts.length, shown: !hiddenGroups.includes(g.group) })), [hiddenGroups, zoomed]);
   const toggleGroup = (group: string) => setHiddenGroups((h) => (h.includes(group) ? h.filter((g) => g !== group) : [...h, group]));
   // The camera frames what was marked last, unless the user has asked to look at something else.
   const lastMarked = shownFindings.length ? shownFindings[shownFindings.length - 1].id : null;
-  const autoLook: Picked | null = zoomed && lastMarked ? { pack: "knee", id: lastMarked } : null;
+  const autoLook: Picked | null = zoomed && lastMarked && !onBody ? { pack: "knee", id: lastMarked } : null;
 
   const ask = (question: string) => {
     setAsking(true);
@@ -290,8 +285,8 @@ export function Stage() {
         region={region}
         zoomed={zoomed}
         marks={marks}
-        bodyMarks={bodyMarks}
-        bodyContext={onBody ? route?.context : undefined}
+        bodyMarks={onBody ? bodyMarks : undefined}
+        bodyContext={onBody && route?.pack === "body" ? route.context : undefined}
         hiddenGroups={hiddenGroups}
         keep={keep}
         only={alone && picked?.pack === "knee" ? [picked.id] : null}

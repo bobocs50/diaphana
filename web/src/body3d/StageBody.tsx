@@ -5,6 +5,7 @@ import { useReducedMotion } from "motion/react";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { ATLAS, partOf, type PackId, type Part, type Region } from "./atlas";
 import { loadBodyPack } from "./bodyPack";
+import { LABEL_ASIDE, spreadLabels } from "./labels";
 import { StageScene, type MarkKind, type Picked } from "./stageScene";
 import styles from "./StageBody.module.css";
 
@@ -101,11 +102,25 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
     scene.onFrame = () => {
       const box = anchorsRef.current;
       if (!box) return;
+      const shown: { el: HTMLElement; x: number; y: number; w: number; h: number }[] = [];
       for (const el of Array.from(box.children) as HTMLElement[]) {
         const at = scene.project({ pack: el.dataset.pack as PackId, id: el.dataset.id ?? "" });
         el.style.visibility = at ? "visible" : "hidden";
-        if (at) el.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
+        if (!at) continue;
+        el.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
+        const label = el.firstElementChild as HTMLElement | null;
+        shown.push({ el, x: at.x, y: at.y, w: label?.offsetWidth ?? 0, h: label?.offsetHeight ?? 0 });
       }
+      // Marks that lie close together must not have their labels on top of each other.
+      const rise = spreadLabels(shown);
+      shown.forEach(({ el }, i) => {
+        const dy = Math.round(rise[i]);
+        if (el.dataset.dy === String(dy)) return;
+        el.dataset.dy = String(dy);
+        el.style.setProperty("--dy", `${dy}px`);
+        el.style.setProperty("--len", `${Math.hypot(LABEL_ASIDE, dy).toFixed(1)}px`);
+        el.style.setProperty("--ang", `${((Math.atan2(dy, LABEL_ASIDE) * 180) / Math.PI).toFixed(2)}deg`);
+      });
     };
     const fail = (what: string) => () => {
       if (!ctrl.signal.aborted) setError(what);
@@ -154,7 +169,7 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
   const bodyKey = JSON.stringify([bodyMarks ?? {}, bodyContext ?? []]);
   useEffect(() => {
     const [onBody, around] = JSON.parse(bodyKey) as [Record<string, MarkKind>, string[]];
-    sceneRef.current?.setBodyMarks(new Map(Object.entries(onBody)), around);
+    sceneRef.current?.setBodyFocus(new Map(Object.entries(onBody)), around);
   }, [bodyKey, regionKey, solid]);
   const shownKey = JSON.stringify([hiddenGroups ?? [], only, keep ?? []]);
   useEffect(() => {

@@ -4,6 +4,7 @@
 //   ->  { region, pack, marks: [{ id, label, kind, note }], segments: [{ text, ids }], facts: [{ head, body }], context: [id], source }
 //   source is "gemini", or "sample" when no Gemini key is set: then plain word rules pick the structures.
 // POST /api/live/answer  { visitId, question, partId, level, language }  ->  { head, body, partId, askDoctor, sources }
+//   A visit this process never saw live is answered from its saved take-home record, behind GET /api/record's gate.
 // POST /api/live/transcribe  body: raw 16-bit mono PCM at 24 kHz, one phrase  ->  { text }
 // POST /api/live/translate  { visitId, text, from, to }  ->  { text, machine: true }
 // POST /api/live/summary  { visitId, level, language }  ->  { have, next, watch, sections: [{ from, to, title, said, partIds }] }
@@ -14,6 +15,7 @@ import { send, readJson } from "../lib/http.mjs";
 import { generateJson, hasGemini, GeminiError } from "../lib/gemini.mjs";
 import { partFromReport, kneeSide } from "./mri.mjs";
 import { spineFindings, LUMBAR_IDS } from "./mri_spine.mjs";
+import { recordFor } from "./record.mjs";
 import { findingsFromText } from "../../web/src/body3d/findings.js";
 
 const llmMs = () => Number(process.env.LIVE_LLM_TIMEOUT_MS) || 30_000;
@@ -269,6 +271,23 @@ Rules:
 - head: at most 60 characters. body: at most 400 characters. No disclaimers; the app labels the answer itself.
 - partId: the part the answer is about, from the given part ids, or "none".`;
 
+// Callers may spell an id kebab-case, as the F13 drawings do. Manifest ids are snake_case and a few carry a dash of
+// their own ("left_supra-orbital_nerve"), so both sides are compared with every dash read as an underscore.
+const idKey = (id) => id.replace(/-/g, "_");
+
+// The patient's page asks about a saved take-home record, often long after the server last saw the visit live.
+// The record holds no transcript, so what the patient was told in words stands in for it. Off the knee and the
+// lumbar spine only the structures the record names are offered: Gemini refuses an enum of the whole body pack.
+function recordContext(r) {
+  const s = r.summary || {}, many = (v) => (Array.isArray(v) ? v : []);
+  const text = str([r.diagnosis, ...many(s.have), ...many(s.next), ...many(s.watch), ...many(s.sections).map((x) => x?.said)]
+    .filter((x) => typeof x === "string").join(" "), 8000);
+  const marks = many(r.marks), named = new Set([...marks.map((m) => m?.id), ...many(s.sections).flatMap((x) => many(x?.partIds))]
+    .filter((id) => typeof id === "string").map(idKey));
+  const parts = Object.hasOwn(REGIONS, r.region) ? REGIONS[r.region].parts : BODY_PARTS.filter((p) => named.has(idKey(p.id)));
+  return { region: r.region, text, marks, facts: many(r.facts), parts };
+}
+
 async function liveAnswer(req, res) {
   const p = await body(req, res);
   if (!p) return;
@@ -277,11 +296,14 @@ async function liveAnswer(req, res) {
   const question = typeof b.question === "string" ? b.question.trim() : "";
   if (!question || question.length > 500) return bad(res, "question must be 1 to 500 characters.");
   if (b.partId != null && typeof b.partId !== "string") return bad(res, "partId must be a string or null.");
-  const ctx = visits.get(visitId);
-  if (!ctx) return send(res, 404, { error: { code: "no_visit", message: "There is no live visit with this id on the server." } });
+  // A visit seen live in this process knows the doctor's own words, so it wins over the saved record.
+  let ctx = visits.get(visitId);
+  if (!ctx) { const saved = recordFor(visitId); ctx = saved && recordContext(saved); }
+  // One answer for a missing and a locked record, so the reply never tells which visit ids have one.
+  if (!ctx) return send(res, 404, { error: { code: "no_visit", message: "There is no live visit or opened record with this id on the server." } });
   if (!hasGemini()) return send(res, 503, { error: { code: "no_key", message: "GEMINI_API_KEY is not set on the server." } });
-  const ids = new Set(ctx.parts.map((x) => x.id));
-  const looking = typeof b.partId === "string" && ids.has(b.partId) ? b.partId : null;
+  const ids = new Set(ctx.parts.map((x) => x.id)), byKey = new Map([...ids].map((id) => [idKey(id), id]));
+  const looking = typeof b.partId === "string" ? byKey.get(idKey(b.partId)) ?? null : null;
   try {
     const out = await generateJson({
       system: ANSWER_SYSTEM + `\nAnswer language: ${language}. Reading level: ${LEVEL_STYLE[level]}.`,
