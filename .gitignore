@@ -5,3 +5,10 @@ node_modules/
 dist/
 .DS_Store
 *.log
+.claude/worktrees/
+.claude/orchestration/
+.claude/settings.local.json
+.venv/
+venv/
+__pycache__/
+docs/local/

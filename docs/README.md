@@ -21,6 +21,8 @@ Every fact has one owner; others point at it. When two disagree, the owner is ri
 | [f13-track.md](f13-track.md) | F13 brief, workflow, build priority, demo | Rules | The plan moves |
 | [aikido-sidetrack.md](aikido-sidetrack.md) | Aikido plan and findings log | Aikido research | A finding is fixed |
 | [contracts.md](contracts.md) | API shapes between screens and services | Vendor facts | An API changes |
+| [TEACHER.md](TEACHER.md) | Distil-era note (old idea, kept for reference) | F13 | — |
+| [OPTIONS.md](OPTIONS.md) | Distil-era shortlist (superseded by D-003) | Final choice | — |
 | [PAST_SPONSORSHIPS.md](PAST_SPONSORSHIPS.md) | Past distil labs events and their winners | Tech:Europe winners | A new result is found |
 | [PAST_WINS.md](PAST_WINS.md) | Past Tech:Europe winners and patterns | Distil-specific events | — |
 | [SIDETRACKS.md](SIDETRACKS.md) | Side prizes and partner tech fit | Aikido detail (notes/) | A side prize is confirmed |
