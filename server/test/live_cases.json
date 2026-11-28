@@ -181,6 +181,81 @@
           "fifth_lumbar_vertebra"
         ]
       }
+    },
+    {
+      "id": "body-rotator-cuff-slang",
+      "region": "body",
+      "level": "adult",
+      "language": "en",
+      "text": "My rotator cuff is cooked.",
+      "expect": {
+        "marked": [
+          "right_supraspinatus",
+          "right_infraspinatus_muscle",
+          "right_teres_minor",
+          "right_subscapularis"
+        ],
+        "notMarked": [
+          "left_supraspinatus"
+        ]
+      }
+    },
+    {
+      "id": "body-supraspinatus",
+      "region": "body",
+      "level": "adult",
+      "language": "en",
+      "text": "Hello, I have looked at the MRI of your left shoulder. The supraspinatus, one of the rotator cuff muscles, has a full tear. The other muscles of the rotator cuff look fine.",
+      "expect": {
+        "marked": [
+          "left_supraspinatus"
+        ],
+        "notMarked": [
+          "left_infraspinatus_muscle",
+          "left_teres_minor",
+          "left_subscapularis",
+          "right_supraspinatus"
+        ]
+      }
+    },
+    {
+      "id": "body-scaphoid",
+      "region": "body",
+      "level": "adult",
+      "language": "en",
+      "text": "The X-ray shows that you broke your left wrist. It is the scaphoid, one of the small bones at the base of the thumb. The forearm bones are fine.",
+      "expect": {
+        "marked": [
+          "left_scaphoid"
+        ],
+        "notMarked": [
+          "left_radius",
+          "left_ulna",
+          "right_scaphoid"
+        ]
+      }
+    },
+    {
+      "id": "body-not-in-model",
+      "region": "body",
+      "level": "adult",
+      "language": "en",
+      "text": "Your left Achilles tendon is ruptured.",
+      "expect": {
+        "marked": [],
+        "notMarked": []
+      }
+    },
+    {
+      "id": "body-off-topic",
+      "region": "body",
+      "level": "adult",
+      "language": "en",
+      "text": "I am completely cooked after that shift. Did you find parking alright?",
+      "expect": {
+        "marked": [],
+        "notMarked": []
+      }
     }
   ]
 }

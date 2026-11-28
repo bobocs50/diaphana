@@ -48,7 +48,7 @@ textarea{width:100%;min-height:150px;background:#0f1318;color:var(--fg);border:1
   </div>
   <div class="row">
     <select id="region" aria-label="Body region">
-      <option value="">Region: from the words</option><option value="left-knee">Left knee</option><option value="right-knee">Right knee</option><option value="lumbar-spine">Lumbar spine</option>
+      <option value="">Region: from the words</option><option value="left-knee">Left knee</option><option value="right-knee">Right knee</option><option value="lumbar-spine">Lumbar spine</option><option value="body">Whole body</option>
     </select>
     <select id="stt" aria-label="Speech recognition"><option value="gemini">Mic: Gemini</option><option value="gradium">Mic: Gradium</option><option value="browser">Mic: browser</option></select>
     <select id="level" aria-label="Explain for"><option value="adult">Adult</option><option value="senior">Senior</option><option value="kid">Child</option></select>
@@ -59,6 +59,7 @@ textarea{width:100%;min-height:150px;background:#0f1318;color:var(--fg);border:1
   <div class="row"><span class="muted">Sample scripts:</span>
     <button type="button" data-script="knee">Torn knee ligament</button>
     <button type="button" data-script="spine">Slipped disc</button>
+    <button type="button" data-script="shoulder">Torn rotator cuff</button>
   </div>
   <div class="row"><span class="pill" id="source" hidden></span><span class="muted" id="timing"></span></div>
   <div class="row" id="marks"></div>

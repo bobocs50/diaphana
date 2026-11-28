@@ -47,10 +47,14 @@ function paint(root, context) {
 
 // a: the answer of /api/live/prompt, { region, pack, marks: [{ id, label, kind }], context: [id] }
 function focus(a) {
+  // The whole body with nothing named yet: stay on the whole person.
+  if (a.region === "body" && !a.marks.length) { reset(); return; }
   marked = new Map(a.marks.map((m) => [m.id, m.kind]));
-  const context = new Set(a.context), moved = shown !== a.region;
+  // On the whole body the place is wherever the marks are, so new marks are a new place to fly to.
+  const where = a.region === "body" ? "body:" + a.marks.map((m) => m.id).sort().join(",") : a.region;
+  const context = new Set(a.context), moved = shown !== where;
   active = { pack: a.pack, labels: Object.fromEntries(a.marks.map((m) => [m.id, m.label])) };
-  shown = a.region;
+  shown = where;
   let target, radius, dir;
   if (a.pack === "knee") {
     const region = regions[a.region];
@@ -63,12 +67,15 @@ function focus(a) {
     eachMesh(knee, (m) => fadeTo(m.material, 0));
     paint(body, context);
     const box = new T.Box3();
-    a.context.forEach((id) => { const p = info[id]; if (p) { box.expandByPoint(new T.Vector3().fromArray(p.bbox[0])); box.expandByPoint(new T.Vector3().fromArray(p.bbox[1])); } });
-    target = box.getCenter(new T.Vector3()); radius = box.getSize(new T.Vector3()).length() / 2; dir = new T.Vector3(1, 0.1, 0.45); // from the patient's left, slightly in front: discs in profile
+    // the lumbar spine is framed by its whole column; anywhere else by the marks themselves, so a wrist fills the view
+    (a.region === "body" ? a.marks.map((m) => m.id) : a.context).forEach((id) => { const p = info[id]; if (p) { box.expandByPoint(new T.Vector3().fromArray(p.bbox[0])); box.expandByPoint(new T.Vector3().fromArray(p.bbox[1])); } });
+    target = box.getCenter(new T.Vector3()); radius = Math.max(0.07, box.getSize(new T.Vector3()).length() / 2);
+    // the spine from the patient's left, slightly in front, so the discs show in profile; the rest from the front, a little to its own side
+    dir = a.region === "body" ? new T.Vector3(target.x >= 0 ? 0.45 : -0.45, 0.15, 1) : new T.Vector3(1, 0.1, 0.45);
   }
   if (moved) {
     const offset = new T.Vector3(-radius * 0.9, 0, 0); // keep the region clear of the panel on the left
-    flyTo(target.clone().add(dir.normalize().multiplyScalar(radius * 3.6)).add(offset), target.clone().add(offset));
+    flyTo(target.clone().add(dir.normalize().multiplyScalar(radius * (a.region === "body" ? 4.6 : 3.6))).add(offset), target.clone().add(offset));
   }
   $("#status").textContent = marked.size ? "Red: the problem. Amber: worth pointing at. Drag to turn." : "Drag to turn.";
 }
