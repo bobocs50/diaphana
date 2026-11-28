@@ -22,7 +22,7 @@ export type VoiceBandProps = {
   onStop: () => void;
   onSample: () => void;
   /** Set while a recorded visit is played back: how far it is, how long it is, and the way out. */
-  replay?: { at: number; of: number; sample: boolean; onStop: () => void };
+  replay?: { at: number; of: number; onStop: () => void };
 };
 
 // The voice of the visit, across the foot of the stage for as long as the explaining lasts (the drawing and
