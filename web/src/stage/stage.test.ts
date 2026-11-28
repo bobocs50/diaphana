@@ -35,7 +35,7 @@ describe("the atlas packs", () => {
 describe("the visit", () => {
   it("marks the torn ligament as the problem and leaves alone what looks fine", () => {
     const findings = findingsOf(transcript);
-    expect(findings).toEqual([{ id: "anterior_cruciate_ligament", label: "Anterior cruciate ligament", kind: "damaged", note: "" }]);
+    expect(findings).toEqual([{ id: "anterior_cruciate_ligament", pack: "knee", label: "Anterior cruciate ligament", kind: "damaged", note: "" }]);
   });
 
   it("gives the transcript route the last word: its note, its kind, and structures the rules missed", () => {
@@ -45,15 +45,25 @@ describe("the visit", () => {
       { id: "not_in_the_manifest", kind: "damaged" as const, note: "made up" },
     ];
     expect(findingsOf(transcript, route)).toEqual([
-      { id: "anterior_cruciate_ligament", label: "Anterior cruciate ligament", kind: "damaged", note: "partly torn" },
-      { id: "patella", label: "Patella", kind: "important", note: "" },
+      { id: "anterior_cruciate_ligament", pack: "knee", label: "Anterior cruciate ligament", kind: "damaged", note: "partly torn" },
+      { id: "patella", pack: "knee", label: "Patella", kind: "important", note: "" },
+    ]);
+  });
+
+  it("takes a whole-body answer as it is: body structures only, without the knee rules beside them (D-026)", () => {
+    const route = [
+      { id: "right_supraspinatus", kind: "damaged" as const, note: "sample note" },
+      { id: "anterior_cruciate_ligament", kind: "damaged" as const, note: "a knee-pack id in a body answer" },
+    ];
+    expect(findingsOf(transcript, route, "body")).toEqual([
+      { id: "right_supraspinatus", pack: "body", label: "Right supraspinatus", kind: "damaged", note: "sample note" },
     ]);
   });
 
   it("reads the route's answer defensively", () => {
-    const r = parseRouteFindings({ marks: [{ id: "patella", kind: "nonsense", note: 3 }, { label: "no id" }], facts: [{ head: "", body: "x" }, { head: "A", body: "b" }], context: ["femur", 4], source: "sample" });
-    expect(r).toEqual({ marks: [{ id: "patella", kind: "damaged", note: "" }], facts: [{ head: "A", body: "b" }], context: ["femur"], source: "sample" });
-    expect(parseRouteFindings(null)).toEqual({ marks: [], facts: [], context: [], source: "" });
+    const r = parseRouteFindings({ marks: [{ id: "patella", kind: "nonsense", note: 3 }, { label: "no id" }], facts: [{ head: "", body: "x" }, { head: "A", body: "b" }], context: ["femur", 4], pack: "knee", source: "sample" });
+    expect(r).toEqual({ marks: [{ id: "patella", kind: "damaged", note: "" }], facts: [{ head: "A", body: "b" }], context: ["femur"], pack: "knee", source: "sample" });
+    expect(parseRouteFindings(null)).toEqual({ marks: [], facts: [], context: [], pack: "", source: "" });
   });
 
   it("answers only with the doctor's own sentences, and sends the rest to the next visit", () => {

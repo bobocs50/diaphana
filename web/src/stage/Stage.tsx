@@ -92,7 +92,7 @@ export function Stage() {
   // What the doctor has said so far is read by the plain rules at once; the transcript route, when it
   // answers (a few seconds later), has the last word on the marks and adds the plain-word facts.
   const transcript = transcriptOf(visit.bubbles);
-  const findings = useMemo(() => findingsOf(transcript, route?.marks), [transcript, route]);
+  const findings = useMemo(() => findingsOf(transcript, route?.marks, route?.pack === "body" ? "body" : "knee"), [transcript, route]);
   useEffect(() => {
     if (!transcript || phase !== "live") return;
     const ctrl = new AbortController();
@@ -114,10 +114,13 @@ export function Stage() {
   // visit also flies the camera in at once; what the doctor names is then marked inside the knee.
   const region = phase === "menu" ? null : regionFor(patient.side, patient.region);
   const zoomed = !!region && regionOpen(phase, zoomedOut);
-  const marks = useMemo(() => Object.fromEntries(findings.map((f) => [f.id, f.kind] as [string, MarkKind])), [findings]);
-  const anchors: Anchor[] = zoomed
+  const marks = useMemo(() => Object.fromEntries(findings.filter((f) => f.pack === "knee").map((f) => [f.id, f.kind] as [string, MarkKind])), [findings]);
+  // What the doctor named outside the knee: the body itself shows it, wherever it is (D-026).
+  const bodyMarks = useMemo(() => Object.fromEntries(findings.filter((f) => f.pack === "body").map((f) => [f.id, f.kind] as [string, MarkKind])), [findings]);
+  const onBody = phase !== "menu" && Object.keys(bodyMarks).length > 0;
+  const anchors: Anchor[] = zoomed || onBody
     ? findings.map((f) => ({
-        key: f.id, pack: "knee", id: f.id,
+        key: f.id, pack: f.pack, id: f.id,
         content: (
           <div className={styles.markerLabel} data-kind={f.kind}>
             <strong>{f.label}</strong>
@@ -131,13 +134,13 @@ export function Stage() {
   // them. The switches on the left bring any group back.
   const autoHidden = useMemo(() => (zoomed && findings.length > 0 ? GROUPS.map((g) => g.group).filter((g) => g !== CONTEXT_GROUP) : []), [zoomed, findings.length]);
   // The route says which structures to keep around the marks; they stay even when their group is hidden.
-  const keep = route?.context;
+  const keep = route?.pack === "body" ? undefined : route?.context;
   const hiddenGroups = chosenHidden ?? autoHidden;
   const groups = useMemo(() => (zoomed ? GROUPS : SYSTEMS).map((g) => ({ group: g.group, count: g.parts.length, shown: !hiddenGroups.includes(g.group) })), [hiddenGroups, zoomed]);
   const toggleGroup = (group: string) => setChosenHidden(hiddenGroups.includes(group) ? hiddenGroups.filter((g) => g !== group) : [...hiddenGroups, group]);
   // The camera frames what was marked last, unless the user has asked to look at something else.
   const lastMarked = findings.length ? findings[findings.length - 1].id : null;
-  const autoLook: Picked | null = zoomed && lastMarked ? { pack: "knee", id: lastMarked } : null;
+  const autoLook: Picked | null = zoomed && lastMarked && !onBody ? { pack: "knee", id: lastMarked } : null;
 
   const ask = (question: string) => {
     setAsking(true);
@@ -191,6 +194,8 @@ export function Stage() {
         region={region}
         zoomed={zoomed}
         marks={marks}
+        bodyMarks={onBody ? bodyMarks : undefined}
+        bodyContext={onBody && route?.pack === "body" ? route.context : undefined}
         hiddenGroups={hiddenGroups}
         keep={keep}
         only={alone && picked?.pack === "knee" ? [picked.id] : null}

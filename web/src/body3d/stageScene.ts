@@ -162,6 +162,8 @@ interface Pose { at: Vector3; look: Vector3 }
 interface Piece { mesh: Mesh; material: MeshStandardMaterial; base: number; baseColor: Color; group: string; want: number }
 /** A whole system of the body drawn as one mesh: 2,126 structures would be 2,126 draw calls otherwise. */
 interface SystemPiece { mesh: Mesh; material: MeshStandardMaterial; base: number; want: number }
+/** A structure of the whole body picked out of its merged system: marked, or kept visible around a mark. */
+interface Spot { mesh: Mesh; material: MeshStandardMaterial; kind: MarkKind | null }
 /** How much of a system stays when a region matters: the body turns into a soft x-ray around it. */
 const XRAY = 0.07;
 
@@ -183,6 +185,11 @@ export class StageScene {
   private column: Column | null = null;
   private region: Region | null = null;
   private marks = new Map<string, MarkKind>();
+  // Marks anywhere on the whole body (D-026): while there are any, they take the stage from the region.
+  private readonly spots = new Map<string, Spot>();
+  private bodyMarks = new Map<string, MarkKind>();
+  private bodyContext: string[] = [];
+  private spotKey = "";
   private hiddenGroups = new Set<string>();
   private only: Set<string> | null = null;
   /** Knee structures that stay although their group is hidden: the context the transcript route names. */
@@ -330,7 +337,68 @@ export class StageScene {
       this.scene.add(mesh);
       this.systems.set(group, { mesh, material, base: src.opacity, want: 0 });
     }
+    this.spotKey = "";
+    this.setBodyFocus(this.bodyMarks, this.bodyContext);
+  }
+
+  /**
+   * Marks anywhere on the whole body, with the structures to keep visible around them (the transcript
+   * route's `pack: "body"` answer). The body turns into an x-ray, the marked structures stand out in the
+   * mark colours and the camera frames them. An empty map gives the stage back to the region.
+   */
+  setBodyFocus(marks: ReadonlyMap<string, MarkKind>, context: readonly string[]): void {
+    this.bodyMarks = new Map(marks);
+    this.bodyContext = [...context];
+    // The body model arrives after the first props; setAtlas calls this again once it is in.
+    if (!this.bodyParts.size) return;
+    const ids = [...marks.keys()].filter((id) => this.bodyParts.has(id));
+    const around = ids.length ? context.filter((id) => this.bodyParts.has(id) && !marks.has(id)) : [];
+    const key = JSON.stringify([ids.map((id) => [id, marks.get(id)]), around]);
+    if (key === this.spotKey) return;
+    const had = [...this.spots.values()].some((s) => s.kind);
+    const moved = JSON.stringify(ids) !== JSON.stringify([...this.spots].filter(([, s]) => s.kind).map(([id]) => id));
+    this.spotKey = key;
+    for (const s of this.spots.values()) {
+      this.scene.remove(s.mesh);
+      s.material.dispose();
+    }
+    this.spots.clear();
+    for (const id of [...ids, ...around]) {
+      const part = this.bodyParts.get(id)!;
+      const kind = marks.get(id) ?? null;
+      const src = part.mesh.material as MeshStandardMaterial;
+      const material = new MeshStandardMaterial({ color: src.color.clone(), roughness: src.roughness, metalness: src.metalness, transparent: true, opacity: 0, side: DoubleSide });
+      // The structure keeps its own geometry; the copy stands where the merged system has it.
+      const mesh = new Mesh(part.mesh.geometry, material);
+      mesh.matrixAutoUpdate = false;
+      mesh.matrix.copy(part.mesh.matrixWorld);
+      mesh.matrixWorldNeedsUpdate = true;
+      mesh.renderOrder = kind ? 1 : 0;
+      this.scene.add(mesh);
+      this.spots.set(id, { mesh, material, kind });
+    }
     this.applyRegion();
+    if (ids.length && moved) {
+      const box = new Box3();
+      for (const id of ids) box.union(new Box3().setFromObject(this.spots.get(id)!.mesh));
+      const look = box.getCenter(new Vector3());
+      const size = box.getSize(new Vector3());
+      const tan = Math.tan((FOV * Math.PI) / 360);
+      // Under half of the view for the marks: the bones around them say where in the body this is.
+      const depth = Math.max(size.y / 0.42 / (2 * tan), size.x / 0.42 / (2 * tan * this.camera.aspect), 0.32);
+      // From the front and a little to the structure's own side, as the knee is shown.
+      const dir = new Vector3(Math.sign(look.x) * 0.35, 0.15, 1).normalize();
+      this.burst = 1;
+      this.fly({ at: look.clone().add(dir.multiplyScalar(depth)), look }, false);
+    } else if (!ids.length && had) {
+      // Back to where the stage was before something on the body was named.
+      this.burst = 1;
+      if (this.region && this.zoomed) {
+        const look = new Vector3().fromArray(this.region.focus);
+        const dir = new Vector3(Math.sign(this.region.focus[0]) * 0.35, 0.15, 1).normalize();
+        this.fly({ at: look.clone().add(dir.multiplyScalar(this.region.radius * 3.4)), look }, false);
+      } else this.fly(this.home, true);
+    }
   }
 
   /** true plays the assemble, false the same move backwards. */
@@ -348,7 +416,8 @@ export class StageScene {
     this.zoomed = !!region && zoomed;
     this.applyRegion();
     const now = this.region && this.zoomed ? JSON.stringify(this.region) : "";
-    if (was === now) return;
+    // While something on the whole body is marked, the camera stays with it.
+    if (was === now || this.onBody()) return;
     this.burst = 1;
     if (!region || !this.zoomed) return this.fly(this.home, true);
     const look = new Vector3().fromArray(region.focus);
@@ -403,7 +472,7 @@ export class StageScene {
 
   /** Where a structure is on the canvas in CSS pixels, or null while it is not shown. */
   project(picked: Picked): { x: number; y: number } | null {
-    const piece = this.pieces[picked.pack].get(picked.id);
+    const piece = (picked.pack === "body" ? this.spots.get(picked.id) : undefined) ?? this.pieces[picked.pack].get(picked.id);
     if (!piece || piece.material.opacity < 0.5) return null;
     const p = new Box3().setFromObject(piece.mesh).getCenter(new Vector3()).project(this.camera);
     if (p.z > 1) return null;
@@ -440,6 +509,7 @@ export class StageScene {
       p.material.dispose();
     }
     for (const p of this.bodyParts.values()) p.mesh.geometry.dispose();
+    for (const s of this.spots.values()) s.material.dispose();
     (this.glow?.material as MeshStandardMaterial | undefined)?.dispose();
     this.ground.geometry.dispose();
     (this.ground.material as MeshBasicMaterial).map?.dispose();
@@ -478,7 +548,9 @@ export class StageScene {
   // What every piece should look like for the region, the marks and the toggles. Opacity rules from focus.js:
   // see into the joint when the problem is inside it; muscles, fat, vessels and nerves stay a hint.
   private applyRegion(): void {
-    const region = this.region;
+    // Marks on the whole body take the stage: the detailed pack steps out and the body is the x-ray.
+    const onBody = this.onBody();
+    const region = onBody ? null : this.region;
     const knee = this.roots.knee;
     if (knee && region) {
       knee.position.fromArray(region.position);
@@ -505,15 +577,25 @@ export class StageScene {
     }
     // The body: whole and solid when no region matters; a soft x-ray around the region when one does; gone
     // when the camera is in on a marked structure, where it would only sit in front of it.
-    const buried = this.zoomed && this.marks.size > 0;
+    const buried = !onBody && this.zoomed && this.marks.size > 0;
     const xray = (base: number) => Math.min(base, base > 0.5 ? XRAY : XRAY / 2);
     for (const [group, p] of this.systems) {
-      p.want = this.hiddenGroups.has(group) || buried ? 0 : region ? xray(p.base) : p.base;
+      p.want = onBody ? xray(p.base) : this.hiddenGroups.has(group) || buried ? 0 : region ? xray(p.base) : p.base;
     }
     const replaced = new Set(region?.bodyParts ?? []);
     for (const [id, p] of this.pieces.body) {
-      p.want = this.hiddenGroups.has(p.group) || buried || replaced.has(id) ? 0 : region ? xray(p.base) : p.base;
+      p.want = onBody ? xray(p.base) : this.hiddenGroups.has(p.group) || buried || replaced.has(id) ? 0 : region ? xray(p.base) : p.base;
     }
+    for (const s of this.spots.values()) {
+      if (!s.kind) continue;
+      s.material.color.copy(this.colors[s.kind]);
+      s.material.emissive.copy(this.colors[s.kind]);
+    }
+  }
+
+  private onBody(): boolean {
+    for (const s of this.spots.values()) if (s.kind) return true;
+    return false;
   }
 
   private fly(to: Pose, home: boolean): void {
@@ -651,7 +733,7 @@ export class StageScene {
       // A very slow idle sway of the whole body. It rests while someone drags or hovers the body and picks
       // up from where they left it; it is off in a region and for reduced motion.
       this.rested = this.held || this.hover ? 0 : this.rested + dt;
-      if (!this.reduced && !this.zoomed && this.solid === 1 && this.rested >= SWAY_REST) {
+      if (!this.reduced && !this.zoomed && !this.onBody() && this.solid === 1 && this.rested >= SWAY_REST) {
         this.swayClock += dt;
         const angle = Math.sin((this.swayClock * 2 * Math.PI) / SWAY_SECONDS) * SWAY;
         const turn = angle - this.swayAngle;
@@ -667,7 +749,7 @@ export class StageScene {
     this.fog.near = away * 0.95;
     this.fog.far = away * 1.9 + 0.3;
     const ground = this.ground.material as MeshBasicMaterial;
-    ground.opacity = this.solid * this.opacity * (this.zoomed ? 0 : 1);
+    ground.opacity = this.solid * this.opacity * (this.zoomed || this.onBody() ? 0 : 1);
     this.ground.visible = ground.opacity > 0.01;
     this.burst = Math.max(0, this.burst - dt / BURST_SECONDS);
     this.shift = this.reduced ? this.shiftGoal : this.shift + (this.shiftGoal - this.shift) * Math.min(1, dt * 4);
@@ -700,6 +782,14 @@ export class StageScene {
         if (!mark) p.material.emissive.copy(hovered ? this.colors.hover : BLACK);
         p.material.emissiveIntensity = mark ? 0.25 + 0.5 * pulse : hovered ? 0.35 : 0;
       }
+    }
+    for (const s of this.spots.values()) {
+      // Marked: solid and glowing. Around a mark: clear enough to read as bone, thin enough to see past.
+      const want = (s.kind ? 1 : 0.4) * this.solid * this.opacity;
+      s.material.opacity += (want - s.material.opacity) * rate;
+      s.mesh.visible = s.material.opacity > 0.004;
+      s.material.depthWrite = s.material.opacity >= 0.99;
+      s.material.emissiveIntensity = s.kind ? 0.25 + 0.5 * pulse : 0;
     }
     for (const p of this.systems.values()) {
       const want = p.want * this.solid * this.opacity;

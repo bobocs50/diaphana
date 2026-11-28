@@ -9,6 +9,8 @@ export interface RouteFindings {
   facts: { head: string; body: string }[];
   /** The structures to keep visible, faded, around the marks. */
   context: string[];
+  /** Which manifest the ids are from: "knee", or "body" when the words were about another part of the body (D-026). */
+  pack: string;
   /** "gemini", or "sample" when the server has no key and used its word rules. */
   source: string;
 }
@@ -23,6 +25,7 @@ export function parseRouteFindings(json: unknown): RouteFindings {
     marks: list(j.marks).filter((m) => str(m?.id)).map((m) => ({ id: str(m.id), kind: m.kind === "important" ? "important" : "damaged", note: str(m.note) })),
     facts: list(j.facts).map((f) => ({ head: str(f?.head), body: str(f?.body) })).filter((f) => f.head),
     context: (Array.isArray(j.context) ? j.context : []).filter((id): id is string => typeof id === "string"),
+    pack: str(j.pack),
     source: str(j.source),
   };
 }
