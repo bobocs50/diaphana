@@ -50,16 +50,17 @@ const GLIDE_SECONDS = 1.2;
 const JOINT = ATLAS.knee.filter((p) => ["bone", "cartilage", "meniscus", "ligament"].includes(p.group)).map((p) => p.id);
 /** How much of the picture's height and free width the knee takes in the take-home: it is the picture there. */
 const KNEE_FILL = { tall: 0.86, wide: 0.92 };
-/** A slide's first picture of the knee stands this long before the camera goes on to its second, which takes this long to reach. */
-const HOLD_MS = 1800, TURN_SECONDS = 2.2;
-/** How far a slide pulls the knee apart: its groups part and stay round the joint, well short of every piece on its own (apart.ts). */
-const KNEE_OPEN = 0.34;
-/** How far the patient's own slider pulls the knee apart at its end: its groups fully parted, every piece still by the joint (apart.ts, GROUPS_UNTIL). */
-const KNEE_SLIDER = 0.45;
-/** A knee that is to be pulled apart is looked at from a little further away. */
-const KNEE_OPEN_FILL = { tall: 0.56, wide: 0.6 };
-/** A knee pulled apart that far is together again after this long (stageScene.ts, APART_SECONDS). */
-const KNEE_CLOSES_MS = 320;
+/** A picture of the knee stands this long before the slide goes on to its next, which the camera takes this long to reach. */
+const HOLD_MS = 1500, TURN_SECONDS = 2.2;
+/** The knee's parts take this long to slide out, and this long to come together again (stageScene.ts, APART_SECONDS). */
+const KNEE_OPENS_MS = 600, KNEE_CLOSES_MS = 520;
+/** An open knee is as tall as its two bones and the room between them: the camera stands back far enough for all of it. */
+const KNEE_OPEN_FILL = { tall: 0.5, wide: 0.62 };
+/**
+ * The inside of the joint, which stands round whatever a slide is about: the two bones, their cartilage, the
+ * menisci and the two ligaments that cross between them. Only ids the knee pack has.
+ */
+const KNEE_CORE = ["femur", "tibia", "femoral_cartilage", "lateral_tibial_cartilage", "medial_tibial_cartilage", "lateral_meniscus", "medial_meniscus", "anterior_cruciate_ligament", "posterior_cruciate_ligament"].filter((id) => KNEE_IDS.has(id));
 /** After the voice has read a slide the next one comes after this long. */
 const READ_ON_MS = 700;
 /** The deck's own explanations: the visit is 0, the treatment's sheets count down from -1. Questions count up from 1. */
@@ -657,36 +658,41 @@ export function Stage() {
     const operation = chapter && script ? chapter.at[at] : null;
     const knee = kneeActionFor(step, operation !== null ? script!.steps[operation] : undefined);
     setHealthy(act.compare === "healthy");
-    // The thigh bone and the shin bone always stand with what the slide is about, so it reads as a knee,
-    // unless the slide lifts one of them off; the knee is seen from the side the slide's action asks for.
+    // What stands in the knee for the slide: what it is about and the inside of the joint round it. The
+    // kneecap, the other bones, the bands on the sides, the muscles and the rest are taken away, so nothing
+    // lies over it (captain, 2026-11-28). What it is about comes first: it is the part the patient is looking at.
     const about = knee.named.length ? knee.named : stepParts(explainer, at);
-    const shown = [...new Set([...about, "femur", "tibia"])].filter((id) => !knee.lifted.includes(id));
-    // Every slide moves the knee (captain, 2026-11-28): the movement its sentence tells; a step of the
-    // operation grows what it puts in; any other slide pulls the knee's parts a little apart round what it
-    // is about, so that shows itself between them. What is put into the knee stands only in a knee that is whole.
-    const lifts = knee.lifted.some((id) => id === "femur" || id === "tibia");
-    const opens = !knee.motion && !lifts && knee.views.length === 1 && (operation === null || pictureOf(script!.steps, operation).implants.length === 0);
-    // A slide that neither moves the knee nor pulls it apart still does not stand: the camera turns to a second side.
-    const views = knee.views.length > 1 || opens || knee.motion || lifts ? knee.views : [...knee.views, { angle: knee.views[0].angle === "outer" ? "front" as const : "outer" as const }];
-    const look = (view: (typeof views)[number], seconds: number) => setFocus({ parts: (view.parts ?? shown).map((id) => ({ pack: "knee" as const, id })), key: ++serial.current, seconds, fill: opens ? KNEE_OPEN_FILL : KNEE_FILL, angle: view.angle });
-    const show = () => {
-      // A step of the operation is shown on the whole joint: what it drills, pulls through and fixes sits between the bones.
-      setSpot(turn < 0 || about.length === 0 ? [] : shown);
-      // Pulled apart the knee needs room round it; whole, it fills the room it has beside the paper.
-      look(views[0], GLIDE_SECONDS);
-      // The knee moves when the camera has arrived, so it is seen from where the slide sent it; then the
-      // camera goes on to the slide's next picture, slowly, while the slide is read.
-      moving.current = window.setTimeout(() => {
-        if (knee.motion) api.playMotion(knee.motion);
-        else if (opens) setSpread(KNEE_OPEN);
-        if (views[1]) moving.current = window.setTimeout(() => look(views[1], TURN_SECONDS), HOLD_MS);
-      }, GLIDE_SECONDS * 1000 + 200);
+    setSpot([...new Set([...about, ...KNEE_CORE])].filter((id) => !knee.lifted.includes(id)));
+    // The camera frames what the slide is about with the two bones, so it reads as a knee and has room to open.
+    const frames = [...new Set([...about, "femur", "tibia"])].filter((id) => !knee.lifted.includes(id));
+    const look = (view: (typeof knee.views)[number], seconds: number, fill: typeof KNEE_FILL, parts = view.parts ?? frames) => setFocus({ parts: parts.map((id) => ({ pack: "knee" as const, id })), key: ++serial.current, seconds, fill, angle: view.angle });
+    const later = (ms: number, then: () => void) => {
+      moving.current = window.setTimeout(then, ms);
     };
-    // The camera does not move a knee that is pulled apart (stageScene.ts): it comes together first.
-    const closes = spreadRef.current > 0;
+    // Every slide takes the knee apart, in full, with the scene's own pull-apart (captain, 2026-11-28): the
+    // camera swings round to the slide's side while a knee still open from the slide before closes, then
+    // the parts slide out, the thigh bone up, the shin bone down, and what the slide is about stands in
+    // the middle between them.
+    const wasOpen = spreadRef.current > 0;
     setSpread(0);
-    if (closes) moving.current = window.setTimeout(show, KNEE_CLOSES_MS);
-    else show();
+    look(knee.views[0], GLIDE_SECONDS, KNEE_OPEN_FILL, frames);
+    // What a sentence moves, and what an operation puts in, is shown in a knee that is whole (stageScene.ts).
+    const settles = !!knee.motion || (operation !== null && pictureOf(script!.steps, operation).implants.length > 0);
+    // The camera never stays at one angle: a slide with one picture turns to a second side.
+    const turned = { angle: knee.views[0].angle === "outer" ? "front" as const : "outer" as const };
+    later(wasOpen ? KNEE_CLOSES_MS : 0, () => {
+      setSpread(1);
+      later(KNEE_OPENS_MS + HOLD_MS, () => {
+        if (!settles) return look(knee.views[1] ?? turned, TURN_SECONDS, KNEE_OPEN_FILL, frames);
+        // The knee comes together again, and the camera goes near: to the movement, or to each thing put in, one after the other.
+        setSpread(0);
+        later(KNEE_CLOSES_MS, () => {
+          if (knee.motion) api.playMotion(knee.motion);
+          look(knee.views[0], GLIDE_SECONDS, KNEE_FILL);
+          if (!knee.motion) later(GLIDE_SECONDS * 1000 + HOLD_MS, () => look(knee.views[1] ?? turned, TURN_SECONDS, KNEE_FILL));
+        });
+      });
+    });
   };
   // The patient goes through the deck a slide at a time: nothing moves on by itself. Back and on go through
   // every presentation in turn; a slide gone back to is there finished, at its last box.
@@ -760,22 +766,17 @@ export function Stage() {
     }
     // Until the route exists or answers: only the doctor's own sentences, labelled as a sample.
     const fallback = sampleAnswer(question, shownVisit);
-    const lookingAt = spot[0] ?? null;
+    const lookingAt = kneeAct?.named[0] ?? null;
     window.clearTimeout(moving.current);
     setPending(title);
     setBoard({ turn: null, explainer: null, waiting: title, step: 0 });
     setHealthy(false);
     // While the answer is on its way the knee already shows what the question is about.
     const waitingOn = [...new Set([...fallback.lookAt, "femur", "tibia"])];
-    setSpot(spineDemo ? [...fallback.lookAt] : fallback.lookAt.length ? waitingOn : []);
-    const look = () => setFocus({ parts: waitingOn.map((id) => ({ pack: "knee" as const, id })), key: ++serial.current, seconds: GLIDE_SECONDS, fill: KNEE_FILL });
-    // A knee the slide before pulled apart comes together first: the camera does not move it otherwise.
-    const closes = spreadRef.current > 0;
+    setSpot(spineDemo ? [...fallback.lookAt] : [...new Set([...fallback.lookAt, ...KNEE_CORE])]);
+    // A knee the slide before opened comes together while the camera turns to it.
     setSpread(0);
-    if (!spineDemo) {
-      if (closes) moving.current = window.setTimeout(look, KNEE_CLOSES_MS);
-      else look();
-    }
+    if (!spineDemo) setFocus({ parts: waitingOn.map((id) => ({ pack: "knee" as const, id })), key: ++serial.current, seconds: GLIDE_SECONDS, fill: KNEE_FILL });
     // The demo asks no model: a question the sample has no explanation for is answered from the visit's own sentences.
     const live = demoMode ? null : await answerFor(visitId, question, lookingAt, voiceSignal);
     if (session.current !== mine) return "";
@@ -817,7 +818,7 @@ export function Stage() {
   // What the ask box offers: about the slide that is up when there is one, else the questions the visit suggests.
   const offers = useMemo(() => {
     const sentence = board?.explainer?.steps[board.step]?.text;
-    const part = partOf("knee", spot[0] ?? "")?.label;
+    const part = partOf("knee", kneeAct?.named[0] ?? "")?.label;
     const about = [
       ...(sentence ? [{ label: "Explain this step more simply", question: `Explain this more simply: ${sentence}`.slice(0, 500) }] : []),
       ...(part ? [{ label: "What is this part?", question: whatIs(part) }] : []),
@@ -826,7 +827,7 @@ export function Stage() {
     // Without a model only the sample's own questions are sure of an answer: those are what is offered.
     if (demo && !modelOn) return SAMPLE_QUESTIONS.filter((q) => !shownVisit.asked.some((a) => a.question === q)).slice(0, 3).map((q) => ({ label: q, question: q }));
     return [...about, ...rest].slice(0, 3);
-  }, [board, spot, shownVisit, demo, modelOn]);
+  }, [board, kneeAct, shownVisit, demo, modelOn]);
 
   const leave = () => {
     speech.stop();
@@ -970,7 +971,7 @@ export function Stage() {
   useEffect(() => {
     if (!inReport) return;
     const body = bodyRef.current;
-    const apply = () => (alone ? body?.isolate(alone.split("|"), false, true) : body?.isolate([...new Set([...JOINT, ...also.split("|")])].filter((id) => id && !taken.split("|").includes(id)), true, true));
+    const apply = () => (alone ? body?.isolate(alone.split("|"), true, true) : body?.isolate([...new Set([...JOINT, ...also.split("|")])].filter((id) => id && !taken.split("|").includes(id)), true, true));
     apply();
     // The scene drops an isolate that comes before its knee is loaded and has no way to say when it is, so
     // it is told again for a few seconds. To port: a ready signal, or an `only` that keeps a trace, in StageBody.
@@ -1016,6 +1017,8 @@ export function Stage() {
         shift={phase === "report" && width > NARROW ? reportShift(width) : 0}
         // Pulled apart by the doctor in the visit, and in the take-home by a slide, to show what it is about (captain, 2026-11-28).
         apart={phase === "live" && zoomed ? apart : onDeck && !allSlides ? spread : 0}
+        // The take-home opens the knee along the leg, as a joint; the doctor's slider lays it out on a sheet.
+        apartHow={onDeck ? "joint" : "sheet"}
         treatment={shownPicture || (hides && (hiddenParts.length || lifted.length)) ? { implants: shownPicture?.implants ?? [], gone: [...(shownPicture?.gone ?? []), ...(hides ? [...hiddenParts, ...lifted] : [])] } : null}
         nudge={phase === "profile" && nudge}
         anchors={anchors}
@@ -1160,11 +1163,11 @@ export function Stage() {
       {onDeck && !allSlides && !spineDemo && zoomed && width > NARROW && (
         <div className={styles.deckScrub}>
           <KneeScrub
-            t={Math.min(1, spread / KNEE_SLIDER)}
+            t={spread}
             seconds={2.4}
             onT={(t) => {
               window.clearTimeout(moving.current);
-              setSpread(t * KNEE_SLIDER);
+              setSpread(t);
             }}
           />
         </div>

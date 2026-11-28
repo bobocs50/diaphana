@@ -38,3 +38,32 @@ export function pullApart(pieces: readonly ApartPiece[], focus: readonly number[
   }
   return { offsets, width: layout.width, height: layout.height };
 }
+
+/** How far the joint opens, in shares of the region's radius: the bones along the leg, the kneecap to the front. */
+const OPEN = { bone: 0.5, front: 0.85, pad: 0.2, side: 0.42 };
+
+/**
+ * The joint opened along the leg (captain, 2026-11-28: "kneecap out front, femur up, tibia down, menisci
+ * floating between"): where each structure stands at `amount`, as an offset from where it stands assembled.
+ * The thigh's side goes up and the shin's side down, each bone's cartilage a little less far, so it lifts
+ * off its bone; the kneecap, with what belongs to it, comes out to the front; the menisci and the
+ * ligaments inside the joint stay where they are, floating between the bones, which is where the eye is;
+ * a band on the side of the joint steps out to its side. `side` says which side of the joint a structure
+ * is on (motions.ts, jointSide). The axes are the scene's: +y up, +z the front.
+ */
+export function openJoint(pieces: readonly ApartPiece[], focus: readonly number[], radius: number, amount: number, side: (id: string, group: string) => "upper" | "lower" | "across"): ApartPlan {
+  const a = Math.min(1, Math.max(0, amount));
+  const offsets = new Map<string, number[]>();
+  for (const p of pieces) {
+    const cx = (p.min[0] + p.max[0]) / 2, of = side(p.id, p.group);
+    let d = [0, 0, 0];
+    if (/patell/.test(p.id) || p.group === "fat") d = [0, 0.1, OPEN.front];
+    else if (p.group === "meniscus") d = [0, 0, 0];
+    else if (of === "upper") d = [0, p.group === "cartilage" ? OPEN.bone - OPEN.pad : OPEN.bone, 0];
+    else if (of === "lower") d = [0, -(p.group === "cartilage" ? OPEN.bone - OPEN.pad : OPEN.bone), 0];
+    else if (/collateral|iliotibial/.test(p.id)) d = [Math.sign(cx - focus[0]) * OPEN.side, 0, 0];
+    else if (p.group !== "ligament") d = [Math.sign(cx - focus[0]) * OPEN.side * 1.6, 0, -OPEN.side];
+    offsets.set(p.id, d.map((v) => v * radius * a));
+  }
+  return { offsets, width: 2 * radius * (1 + OPEN.side), height: 2 * radius * (1 + OPEN.bone) };
+}

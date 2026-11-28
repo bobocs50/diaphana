@@ -13,7 +13,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { SYSTEM_LOOK, type PackId, type Region } from "./atlas";
 import type { BodyPack } from "./bodyPack";
 import type { FullBody } from "./fullBody";
-import { pullApart, type ApartPiece } from "./apart";
+import { openJoint, pullApart, type ApartPiece } from "./apart";
 import { floorView, viewDirection, type ViewAngle } from "./cameraView";
 import { focusPose } from "./focusPose";
 import { MOTIONS, acrossShare, jointSide, motionFrame, motionSeconds, type JointSide, type MotionFrame, type MotionName } from "./motions";
@@ -337,6 +337,12 @@ export class StageScene {
   private nudged = false;
   /** How far the region is pulled apart, 0 to 1: where the slider stands, and where the scene has got to. */
   private apartGoal = 0;
+  /**
+   * How the region comes apart: every piece to its own place on a flat sheet, which the scene frames
+   * itself, or the joint opened along the leg (apart.ts, openJoint), which stays the caller's picture, so
+   * the camera can still be sent round it.
+   */
+  private apartHow: "sheet" | "joint" = "sheet";
   private apart = 0;
   /** The region's structures as they stand assembled, each with the way from the world into its own space. */
   private apartPieces: { piece: Piece; box: ApartPiece; toLocal: Matrix3 }[] | null = null;
@@ -633,7 +639,9 @@ export class StageScene {
    * (apart.ts). The camera steps back to take the sheet in and returns when the region is put together again.
    * A movement that is playing stops: the two cannot be shown at once.
    */
-  setExplode(amount: number): void {
+  setExplode(amount: number, how: "sheet" | "joint" = "sheet"): void {
+    // The way the region comes apart is only changed while it is together: a region does not jump between the two.
+    if (this.apart === 0) this.apartHow = how;
     this.apartGoal = Math.min(1, Math.max(0, amount));
     if (this.apartGoal > 0) this.endMotion(false);
   }
@@ -685,7 +693,7 @@ export class StageScene {
     const picked = ids.filter((id) => this.pieces.knee.has(id)).map((id): Picked => ({ pack: "knee", id }));
     const region = this.region && this.zoomed ? this.region : null;
     if (!angle || !region || picked.length === 0) return this.focusOn(picked, seconds, fill);
-    if (this.apartGoal > 0 || this.apart > 0) return;
+    if (this.apartHow !== "joint" && (this.apartGoal > 0 || this.apart > 0)) return;
     this.roots.knee?.updateMatrixWorld(true);
     const box = new Box3();
     for (const p of picked) box.expandByObject(this.pieces.knee.get(p.id)!.mesh);
@@ -846,12 +854,13 @@ export class StageScene {
     if (this.apart === 0 && !this.flight) this.apartFrom = { at: this.camera.position.clone(), look: this.controls.target.clone() };
     this.apart = this.reduced ? goal : approach(this.apart, goal, dt / APART_SECONDS);
     const aspect = this.camera.aspect * this.free;
-    const plan = pullApart(this.apartPieces.map((p) => p.box), region.focus, region.radius, this.apart, aspect);
+    const joint = this.apartHow === "joint";
+    const plan = joint ? openJoint(this.apartPieces.map((p) => p.box), region.focus, region.radius, easeInOut(this.apart), jointSide) : pullApart(this.apartPieces.map((p) => p.box), region.focus, region.radius, this.apart, aspect);
     const v = new Vector3();
     for (const { piece, box, toLocal } of this.apartPieces) {
       piece.mesh.position.copy(piece.home!).add(v.fromArray(plan.offsets.get(box.id)!).applyMatrix3(toLocal));
     }
-    if (!this.framed || this.flight || !this.apartFrom) return;
+    if (joint || !this.framed || this.flight || !this.apartFrom) return;
     const tan = Math.tan((FOV * Math.PI) / 360), look = new Vector3().fromArray(region.focus);
     const depth = Math.max(plan.height / REGION_TALL / (2 * tan), plan.width / REGION_WIDE / (2 * tan * aspect));
     const sheet = { at: look.clone().add(new Vector3(0, 0.02, 1).normalize().multiplyScalar(depth)).toArray(), look: look.toArray() };
@@ -1034,8 +1043,8 @@ export class StageScene {
    * goes back to the framing of the open region. For an answer that names structures.
    */
   focusOn(picked: readonly Picked[], seconds = FLIGHT_SECONDS, fill?: { tall: number; wide: number }): void {
-    // Pulled apart, the sheet is the picture; the camera does not go looking for pieces of it.
-    if (this.apartGoal > 0 || this.apart > 0) return;
+    // Pulled apart onto its sheet, the sheet is the picture; the camera does not go looking for pieces of it.
+    if (this.apartHow !== "joint" && (this.apartGoal > 0 || this.apart > 0)) return;
     this.roots.knee?.updateMatrixWorld(true);
     const box = new Box3();
     for (const p of picked) {
