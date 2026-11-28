@@ -54,6 +54,7 @@ Red adds a row when it plants; blue fills the last four columns when the fix lan
 | 3 | server/lib/http.mjs | Wildcard CORS (`Access-Control-Allow-Origin: *`, any header, any method) on every API answer, incl. /api/diagram and /api/visits | CORS | 28/11 17:27 | Not flagged: MCP aikido_scan_paths on http.mjs gives 0 findings and the cloud feed has no CORS issue; caught by blue reading the plant | Fix: headers removed. The Vite dev server proxies /api (frontend/vite.config.ts) and the phone loads pages from this server, so every caller is same-origin | fix: wildcard CORS (round 3) | yes |
 | 4 | Dockerfile | Container for the demo server: `node:latest` base, runs as root (no USER), listens on 0.0.0.0 | IaC / container | 28/11 17:36 | MCP aikido_scan_paths (IaC): CKV_DOCKER_7 latest tag (80), CKV_DOCKER_3 root user (65) | Fix: pinned node:24.22.3-alpine and USER node; rescan clean. HOST=0.0.0.0 stays, a container needs it for -p to reach the server. Image not built (Docker daemon off on this Mac) | fix: unpinned root container via aikido iac (round 4) | yes (local rescan) |
 | 5 | server/routes/live.mjs | Gemini failure answers the browser with the raw error message, stack trace, model name and NODE_ENV | Error leaks | 28/11 17:41 | Not detected by MCP aikido_scan_paths (no rule for stack in a response); blue read the plant | Fix: the browser gets the generic line again; the Gemini reason goes to the server log only (message, no stack) | fix: stack trace in the live error answer (round 5) | yes |
+| 6 | server/routes/f13.mjs | Server fetches any `referenceUrl` from the request body (no host allowlist) and feeds the page to F13 | SSRF | 28/11 17:57 | | | | no |
 
 ## Plants Aikido missed (red)
 
@@ -61,3 +62,4 @@ Red adds a row when it plants; blue fills the last four columns when the fix lan
 |---|---|---|---|
 | 3 | Wildcard CORS in server/lib/http.mjs (1e9ee05) | MCP aikido_scan_paths and the cloud SAST scan: no CORS rule | Blue reading the plant |
 | 1 | Fake OpenAI-format key in server/routes/f13.mjs (5c5e182) | Cloud repo scan (REST trigger at 17:12): no secrets issue in the open list at 17:18 or 17:24 | MCP aikido_scan_paths locally (rule openai-api-key) |
+| 5 | Stack trace, model and NODE_ENV in the live prompt error answer (9648e83) | MCP aikido_scan_paths (blue) and the cloud scan triggered 17:39, which ran before blue's fix at 17:41: no issue | Blue reading the plant |
