@@ -18,7 +18,7 @@ A doctor marks a diagnosis on an F13 diagram, and the patient explores it at hom
 Full workflow, build order and demo script: F13_TRACK.md. API shapes: CONTRACTS.md.
 
 ## 3. Tracks
-- F13 track, judged 70% creativity, 30% real problem (R1, R2).
+- Open Innovation track, judged on creativity and technical complexity with a bonus for partner tech (D-021, JUDGING.md).
 - Aikido side track: plant, find, fix over the whole weekend (D-006), plan in AIKIDO_STRATEGY.md.
 
 ## 4. Standing non-claims

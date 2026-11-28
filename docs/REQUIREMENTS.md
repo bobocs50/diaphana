@@ -11,6 +11,7 @@ What the submission must do. Ids are permanent; never renumber.
 Source: F13 brief, docs/F13_TRACK.md · Since: 2026-11-28
 
 ## R2 — Judged on creativity (70%) and solving a real problem (30%)
+No longer applies since D-021: the Open Innovation track is judged on creativity and technical complexity, with a bonus for partner tech (JUDGING.md).
 Source: F13 brief, docs/F13_TRACK.md · Since: 2026-11-28
 
 ## R3 — Explanations are labelled as not medical advice and never contradict the doctor's diagnosis
