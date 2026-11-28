@@ -238,6 +238,35 @@ One finished sentence at a time, so the transcript can stream. Medical terms kee
 - `askDoctor: true` when the visit cannot settle it; the frontend then shows "Ask your doctor at the next visit" and logs it as still unclear.
 - `sources` may be empty until Tavily has an owner (LANES.md section 6).
 
+## Ask out loud (voice assistant)
+
+The patient holds one button on the stage, next to the body, and asks a question about their scan. The page records it, `POST /api/transcribe` turns it into text, `POST /api/assistant` answers, and `POST /api/speak` reads `speech` aloud.
+
+`POST /api/assistant`
+
+```json
+{ "visitId": "", "question": "Will it heal by itself?", "partId": "anterior-cruciate-ligament", "diagnosis": "partial ACL tear", "level": "adult", "language": "en" }
+```
+
+`partId`, `diagnosis` and `level` are optional. `question` is at most 500 characters. `language` is `en` for now: Gradium hears and speaks only English, French, German, Spanish and Portuguese, so the Polish demo patient talks to the assistant in English (D-019).
+
+```json
+{
+  "question": "Will it heal by itself?",
+  "head": "",
+  "body": "",
+  "partId": "anterior-cruciate-ligament",
+  "askDoctor": false,
+  "sources": [{ "title": "", "url": "" }],
+  "speech": ""
+}
+```
+
+- The route asks `POST /api/live/answer` and `GET /api/sources?diagnosis=` at the same time and does not answer by itself. `head`, `body`, `partId` and `askDoctor` are the answer's own.
+- `sources` holds two or three pages: the answer's sources first, then `/api/sources`, one per URL. Without a `diagnosis`, or when `/api/sources` fails, only the answer's sources are given.
+- `speech` is what gets read aloud: `head` and `body` cut at a sentence end to at most 400 characters (Gradium's free plan bills one credit a character and caps one reading at 1,500), plus "Please ask your doctor at your next visit." when `askDoctor` is true.
+- Errors: `400 bad_request` for an empty or too long question; `502 no_answer` when `/api/live/answer` fails or does not answer in 20 s.
+
 ## Pictures and 3D pipeline (D-014)
 
 The Python service in `backend/`. Text in, a plan of pictures out, each picture drawn by F13 Espresso and, for anatomy, inflated into a 3D model. Vendor shapes: docs/F13_ESPRESSO_API.md.
