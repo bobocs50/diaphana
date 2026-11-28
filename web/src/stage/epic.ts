@@ -49,3 +49,22 @@ export function timelineOf(sentence: string, headline: string, on: { intro: bool
   const end = on.circled ? label + 0.5 : at;
   return { tag: on.intro ? 0.2 : null, head, headFor, under, arrow: on.arrow ? lead : null, frame, text, textFor, sketch, sketchFor, loop, label, end };
 }
+
+/** A breath between two boxes of one slide. */
+const BETWEEN = 0.35;
+
+/**
+ * A slide that tells several boxes draws them one after another: each box's times, counted from the moment
+ * the slide comes up. Only the first box brings the question, the headline and the knee drawing with it.
+ */
+export function timelinesOf(boxes: readonly { sentence: string; arrow: boolean; circled: boolean }[], headline: string, intro: boolean): Timeline[] {
+  let after = 0;
+  return boxes.map((box, i) => {
+    const first = intro && i === 0;
+    const tl = timelineOf(box.sentence, headline, { intro: first, arrow: box.arrow, sketch: first, circled: box.circled });
+    const on = (at: number) => at + after, maybe = (at: number | null) => (at === null ? null : at + after);
+    const moved: Timeline = { ...tl, tag: maybe(tl.tag), head: on(tl.head), under: on(tl.under), arrow: maybe(tl.arrow), frame: on(tl.frame), text: on(tl.text), sketch: maybe(tl.sketch), loop: on(tl.loop), label: on(tl.label), end: on(tl.end) };
+    after = moved.end + BETWEEN;
+    return moved;
+  });
+}

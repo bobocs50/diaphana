@@ -146,9 +146,11 @@ export function boardOfVisit(digest: Digest, key: string): Explainer | null {
   return { key, title: "Your doctor, in the visit", headline: "Your visit", steps, partIds: knee(steps.flatMap((s) => s.partIds)), source, askDoctor: false };
 }
 
-/** The deck never holds more slides than this (captain, 2026-11-28). */
+/** A presentation is at most this many slides: the only limit, its slides are as many as it has to say (captain, 2026-11-28). */
 export const MAX_SLIDES = 10;
-/** An answer to a question is at most this many slides, so the visit, its treatment and the newest answer fit the deck together. */
+/** The deck keeps this many questions, the newest. */
+export const MAX_QUESTIONS = 3;
+/** An answer to a question is a presentation of at most this many slides. */
 export const MAX_ASKED = 3;
 
 /** An explanation in at most `max` slides: nothing is left out, the last slide takes the rest of the sentences. */
@@ -159,22 +161,50 @@ export function capBoard(explainer: Explainer, max = MAX_ASKED): Explainer {
 }
 
 /**
- * The deck within its ten slides: the visit and its treatment stay, they are what the deck is there to
- * tell; of what was asked the oldest goes first, and the newest always stays.
+ * What the deck keeps: the visit and its treatment always, they are what it is there to tell; of what was
+ * asked the newest `keep`, the oldest goes first.
  */
-export function capDeck<T extends { kind: string; explainer: Explainer }>(turns: readonly T[], max = MAX_SLIDES): T[] {
-  const all = [...turns];
-  const slides = () => all.reduce((n, t) => n + t.explainer.steps.length, 0);
-  while (slides() > max) {
-    const oldest = all.findIndex((t) => t.kind !== "visit" && t.kind !== "treatment");
-    if (oldest < 0 || oldest === all.length - 1) break;
-    all.splice(oldest, 1);
-  }
-  return all;
+export function capDeck<T extends { kind: string; explainer: Explainer }>(turns: readonly T[], keep = MAX_QUESTIONS): T[] {
+  const own = (t: T) => t.kind === "visit" || t.kind === "treatment";
+  const asked = turns.filter((t) => !own(t));
+  const kept = new Set(asked.slice(Math.max(0, asked.length - keep)));
+  return turns.filter((t) => own(t) || kept.has(t));
+}
+
+/** One slide of a presentation: the boxes of one explanation it draws, `from` to `to`, one after another. */
+export interface Slide<T> { turn: T; from: number; to: number }
+/** A presentation: slides counted on their own, from 1 (captain, 2026-11-28). */
+export interface Presentation<T> { key: string; main: boolean; slides: Slide<T>[] }
+
+/**
+ * The deck as presentations (captain, 2026-11-28). The visit and its treatment are one, the main one; whatever
+ * was asked is a presentation of its own. Each counts its own slides, a box a slide. Only a presentation
+ * with more than `max` boxes puts two on a slide: no sentence is left out for the limit, the two neighbours
+ * of one sheet that have the least to say share a slide and are drawn one after the other.
+ */
+export function presentationsOf<T extends { kind: string; explainer: Explainer }>(turns: readonly T[], max = MAX_SLIDES): Presentation<T>[] {
+  const own = turns.filter((t) => t.kind === "visit" || t.kind === "treatment");
+  const letters = (s: Slide<T>) => s.turn.explainer.steps.slice(s.from, s.to + 1).reduce((n, step) => n + step.text.length, 0);
+  const within = (slides: Slide<T>[]) => {
+    const all = [...slides];
+    while (all.length > max) {
+      let at = -1, least = Infinity;
+      for (let i = 0; i + 1 < all.length; i++) {
+        const both = letters(all[i]) + letters(all[i + 1]);
+        if (all[i].turn === all[i + 1].turn && both < least) [at, least] = [i, both];
+      }
+      if (at < 0) break;
+      all.splice(at, 2, { turn: all[at].turn, from: all[at].from, to: all[at + 1].to });
+    }
+    return all;
+  };
+  const boxes = (turn: T) => turn.explainer.steps.map((_, i): Slide<T> => ({ turn, from: i, to: i }));
+  const rest = turns.filter((t) => !own.includes(t)).map((turn): Presentation<T> => ({ key: turn.explainer.key, main: false, slides: within(boxes(turn)) }));
+  return [...(own.length ? [{ key: "main", main: true, slides: within(own.flatMap(boxes)) }] : []), ...rest];
 }
 
 /** One sheet of the treatment in the deck: its explanation, and which step of the script each of its slides is. */
-export interface Chapter { explainer: Explainer; at: number[]; /** What the sheet is called where there is little room: under its ticks on the slide. */ short: string }
+export interface Chapter { explainer: Explainer; at: number[] }
 
 // What a step does in the knee, by its actions (treatment.ts): something is taken or put in, or the step
 // only points and talks.
@@ -194,19 +224,19 @@ export function chaptersOfTreatment(played: Played, key: string): Chapter[] {
   const last = played.steps.length - 1;
   const told = played.steps.map((_, i) => i).filter((i) => i === 0 || i === last || !played.steps[i].actions.every((a) => ONLY_TALK.has(a.do)));
   if (told.length === 0) return [];
-  const sheet = (name: string, title: string, short: string, at: number[]): Chapter => {
+  const sheet = (name: string, title: string, at: number[]): Chapter => {
     const steps = at.map((i) => ({ text: played.steps[i].text, partIds: knee(played.steps[i].partIds) }));
-    return { at, short, explainer: { key: `${key}-${name}`, title, headline: played.title, steps, partIds: knee(steps.flatMap((s) => s.partIds)), source: "doctor", askDoctor: false } };
+    return { at, explainer: { key: `${key}-${name}`, title, headline: played.title, steps, partIds: knee(steps.flatMap((s) => s.partIds)), source: "doctor", askDoctor: false } };
   };
   const begins = told.find((i) => does(played, i, TAKES_OR_PUTS)), ends = [...told].reverse().find((i) => does(played, i, PUTS));
   if (begins === undefined || ends === undefined) {
     const sheets: Chapter[] = [];
-    for (let n = 0; n < told.length; n += MAX_STEPS) sheets.push(sheet(String(sheets.length + 1), "Your treatment", "Your treatment", told.slice(n, n + MAX_STEPS)));
+    for (let n = 0; n < told.length; n += MAX_STEPS) sheets.push(sheet(String(sheets.length + 1), "Your treatment", told.slice(n, n + MAX_STEPS)));
     return sheets;
   }
   return [
-    sheet("before", "Before the operation", "Before", told.filter((i) => i < begins)),
-    sheet("during", "The operation", "The operation", told.filter((i) => i >= begins && i <= ends)),
-    sheet("after", "After the operation", "After", told.filter((i) => i > ends)),
+    sheet("before", "Before the operation", told.filter((i) => i < begins)),
+    sheet("during", "The operation", told.filter((i) => i >= begins && i <= ends)),
+    sheet("after", "After the operation", told.filter((i) => i > ends)),
   ].filter((c) => c.at.length > 0);
 }

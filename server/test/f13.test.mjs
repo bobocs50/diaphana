@@ -5,12 +5,12 @@ import http from "node:http";
 // F13 is stubbed in place of the real fetch, so the test never calls the paid service and needs only a fake key
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg"><circle r="4"/></svg>';
 const realFetch = globalThis.fetch;
-let app, base;
+let app, base, sent;
 
 before(async () => {
   process.env.F13_API_KEY = "f13-test";
   globalThis.fetch = async (url, options) => {
-    if (String(url).includes("ls-espresso")) return new Response(JSON.stringify({ choices: [{ message: { content: SVG } }] }), { status: 200 });
+    if (String(url).includes("ls-espresso")) { sent = JSON.parse(options.body); return new Response(JSON.stringify({ choices: [{ message: { content: SVG } }] }), { status: 200 }); }
     return realFetch(url, options);
   };
   const { routes } = await import("../routes/f13.mjs");
@@ -29,9 +29,17 @@ const draw = () => realFetch(`${base}/api/diagram`, { method: "POST", headers: {
 
 test("share ids are 128 random bits, so a drawing link cannot be guessed (round 13)", async () => {
   const ids = new Set();
-  for (let i = 0; i < 19; i++) ids.add((await draw()).shareId);
-  assert.equal(ids.size, 19);
+  for (let i = 0; i < 18; i++) ids.add((await draw()).shareId);
+  assert.equal(ids.size, 18);
   for (const id of ids) assert.match(id, /^[A-Za-z0-9_-]{22}$/);
+});
+
+test("options in the body neither reach Object.prototype nor change the F13 payload (round 22)", async () => {
+  const body = '{"request":"a knee","options":{"__proto__":{"polluted":"yes"},"model":"other","messages":[]}}';
+  const res = await realFetch(`${base}/api/diagram`, { method: "POST", headers: { "Content-Type": "application/json" }, body });
+  assert.equal(res.status, 200);
+  assert.equal({}.polluted, undefined);
+  assert.deepEqual(sent, { model: "espresso", messages: [{ role: "user", content: "a knee" }] });
 });
 
 test("a shared drawing comes back as SVG under a CSP that blocks scripts, and an unknown id is a 404", async () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import kneeDrawing from "../../../samples/knee-labelled.svg?raw";
 import { boardFrom } from "./api";
-import { actionFor, boardOfAnswer, boardOfTopic, capBoard, capDeck, chaptersOfTreatment, MAX_ASKED, MAX_SLIDES, MAX_STEPS, partsOnDrawing, sentencesOf, stepParts } from "./board";
+import { actionFor, boardOfAnswer, boardOfTopic, capBoard, capDeck, chaptersOfTreatment, MAX_ASKED, MAX_QUESTIONS, MAX_SLIDES, MAX_STEPS, presentationsOf, partsOnDrawing, sentencesOf, stepParts } from "./board";
 import type { Played, Step } from "./treatment";
 import { SAMPLE_SCRIPT } from "./sample";
 import { EMPTY_VISIT, diagnosisOf, findingsOf, sampleAnswer, suggestionsFor, transcriptOf, whatIs, type Asked, type Visit } from "./visit";
@@ -119,20 +119,42 @@ describe("what the 3D does while a box is told", () => {
   });
 });
 
-describe("the deck within its ten slides", () => {
+describe("the deck as presentations", () => {
   const turn = (kind: string, n: number, key: string) => ({ kind, key, explainer: { key, title: "", headline: "", steps: Array.from({ length: n }, (_, i) => ({ text: `${key}${i}.`, partIds: [`p${i}`] })), partIds: [], source: "answer" as const, askDoctor: false } });
-  const slides = (turns: { explainer: { steps: unknown[] } }[]) => turns.reduce((n, t) => n + t.explainer.steps.length, 0);
+  const ranges = (p: { slides: { turn: { key: string }; from: number; to: number }[] }) => p.slides.map((s) => `${s.turn.key}${s.from}-${s.to}`);
 
-  it("lets the oldest question go, never the visit or its treatment", () => {
-    const deck = capDeck([turn("visit", 3, "v"), turn("treatment", 4, "t"), turn("asked", 3, "q1"), turn("asked", 3, "q2"), turn("asked", 2, "q3")]);
-    expect(deck.map((t) => t.key)).toEqual(["v", "t", "q3"]);
-    expect(slides(deck)).toBeLessThanOrEqual(MAX_SLIDES);
-  });
-
-  it("keeps the newest question, and leaves a short deck alone", () => {
-    expect(capDeck([turn("visit", 3, "v"), turn("treatment", 4, "t"), turn("asked", 3, "q1"), turn("asked", 3, "q2")]).map((t) => t.key)).toEqual(["v", "t", "q2"]);
+  it("keeps the visit, its treatment and the newest questions; the oldest question goes first", () => {
+    const asked = Array.from({ length: MAX_QUESTIONS + 2 }, (_, i) => turn("asked", 2, `q${i + 1}`));
+    expect(capDeck([turn("visit", 3, "v"), turn("treatment", 4, "t"), ...asked]).map((t) => t.key)).toEqual(["v", "t", "q3", "q4", "q5"]);
     const short = [turn("visit", 3, "v"), turn("asked", 3, "q1")];
     expect(capDeck(short)).toEqual(short);
+  });
+
+  it("tells the visit and its treatment as one presentation, a box a slide, as many as it has to say", () => {
+    const [main, ...rest] = presentationsOf([turn("visit", 3, "v"), turn("treatment", 2, "b"), turn("treatment", 3, "o"), turn("treatment", 2, "a")]);
+    expect(rest).toEqual([]);
+    expect(main.main).toBe(true);
+    expect(ranges(main)).toEqual(["v0-0", "v1-1", "v2-2", "b0-0", "b1-1", "o0-0", "o1-1", "o2-2", "a0-0", "a1-1"]);
+  });
+
+  it("puts two boxes on a slide only past the ten, the neighbours of one sheet with the least to say, and leaves no box out", () => {
+    const long = [turn("visit", 3, "v"), turn("treatment", 2, "b"), turn("treatment", 5, "o"), turn("treatment", 2, "a")];
+    // The shortest neighbours: two boxes of the operation, then two of the visit.
+    long[2].explainer.steps[1].text = "x.";
+    long[0].explainer.steps[0].text = "y.";
+    const [main] = presentationsOf(long);
+    expect(main.slides).toHaveLength(MAX_SLIDES);
+    expect(ranges(main)).toEqual(["v0-1", "v2-2", "b0-0", "b1-1", "o0-1", "o2-2", "o3-3", "o4-4", "a0-0", "a1-1"]);
+    expect(main.slides.reduce((n, s) => n + s.to - s.from + 1, 0)).toBe(12);
+    // Two sheets are never told on one slide: a deck of many one-box sheets stays as long as it is.
+    expect(presentationsOf(Array.from({ length: 12 }, (_, i) => turn("treatment", 1, `t${i}`)))[0].slides).toHaveLength(12);
+  });
+
+  it("makes every question a presentation of its own, a box a slide, counted from its own first", () => {
+    const all = presentationsOf([turn("visit", 3, "v"), turn("asked", 3, "q1"), turn("asked", 2, "q2")]);
+    expect(all.map((p) => [p.key, p.main])).toEqual([["main", true], ["q1", false], ["q2", false]]);
+    expect(ranges(all[1])).toEqual(["q10-0", "q11-1", "q12-2"]);
+    expect(presentationsOf([turn("asked", 1, "q")]).map((p) => p.key)).toEqual(["q"]);
   });
 
   it("tells an answer in at most three slides and leaves no sentence out", () => {
@@ -153,7 +175,6 @@ describe("the treatment as sheets of the deck", () => {
   it("tells an operation before, during and after, in the script's own words and order", () => {
     const sheets = chaptersOfTreatment(operation, "k");
     expect(sheets.map((c) => c.explainer.title)).toEqual(["Before the operation", "The operation", "After the operation"]);
-    expect(sheets.map((c) => c.short)).toEqual(["Before", "The operation", "After"]);
     expect(sheets.map((c) => c.explainer.steps.map((s) => s.text))).toEqual([["why.", "keyhole."], ["harvest.", "clear.", "tunnels.", "graft.", "fix."], ["close.", "heals."]]);
     expect(sheets.every((c) => c.explainer.headline === "ACL reconstruction")).toBe(true);
     expect(new Set(sheets.map((c) => c.explainer.key)).size).toBe(3);
@@ -169,7 +190,6 @@ describe("the treatment as sheets of the deck", () => {
     const rehab = played(["a", "b", "c", "d", "e", "f"].map((id) => step(id, ["flex"])));
     expect(chaptersOfTreatment(rehab, "k").map((c) => c.at)).toEqual([[0, 1, 2, 3], [4, 5]]);
     expect(chaptersOfTreatment(rehab, "k")[0].explainer.title).toBe("Your treatment");
-    expect(chaptersOfTreatment(rehab, "k")[0].short).toBe("Your treatment");
     expect(chaptersOfTreatment(played([]), "k")).toEqual([]);
   });
 });
