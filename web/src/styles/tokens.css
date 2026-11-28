@@ -37,14 +37,24 @@
   --weight-regular: 400;
   --weight-medium: 500; /* never above 500 */
   --eyebrow-tracking: 0.14em;
+  /* Sizes: mono labels 10-11 px (FRONTEND.md 4); the rest is the mercature scale (notes/DESIGN_SURVEY.md) */
+  --text-mono: 11px;
+  --text-label: 14px;
+  --text-body: 15px;
+  --text-card: 17px;
+  --tracking-action: 0.08em;
 
-  /* Liquid glass (frontend_references/20): fill, 1 px light rim, top highlight, drop shadow, blur */
+  /* Liquid glass (frontend_references/20): fill, 1 px light rim, top highlight, drop shadow, blur.
+     Measured on reference 20: the card is the field plus white .14 and nothing else, its rim sits near .45,
+     its shadow near .1. saturate(140%) pushed the card to a blue the field does not have, so the blur is plain. */
   --glass-fill: rgba(255, 255, 255, 0.14);
   --glass-fill-live: #ffffff;
-  --glass-rim: linear-gradient(145deg, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0.3) 50%,
-    rgba(255, 255, 255, 0.9) 100%);
-  --glass-shadow: 0 20px 50px rgba(40, 30, 110, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.5);
-  --glass-blur: blur(24px) saturate(140%);
+  --glass-rim: linear-gradient(145deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.3) 50%,
+    rgba(255, 255, 255, 0.55) 100%);
+  --glass-shadow: 0 20px 50px rgba(40, 30, 110, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  --glass-blur: blur(24px);
+  /* The white row inside a glass card: reference 20 shows a short, soft lift */
+  --glass-row-shadow: 0 4px 12px rgba(40, 30, 110, 0.18);
   --glass-glow: 0 0 0 1px rgba(255, 255, 255, 0.5), 0 8px 22px rgba(40, 30, 110, 0.28);
   --glass-radius: 22px;
 
@@ -54,7 +64,7 @@
   --card-radius: 10px;
   --card-pad: 18px;
 
-  /* Pills */
+  /* Pills. 44 is also the height of a menu row and the smallest thing a finger should hit */
   --pill-height: 44px;
   --pill-white: #ffffff;
   --pill-dark: #1b1838;
@@ -104,6 +114,13 @@
   --duration-base: 220ms;
   --duration-slow: 320ms;
   --press-scale: 0.97;
+
+  /* Text straight on the field or the body: the glendonchin.com lift, in this field's shadow violet */
+  --text-lift: 0 1px 2px rgba(40, 30, 110, 0.35), 0 0 22px rgba(40, 30, 110, 0.32);
+
+  /* One ring for every control: white reads on the field, on glass and on the dark pill */
+  --focus-ring: 2px solid var(--ink);
+  --focus-offset: 3px;
 }
 
 @media (max-width: 720px) {

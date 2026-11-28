@@ -10,8 +10,12 @@
   font-weight: var(--weight-regular);
   color: var(--muted);
   cursor: pointer;
-  transition: transform var(--duration-fast) var(--ease), color var(--duration-fast) var(--ease), box-shadow var(--duration-base) var(--ease);
+  transition: transform var(--duration-fast) var(--ease-enter), color var(--duration-fast) var(--ease);
 }
-.chip:hover, .chip:focus-visible { transform: translateY(-1px); color: var(--ink); }
+/* A tap leaves :hover stuck on a touch screen, so the lift is for a real pointer only */
+@media (hover: hover) and (pointer: fine) {
+  .chip:hover { transform: translateY(-1px); color: var(--ink); }
+}
+.chip:focus-visible { transform: translateY(-1px); color: var(--ink); outline: var(--focus-ring); outline-offset: var(--focus-offset); }
 .chip:active { transform: scale(var(--press-scale)); }
 .chip[aria-pressed="true"] { color: var(--live-ink); font-weight: var(--weight-medium); }

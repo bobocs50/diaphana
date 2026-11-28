@@ -17,6 +17,18 @@ body {
   font-synthesis: none;
 }
 
+/* A control without its own ring still shows where the keyboard is */
+:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+/* The press scale is the tap feedback; the grey flash on top of it reads as a glitch */
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -1,11 +1,12 @@
-/* docs/DESIGN.md 3: mono, uppercase, tracking .14em */
+/* docs/DESIGN.md 3: mono, uppercase, tracking .14em; docs/FRONTEND.md 4: 10-11 px.
+   White under 80 % falls below 3:1 on the field, so a label that has to be read cannot be fainter. */
 .eyebrow {
   font-family: var(--font-mono);
-  font-size: .72rem;
+  font-size: var(--text-mono);
   font-weight: var(--weight-medium);
   text-transform: uppercase;
   letter-spacing: var(--eyebrow-tracking);
-  color: var(--faint);
+  color: var(--ink-80);
 }
 .mono {
   font-family: var(--font-mono);

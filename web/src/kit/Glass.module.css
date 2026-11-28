@@ -1,4 +1,5 @@
-/* docs/FRONTEND.md 4 liquid glass, built the docs/DESIGN.md 5 way: fill, mask-composite rim, inset highlight, backdrop blur */
+/* docs/FRONTEND.md 4 liquid glass, built the docs/DESIGN.md 5 way: fill, mask-composite rim, inset highlight, backdrop blur.
+   Fade the glass itself, never a wrapper: an ancestor below opacity 1 becomes the backdrop and the blur drops out. */
 .glass {
   position: relative;
   isolation: isolate;

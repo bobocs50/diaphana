@@ -4,31 +4,35 @@
   align-items: center;
   gap: var(--space-3);
   height: var(--pill-height);
-  padding: 0 20px;
+  padding: 0 var(--space-4);
   border: 0;
   border-radius: var(--radius-pill);
   font-family: var(--font-mono);
   font-size: 12px;
   font-weight: var(--weight-medium);
-  letter-spacing: .08em;
+  letter-spacing: var(--tracking-action);
   text-transform: uppercase;
   white-space: nowrap;
   cursor: pointer;
-  box-shadow: 0 10px 28px rgba(40, 30, 110, .22);
-  transition: transform var(--duration-fast) var(--ease), opacity var(--duration-base) var(--ease), box-shadow var(--duration-base) var(--ease);
+  /* The solid pills of references 16 and 20 lie flat on the field: no shadow under any of them */
+  transition: transform var(--duration-fast) var(--ease-enter), opacity var(--duration-base) var(--ease);
 }
-.pill:hover, .pill:focus-visible { transform: translateY(-1px); }
+/* A tap leaves :hover stuck on a touch screen, so the lift is for a real pointer only */
+@media (hover: hover) and (pointer: fine) {
+  .pill:hover { transform: translateY(-1px); }
+}
+.pill:focus-visible { transform: translateY(-1px); outline: var(--focus-ring); outline-offset: var(--focus-offset); }
 .pill:active { transform: scale(var(--press-scale)); }
-.pill:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 .pill:disabled { cursor: default; opacity: .6; transform: none; }
 
 .white { background: var(--pill-white); color: var(--on-solid); }
 .dark { background: var(--pill-dark); color: var(--ink); }
 .pale { padding-right: 9px; background: var(--pill-pale); color: var(--on-solid); }
+/* The quiet one keeps a rim and the small button shadow of docs/DESIGN.md 5.1; the panel shadow is for cards */
 .glass {
   background: var(--glass-fill);
   color: var(--ink);
-  box-shadow: var(--glass-shadow), inset 0 0 0 1px rgba(255, 255, 255, .34);
+  box-shadow: var(--button-quiet-shadow), inset 0 0 0 1px rgba(255, 255, 255, .34);
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
 }
