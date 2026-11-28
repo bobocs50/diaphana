@@ -165,7 +165,7 @@ export function withSketch(findings: readonly Finding[], marks: readonly SketchM
   for (const m of marks) {
     const at = out.findIndex((f) => f.id === m.id);
     if (at >= 0) out[at] = { ...out[at], kind: "damaged" };
-    else out.push({ id: m.id, label: partOf("knee", m.id)?.label ?? m.id, kind: "damaged", note: "" });
+    else out.push({ id: m.id, pack: "knee", label: partOf("knee", m.id)?.label ?? m.id, kind: "damaged", note: "" });
   }
   return out;
 }

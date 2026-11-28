@@ -75,8 +75,9 @@ function pick<T>(items: T[], room: number, pointsAt: (item: T) => boolean): T[] 
 }
 
 function fromSummary(summary: Summary, visit: Visit): Slide[] {
-  // "What you have" is about the problem itself, so it points at what the doctor marked as damaged.
-  const damaged = visit.findings.filter((f) => f.kind === "damaged").map((f) => f.id);
+  // "What you have" is about the problem itself, so it points at what the doctor marked as damaged: in the
+  // knee, since that is the pack the board's camera can fly into.
+  const damaged = visit.findings.filter((f) => f.kind === "damaged" && KNEE_IDS.has(f.id)).map((f) => f.id);
   const have = block("have", "What you have", summary.have, damaged);
   const next = block("next", "What happens next", summary.next);
   const watch = block("watch", "What to watch for", summary.watch);

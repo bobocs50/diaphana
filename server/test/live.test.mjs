@@ -1,17 +1,26 @@
 import { test, before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { readFileSync } from "node:fs";
-import { routes, cleanPrompt, sampleAnswer, bonesNear, voicedSeconds, _resetForTests } from "../routes/live.mjs";
+import { readFileSync, existsSync, rmSync, rmdirSync } from "node:fs";
 
-// A local stand-in for Gemini: no test ever reaches a real vendor.
+// live.mjs reaches visits.mjs and events.mjs through record.mjs, and lib/env.mjs fills every unset variable from
+// .env. Pinned empty before they load, so loading them never wakes the real ClickHouse and no visit is written there.
+process.env.CLICKHOUSE_URL = "";
+const { routes, cleanPrompt, sampleAnswer, bonesNear, voicedSeconds, _resetForTests } = await import("../routes/live.mjs");
+const { routes: visitRoutes } = await import("../routes/visits.mjs");
+const { routes: recordRoutes } = await import("../routes/record.mjs");
+
+// Local stand-ins for Gemini and Vonage: no test ever reaches a real vendor.
 // Every text here is SAMPLE data about the form of the answer, not a medical statement.
 const GEMINI_KEY = "test-gemini-key-not-real";
 const manifestIds = (name) => new Set(JSON.parse(readFileSync(new URL(`../../frontend/public/anatomy/${name}.manifest.json`, import.meta.url), "utf8")).map((p) => p.id));
 const KNEE_IDS = manifestIds("knee"), BODY_IDS = manifestIds("body");
 
-let gemini, app;
+let gemini, vonage, app;
 const geminiCalls = [], responses = [], logs = [];
+// record.mjs keeps a JSON copy of each saved record under data/records/; the tests remove theirs when they end.
+const DATA = new URL("../../data/", import.meta.url), RECORDS = new URL("records/", DATA);
+const hadData = existsSync(DATA), hadRecords = existsSync(RECORDS), written = [];
 const fakes = { prompt: null, answer: null, translate: null, summary: null, transcribe: null };
 
 const step = (body) => {
@@ -60,11 +69,23 @@ before(async () => {
     });
   });
   await new Promise((ok) => gemini.listen(0, ok));
-  Object.assign(process.env, { GEMINI_BASE_URL: `http://localhost:${gemini.address().port}/v1beta`, GEMINI_API_KEY: GEMINI_KEY, GEMINI_MODEL: "sample-model" });
+  // A Vonage Verify that passes every code, so a test can unlock a visit through the real visits routes.
+  vonage = http.createServer((req, res) => {
+    req.resume();
+    req.on("end", () => {
+      const start = req.url === "/v2/verify";
+      res.writeHead(start ? 202 : 200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(start ? { request_id: `sample-request-${Math.random()}` } : { status: "completed" }));
+    });
+  });
+  await new Promise((ok) => vonage.listen(0, ok));
+  Object.assign(process.env, { GEMINI_BASE_URL: `http://localhost:${gemini.address().port}/v1beta`, GEMINI_API_KEY: GEMINI_KEY, GEMINI_MODEL: "sample-model",
+    VONAGE_BASE_URL: `http://localhost:${vonage.address().port}`, VONAGE_API_KEY: "sample-key", VONAGE_API_SECRET: "sample-secret" });
   delete process.env.LIVE_LLM_TIMEOUT_MS;
   for (const k of ["log", "warn", "error"]) { const orig = console[k]; console[k] = (...a) => { logs.push(a.join(" ")); if (k === "error") orig(...a); }; }
+  const all = { ...routes, ...visitRoutes, ...recordRoutes };
   app = http.createServer((req, res) => {
-    const handler = routes[`${req.method} ${new URL(req.url, "http://x").pathname}`];
+    const handler = all[`${req.method} ${new URL(req.url, "http://x").pathname}`];
     if (handler) return handler(req, res);
     res.writeHead(404); res.end("{}");
   });
@@ -72,7 +93,10 @@ before(async () => {
 });
 
 after(() => {
-  for (const s of [gemini, app]) s.close();
+  for (const s of [gemini, vonage, app]) s.close();
+  for (const id of written) rmSync(new URL(`${id}.json`, RECORDS), { force: true });
+  // Only folders this run made, and only when empty: a real record saved by the running server stays.
+  for (const [dir, had] of [[RECORDS, hadRecords], [DATA, hadData]]) if (!had) try { rmdirSync(dir); } catch { /* not empty */ }
   assert.ok(!(JSON.stringify(responses) + logs.join("\n")).includes(GEMINI_KEY), "a key leaked into a response or a log line");
 });
 
@@ -303,7 +327,7 @@ test("missing GEMINI_MODEL: a clear error naming the variable", async () => {
 
 const answer = (extra = {}) => api("/api/live/answer", { visitId: "sample-visit", question: "Sample question?", partId: null, level: "adult", language: "en", ...extra });
 
-test("answer: 404 no_visit without a prompt call for the visit, 400 for a bad request", async () => {
+test("answer: 404 no_visit for a visit neither seen live nor saved, 400 for a bad request", async () => {
   const r = await answer();
   assert.equal(r.status, 404);
   assert.equal(r.body.error.code, "no_visit");
@@ -348,6 +372,106 @@ test("answer: askDoctor passes through as a boolean, and over-long text is trimm
 test("an empty visitId is allowed for the prompt but stores nothing", async () => {
   assert.equal((await prompt({ visitId: "" })).status, 200);
   assert.equal((await answer({ visitId: "sample-visit" })).status, 404);
+});
+
+// ---- answer from the saved take-home record ----
+
+const getJson = async (path) => { const res = await fetch(`http://localhost:${app.address().port}${path}`); return { status: res.status, body: await res.json() }; };
+const offered = () => geminiCalls.find((c) => c.step === "answer").body.generationConfig.responseJsonSchema.properties.partId.enum;
+// A saved record off the knee and the lumbar spine. Sample wording only; the ids are body pack ids, one with a dash of its own.
+const SAVED = {
+  doctor: "Sample doctor", diagnosis: "Sample diagnosis.", region: "body",
+  marks: [{ id: "right_supraspinatus", label: "Right supraspinatus", kind: "damaged", note: "sample note" }],
+  facts: [{ head: "Sample fact", body: "Sample fact body." }],
+  summary: { have: ["Sample have."], next: ["Sample next."], watch: ["Sample watch."], sections: [
+    { from: 0, to: 10, title: "Sample section one", said: "Sample said one.", partIds: ["right_humerus", "right_scapula"] },
+    { from: 10, to: 20, title: "Sample section two", said: "Sample said two.", partIds: ["left_supra-orbital_nerve", "sample_invented_part"] },
+  ] },
+};
+let phone = 1519870000;
+// A visit as the doctor sends it, with its record saved; unlocked only when the phone code passes.
+async function savedVisit({ unlock }) {
+  const visitId = (await api("/api/visits", { patientName: "Sample Patient", phone: `+49 ${phone++}`, diagnosis: "sample", level: "adult", marked: [] })).body.visitId;
+  written.push(visitId);
+  assert.equal((await api("/api/record", { visitId, ...SAVED })).status, 200);
+  if (unlock) {
+    assert.equal((await api("/api/verify/start", { visitId })).status, 200);
+    assert.equal((await api("/api/verify/check", { visitId, code: "123456" })).body.ok, true);
+  }
+  return visitId;
+}
+
+test("answer: the sample visit is answered from its saved record without a prompt call", async () => {
+  const r = await answer({ visitId: "sample" });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body, { head: "Sample answer", body: "Sample answer body.", partId: "medial_meniscus", askDoctor: false, sources: [] });
+  // The context is the record the patient's page shows: its region, marks and facts, and its words in place of a transcript.
+  const rec = (await getJson("/api/record?visitId=sample")).body, sent = sentTo("answer");
+  assert.equal(sent.visit.region, rec.region);
+  assert.deepEqual(sent.visit.marks, rec.marks);
+  assert.deepEqual(sent.visit.facts, rec.facts);
+  const said = [rec.diagnosis, ...rec.summary.have, ...rec.summary.next, ...rec.summary.watch, ...rec.summary.sections.map((s) => s.said)];
+  assert.equal(sent.visit.text, said.join(" ").replace(/\s+/g, " ").trim());
+  // A knee record is offered the knee pack, as a live knee visit is.
+  assert.deepEqual(new Set(sent.visit.parts.map((p) => p.id)), KNEE_IDS);
+  assert.deepEqual(new Set(offered()), new Set([...KNEE_IDS, "none"]));
+  assert.equal(sent.lookingAt, null);
+});
+
+test("answer: a saved record whose phone code has not passed is never read out", async () => {
+  const visitId = await savedVisit({ unlock: false });
+  geminiCalls.length = 0;
+  const r = await answer({ visitId });
+  assert.equal(r.status, 404);
+  assert.equal(r.body.error.code, "no_visit");
+  assert.deepEqual(r.body, (await answer({ visitId: "sample-never-saved" })).body, "a locked record answers like a missing one");
+  assert.equal(geminiCalls.length, 0);
+  assert.equal((await getJson(`/api/record?visitId=${visitId}`)).status, 403, "the page itself is locked too");
+});
+
+test("answer: an unlocked visit is answered from its saved record, offered only the structures it names", async () => {
+  const visitId = await savedVisit({ unlock: true });
+  fakes.answer = () => ({ json: { head: "Sample", body: "Sample.", partId: "right_humerus", askDoctor: false } });
+  const r = await answer({ visitId });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.partId, "right_humerus");
+  const sent = sentTo("answer");
+  assert.equal(sent.visit.region, "body");
+  assert.equal(sent.visit.text, "Sample diagnosis. Sample have. Sample next. Sample watch. Sample said one. Sample said two.");
+  assert.deepEqual(sent.visit.marks, SAVED.marks);
+  // Off the knee and the lumbar spine the enum holds only the record's own body pack ids: a made-up id is not one.
+  const ids = ["left_supra-orbital_nerve", "right_humerus", "right_scapula", "right_supraspinatus"];
+  assert.deepEqual(sent.visit.parts.map((p) => p.id).sort(), ids);
+  assert.deepEqual([...offered()].sort(), [...ids, "none"].sort());
+});
+
+test("answer: a kebab-case partId is read as the manifest id it spells", async () => {
+  await prompt();
+  fakes.answer = () => ({ json: { head: "Sample", body: "Sample.", partId: "none", askDoctor: false } });
+  const r = await answer({ partId: "anterior-cruciate-ligament" });
+  assert.equal(sentTo("answer").lookingAt, "anterior_cruciate_ligament");
+  assert.equal(r.body.partId, "anterior_cruciate_ligament", "the answer names the manifest id");
+  // A manifest id with a dash of its own matches spelled as it is and spelled kebab-case.
+  const visitId = await savedVisit({ unlock: true });
+  for (const partId of ["left_supra-orbital_nerve", "left-supra-orbital-nerve"]) {
+    geminiCalls.length = 0;
+    assert.equal((await answer({ visitId, partId })).body.partId, "left_supra-orbital_nerve", partId);
+    assert.equal(sentTo("answer").lookingAt, "left_supra-orbital_nerve");
+  }
+});
+
+test("answer: a visit seen live in this process wins over its saved record", async () => {
+  const visitId = await savedVisit({ unlock: true });
+  await prompt({ visitId, transcript: "Sample live words." });
+  await answer({ visitId });
+  const sent = sentTo("answer");
+  assert.equal(sent.visit.text, "Sample live words.");
+  assert.equal(sent.visit.region, "left-knee");
+  // The sample visit too: once the live page has run it, its own words are what the answer reads.
+  geminiCalls.length = 0;
+  await prompt({ visitId: "sample", transcript: "Sample live words for the sample visit." });
+  await answer({ visitId: "sample" });
+  assert.equal(sentTo("answer").visit.text, "Sample live words for the sample visit.");
 });
 
 // ---- translate ----

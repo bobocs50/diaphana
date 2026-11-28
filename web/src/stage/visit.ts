@@ -1,6 +1,6 @@
 // What a visit gathers while the doctor talks, and what the patient takes home: the transcript, the
 // findings the doctor named, and the questions asked afterwards. Pure functions, so they can be tested.
-import { KNEE_IDS, partOf } from "../body3d/atlas";
+import { KNEE_IDS, partOf, type PackId } from "../body3d/atlas";
 import { findingsFromText } from "../body3d/findings.js";
 import type { Fact } from "../live/types";
 
@@ -8,8 +8,10 @@ export interface Bubble { id: number; at: number; text: string }
 
 /** A structure the doctor talked about, by its name in the knee pack's manifest. */
 export interface Finding {
-  /** Mesh name in the knee pack. */
+  /** Mesh name in its pack. */
   id: string;
+  /** "knee" for the detailed pack, "body" for a structure anywhere else on the whole body (D-026). */
+  pack: PackId;
   /** The manifest's label; never a name of our own. */
   label: string;
   kind: "damaged" | "important";
@@ -55,9 +57,18 @@ export const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(
  * any structure the rules missed. Ids outside the knee pack's manifest are dropped, and every label is the
  * manifest's own.
  */
-export function findingsOf(transcript: string, route: readonly { id: string; kind: Finding["kind"]; note: string }[] = []): Finding[] {
+export function findingsOf(transcript: string, route: readonly { id: string; kind: Finding["kind"]; note: string }[] = [], pack: PackId = "knee"): Finding[] {
+  // The route found what was said somewhere else on the body: its answer stands alone, because the plain
+  // rules only know knee words and would put a knee mark beside a shoulder.
+  if (pack === "body") {
+    return route.flatMap((m) => {
+      const part = partOf("body", m.id);
+      return part ? [{ id: m.id, pack: "body" as const, label: part.label, kind: m.kind, note: m.note }] : [];
+    });
+  }
   const out: Finding[] = findingsFromText(transcript, KNEE_IDS).map((f) => ({
     id: f.id,
+    pack: "knee" as const,
     label: partOf("knee", f.id)?.label ?? f.id,
     kind: f.kind === "damaged" ? "damaged" : "important",
     note: "",
@@ -66,7 +77,7 @@ export function findingsOf(transcript: string, route: readonly { id: string; kin
     const part = partOf("knee", m.id);
     if (!part) continue;
     const at = out.findIndex((f) => f.id === m.id);
-    const merged: Finding = { id: m.id, label: part.label, kind: m.kind, note: m.note };
+    const merged: Finding = { id: m.id, pack: "knee", label: part.label, kind: m.kind, note: m.note };
     if (at >= 0) out[at] = merged;
     else out.push(merged);
   }

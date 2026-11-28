@@ -101,10 +101,10 @@ describe("marks and the transcript", () => {
   });
 
   it("join the findings as the problem, with the manifest's label and the transcript's note", () => {
-    const said = [{ id: "anterior_cruciate_ligament", label: "Anterior cruciate ligament", kind: "important" as const, note: "partly torn" }];
+    const said = [{ id: "anterior_cruciate_ligament", pack: "knee" as const, label: "Anterior cruciate ligament", kind: "important" as const, note: "partly torn" }];
     expect(withSketch(said, [{ part: "anterior-cruciate-ligament", id: "anterior_cruciate_ligament", at: 6 }, { part: "medial-meniscus", id: "medial_meniscus", at: 9 }])).toEqual([
-      { id: "anterior_cruciate_ligament", label: "Anterior cruciate ligament", kind: "damaged", note: "partly torn" },
-      { id: "medial_meniscus", label: "Medial meniscus", kind: "damaged", note: "" },
+      { id: "anterior_cruciate_ligament", pack: "knee" as const, label: "Anterior cruciate ligament", kind: "damaged", note: "partly torn" },
+      { id: "medial_meniscus", pack: "knee" as const, label: "Medial meniscus", kind: "damaged", note: "" },
     ]);
   });
 });

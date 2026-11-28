@@ -69,7 +69,7 @@ export function parseMriRead(json: unknown): MriRead | null {
   const findings = list(j.findings)
     .map((f) => ({ id: str(f?.id), kind: f?.kind === "damaged" ? ("damaged" as const) : ("important" as const), note: str(f?.note) }))
     .filter((f) => KNEE_IDS.has(f.id))
-    .map((f) => ({ ...f, label: partOf("knee", f.id)?.label ?? f.id }));
+    .map((f) => ({ ...f, pack: "knee" as const, label: partOf("knee", f.id)?.label ?? f.id }));
   const context = (Array.isArray(j.context) ? j.context : []).filter((id): id is string => typeof id === "string" && KNEE_IDS.has(id));
   return { region, findings, context, source: j.source === "gemini" ? "gemini" : "sample" };
 }
@@ -84,6 +84,7 @@ export function sampleRead(report: string, side: "left" | "right"): MriRead {
     label: partOf("knee", f.id)?.label ?? f.id,
     kind: f.kind === "damaged" ? ("damaged" as const) : ("important" as const),
     note: "",
+    pack: "knee" as const,
   }));
   return { region: `${side}-knee`, findings, context: ["femur", "tibia", "fibula", "patella"].filter((id) => KNEE_IDS.has(id)), source: "sample" };
 }

@@ -364,7 +364,7 @@ export class StageScene {
    * into a ghost, the marked structures stand solid in their mark colour, and the camera frames them.
    * An empty map goes back to the whole person.
    */
-  setBodyMarks(marks: ReadonlyMap<string, MarkKind>, context: readonly string[]): void {
+  setBodyFocus(marks: ReadonlyMap<string, MarkKind>, context: readonly string[]): void {
     const was = [...this.bodyMarks.keys()].sort().join(",");
     this.bodyMarks = new Map([...marks].filter(([id]) => this.bodyParts.has(id) || this.bodyParts.size === 0));
     this.bodyContext = new Set(context);
