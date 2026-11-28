@@ -10,26 +10,99 @@
     af: "Your ECG shows atrial fibrillation. The two upper chambers of your heart, the atria, are quivering instead of beating in a steady rhythm. That is why your pulse feels irregular and you feel tired.",
   };
 
-  // ---- speech to text (the browser's own recognition; works in Chrome)
-  var SR = window.SpeechRecognition || window.webkitSpeechRecognition, rec = null, listening = false;
-  if (!SR) { $("#micBtn").disabled = true; $("#micNote").textContent = "This browser has no speech recognition. Open the page in Chrome, or type, or use a demo script."; }
+  // ---- speech to text: Gradium when the server has its key, otherwise the browser's own recognition (Chrome)
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition, rec = null, listening = false, useGradium = false;
+  var health = fetch("/api/health").then(function (r) { return r.json(); }).catch(function () { return {}; });
+  health.then(function (h) {
+    useGradium = !!h.gradium && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+    if (useGradium) { $("#micNote").textContent = "Speech recognition: Gradium."; return; }
+    if (!SR) { $("#micBtn").disabled = true; $("#micNote").textContent = "No speech recognition here: open the page in Chrome, add a Gradium key, or type."; }
+    else $("#micNote").textContent = "Speech recognition: the browser's own (Chrome sends the audio to Google).";
+  });
+  function setListening(on) {
+    listening = on; $("#micBtn").textContent = on ? "Stop listening" : "Start listening"; $("#micBtn").className = on ? "rec" : "primary";
+    if (!on) interim.textContent = "";
+  }
+  function addFinal(text) { if (!text) return; ta.value = (ta.value + " " + text.trim()).trim(); maybeDraw(); }
   $("#micBtn").addEventListener("click", function () {
+    if (listening) { stopMic(); return; }
+    if (useGradium) startGradium(); else startBrowser();
+  });
+  var stopMic = function () {};
+
+  function startBrowser() {
     if (!SR) return;
-    if (listening) { rec.stop(); return; }
     rec = new SR(); rec.lang = "en-GB"; rec.continuous = true; rec.interimResults = true;
     rec.onresult = function (e) {
       var fin = "", mid = "";
       for (var i = e.resultIndex; i < e.results.length; i++) {
         if (e.results[i].isFinal) fin += e.results[i][0].transcript; else mid += e.results[i][0].transcript;
       }
-      if (fin) { ta.value = (ta.value + " " + fin.trim()).trim(); maybeDraw(); }
-      interim.textContent = mid;
+      addFinal(fin); interim.textContent = mid;
     };
-    rec.onerror = function (e) { $("#micNote").textContent = "Speech recognition stopped: " + e.error + ". Chrome needs microphone permission."; };
-    rec.onend = function () { listening = false; $("#micBtn").textContent = "Start listening"; $("#micBtn").className = "primary"; interim.textContent = ""; };
-    rec.start(); listening = true; $("#micBtn").textContent = "Stop listening"; $("#micBtn").className = "rec";
-    $("#micNote").textContent = "Listening. Chrome sends the audio to Google for recognition.";
-  });
+    rec.onerror = function (e) { $("#micNote").textContent = "Speech recognition stopped: " + e.error + "."; };
+    rec.onend = function () { setListening(false); };
+    stopMic = function () { rec.stop(); };
+    rec.start(); setListening(true);
+  }
+
+  // Gradium: record 24 kHz mono PCM, cut it at pauses, send each phrase to /api/transcribe in order.
+  function startGradium() {
+    navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } }).then(function (stream) {
+      var ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+      var src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(4096, 1, 1);
+      var rate = ctx.sampleRate, chunks = [], voiced = 0, silent = 0, floor = 0.004, queue = Promise.resolve();
+      function flush() {
+        if (!chunks.length) return;
+        var n = chunks.reduce(function (s, c) { return s + c.length; }, 0), pcm = new Int16Array(n), o = 0;
+        chunks.forEach(function (c) { for (var i = 0; i < c.length; i++) { var v = Math.max(-1, Math.min(1, c[i])); pcm[o++] = v < 0 ? v * 0x8000 : v * 0x7fff; } });
+        chunks = []; voiced = 0; silent = 0;
+        var body = rate === 24000 ? pcm.buffer : resample(pcm, rate, 24000).buffer;
+        interim.textContent = "Transcribing";
+        queue = queue.then(function () {
+          return fetch("/api/transcribe", { method: "POST", headers: { "Content-Type": "audio/pcm" }, body: body })
+            .then(function (r) { return r.json(); }).then(function (j) { if (j.text) addFinal(j.text); else if (j.error) showErr(j.error.message); })
+            .catch(function () { showErr("Gradium could not be reached."); })
+            .then(function () { if (listening) interim.textContent = "Listening"; });
+        });
+      }
+      proc.onaudioprocess = function (e) {
+        var d = e.inputBuffer.getChannelData(0), sum = 0;
+        for (var i = 0; i < d.length; i++) sum += d[i] * d[i];
+        var rms = Math.sqrt(sum / d.length), secs = d.length / rate, speaking = rms > Math.max(0.012, floor * 3);
+        if (!speaking) floor = floor * 0.95 + rms * 0.05;
+        if (speaking || voiced > 0) chunks.push(new Float32Array(d));
+        if (speaking) { voiced += secs; silent = 0; } else if (voiced > 0) silent += secs;
+        // a phrase ends at a pause of 0.7 s, or after 10 s of talking
+        if ((voiced > 0.5 && silent > 0.7) || voiced + silent > 10) flush();
+        if (voiced === 0 && chunks.length > 4) chunks.shift();
+      };
+      src.connect(proc); proc.connect(ctx.destination);
+      stopMic = function () { flush(); proc.disconnect(); src.disconnect(); stream.getTracks().forEach(function (tr) { tr.stop(); }); ctx.close(); setListening(false); };
+      setListening(true); interim.textContent = "Listening";
+    }).catch(function () { $("#micNote").textContent = "The microphone is blocked. Allow it in the browser and try again."; });
+  }
+  function resample(pcm, from, to) {
+    var out = new Int16Array(Math.floor(pcm.length * to / from));
+    for (var i = 0; i < out.length; i++) out[i] = pcm[Math.min(pcm.length - 1, Math.round(i * from / to))];
+    return out;
+  }
+
+  // ---- read the facts aloud: Gradium when available, otherwise the browser's voice
+  var player = null;
+  function readAloud() {
+    var text = Array.prototype.map.call(document.querySelectorAll("#facts li"), function (li) { return li.textContent; }).join(". ");
+    if (!text) return;
+    health.then(function (h) {
+      if (!h.gradium) { try { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(text)); } catch (e) {} return; }
+      $("#speakBtn").disabled = true;
+      fetch("/api/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: text, level: $("#level").value }) })
+        .then(function (r) { if (!r.ok) throw new Error("Gradium could not read this aloud."); return r.blob(); })
+        .then(function (b) { if (player) player.pause(); player = new Audio(URL.createObjectURL(b)); return player.play(); })
+        .catch(function (e) { showErr(e.message); })
+        .then(function () { $("#speakBtn").disabled = false; });
+    });
+  }
 
   // ---- when to draw: every two new sentences, or on demand
   function sentences(s) { return (s.match(/[.!?](\s|$)/g) || []).length; }
@@ -102,7 +175,11 @@
     });
     $("#marks").innerHTML = chips;
   }
-  function facts(plan) { $("#facts").innerHTML = (plan.facts || []).map(function (f) { return "<li><b>" + esc(f.head) + "</b> " + esc(f.body) + "</li>"; }).join(""); }
+  function facts(plan) {
+    $("#facts").innerHTML = (plan.facts || []).map(function (f) { return "<li><b>" + esc(f.head) + "</b> " + esc(f.body) + "</li>"; }).join("");
+    $("#speakBtn").hidden = !(plan.facts || []).length;
+  }
+  $("#speakBtn").addEventListener("click", readAloud);
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function showErr(m) { var e = $("#err"); e.textContent = m || ""; e.hidden = !m; }
 })();
