@@ -20,6 +20,8 @@ export type LivePhaseProps = {
   part: LivePart;
   anim: AnimState;
   onShowProblem: () => void;
+  /** Plays how it happened by itself (D-032), for when nobody's words started it. Left out when the knee cannot show it. */
+  onInjury?: () => void;
   onTreatment: () => void;
   onReplay: () => void;
   onProblem: () => void;
@@ -64,9 +66,13 @@ export function LivePhase(p: LivePhaseProps) {
             transition={{ duration: 0.25 }}
           >
             {p.anim === "playing" ? null : !played ? (
-              <Pill tone="white" onClick={p.onShowProblem}>Show the problem</Pill>
+              <>
+                {problem && p.onInjury && <Pill tone="glass" onClick={p.onInjury}>Show how it happened</Pill>}
+                <Pill tone="white" onClick={p.onShowProblem}>Show the problem</Pill>
+              </>
             ) : (
               <>
+                {problem && p.onInjury && <Pill tone="glass" onClick={p.onInjury}>Show how it happened</Pill>}
                 <Pill tone="glass" onClick={p.onReplay}>Replay</Pill>
                 {problem
                   ? <Pill tone="white" onClick={p.onTreatment}>Next: treatment</Pill>

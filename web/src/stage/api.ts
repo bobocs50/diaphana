@@ -53,6 +53,24 @@ export async function routeFindings(visitId: string, transcript: string, region:
   }
 }
 
+/**
+ * The sourced sentences of how it happened (D-032, docs/CONTRACTS.md "Treatment scripts"): the one for the
+ * trigger that was told, then what holds for every injury. Empty when the route does not answer: the
+ * movement then plays without words, never with words of our own.
+ */
+export async function howItHappened(trigger: string | null, signal?: AbortSignal): Promise<BoardStep[]> {
+  try {
+    const res = await fetch(`/api/treatments?pack=knee&chapter=how-it-happened${trigger ? `&trigger=${encodeURIComponent(trigger)}` : ""}`, { signal });
+    if (!res.ok) return [];
+    const steps = ((await res.json()) as { steps?: unknown }).steps;
+    return (Array.isArray(steps) ? (steps as Record<string, unknown>[]) : [])
+      .map((s) => ({ text: str(s?.text), partIds: (Array.isArray(s?.partIds) ? s.partIds : []).filter((id): id is string => typeof id === "string") }))
+      .filter((s) => s.text);
+  } catch {
+    return [];
+  }
+}
+
 const post = (url: string, body: unknown, signal?: AbortSignal) =>
   fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
 

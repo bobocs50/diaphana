@@ -6,7 +6,7 @@ import type { KneeMode } from "../body3d/kneeDrag/drag";
 import { StageBody, type Anchor, type MarkKind, type Part, type Picked, type StageBodyHandle } from "../body3d/StageBody";
 import { useSpeech } from "../live/useSpeech";
 import { useMicLevel } from "./useMicLevel";
-import { answerFor, routeFindings, sourcesFor, type RouteFindings } from "./api";
+import { answerFor, howItHappened, routeFindings, sourcesFor, type RouteFindings } from "./api";
 import { actionFor, boardOfAnswer, boardOfSample, boardOfTopic, boardOfVisit, stepParts, type Explainer } from "./board";
 import type { Deck } from "./ReportPhase";
 import { HomeLight } from "./HomeLight";
@@ -27,7 +27,7 @@ import { motionSeconds } from "../body3d/motions";
 import { useSummary } from "./useSummary";
 import { VisitMenu } from "./VisitMenu";
 import { VoiceBand } from "./VoiceBand";
-import { EMPTY_VISIT, diagnosisOf, findingsOf, mergeFindings, sampleAnswer, samplePlan, suggestionsFor, transcriptOf, whatIs, type Asked, type Finding, type Source, type Visit } from "./visit";
+import { EMPTY_VISIT, diagnosisOf, findingsOf, mergeFindings, sampleAnswer, samplePlan, suggestionsFor, transcriptOf, whatIs, type Asked, type BoardStep, type Finding, type Source, type Visit } from "./visit";
 import type { Tab } from "./TakeHome";
 import home from "./Home.module.css";
 import styles from "./Stage.module.css";
@@ -53,7 +53,9 @@ function reportShift(width: number, tab: Tab): number {
 /** The sample visit's sentences as the transcript holds them. */
 const SAMPLE_BUBBLES = SAMPLE_SCRIPT.map((line, id) => ({ id, ...line }));
 /** One explanation in the deck: the visit's own, a topic of it, or an answer to a question. */
-interface Turn { id: number; kind: "visit" | "topic" | "asked"; explainer: Explainer }
+interface Turn { id: number; kind: "visit" | "topic" | "asked" | "happened"; explainer: Explainer }
+/** The slide of how it happened: its key tells the knee to play the injury movement instead of reading the words for one. */
+const HAPPENED_KEY = "how-it-happened";
 
 // The whole product is this one stage (docs/FRONTEND.md 2): the field and the body stay, the phase changes
 // what stands around them. No routes, no links.
@@ -117,6 +119,10 @@ export function Stage() {
   const [injury, setInjury] = useState(0);
   const afterInjury = useRef<"problem" | "told">("told");
   const causePlayed = useRef("");
+  // What was told about it, for the trigger's sentence; and, once the injury has been shown in the visit, the
+  // sentences it goes home with (null until then: what was not shown is not in the take-home).
+  const causeTrigger = useRef<string | null>(null);
+  const [happened, setHappened] = useState<BoardStep[] | null>(null);
   const animTimers = useRef<number[]>([]);
   // The part the doctor clicked: every sentence said from then on is pinned to it (D-025).
   const [current, setCurrent] = useState<string | null>(null);
@@ -278,6 +284,7 @@ export function Stage() {
         // Someone told how it happened: the knee shows it, once for each telling (D-032).
         if (r.cause && r.cause.text !== causePlayed.current) {
           causePlayed.current = r.cause.text;
+          causeTrigger.current = r.cause.trigger;
           toldRef.current();
         }
       });
@@ -410,6 +417,9 @@ export function Stage() {
   // A knee that never reports the end (it did not load) must not leave the visit waiting on it.
   const startInjury = () => {
     setInjury((n) => n + 1);
+    const mine = session.current;
+    setHappened((had) => had ?? []);
+    void howItHappened(causeTrigger.current).then((steps) => { if (session.current === mine && steps.length) setHappened(steps); });
     animTimers.current = [window.setTimeout(() => injuryDoneRef.current(), INJURY_WAIT_SECONDS * 1000)];
   };
   // The injury movement has ended with the ligament torn. Inside "Show the problem" the torn knee is pulled
@@ -485,8 +495,12 @@ export function Stage() {
   const modelOn = route?.source === "gemini" || summary !== null;
   const deck = useMemo<Turn[]>(() => {
     const own = boardOfVisit(digest, `visit-${digest.source}`);
-    return own ? [{ id: 0, kind: "visit", explainer: own }, ...turns] : turns;
-  }, [digest, turns]);
+    // How it happened comes first, as in the visit; with no sentence from the library the slide is the movement alone.
+    const first: Turn[] = happened
+      ? [{ id: -1, kind: "happened", explainer: { key: HAPPENED_KEY, title: "How it happened", headline: "How it happened", steps: happened.length ? happened.slice(0, 2) : [{ text: "", partIds: [ACL] }], partIds: [ACL], source: "doctor", askDoctor: false } }]
+      : [];
+    return [...first, ...(own ? [{ id: 0, kind: "visit" as const, explainer: own }] : []), ...turns];
+  }, [digest, turns, happened]);
   // The camera goes to the structures a slide is about and the knee shows them alone; with none named it
   // shows the whole knee.
   const frame = (ids: readonly string[]) => {
@@ -507,6 +521,12 @@ export function Stage() {
     frame(stepParts(explainer, at));
     setHealthy(act.compare === "healthy");
     window.clearTimeout(moving.current);
+    if (explainer.key === HAPPENED_KEY) {
+      // The slide's first box replays the injury; its words are not read for a movement of their own.
+      if (at === 0) moving.current = window.setTimeout(() => bodyRef.current?.playInjury(), GLIDE_SECONDS * 1000 + 200);
+      return;
+    }
+    bodyRef.current?.endInjury();
     // The movement starts when the camera has arrived, so it is seen from where the slide sent it.
     if (act.motion) moving.current = window.setTimeout(() => api.playMotion(act.motion!), GLIDE_SECONDS * 1000 + 200);
   };
@@ -628,6 +648,10 @@ export function Stage() {
     leave();
     setVisit(EMPTY_VISIT);
     setTurns([]);
+    setHappened(null);
+    causePlayed.current = "";
+    causeTrigger.current = null;
+    setProblemMode("healthy");
     setSources([]);
     setRoute(null);
     pick(null);
@@ -829,6 +853,7 @@ export function Stage() {
             part={part}
             anim={anim}
             onShowProblem={playProblem}
+            onInjury={dragOn ? () => toldRef.current() : undefined}
             onTreatment={playTreatment}
             onReplay={part === "problem" ? playProblem : playTreatment}
             onProblem={backToProblem}
