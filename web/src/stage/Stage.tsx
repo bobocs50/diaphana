@@ -110,6 +110,8 @@ export function Stage() {
   // The problem as Vitor's chapters tell it (liveAnimation.ts): their steps, and the one that is playing.
   const [problemShot, setProblemShot] = useState<{ shot: ProblemShot; steps: Step[]; n: number } | null>(null);
   const triggerRef = useRef<Trigger | null>(null);
+  // Knee structures the doctor has taken away to show what is behind them (captain, 2026-11-28).
+  const [hiddenParts, setHiddenParts] = useState<string[]>([]);
   const [view, setView] = useState<TreatmentView>("steps");
   const [showMove, setShowMove] = useState(0);
   const animTimers = useRef<number[]>([]);
@@ -335,7 +337,8 @@ export function Stage() {
   // The camera frames what was marked last, unless the user has asked to look at something else.
   const lastMarked = shownFindings.length ? shownFindings[shownFindings.length - 1].id : null;
   // While a treatment plays the camera follows its steps, not the last mark.
-  const autoLook: Picked | null = zoomed && lastMarked && !onBody && !picture ? { pack: "knee", id: lastMarked } : null;
+  // Between the animations the knee follows the talk again (captain, 2026-11-28).
+  const autoLook: Picked | null = zoomed && lastMarked && !onBody && (!picture || anim !== "playing") ? { pack: "knee", id: lastMarked } : null;
 
   // Each step turns the camera to what it is about, or plays its movement, which frames the knee itself.
   const lookKey = picture ? picture.look.join(" ") : null, stepMotion = picture?.motion ?? null;
@@ -376,7 +379,11 @@ export function Stage() {
       const shots = problemShots(all);
       const at = (i: number) => {
         const shot = shots[i];
-        if (!shot) return setAnim("done");
+        // At the end the see-through knee comes back, live to what is said.
+        if (!shot) {
+          setProblemShot(null);
+          return setAnim("done");
+        }
         if (shot.view === "drag") {
           if (!currentRef.current) pinTo(ACL);
           setShowMove((n) => n + 1);
@@ -424,7 +431,11 @@ export function Stage() {
   }, [treatmentPlaying, view, steps, stepsMissing, stepAt, animIdx.length, canDrag]);
   useEffect(() => {
     if (!treatmentPlaying || view !== "drag") return;
-    const id = window.setTimeout(() => setAnim("done"), (SHOW_SECONDS + BETWEEN_SECONDS) * 1000);
+    // After the new ligament has held, the stage's knee comes back with the finished reconstruction in it.
+    const id = window.setTimeout(() => {
+      setView("steps");
+      setAnim("done");
+    }, (SHOW_SECONDS + BETWEEN_SECONDS) * 1000);
     return () => window.clearTimeout(id);
   }, [treatmentPlaying, view]);
 
@@ -574,6 +585,7 @@ export function Stage() {
     clearTimers();
     problemRun.current++;
     setProblemShot(null);
+    setHiddenParts([]);
     triggerRef.current = null;
     setAnim("idle");
     setTab("explore");
@@ -711,7 +723,7 @@ export function Stage() {
         shift={phase === "report" && width > NARROW ? reportShift(width, tab) : 0}
         // Pulled apart only while the doctor is there to say what it shows: never in the take-home (captain, 2026-11-28).
         apart={phase === "live" && zoomed ? apart : 0}
-        treatment={picture ? { implants: picture.implants, gone: picture.gone } : null}
+        treatment={picture || (phase === "live" && hiddenParts.length) ? { implants: picture?.implants ?? [], gone: [...(picture?.gone ?? []), ...(phase === "live" ? hiddenParts : [])] } : null}
         nudge={phase === "profile" && nudge}
         anchors={anchors}
         onPick={(p) => {
@@ -824,7 +836,23 @@ export function Stage() {
         <Glass className={styles.picked} role="status">
           <span className={styles.pickedSystem}>{named.group}</span>
           <strong>{named.label}</strong>
+          {phase === "live" && picked?.pack === "knee" && picked === named && (
+            <button
+              type="button"
+              className={styles.pickedHide}
+              onClick={() => {
+                setHiddenParts((h) => (h.includes(picked.id) ? h : [...h, picked.id]));
+                if (currentRef.current === picked.id) pinTo(null);
+                setPicked(null);
+              }}
+            >
+              Hide
+            </button>
+          )}
         </Glass>
+      )}
+      {phase === "live" && hiddenParts.length > 0 && (
+        <button type="button" className={styles.showAll} onClick={() => setHiddenParts([])}>Show all</button>
       )}
     </main>
   );

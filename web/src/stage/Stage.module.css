@@ -169,6 +169,11 @@
 .picked { position: absolute; left: 50%; top: 104px; z-index: 3; display: flex; align-items: baseline; gap: 10px; padding: 7px 14px; border-radius: var(--radius-pill); transform: translateX(-50%); font-size: var(--text-label); white-space: nowrap; pointer-events: none; animation: appear var(--duration-slow) var(--ease) both; }
 .picked strong { font-weight: var(--weight-regular); }
 .pickedSystem { font-size: var(--text-mono); color: var(--ink-80); }
+/* The doctor's own control over what shows: a quiet word on the part's label, and a way back that is there
+   only once something is hidden (captain, 2026-11-28) */
+.pickedHide { pointer-events: auto; margin-left: 4px; padding: 0 0 0 10px; border: 0; border-left: 1px solid var(--line, rgba(0,0,0,.12)); background: none; font: inherit; font-size: var(--text-mono); color: var(--ink-80); cursor: pointer; }
+.pickedHide:hover, .showAll:hover { color: var(--ink); }
+.showAll { position: absolute; left: 50%; top: 146px; z-index: 3; transform: translateX(-50%); padding: 4px 10px; border: 0; border-radius: var(--radius-pill); background: none; font-size: var(--text-mono); color: var(--ink-80); cursor: pointer; animation: appear var(--duration-slow) var(--ease) both; }
 
 .outlined:disabled { opacity: .4; cursor: default; }
 /* Show and hide chips: quiet outlines, a shown group in full ink, a hidden one stepped back */
