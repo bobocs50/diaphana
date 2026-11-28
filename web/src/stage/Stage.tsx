@@ -800,8 +800,9 @@ export function Stage() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onDeck]);
-  // In the take-home the joint stands alone, no muscle and no body round it. While a slide names
-  // structures, those stand whole and the rest of the joint is a faint trace (stageApi.ts, isolate); a
+  // In the take-home the joint stands clear, no muscle over it, inside the see-through person: zoomed out,
+  // the whole body is there with the knee in it, as in the live visit (captain, 2026-11-28). While a slide
+  // names structures, those stand whole and the rest of the joint is a faint trace (stageApi.ts, isolate); a
   // treatment step shows the whole joint less what the operation has taken away.
   const inReport = phase === "report" && zoomed;
   const alone = inReport ? spot.join("|") : "";
@@ -809,7 +810,7 @@ export function Stage() {
   useEffect(() => {
     if (!inReport) return;
     const body = bodyRef.current;
-    const apply = () => (alone ? body?.isolate(alone.split("|"), false) : body?.isolate(JOINT.filter((id) => !taken.split("|").includes(id))));
+    const apply = () => (alone ? body?.isolate(alone.split("|"), false, true) : body?.isolate(JOINT.filter((id) => !taken.split("|").includes(id)), true, true));
     apply();
     // The scene drops an isolate that comes before its knee is loaded and has no way to say when it is, so
     // it is told again for a few seconds. To port: a ready signal, or an `only` that keeps a trace, in StageBody.

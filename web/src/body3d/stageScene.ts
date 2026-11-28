@@ -220,7 +220,7 @@ export class StageScene {
   /** Geometry of the light body, to let go of once the full one stands. */
   private outgoing: BufferGeometry[] = [];
   /** The only structures of the open region to show, and whether the rest goes altogether or stays as a trace. */
-  private isolated: { ids: Set<string>; trace: boolean } | null = null;
+  private isolated: { ids: Set<string>; trace: boolean; body: boolean } | null = null;
   /** Structures shown as "healthy" or "yours" for a comparison: the red copy that fades over the intact one. */
   private readonly compare = new Map<string, { look: "healthy" | "yours"; fade: number; overlay: Mesh; material: MeshStandardMaterial; leaving: boolean }>();
   /** The shapes of a treatment in the open knee (implantMeshes.ts): built when first asked for, with the knee at rest. */
@@ -615,12 +615,14 @@ export class StageScene {
   /**
    * Shows only the given structures of the open region; everything else, the body round it included, fades
    * out over the scene's usual 0.4 s. With `fadeOthers` false the rest of the region stays as a faint trace,
-   * so the joint can still be made out. null (or an empty list) brings everything back the same way. Ids
-   * the pack does not have are ignored; if none is known nothing is isolated.
+   * so the joint can still be made out. With `withBody` the see-through body stays round the region, as it
+   * is without an isolate: the take-home shows the knee inside its person (captain, 2026-11-28). null (or an
+   * empty list) brings everything back the same way. Ids the pack does not have are ignored; if none is
+   * known nothing is isolated.
    */
-  isolate(ids: readonly string[] | null, fadeOthers = true): void {
+  isolate(ids: readonly string[] | null, fadeOthers = true, withBody = false): void {
     const known = (ids ?? []).filter((id) => this.pieces.knee.has(id));
-    this.isolated = known.length ? { ids: new Set(known), trace: !fadeOthers } : null;
+    this.isolated = known.length ? { ids: new Set(known), trace: !fadeOthers, body: withBody } : null;
     this.applyRegion();
   }
 
@@ -1168,8 +1170,8 @@ export class StageScene {
     const onBody = !region && this.bodyMarks.size > 0;
     if (!region && !onBody && this.zoomed) this.zoomed = false;
     const near = !!region && this.zoomed;
-    // While structures of the region are isolated the body round it is not part of the picture.
-    const alone = !!region && !!this.isolated;
+    // While structures of the region are isolated the body round it is not part of the picture, unless the isolate keeps it.
+    const alone = !!region && !!this.isolated && !this.isolated.body;
     const xray = (base: number, group: string) => Math.min(base, this.wholeBody ? (group === "skeletal" ? .75 : .22) : near ? (group === "skeletal" ? 0.12 : 0.04) : base > 0.5 ? XRAY : XRAY / 2);
     for (const [group, p] of this.systems) {
       p.want = this.hiddenGroups.has(group) || alone ? 0 : onBody ? bodyOpacity({ base: p.base, marked: false, context: false, anyMarked: true }) : region ? xray(p.base, group) : p.base;
