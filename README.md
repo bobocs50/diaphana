@@ -1,10 +1,38 @@
-<p align="center"><img src="assets/diaphana.svg" width="120" alt="diaphana icon"></p>
+<div align="center">
+
+<img src="assets/diaphana.svg" width="120" alt="diaphana">
 
 # diaphana
 
-*Greek* diaphanes, *"transparent".* Doctors explain once. Patients see through, at their own pace and their own level.
+**Doctors explain once. Patients see through.**
 
-A doctor marks a diagnosis on a live diagram, and the patient explores it at home at their own level. Built at Big Berlin Hack, 28 to 29 November 2026, in the F13 track. Working title: Body Explained.
+*Greek* diaphanes, *"transparent".* Built at Big Berlin Hack 2026 in the F13 track.
+
+<br/>
+
+![Big Berlin Hack](https://img.shields.io/badge/Big_Berlin_Hack-2026-121317?style=for-the-badge)
+![F13 track](https://img.shields.io/badge/Track-F13-a896d4?style=for-the-badge)
+![Aikido side track](https://img.shields.io/badge/Side_track-Aikido-6551F3?style=for-the-badge)
+
+<br/>
+
+![F13](https://img.shields.io/badge/F13-live_SVG-121317?style=flat-square)
+![Gemini](https://img.shields.io/badge/Gemini-8E75B2?style=flat-square&logo=googlegemini&logoColor=white)
+![Vonage](https://img.shields.io/badge/Vonage-000000?style=flat-square&logo=vonage&logoColor=white)
+![ClickHouse](https://img.shields.io/badge/ClickHouse-FFCC01?style=flat-square&logo=clickhouse&logoColor=black)
+![Tavily](https://img.shields.io/badge/Tavily-1A1A1A?style=flat-square)
+![Gradium](https://img.shields.io/badge/Gradium-voice-3b5bdb?style=flat-square)
+![Aikido](https://img.shields.io/badge/Aikido-security-6551F3?style=flat-square)
+![React](https://img.shields.io/badge/React_19-61DAFB?style=flat-square&logo=react&logoColor=black)
+![three.js](https://img.shields.io/badge/three.js-000000?style=flat-square&logo=threedotjs&logoColor=white)
+![Node.js](https://img.shields.io/badge/Node.js-339933?style=flat-square&logo=nodedotjs&logoColor=white)
+
+</div>
+
+---
+
+diaphana is for the moment after a diagnosis. The doctor explains it once, on a live diagram of exactly this problem; the patient opens it at home and explores it at their own pace and their own level.
+Every diagram is real vector graphics with named parts, so it can be tapped, marked, lit up in 3D and redrawn for a child or a senior. This is not medical advice and it does not diagnose.
 
 ## What we do, step by step
 
