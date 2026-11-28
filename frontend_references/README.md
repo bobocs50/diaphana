@@ -21,3 +21,12 @@ Screens the look of Body Explained borrows from. Most are glendonC projects (see
 | 11_portfolio_particle_world.png | glendonC portfolio | Particle 3D creatures, glass side menu with coloured dots, roam pill |
 
 The "equipped" screens are the education product we adapt into medical (D-008, D-009).
+
+## Main page and the particle transition
+
+| File | Source | What we take |
+|---|---|---|
+| 16_equipped_learner_profile.png | equipped "Learner profiles" | Main page = patient profile: topic cards left, stats right, particle body with coloured rings per topic |
+| 17_particles_assemble_1_empty.png | equipped, frame 1 | Transition start: cards are in, the body area is empty |
+| 18_particles_assemble_2_cloud.png | equipped, frame 2 | Mid transition: a loose cloud of particles, the coloured bands already at their heights, scattered sideways |
+| 19_particles_assemble_3_formed.png | equipped, frame 3 | End: the particles settle into the body outline; rings sit on the joints. This assemble effect is a must-have |
