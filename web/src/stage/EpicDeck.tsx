@@ -166,7 +166,7 @@ function useClock(root: RefObject<HTMLElement | null>, runs: readonly string[], 
     const sheet = root.current;
     if (!sheet) return;
     const allowed = new Set(runs);
-    let t = -ARRIVES, last = performance.now(), raf = 0, finished = false, held = false;
+    let t = -ARRIVES * PACE, last = performance.now(), raf = 0, finished = false, held = false;
     const finish = (el: HTMLElement | SVGElement) => {
       el.dataset.done = "";
       el.style.strokeDashoffset = "";
@@ -202,7 +202,7 @@ function useClock(root: RefObject<HTMLElement | null>, runs: readonly string[], 
       // A frame counts for at most 50 ms: a tab that was away does not come back to a finished slide.
       const dt = held ? 0 : Math.min(0.05, (now - last) / 1000);
       last = now;
-      t += dt;
+      t += dt * PACE;
       paint();
       raf = requestAnimationFrame(tick);
     };
@@ -236,8 +236,10 @@ const TURN = {
   exit: (way: Way) => ({ opacity: 0, x: way * -70, rotateY: way * 6, z: -20, transition: { duration: 0.35, ease: [0, 0, 0.2, 1] as const } }),
 };
 const FADE = { enter: { opacity: 0 }, center: { opacity: 1, transition: { duration: 0.2 } }, exit: { opacity: 0, transition: { duration: 0.14 } } };
-/** The pen waits this long for the paper to arrive. */
+/** The drawing waits this long for the paper to arrive. */
 const ARRIVES = 0.5;
+/** The slide's clock runs this many times faster than its times were written for: the drawing was too slow to watch (captain, 2026-11-28). */
+const PACE = 2;
 
 // One paper of the deck: a slide. It shows its explanation up to one box; the pen draws what is new on it:
 // the arrow, the box and its sentence, and last the red loop round what the sentence is about. The
