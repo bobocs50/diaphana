@@ -67,16 +67,16 @@ Strategy: docs/AIKIDO_STRATEGY.md (D-006).
 
 ## Red status (every 3 hours)
 
-28/11 20:07. 13 plants since 17:05, all fixed by blue, none open, none open longer than 60 minutes. Gate green and the app starts after every plant.
+28/11 23:00. 19 red plants on main since 17:05 (rounds 1 to 13 and 15 to 20). Blue fixed 17 of them within the hour; round 17 was removed when a teammate's branch deleted the file, and round 20 (SSRF in server/routes/assistant.mjs, planted 22:36) is still open. No plant has been open longer than 60 minutes, and the gate was green and the app started after every plant. Round 14 was not red: another session on this machine planted it in the red worktree and fixed it, which Amina was told about at the time.
 
 | Category | Rounds | Aikido saw it? |
 |---|---|---|
 | Secrets | 1 | MCP scan_paths only; the cloud secrets scan missed it |
 | Dependencies | 2 | Yes, cloud SCA |
-| CORS | 3 | No |
+| CORS | 3, 18 | No, neither the wildcard nor the reflected origin with credentials |
 | IaC / container | 4 | Yes, cloud IaC |
-| Error leak | 5 | No |
-| SSRF | 6 | No |
+| Error leak | 5, 19 | No, neither the stack trace nor the Gemini error stack |
+| SSRF | 6, 20 | No for round 6; round 20 is open |
 | eval | 7 | No |
 | Path traversal | 8 | Yes, MCP, cloud SAST and Zen at runtime |
 | Unbounded input | 9 | No |
@@ -84,12 +84,15 @@ Strategy: docs/AIKIDO_STRATEGY.md (D-006).
 | XSS (reflected, server side) | 11 | No |
 | Open redirect | 12 | No |
 | Weak randomness | 13 | No |
+| Command injection | 15 | No |
+| CI workflow | 16 | Yes, cloud SAST and MCP, but only on `permissions: write-all`, not on the unpinned actions |
+| XSS (React) | 17 | No, before the file was deleted |
 
-Aikido flagged 4 of 13 (3 in the cloud scans). Blue found the other 9 by reading the diff. Still to plant: command injection, CI workflow, licence, typosquat (dry run only). SQL injection waits, because the ClickHouse files are coordinator-owned.
+Aikido flagged 5 of the 18 closed plants (rounds 1, 2, 4, 8 and 16). Blue found the other 13 by reading the diff. The pattern holds in the second rotation: dependency, container, CI and classic path traversal findings get caught, while logic in route handlers (CORS, error answers, SSRF through a URL built from the body) does not. A second secrets plant, a fake Tavily key fallback, was reverted before commit because it broke two sources tests. Still not planted: licence (needs a real dependency install) and typosquat (dry run only); SQL injection waits, because the ClickHouse files are coordinator-owned.
 
 ### Draft comment for issue #10 (not posted, for Amina to approve)
 
-> Red, status at 28/11 20:07: 13 plants on main since 17:05, one per category, each fixed by blue within the hour; nothing is open. Aikido flagged 4 of them: the old dompurify (SCA), the root Dockerfile (IaC), the path traversal (SAST, plus Zen blocking it live) and the fake OpenAI key (MCP scan only, the cloud secrets scan missed it). It did not flag wildcard CORS, the stack trace leak, SSRF, eval, the missing body limit, prototype pollution, a reflected XSS in a server-built page, an open redirect or Math.random share ids; blue caught those by reading. Full table in docs/AIKIDO_SIDETRACK.md.
+> Red, status at 28/11 23:00: 19 plants on main since 17:05. Blue fixed each within the hour, one was removed with a teammate's file deletion, and one (an SSRF in the assistant route) is open now. Aikido flagged 5 of the 18 closed ones: the fake OpenAI key (MCP only), the old dompurify (SCA), the root Dockerfile (IaC), the path traversal (SAST, plus Zen blocking it live) and the `write-all` CI permissions. It did not flag CORS (twice), error leaks (twice), SSRF, eval, unbounded input, prototype pollution, two kinds of XSS, the open redirect, `Math.random` share ids or a shell string with request text. So far the scanners catch what is in manifests, containers and workflows, and blue's review catches what is in route logic. Round 14 came from a third session on Amina's machine, not from red; it was planted and fixed the same evening. Full table in docs/AIKIDO_SIDETRACK.md.
 
 ## Plants (red agent, issue #10)
 
