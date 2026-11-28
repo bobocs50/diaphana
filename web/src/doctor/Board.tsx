@@ -31,31 +31,28 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 export function Board(props: Props) {
   const { svgText, tool, marks, rings, pins, selected, suggested, locked, onParts } = props;
   const host = useRef<HTMLDivElement>(null);
-  const [mounted, setMounted] = useState<{ svg: SVGSVGElement; overlay: SVGGElement } | null>(null);
   const [draft, setDraft] = useState<Point[] | null>(null);
-  const [broken, setBroken] = useState(false);
 
-  useLayoutEffect(() => {
-    const box = host.current;
-    if (!box) return;
-    box.replaceChildren();
+  // Parsed once per drawing; the overlay group exists before it is attached, so the portal has a target on first render.
+  const mounted = useMemo(() => {
     const svg = svgText ? sanitizeSvg(svgText) : null;
-    setBroken(Boolean(svgText) && !svg);
-    if (!svg) {
-      setMounted(null);
-      onParts([]);
-      return;
-    }
+    if (!svg) return null;
     svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
     svg.classList.add(styles.drawing);
     Array.from(svg.children).forEach((c, i) => (c as SVGElement).style.setProperty("--n", String(Math.min(i, 120))));
     const overlay = document.createElementNS(SVG_NS, "g");
     overlay.setAttribute("data-overlay", "");
     svg.appendChild(overlay);
-    box.appendChild(svg);
-    setMounted({ svg, overlay });
-    onParts(listParts(svg));
-  }, [svgText, onParts]);
+    return { svg, overlay };
+  }, [svgText]);
+  const broken = Boolean(svgText) && !mounted;
+
+  useLayoutEffect(() => {
+    const box = host.current;
+    if (!box) return;
+    box.replaceChildren(...(mounted ? [mounted.svg] : []));
+    onParts(mounted ? listParts(mounted.svg) : []);
+  }, [mounted, onParts]);
 
   const markKinds = useMemo(() => new Map(Object.values(marks).map((m) => [m.partId, m.kind])), [marks]);
 
