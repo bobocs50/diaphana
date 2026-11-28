@@ -17,7 +17,7 @@ Knee (ACL tear) only for now; other cases later.
 | 2 | Home `/v/:id` | Patient | Same stage with the doctor's marks. Opened with the phone code. |
 | 3 | Ask (inside Home) | Patient | One space, no slides: every question zooms the stage into the part it is about and answers in place. Unclear questions flow back to page 0. |
 
-Live pipeline (D-010, D-014, D-016): transcript -> `/api/live/prompt` (Vitor, not built) -> `/api/plan` -> `/api/jobs` (F13 draws, Gemini checks, svg2mesh builds the GLB) -> viewer.
+Live pipeline (D-010; the pictures-to-3D decisions are on main): transcript -> `/api/live/prompt` (Vitor, not built) -> `/api/plan` -> `/api/jobs` (F13 draws, Gemini checks, svg2mesh builds the GLB) -> viewer.
 
 ## 2. Must-haves in the look
 - Violet equipped field, white/lilac particle human from Human Atlas (refs 03, 16, 22).
