@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { AnimatePresence } from "motion/react";
 import { Glass } from "../kit";
-import { ATLAS, kneeGroups, regionFor } from "../body3d/atlas";
+import { ATLAS, kneeGroups, partOf, regionFor } from "../body3d/atlas";
 import { StageBody, type Anchor, type MarkKind, type Part, type Picked } from "../body3d/StageBody";
 import { useSpeech } from "../live/useSpeech";
 import { answerFor, routeFindings } from "./api";
@@ -10,9 +10,12 @@ import { INITIAL, reduce, regionOpen } from "./machine";
 import { ProfilePhase } from "./ProfilePhase";
 import { ReportPhase } from "./ReportPhase";
 import { SAMPLE_PATIENT, SAMPLE_SCRIPT } from "./sample";
+import { SlidePointer } from "./SlidePointer";
+import { segmentsOf } from "./slides";
 import { useMicLevel } from "./useMicLevel";
+import { useSummary } from "./useSummary";
 import { VisitMenu } from "./VisitMenu";
-import { EMPTY_VISIT, findingsOf, sampleAnswer, transcriptOf, withManual, type ManualMark, type Visit } from "./visit";
+import { EMPTY_VISIT, findingsOf, newVisitId, sampleAnswer, transcriptOf, withManual, type ManualMark, type Visit } from "./visit";
 import styles from "./Stage.module.css";
 
 /** The sample visit plays a little faster than it was spoken, so a demo does not wait. */
@@ -30,6 +33,8 @@ const SYSTEMS = [...new Set(ATLAS.body.map((p) => p.group))].map((group) => ({ g
 export function Stage() {
   const [state, dispatch] = useReducer(reduce, INITIAL);
   const [visit, setVisit] = useState<Visit>(EMPTY_VISIT);
+  // The server keeps a visit under this id, so the answer and summary routes can read what was said.
+  const [visitId, setVisitId] = useState(newVisitId);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [seconds, setSeconds] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -43,6 +48,8 @@ export function Stage() {
   const [alone, setAlone] = useState(false);
   const [look, setLook] = useState<Picked | null>(null);
   const [asking, setAsking] = useState(false);
+  // Where the report's board is: the structures its slide is about, or its last step, Explore.
+  const [step, setStep] = useState<{ parts: string[]; explore: boolean }>({ parts: [], explore: false });
   const [date] = useState(() => new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }));
   const patient = SAMPLE_PATIENT;
   const speech = useSpeech("en-US");
@@ -83,6 +90,7 @@ export function Stage() {
     clockRef.current = 0;
     setSeconds(0);
     setVisit(EMPTY_VISIT);
+    setVisitId(newVisitId());
     setNotes({});
     setManual({});
     setPlaying(true);
@@ -97,12 +105,14 @@ export function Stage() {
   // What the doctor has said so far is read by the plain rules at once; the transcript route, when it is
   // there, adds the doctor's short note per structure and the plain-word facts.
   const transcript = transcriptOf(visit.bubbles);
+  const segments = useMemo(() => segmentsOf(visit.bubbles), [visit.bubbles]);
+  const caseRegion = `${patient.side}-${patient.region}`;
   const findings = useMemo(() => withManual(findingsOf(transcript, notes), manual), [transcript, notes, manual]);
   useEffect(() => {
     if (!transcript || phase !== "live") return;
     const ctrl = new AbortController();
     const id = window.setTimeout(() => {
-      void routeFindings(transcript, ctrl.signal).then((r) => {
+      void routeFindings({ visitId, transcript, region: caseRegion, segments }, ctrl.signal).then((r) => {
         if (!r || ctrl.signal.aborted) return;
         setNotes(r.notes);
         setVisit((v) => ({ ...v, facts: r.facts }));
@@ -112,24 +122,32 @@ export function Stage() {
       window.clearTimeout(id);
       ctrl.abort();
     };
-  }, [transcript, phase]);
+  }, [transcript, phase, visitId, caseRegion, segments]);
+  const { loading: summaryLoading, summary } = useSummary(phase === "report", { visitId, transcript, region: caseRegion, segments });
   const shownVisit = useMemo<Visit>(() => ({ ...visit, findings }), [visit, findings]);
 
   // The live visit opens the case's region at once; what the doctor names is then marked inside it.
   const region = regionOpen(phase, zoomedOut) ? regionFor(patient.side, patient.region) : null;
   const marks = useMemo(() => Object.fromEntries(findings.map((f) => [f.id, f.kind] as [string, MarkKind])), [findings]);
-  const anchors: Anchor[] = region
-    ? findings.map((f) => ({
-        key: f.id, pack: "knee", id: f.id,
-        content: (
-          <div className={styles.markerLabel} data-kind={f.kind}>
-            <strong>{f.label}</strong>
-            <span>{f.note || (f.kind === "damaged" ? "The problem" : "Named in the visit")}</span>
-            <i className={styles.leader} aria-hidden="true" />
-          </div>
-        ),
-      }))
-    : [];
+  // On a slide of the report the structure it is about is joined to the board by one line, and the board
+  // names it; everywhere else a label stands beside each mark. A marked structure comes first, since
+  // that one is in full view.
+  const onSlide = phase === "report" && !step.explore;
+  const slidePart = onSlide && region ? step.parts.find((id) => marks[id]) ?? step.parts[0] : undefined;
+  const anchors: Anchor[] = !region
+    ? []
+    : onSlide
+      ? (slidePart ? [{ key: slidePart, pack: "knee", id: slidePart, content: <SlidePointer kind={marks[slidePart] === "damaged" || marks[slidePart] === "important" ? marks[slidePart] : "noted"} /> }] : [])
+      : findings.map((f) => ({
+          key: f.id, pack: "knee", id: f.id,
+          content: (
+            <div className={styles.markerLabel} data-kind={f.kind}>
+              <strong>{f.label}</strong>
+              <span>{f.note || (f.kind === "damaged" ? "The problem" : "Named in the visit")}</span>
+              <i className={styles.leader} aria-hidden="true" />
+            </div>
+          ),
+        }));
   // With something marked, only the marked structures and the bones around them stay: the rest would bury
   // them. With a marking tool in hand everything is back, so there is something to tap.
   // Of the whole body, the overview shows the skeleton inside the particle silhouette and nothing else:
@@ -138,16 +156,32 @@ export function Stage() {
     ...SYSTEMS.map((g) => g.group).filter((g) => g !== OVERVIEW_SYSTEM),
     ...(region && findings.length > 0 && !tool ? GROUPS.map((g) => g.group).filter((g) => g !== CONTEXT_GROUP) : []),
   ], [region, findings.length, tool]);
-  const hiddenGroups = chosenHidden ?? autoHidden;
+  // A slide about a structure the doctor did not mark (the menisci that "look fine") brings its group back,
+  // or the camera would fly to nothing. The patient's own show and hide choices still have the last word.
+  const hiddenGroups = useMemo(() => {
+    if (chosenHidden) return chosenHidden;
+    const wanted = onSlide ? step.parts.filter((id) => !marks[id]).map((id) => partOf("knee", id)?.group) : [];
+    return wanted.length ? autoHidden.filter((g) => !wanted.includes(g)) : autoHidden;
+  }, [chosenHidden, autoHidden, onSlide, step.parts, marks]);
   const groups = useMemo(() => (region ? GROUPS : SYSTEMS).map((g) => ({ group: g.group, count: g.parts.length, shown: !hiddenGroups.includes(g.group) })), [hiddenGroups, region]);
   const toggleGroup = (group: string) => setChosenHidden(hiddenGroups.includes(group) ? hiddenGroups.filter((g) => g !== group) : [...hiddenGroups, group]);
   // The camera frames what was marked last, unless the user has asked to look at something else.
   const lastMarked = findings.length ? findings[findings.length - 1].id : null;
   const autoLook: Picked | null = region && lastMarked && !tool ? { pack: "knee", id: lastMarked } : null;
+  // A slide points the camera at the structure its line runs to.
+  const slideLook: Picked | null = slidePart ? { pack: "knee", id: slidePart } : null;
+  const toStep = useCallback((parts: string[], explore: boolean) => {
+    setStep({ parts, explore });
+    setLook(null);
+    setPicked(null);
+    setAlone(false);
+    // The slides stay in on the case's region; Explore starts out on the whole body.
+    setZoomedOut(explore);
+  }, []);
 
   const ask = (question: string) => {
     setAsking(true);
-    void answerFor(question, transcript).then((live) => {
+    void answerFor(visitId, question).then((live) => {
       const fallback = sampleAnswer(question, shownVisit);
       const asked = live ? { ...fallback, ...live, sample: false } : fallback;
       setVisit((v) => ({ ...v, asked: [...v.asked, asked] }));
@@ -171,6 +205,7 @@ export function Stage() {
   const close = () => {
     leave();
     setVisit(EMPTY_VISIT);
+    setVisitId(newVisitId());
     setNotes({});
     setZoomedOut(false);
     setChosenHidden(null);
@@ -179,7 +214,7 @@ export function Stage() {
     setSeconds(0);
     dispatch({ type: "close" });
   };
-  const step = (type: "next" | "prev") => {
+  const move = (type: "next" | "prev") => {
     leave();
     dispatch({ type });
   };
@@ -199,7 +234,7 @@ export function Stage() {
         marks={marks}
         hiddenGroups={hiddenGroups}
         only={alone && picked?.pack === "knee" ? [picked.id] : null}
-        look={look ?? autoLook}
+        look={look ?? slideLook ?? autoLook}
         shift={phase === "menu" ? -0.16 : phase === "report" ? -0.1 : 0}
         anchors={anchors}
         onPick={(p) => {
@@ -223,7 +258,7 @@ export function Stage() {
             onTake={(row) => dispatch({ type: "menu.take", row })}
           />
         )}
-        {phase === "profile" && <ProfilePhase key="profile" patient={patient} onPrev={() => step("prev")} onNext={() => step("next")} />}
+        {phase === "profile" && <ProfilePhase key="profile" patient={patient} onPrev={() => move("prev")} onNext={() => move("next")} />}
         {phase === "live" && (
           <LivePhase
             key="live"
@@ -250,8 +285,8 @@ export function Stage() {
               stopSample();
             }}
             onSample={playSample}
-            onPrev={() => step("prev")}
-            onNext={() => step("next")}
+            onPrev={() => move("prev")}
+            onNext={() => move("next")}
           />
         )}
         {phase === "report" && (
@@ -260,6 +295,8 @@ export function Stage() {
             patient={patient}
             visit={shownVisit}
             date={date}
+            summary={summary}
+            summaryLoading={summaryLoading}
             groups={groups}
             onGroup={toggleGroup}
             zoomedOut={zoomedOut}
@@ -270,7 +307,8 @@ export function Stage() {
               setAlone(false);
               setZoomedOut(out);
             }}
-            onPrev={() => step("prev")}
+            onStep={toStep}
+            onPrev={() => move("prev")}
             onClose={close}
           />
         )}

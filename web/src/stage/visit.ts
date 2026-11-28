@@ -3,7 +3,6 @@
 import { KNEE_IDS, partOf } from "../body3d/atlas";
 import { findingsFromText } from "../body3d/findings.js";
 import type { Fact } from "../live/types";
-import type { Patient } from "./profile";
 
 export interface Bubble { id: number; at: number; text: string }
 
@@ -28,6 +27,14 @@ export interface Visit {
 }
 
 export const EMPTY_VISIT: Visit = { bubbles: [], findings: [], facts: [], asked: [] };
+
+/**
+ * The name the server keeps a visit under. Whoever knows it can ask about that visit, so it is drawn from
+ * the browser's secure random source and never from the patient's data.
+ */
+export function newVisitId(): string {
+  return `v-${Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("")}`;
+}
 
 export const transcriptOf = (bubbles: readonly Bubble[]) => bubbles.map((b) => b.text).join(" ");
 
@@ -64,7 +71,7 @@ export function withManual(found: readonly Finding[], manual: Readonly<Record<st
 const STOP = new Set(["what", "when", "where", "which", "will", "with", "does", "have", "this", "that", "from", "your", "about", "need", "should", "could", "would", "long", "until", "again", "itself", "myself", "them", "they", "there", "then", "than", "into", "more"]);
 
 /**
- * A stand-in for POST /api/live/answer until that route exists: it answers only with the doctor's own
+ * A stand-in for POST /api/live/answer when it does not answer: it answers only with the doctor's own
  * sentences from this visit. When none fits, it says so and sends the question to the next visit.
  */
 export function sampleAnswer(question: string, visit: Visit): Asked {
@@ -78,28 +85,4 @@ export function sampleAnswer(question: string, visit: Visit): Asked {
     return { question, head: "Not covered in this visit", body: "Your doctor did not talk about this. It is saved as a question for your next visit.", askDoctor: true, sample: true, lookAt };
   }
   return { question, head: "From your visit", body: said.map((b) => `"${b.text}"`).join(" "), askDoctor: false, sample: true, lookAt };
-}
-
-/** The take-home report as plain text, for copy and download. */
-export function reportText(patient: Patient, visit: Visit, date: string): string {
-  const lines = [`Visit report: ${patient.name}, ${patient.caseLabel}`, date, patient.sample ? "SAMPLE DATA" : "", ""];
-  if (visit.findings.length) {
-    lines.push("What your doctor pointed at");
-    for (const f of visit.findings) lines.push(`- ${f.label}${f.kind === "damaged" ? " (the problem)" : ""}${f.note ? `: ${f.note}` : ""}`);
-    lines.push("");
-  }
-  if (visit.facts.length) {
-    lines.push("In plain words");
-    for (const f of visit.facts) lines.push(`- ${f.head}${f.body ? `. ${f.body}` : ""}`);
-    lines.push("");
-  }
-  lines.push("What your doctor said");
-  for (const b of visit.bubbles) lines.push(`${clock(b.at)}  ${b.text}`);
-  const open = visit.asked.filter((a) => a.askDoctor);
-  if (open.length) {
-    lines.push("", "Questions for your next visit");
-    for (const a of open) lines.push(`- ${a.question}`);
-  }
-  lines.push("", "This report repeats what was said in the visit. It is not medical advice.");
-  return lines.filter((l, i) => l !== "" || lines[i - 1] !== "").join("\n");
 }

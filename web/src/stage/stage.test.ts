@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ATLAS, KNEE_IDS, kneeGroups, partOf, regionFor } from "../body3d/atlas";
 import { INITIAL, menuCounter, reduce, regionOpen, type StageAction } from "./machine";
 import { SAMPLE_PATIENT, SAMPLE_SCRIPT } from "./sample";
-import { EMPTY_VISIT, clock, findingsOf, reportText, sampleAnswer, transcriptOf, withManual, type Visit } from "./visit";
+import { EMPTY_VISIT, clock, findingsOf, newVisitId, sampleAnswer, transcriptOf, withManual, type Visit } from "./visit";
 
 const said: Visit = { ...EMPTY_VISIT, bubbles: SAMPLE_SCRIPT.map((l, id) => ({ id, ...l })) };
 const transcript = transcriptOf(said.bubbles);
@@ -57,14 +57,9 @@ describe("the visit", () => {
     expect(kneecap).toMatchObject({ askDoctor: true, sample: true, lookAt: ["patella"] });
   });
 
-  it("writes a report from what was said, with the open questions at the end", () => {
-    const visit: Visit = { ...said, findings: findingsOf(transcript, { anterior_cruciate_ligament: "partial tear" }), asked: [sampleAnswer("Do I need surgery?", said)] };
-    const text = reportText(SAMPLE_PATIENT, visit, "28 Nov 2026");
-    expect(text).toContain("SAMPLE DATA");
-    expect(text).toContain("- Anterior cruciate ligament (the problem): partial tear");
-    expect(text).toContain("0:08  Your left knee has a partial tear");
-    expect(text).toContain("Questions for your next visit\n- Do I need surgery?");
-    expect(text).toContain("not medical advice");
+  it("names each visit with an id the server accepts, never the same twice", () => {
+    expect(newVisitId()).toMatch(/^[A-Za-z0-9_-]{1,64}$/);
+    expect(newVisitId()).not.toBe(newVisitId());
     expect(clock(75)).toBe("1:15");
   });
 });
