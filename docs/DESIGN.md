@@ -1,0 +1,88 @@
+# Design
+
+<!--
+Status: current - changes when the look changes; tokens here are what web/ uses
+Checked against: 068ae8e
+-->
+
+## 1. Direction
+Calm, light, lavender liquid glass with a particle body, modelled on glendonC's seorak site (frontend_references/12, 13), with the live-room layout of equipped (frontend_references/01-03). Medical without hospital coldness: soft, readable, trustworthy. Evidence per repo: notes/DESIGN_SURVEY.md.
+
+## 2. Stack
+- React 19 + TypeScript + Vite (matches human-atlas, notes/HUMAN_ATLAS.md).
+- Plain CSS with custom properties and CSS Modules. No Tailwind, no UI kit: every glendonC web repo does this (notes/DESIGN_SURVEY.md).
+- motion (Framer Motion successor) for UI transitions; three.js for 3D.
+- Icons: lucide-react.
+
+## 3. Type
+| Role | Font | Weights | Notes |
+|---|---|---|---|
+| Display + body | Figtree | 300, 400, 500 | seorak; headline 300-400, large, tight leading |
+| Mono (labels, ids, timings, code) | IBM Plex Mono | 400, 500 | seorak, siterra, 1321 |
+
+Load via @fontsource (`@fontsource/figtree`, `@fontsource/ibm-plex-mono`). Never above 500. Eyebrow labels: mono, uppercase, tracking .14em.
+
+## 4. Colour (from seorak.app CSS, VERIFIED 2026-11-28)
+```css
+--field: #fbfbfc;               /* page */
+--ink: #121317;
+--muted: rgba(18,19,23,.58);
+--faint: rgba(18,19,23,.40);
+--hairline: rgba(18,19,23,.08);
+--accent: #a896d4;              /* lavender; alt #b9a8e0 */
+--mesh: radial-gradient(120% 78% at 50% -10%, rgba(168,150,212,.32) 0%, transparent 56%),
+        radial-gradient(72% 56% at 6% 0%,   rgba(150,182,222,.30) 0%, transparent 52%),
+        radial-gradient(72% 56% at 94% -2%, rgba(228,196,214,.28) 0%, transparent 52%),
+        linear-gradient(180deg, #f5f2fa 0%, #fbfbfc 50%, #f6f3fb 100%);
+```
+Medical marks on top of this: damaged `#e23d2d` (1321 stop red), important `#f5b82e` (many-minions yellow), info `#3b5bdb`. Use them only for marks, never for chrome.
+
+## 5. Liquid glass (the clean buttons)
+No framework: it is plain CSS. Four layers: a gradient fill with a white highlight, a gradient rim drawn with the mask-composite border trick, inset highlight shadows, and backdrop blur.
+```css
+--glass-fill: radial-gradient(132% 92% at 16% -14%, rgba(255,255,255,.6) 0%, rgba(255,255,255,0) 46%),
+  linear-gradient(168deg, color-mix(in srgb, var(--accent) 16%, rgba(255,255,255,.72)) 0%,
+                  rgba(255,255,255,.5) 48%, rgba(248,248,252,.46) 100%);
+--glass-rim: linear-gradient(145deg, rgba(190,198,214,.5) 0%, rgba(255,255,255,.95) 30%,
+  rgba(206,198,220,.46) 50%, rgba(255,255,255,.92) 70%, rgba(186,194,212,.5) 100%);
+--glass-shadow: 0 14px 34px rgba(15,18,28,.12), 0 1px 0 rgba(255,255,255,.72) inset, 0 -1px 0 rgba(255,255,255,.4) inset;
+--glass-blur: blur(26px) saturate(135%);
+--glass-fill-live: /* selected chip: accent 40% -> 20% */;
+--glass-glow: 0 0 0 1px color-mix(in srgb, var(--accent) 42%, transparent), 0 8px 22px color-mix(in srgb, var(--accent) 28%, transparent);
+
+.glass { position: relative; isolation: isolate; border: 0; border-radius: 14px;
+  background: var(--glass-fill); box-shadow: var(--glass-shadow);
+  backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur); }
+.glass::before { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px;
+  background: var(--glass-rim);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none; }
+.glass.is-live { background: var(--glass-fill-live); box-shadow: var(--glass-shadow), var(--glass-glow); }
+```
+Nav: a 48px square mark + a 48px pill (padding 5px 7px, radius 13px) + a 48px menu, all glass (seorak `navMark`, `navPill`).
+
+## 6. Shape and space
+- Radii: buttons and cards 14px, small controls 10px, chips pill (999px).
+- Spacing: 4, 8, 12, 18, 28, 34 (seorak); page padding 56px desktop, 20px mobile.
+- Hairlines over shadows for tables; glass only for floating things.
+
+## 7. Motion
+- Default ease `cubic-bezier(.25,.1,.25,1)` (seorak); entrances `cubic-bezier(.22,1,.36,1)` (1321, siterra, isogon).
+- Durations 140 / 220 / 320 ms; camera moves 900-1800 ms.
+- Enter: fade up 4-6px; press scales to .97 (many-minions, mercature, albedian).
+- Words follow the frame by 120 ms with 20 ms per line (albedian) for board text.
+- Respect prefers-reduced-motion.
+
+## 8. 3D and the particle body
+- Body in three.js from human-atlas meshes, drawn as points (frontend_references/03, 11, 12): sample mesh vertices into a `BufferGeometry` of points, small dark dots on the light field, depth fade.
+- Marked structures switch from points to a solid glowing mesh in the mark colour; the rest stays as faint particles. That contrast is the wow moment.
+- seorak checks WebGL support and hides the canvas on screens under 820px; we do the same with a static SVG fallback.
+
+## 9. Layout per mode (D-009)
+- Live doctor mode: equipped room layout (frontend_references/01). Left: F13 diagram + marking tools. Right: particle body. Bottom bar: glass pills (Send to patient, style, stop).
+- Agent progress: exulanica / verifier pattern (frontend_references/06, 07): step list with mono timings, checker rows with pass/withheld tags.
+- Home exploration: seorak hero (frontend_references/12): big Figtree headline in plain words, particle body centre, question chips on the right ("Why did this happen?", "Simpler please") as glass buttons, the selected one live.
+- Age styles: equipped board (frontend_references/02): same content as Sketch, Cartoon, Words.
+
+## 10. Copy
+Sentence case, calm, second person, short. Mono uppercase only for small labels. No medical jargon without its plain version beside it.

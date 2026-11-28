@@ -109,6 +109,7 @@ How agents are kept safe in this repo.
 | [docs/README.md](docs/README.md) | The owner index: which doc owns which fact |
 | [PRODUCT.md](docs/PRODUCT.md) | Goal, users and what the product is not |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | The map every agent builds from |
+| [DESIGN.md](docs/DESIGN.md) | The look every screen follows |
 | [OVERVIEW.md](docs/OVERVIEW.md) | The whole idea on one page and what it does not claim |
 | [PLANS.md](docs/PLANS.md) | Work that spans sessions and its log |
 <!-- harness:end -->
