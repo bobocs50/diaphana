@@ -104,9 +104,12 @@ export function lowerMatrix(p: Pose, cal: Calibration = CALIBRATION, out = new M
     .multiply(new Matrix4().makeTranslation(-x, -y, -z));
 }
 
-/** How much a point of a structure that spans the joint follows the lower leg: 0 above the band, 1 below it. */
-export function spanWeight(y: number, cal: Calibration = CALIBRATION): number {
-  const { line, band } = cal.joint;
+/**
+ * How much a point of a structure that spans the joint follows the lower leg: 0 above the band, 1 below it.
+ * The band is centred on the joint line; it is the calibrated one unless another height is given.
+ */
+export function spanWeight(y: number, cal: Calibration = CALIBRATION, band = cal.joint.band): number {
+  const { line } = cal.joint;
   const t = Math.min(1, Math.max(0, (line + band / 2 - y) / band));
   return t * t * (3 - 2 * t);
 }

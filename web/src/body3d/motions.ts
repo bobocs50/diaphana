@@ -1,5 +1,6 @@
 // Fixed movements of the open knee, for explaining (D-028). The pack is rigid meshes with no joints, so a
-// movement moves the lower leg as one group against the thigh. They are illustrations: the amounts below
+// movement moves the lower leg as one group against the thigh, and what crosses the joint is bent between
+// the two (kneeDrag/softTissue.ts). They are illustrations: the amounts below
 // show what happens, they are not measurements of anyone's knee. The screen carries no label saying so
 // (D-031); the docs do (docs/FRONTEND.md 3.2b).
 
@@ -17,7 +18,7 @@ export interface MotionFrame {
   press: number;
   /** 0-1: how strongly the menisci light up. */
   glow: number;
-  /** 0-1: how far what runs across the joint steps back, because a rigid mesh cannot bend with it. */
+  /** 0-1: how far what runs across the joint steps back, so the joint is what is seen (acrossShare). */
   hush: number;
 }
 
@@ -40,7 +41,7 @@ export function motionSeconds(name: MotionName): number {
 
 /**
  * Only bones, cartilage and menisci move as solid things. Everything else runs across the joint: ligaments,
- * tendons, muscles, vessels and nerves, and the kneecap with its cartilage, which glides in a way this does not show.
+ * tendons, muscles, vessels and nerves, and the kneecap with its cartilage, which rides between the two.
  */
 export function jointSide(id: string, group: string): JointSide {
   if (group === "meniscus") return "lower";
@@ -49,6 +50,21 @@ export function jointSide(id: string, group: string): JointSide {
   if (/femur|femoral/.test(id)) return "upper";
   if (/tibia|fibula/.test(id)) return "lower";
   return "across";
+}
+
+/** The share of its level the leg round the joint keeps at the height of a movement that steps back: see-through, still there. */
+export const HUSH_KEEPS = 0.4;
+
+/**
+ * How much of its level a structure that runs across the joint keeps while a movement steps back by `hush`.
+ * What bends with the movement stays in the picture: the joint's own parts (bone, cartilage, the cruciate
+ * ligaments) whole, so the joint is what is looked at, and the leg round them see-through. What does not
+ * bend with it steps back altogether, as it would stand still while the bones turn inside it.
+ */
+export function acrossShare(id: string, group: string, hush: number, bends: boolean): number {
+  if (!bends) return 1 - hush;
+  if (group === "bone" || group === "cartilage" || /cruciate/.test(id)) return 1;
+  return 1 - hush * (1 - HUSH_KEEPS);
 }
 
 const smooth = (a: number, b: number, x: number) => {
