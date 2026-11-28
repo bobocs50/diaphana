@@ -72,6 +72,7 @@ Run it: `node server/server.mjs`, then open http://localhost:8787. No install ne
 | Frontend | Transcript to F13 request | `/api/live/prompt` (+ `source`, `segments`, `svg`, `parts`), `/api/live/answer`, `/api/live/translate`, `/api/live/summary` as in CONTRACTS.md; doctor and patient language picked at the start | In progress (Vitor's agents, branch `live-prompt`) |
 | Amina (phone code) | F13 to 3D (`prototype/`) | On the code screen, show `r.body.error.message` when `/api/verify/check` answers 410 (`expired`). Today every non-429 failure says "That code is not right", so a patient with an expired code keeps retyping it instead of asking for a new one | Open |
 | Transcript to F13 request (Vitor) | F13 to 3D (`web/src/body3d/focus.js`) | The focus view takes a region and findings, not only knee text: `postMessage({ type: "body-focus", region, findings: [{ id, kind }] })` as `POST /api/mri` returns them (CONTRACTS.md "MRI intake"), and gains a `lumbar-spine` region that flies to L1 to S1 in `body.glb` and lights the named vertebrae and discs (D-022) | Open |
+| Amina (ClickHouse) | Frontend | A doctor's view of what the patient explored: `GET /api/events?visitId=` returns `[{ type, detail, at }]` in time order (CONTRACTS.md "What the patient explored"). The store is live on main and `Explore.tsx` on `philipp_ui` already sends every tap; nothing reaches ClickHouse in the demo until that code is on the branch the demo runs from | Open |
 
 ## 6. Nobody owns these yet
 
