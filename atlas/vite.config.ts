@@ -8,8 +8,8 @@ export default defineConfig(({command})=>({
  root:path('./web'),
  publicDir:path('./public'),
  plugins:[react()],
- resolve:{dedupe:['react','react-dom','three'],alias:{'@':path('./')}},
+ resolve:{alias:{'@':path('./')}},
  css:{postcss:{plugins:[tailwindcss()]}},
  server:{watch:{usePolling:true}},
- build:{rollupOptions:{input:{atlas:path('./web/index.html'),acl:path('./web/acl.html')}},outDir:path('./dist'),emptyOutDir:true},
+ build:{outDir:path('./dist'),emptyOutDir:true},
 }));
