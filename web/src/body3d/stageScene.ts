@@ -194,6 +194,8 @@ export class StageScene {
   private detailed = false;
   /** Geometry of the light body, to let go of once the full one stands. */
   private outgoing: BufferGeometry[] = [];
+  /** The region is being pointed at from outside the scene (a row about it is under the pointer). */
+  private nudged = false;
   /** How far the region is pulled apart, 0 to 1: where the slider stands, and where the scene has got to. */
   private apartGoal = 0;
   private apart = 0;
@@ -437,6 +439,11 @@ export class StageScene {
       incoming.warm.push(mesh);
     }
     this.incoming = incoming;
+  }
+
+  /** Draws the eye to the region's detailed pack: a soft glow that breathes, or holds still for reduced motion. */
+  setNudge(on: boolean): void {
+    this.nudged = on;
   }
 
   /**
@@ -1034,13 +1041,14 @@ export class StageScene {
         // Round a damaged structure the rest of the region steps back in colour too, so the red is the one colour
         // there; pulled apart, each piece is looked at for itself and has its own colour again.
         const rest = pack === "knee" && damaged ? TINT.copy(p.baseColor).lerp(MUTED, 0.6 * (1 - this.apart)) : p.baseColor;
-        p.glow = approach(p.glow ?? 0, mark || hovered ? 1 : 0, step);
+        const nudged = pack === "knee" && this.nudged && !mark && !hovered;
+        p.glow = approach(p.glow ?? 0, mark || hovered || nudged ? 1 : 0, step);
         if (mark === "damaged") this.paintDamaged(p.material, ease, p.glow, pulse);
         else {
           this.lit(p.material);
           p.material.color.lerp(mark ? this.colors[mark] : rest, ease);
-          p.material.emissive.lerp(mark ? this.colors[mark] : hovered ? this.colors.hover : BLACK, ease);
-          p.material.emissiveIntensity = p.glow * (mark ? 0.25 + 0.5 * pulse : 0.35);
+          p.material.emissive.lerp(mark ? this.colors[mark] : hovered || nudged ? this.colors.hover : BLACK, ease);
+          p.material.emissiveIntensity = p.glow * (mark ? 0.25 + 0.5 * pulse : nudged ? (this.reduced ? 0.3 : 0.12 + 0.4 * pulse) : 0.35);
         }
         if (p.old) {
           p.old.material.color.copy(p.material.color);

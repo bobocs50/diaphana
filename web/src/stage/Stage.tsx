@@ -48,6 +48,7 @@ export function Stage() {
   const [hover, setHover] = useState<Part | null>(null);
   const [look, setLook] = useState<Picked | null>(null);
   const [apart, setApart] = useState(0);
+  const [nudge, setNudge] = useState(false);
   const [asking, setAsking] = useState(false);
   // Where the report's board is: the structures its slide is about, or its last step, Explore.
   const [board, setBoard] = useState<{ parts: string[]; explore: boolean }>({ parts: [], explore: false });
@@ -322,6 +323,7 @@ export function Stage() {
         atHome={phase === "menu"}
         shift={phase === "report" ? -0.1 : 0}
         apart={phase === "live" && zoomed ? apart : 0}
+        nudge={phase === "profile" && nudge}
         anchors={anchors}
         onPick={(p) => {
           setPicked(p);
@@ -344,6 +346,7 @@ export function Stage() {
             key="profile"
             patient={patient}
             mri={mri}
+            onProblem={setNudge}
             onPrev={() => step("prev")}
             onNext={() => step("next")}
           />
