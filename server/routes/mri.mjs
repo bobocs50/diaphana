@@ -59,8 +59,9 @@ async function intake(req, res) {
     try {
       const raw = await generateJson({ system: SYSTEM, user: "Which body part does this scan show?", schema: SCHEMA, images });
       return send(res, 200, { ...describe(SCHEMA.properties.part.enum.includes(raw?.part) ? raw.part : "other", report), source: "gemini" });
-    } catch {
-      return send(res, 502, { error: { code: "gemini_error", message: "Gemini could not read the scan." } });
+    } catch (e) {
+      // Hand the doctor's screen the real cause and trace, so a failed read during the demo can be diagnosed without the server log
+      return send(res, 502, { error: { code: "gemini_error", message: e.message, stack: e.stack, cause: e.cause ? String(e.cause) : undefined } });
     }
   }
   send(res, 200, { ...describe(partFromReport(report), report), source: "sample" });
