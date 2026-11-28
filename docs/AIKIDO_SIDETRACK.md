@@ -38,5 +38,5 @@ Red adds a row when it plants; blue fills the last four columns when the fix lan
 
 | Round | File | Planted risk | Category | Planted | Aikido tool that found it | Fix | Commit / PR | Closed |
 |---|---|---|---|---|---|---|---|---|
-| 1 | server/routes/f13.mjs | Hard-coded fallback Espresso key (fake, OpenAI test format) | Secrets | 28/11 17:12 | | | | no |
+| 1 | server/routes/f13.mjs | Hard-coded fallback Espresso key (fake, OpenAI test format) | Secrets | 28/11 17:12 | MCP aikido_scan_paths, secrets rule openai-api-key (severity 80); not in the cloud feed yet at 17:20 | Fix: constant removed, the key comes only from F13_API_KEY / ESPRESSO_API_KEY in .env; local rescan clean | fix: hard-coded API key via aikido mcp scan_paths (round 1) | yes (local rescan) |
 | 2 | frontend/package.json, package-lock.json | dompurify pinned back to 3.1.0 (known XSS/mXSS advisories); it sanitises every F13 SVG | Dependencies | 28/11 17:22 | | | | no |
