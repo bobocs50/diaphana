@@ -24,18 +24,40 @@ Judges reward a wow effect in a space nobody has thought of yet; creativity is 7
 | Patient (kid, teen, adult, senior) | Understand their own body problem without jargon | Their doctor's diagram, a 3D view, answers at their level |
 | Family / carer | Help the patient | The same link, same level slider |
 
-## 4. What it is
+## 4. The two modes (D-009)
+
+### 4.1 Live mode: the doctor's dashboard, during the visit
+The doctor talks the patient through it on one screen (look: frontend_references/01, 03).
+- Left: the F13 diagram of this diagnosis. The doctor draws a circle around the problem, taps parts red or yellow, pins a word.
+- Centre/right: the 3D body (human-atlas). Every mark lights up the same structure in 3D, the rest fades, the camera turns to it. The doctor rotates it to show "this is how it looks in your knee".
+- Side panel: plain-language facts, what happens next, trusted sources (Tavily), the age style picker.
+- End: "Send to patient" makes the link or QR code.
+
+### 4.2 Exploration mode: the patient at home
+The patient opens the link and finds the same diagram, 3D view and notes, now at their own pace.
+- Age slider restyles the same board (look: frontend_references/02).
+- "Why?", "Simpler please", tap a part: a new checked board each time; board map to go back.
+- Every tap and question goes back to the doctor's dashboard.
+
+## 5. How human-atlas is used
+human-atlas is the 3D body for both modes. We do not build anatomy ourselves.
+1. F13 part id (`acl`) → anatomy name ("Anterior cruciate ligament") → atlas mesh ids (ARCHITECTURE.md 2.4).
+2. Marked meshes glow red/yellow, everything else fades to a ghost, camera frames them.
+3. Zoom out = show more systems around it (knee → leg → muscles).
+4. Optional look: render the body as particles like frontend_references/03 and 11.
+
+## 6. What it is (summary)
 - A diagram of exactly this diagnosis, drawn by F13 as live SVG with one named part per structure (R1).
 - Marking in 2D (tap red/yellow, circle, pin) that lights up the same structures in 3D (human-atlas).
 - An age slider that restyles the same content from picture book to senior.
 - Exploration boards ("Why?", "Simpler please", tap a part) built by a planner, builder and checker agent.
 - A board map and a doctor dashboard.
 
-## 5. What it is not
+## 7. What it is not
 Standing non-claims are owned by OVERVIEW.md 4. In short: not medical advice, does not diagnose, one reference anatomy.
 
-## 6. Why F13 and not an image model
+## 8. Why F13 and not an image model
 Every part is a named SVG group, so it can be tapped, coloured, pinned, mapped to 3D and restyled while keeping the same ids. A flat image cannot do any of this (notes/F13.md).
 
-## 7. Success for the demo
+## 9. Success for the demo
 The 2-minute demo script in F13_TRACK.md runs end to end on the knee case (Q-004), live against F13.

@@ -37,3 +37,7 @@ Source: user, 2026-11-28 · Decided: 2026-11-28
 Rationale: "winning when you have wow effect in a place where there is no idea, that's why creative. that's why education is saturated and we are going into medical" (user, relaying what the F13 team said, 2026-11-28)
 Rejected: education / edtech: saturated, F13's own examples already cover it (notes/F13.md, animal-cell example)
 Source: user, 2026-11-28 · Decided: 2026-11-28
+
+## D-009 — Two modes: a live doctor dashboard during the visit, then exploration mode at home
+Rationale: "doctor explaining live to the dashboard, where he can draw around the problems in the svg, then it generates 3d where he can show an example how it looks like, and other side information in the dashboard. and then exploration mode when you take it home" (user, 2026-11-28)
+Source: user, 2026-11-28 · Decided: 2026-11-28 · Look: frontend_references/ (equipped room and board)
