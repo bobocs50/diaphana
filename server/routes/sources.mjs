@@ -86,21 +86,33 @@ function lookup(key) {
 
 const sample = (key) => DEMO[key]?.map((s) => ({ ...s, sample: true }));
 
+const HTML_ENTITIES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+const escapeHtml = (text) => text.replace(/[&<>"']/g, (character) => HTML_ENTITIES[character]);
+
+// The patient sheet links here, so a browser gets a readable list instead of raw JSON
+function page(res, status, key, body) {
+  const items = Array.isArray(body)
+    ? body.map((s) => `<li><a href="${escapeHtml(s.url)}">${escapeHtml(s.title)}</a></li>`).join("")
+    : `<li>${escapeHtml(body.error.message)}</li>`;
+  send(res, status, `<!doctype html><meta charset="utf-8"><title>Sources</title><h1>Sources for ${escapeHtml(key)}</h1><ul>${items}</ul>`, "text/html; charset=utf-8");
+}
+
 async function sources(req, res) {
   const key = normal(new URL(req.url, "http://localhost").searchParams.get("diagnosis") || "");
-  if (!key || key.length > 200) return send(res, 400, { error: { code: "bad_diagnosis", message: "Pass ?diagnosis= with up to 200 characters." } });
-  if (cache.has(key)) return send(res, 200, cache.get(key));
+  const out = (status, body) => (req.headers.accept || "").includes("text/html") ? page(res, status, key, body) : send(res, status, body);
+  if (!key || key.length > 200) return out(400, { error: { code: "bad_diagnosis", message: "Pass ?diagnosis= with up to 200 characters." } });
+  if (cache.has(key)) return out(200, cache.get(key));
   if (!hasKey()) {
-    return sample(key) ? send(res, 200, sample(key)) : send(res, 503, { error: { code: "no_key", message: "TAVILY_API_KEY is not set on the server." } });
+    return sample(key) ? out(200, sample(key)) : out(503, { error: { code: "no_key", message: "TAVILY_API_KEY is not set on the server." } });
   }
   if (!inflight.has(key) && overBudget(req.socket?.remoteAddress || "unknown")) {
-    return sample(key) ? send(res, 200, sample(key)) : send(res, 429, { error: { code: "too_many_searches", message: "Too many new source searches; try again in a few minutes." } });
+    return sample(key) ? out(200, sample(key)) : out(429, { error: { code: "too_many_searches", message: "Too many new source searches; try again in a few minutes." } });
   }
   try {
-    return send(res, 200, await lookup(key));
+    return out(200, await lookup(key));
   } catch (e) {
     console.error(`Tavily: ${e.message}`);
-    return sample(key) ? send(res, 200, sample(key)) : send(res, 502, { error: { code: "tavily_error", message: "Tavily could not find sources right now." } });
+    return sample(key) ? out(200, sample(key)) : out(502, { error: { code: "tavily_error", message: "Tavily could not find sources right now." } });
   }
 }
 

@@ -120,14 +120,27 @@ export function mountAssistant(el, opts = {}) {
     playing = null;
   }
 
+  // The question is the patient's own speech and the answer is model text, so both go in as text nodes, never as HTML
   function show(a) {
-    const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
-    const links = (a.sources || []).map((s) => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)}</a>${s.sample ? " (sample)" : ""}</li>`).join("");
-    out.innerHTML = `<p class="asst-q">"${esc(a.question)}"</p>
-      ${a.head ? `<p class="asst-head">${esc(a.head)}</p>` : ""}${a.body ? `<p class="asst-body">${esc(a.body)}</p>` : ""}
-      ${a.askDoctor ? `<p class="asst-doc">Ask your doctor at the next visit.</p>` : ""}
-      ${links ? `<ol class="asst-src">${links}</ol>` : ""}
-      <div class="asst-note">Based on your visit. Not medical advice.</div>`;
+    const node = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+    const parts = [node("p", "asst-q", `"${a.question ?? ""}"`)];
+    if (a.head) parts.push(node("p", "asst-head", a.head));
+    if (a.body) parts.push(node("p", "asst-body", a.body));
+    if (a.askDoctor) parts.push(node("p", "asst-doc", "Ask your doctor at the next visit."));
+    // a javascript: link would survive as text, so only https pages become links
+    const sources = (a.sources || []).filter((s) => /^https:\/\//i.test(String(s.url)));
+    if (sources.length) {
+      const ol = node("ol", "asst-src");
+      for (const s of sources) {
+        const li = node("li"), link = node("a", null, s.title);
+        link.href = s.url; link.target = "_blank"; link.rel = "noopener noreferrer";
+        li.append(link, s.sample ? " (sample)" : "");
+        ol.append(li);
+      }
+      parts.push(ol);
+    }
+    parts.push(node("div", "asst-note", "Based on your visit. Not medical advice."));
+    out.replaceChildren(...parts);
     out.hidden = false;
   }
 

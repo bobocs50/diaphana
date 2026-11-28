@@ -132,6 +132,39 @@ The phone number and the patient's name are not stored in ClickHouse.
 - `source` is `gemini`, or `sample` when no Gemini key is set: then the region is read from the report's own words.
 - Volume files (DICOM, `.mha`) are not read by this route. The sample scans are cut into slices beforehand by `tools/mri_slices.py`.
 
+## AI pre-read of a scan (D-027)
+
+`GET /api/mri/samples` lists the demo scans on this machine: `{ "samples": [{ "id": "spider-4", "region": "lumbar-spine", "title": "", "ready": true }] }`. `ready` is false until that reader's `mri/<reader>/setup.sh` has run.
+
+`POST /api/mri/read` with `{ "sample": "spider-4" }` runs the reader for that region on the whole volume.
+
+```json
+{
+  "sample": "spider-4",
+  "region": "lumbar-spine",
+  "pack": "body",
+  "preRead": [
+    { "id": "intervertebral_disk_of_third_lumbar_vertebra", "label": "L3-L4 disc", "kind": "suggested", "rank": 1, "score": 0.83,
+      "note": "look here first: disc reaches 3.9 mm behind the vertebral line", "flagged": true, "measurements": { "protrusion_mm": 3.9 } }
+  ],
+  "context": ["first_lumbar_vertebra", "…"],
+  "reader": "spine-geometry-v1",
+  "maskSource": "expert",
+  "seconds": 4.2,
+  "caveats": [""],
+  "notice": "AI pre-read for the doctor to confirm. Not a diagnosis and not medical advice.",
+  "source": "model"
+}
+```
+
+- `context` is the same list the MRI intake returns for that region.
+- `preRead` is separate from the report's `findings` of the MRI intake and is drawn in its own colour. `kind` is always `suggested`. Ids follow the manifest rule of the MRI intake.
+- Lumbar spine: up to three disc levels, ranked. The reader ranks where to look first; it cannot say that nothing is wrong, so there is always a first level and never a clean result. `flagged` says the score also passed the reader's own threshold.
+- Knee: the anterior cruciate ligament only, and only when the reader's score is in its `possible` or `likely` band; otherwise the list is empty. The model's other scores are not returned.
+- `score` is a ranking, not a probability. `maskSource` is `expert` (the dataset's own outline) or `totalspineseg` (outlined by the segmenter).
+- Errors: 404 `no_sample`, 503 `not_installed`, 504 `timeout`, 502 `reader_error`. The first read of a knee takes about ten seconds; answers are cached per sample.
+- A scan the patient uploads is not read yet: the readers take whole volumes, and `POST /api/mri` takes slices.
+
 ## Transcript to the structures to point at (LLM, D-022)
 
 `POST /api/live/prompt`. While the doctor speaks, the transcript so far goes in and the structures the 3D model should point at come out.
@@ -230,10 +263,12 @@ One finished sentence at a time, so the transcript can stream. Medical terms kee
   "body": "",
   "partId": "anterior_cruciate_ligament",
   "askDoctor": false,
-  "sources": [{ "title": "", "url": "" }]
+  "sources": [{ "title": "", "url": "" }],
+  "board": { "headline": "", "steps": [{ "text": "", "partIds": ["anterior_cruciate_ligament"] }] }
 }
 ```
 
+- `board` is optional: the same answer as an explainer the take-home page can draw step by step, the way a surgeon sketches it at the desk. 2 to 4 steps in the order what the part is, what happened, what it means, what is next, as far as the visit covers them; each `text` is one plain sentence, `partIds` are manifest ids of the visit's pack and may be empty. It is left out when `askDoctor` is true or the model gave fewer than two usable steps; the page then splits `head` and `body` itself. It holds nothing the visit does not, like the rest of the answer.
 - The answer is grounded in this visit only: its transcript and marks. It never contradicts the doctor and is labelled as not medical advice.
 - `partId` tells the frontend where to fly the camera; it is a manifest id of the visit's pack (the `pack` that `/api/live/prompt` returned), or `null`.
 - `askDoctor: true` when the visit cannot settle it; the frontend then shows "Ask your doctor at the next visit" and logs it as still unclear.
@@ -385,3 +420,11 @@ def measure_side_view(front_svg: str, side_svg: str, anterior: str) -> dict | No
 `GET /api/record?visitId=` returns the record, but only after `POST /api/verify/check` passed for that visit: before that, 403 `locked`. 404 `no_record` until the doctor saved one. `visitId=sample` opens a demo knee visit without a code.
 
 The page: `/patient/?visit=<visitId>` (`web/src/patient/`). Names of structures in the summary are links; a click lights the structure up on the 3D body (the atlas viewer, embedded with `?embed=1&parent=<origin>`, driven by `postMessage({ type: "body-focus", region, marks, focus })`) and on the F13 drawing.
+
+## Atlas embed
+
+Load `/atlas/?embed=1` in an iframe. When running the atlas dev server on a different localhost port, pass the URL-encoded parent origin as `parent`. Send messages to the iframe’s exact origin.
+
+- `{ type: "body-focus", region, marks: [{ id, kind }], focus? }` shows the region. `kind` accepts `damaged`, `noted`, and `suggested`. Suggested marks appear faintly.
+- `{ type: "body-tap", region, id }` comes from the iframe when someone taps a mesh. `region` is `null` for the whole body. Check the event’s origin and iframe window before using it.
+- `{ type: "body-label", id, text }` pins one plain-text sentence to a visible part. Send it after `body-focus` when showing a region. An empty `text` clears the pin.
