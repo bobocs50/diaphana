@@ -13,6 +13,8 @@ export interface TakeHome<Turn = unknown> {
   visit: Visit;
   route: RouteFindings | null;
   choice: Choice | null;
+  /** Every option named in the visit, in the order discussed, `choice` being the last; absent in older saves (spine/useSpineVisit.ts). */
+  choices?: Choice[];
   turns: Turn[];
   mriRead: MriRead | null;
   trigger: Trigger | null;

@@ -109,6 +109,14 @@ export function spineChoicesFrom(json: unknown): readonly Choice[] {
 }
 
 /**
+ * The named options a saved take-home brings back (stage/takeHome.ts): its `choices`, or for a save made
+ * before they were kept, its one `choice`, so an older visit still opens on the option it had.
+ */
+export function restoredChoices(saved: unknown, last: unknown = null): readonly Choice[] {
+  return spineChoicesFrom(Array.isArray(saved) ? saved : last ? [last] : []);
+}
+
+/**
  * One option discussed in the visit, as POST /api/record takes it in `discussedTreatments`
  * (docs/CONTRACTS.md "Take-home record"): the variant only when one was named.
  */

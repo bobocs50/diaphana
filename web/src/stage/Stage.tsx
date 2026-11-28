@@ -895,7 +895,7 @@ export function Stage() {
   const setAddress = (id: string | null) => window.history.replaceState(window.history.state, "", addressWith(window.location.href, id));
   // What the take-home is drawn from, kept on the server under the visit and its code when the doctor finishes.
   const finish = () => {
-    const takeHome: TakeHome<Turn> = { visit, route, choice: choiceRef.current, turns, mriRead: mriAnswer, trigger: triggerRef.current };
+    const takeHome: TakeHome<Turn> = { visit, route, choice: choiceRef.current, choices: [...spine.choices], turns, mriRead: mriAnswer, trigger: triggerRef.current };
     void saveTakeHome(visitId, SAMPLE_VISIT_CODE, takeHome);
     step("next");
   };
@@ -912,6 +912,7 @@ export function Stage() {
     setVisit(t.visit);
     setRoute(t.route);
     pick(t.choice);
+    spine.restore(t.choices, t.choice);
     setTurns(t.turns);
     setMriRead(t.mriRead);
     triggerRef.current = t.trigger;
