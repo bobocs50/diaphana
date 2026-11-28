@@ -16,7 +16,7 @@ import { ReportPhase } from "./ReportPhase";
 import { SAMPLE_PATIENT, SAMPLE_SCRIPT } from "./sample";
 import { EMPTY_SKETCH, linkMarks, sketchReduce, withSketch, type Sketch, type SketchAction } from "./sketch";
 import { VisitMenu } from "./VisitMenu";
-import { EMPTY_VISIT, findingsOf, sampleAnswer, samplePlan, transcriptOf, type Visit } from "./visit";
+import { EMPTY_VISIT, findingsOf, mergeFindings, sampleAnswer, samplePlan, transcriptOf, type Visit } from "./visit";
 import home from "./Home.module.css";
 import styles from "./Stage.module.css";
 // The F13 knee drawing the team drew on 28 Nov, read from samples/ so there is one copy (vite.config.ts allows '..').
@@ -50,7 +50,6 @@ export function Stage() {
   const [returned, setReturned] = useState(false);
   const [mri, setMri] = useState<MriCase | null>(null);
   const [mriRead, setMriRead] = useState<MriRead | null>(null);
-  const [mriReading, setMriReading] = useState(false);
   // The doctor's marks on the knee drawing, every state kept so Undo can step back.
   const [sketches, setSketches] = useState<Sketch[]>([]);
   const sketch = sketches[sketches.length - 1] ?? EMPTY_SKETCH;
@@ -123,25 +122,18 @@ export function Stage() {
     });
     return () => ctrl.abort();
   }, []);
-  const mriCtrl = useRef<AbortController | null>(null);
-  const readScan = () => {
-    if (!mri || mriReading) return;
-    mriCtrl.current?.abort();
+  // The scan is read in the background as soon as it is there: no button. By the time the visit starts the
+  // 3D already knows what the report names.
+  useEffect(() => {
+    if (!mri) return;
     const ctrl = new AbortController();
-    mriCtrl.current = ctrl;
-    setMriReading(true);
-    setHiddenGroups([]);
-    setLook(null);
     void readMri(mri, patient.side, ctrl.signal)
       .then((r) => {
         if (!ctrl.signal.aborted) setMriRead(r);
       })
-      .catch(() => undefined)
-      .finally(() => {
-        if (!ctrl.signal.aborted) setMriReading(false);
-      });
-  };
-  useEffect(() => () => mriCtrl.current?.abort(), []);
+      .catch(() => undefined);
+    return () => ctrl.abort();
+  }, [mri, patient.side]);
 
   // What the doctor has said so far is read by the plain rules at once; the transcript route, when it
   // answers (a few seconds later), has the last word on the marks and adds the plain-word facts.
@@ -164,15 +156,16 @@ export function Stage() {
       ctrl.abort();
     };
   }, [transcript, phase, visitId, patient.side, patient.region]);
-  const shownVisit = useMemo<Visit>(() => ({ ...visit, findings }), [visit, findings]);
+  const shownVisit = useMemo<Visit>(() => ({ ...visit, findings: mergeFindings(mriRead?.findings ?? [], findings) }), [visit, mriRead, findings]);
 
   // From the profile on, the case's region matters: the body turns into an x-ray around the knee. The live
   // visit also flies the camera in at once; what the doctor names is then marked inside the knee.
   const region = phase === "menu" ? null : regionFor(patient.side, patient.region);
-  const zoomed = !!region && regionOpen(phase, zoomedOut, !!mriRead);
-  // On the profile the 3D shows what the MRI report names; from the live visit on, what the doctor says.
+  const zoomed = !!region && regionOpen(phase, zoomedOut);
+  // The 3D starts from what the MRI report names; from the live visit on, what the doctor says is added to
+  // it and has the last word on a structure both name.
   const onProfile = phase === "profile";
-  const shownFindings = useMemo(() => (onProfile ? (mriRead?.findings ?? []) : findings), [onProfile, mriRead, findings]);
+  const shownFindings = useMemo(() => (phase === "menu" ? [] : onProfile ? (mriRead?.findings ?? []) : mergeFindings(mriRead?.findings ?? [], findings)), [phase, onProfile, mriRead, findings]);
   const marks = useMemo(() => Object.fromEntries(shownFindings.map((f) => [f.id, f.kind] as [string, MarkKind])), [shownFindings]);
   // On the home screen the case shows on the body before the visit starts: a ring on the knee it is about
   // (D-017). Of the bones the region names, the kneecap is the one that sits on the joint itself.
@@ -233,9 +226,6 @@ export function Stage() {
   };
   const close = () => {
     leave();
-    mriCtrl.current?.abort();
-    setMriRead(null);
-    setMriReading(false);
     setVisit(EMPTY_VISIT);
     setRoute(null);
     setSketches([]);
@@ -303,9 +293,6 @@ export function Stage() {
             key="profile"
             patient={patient}
             mri={mri}
-            mriRead={mriRead}
-            mriReading={mriReading}
-            onReadMri={readScan}
             onPrev={() => step("prev")}
             onNext={() => step("next")}
           />

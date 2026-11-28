@@ -29,6 +29,12 @@ export interface Visit {
 
 export const EMPTY_VISIT: Visit = { bubbles: [], findings: [], facts: [], asked: [] };
 
+/** Two lists of findings as one: a structure both name appears once, with the later list's word on it. */
+export function mergeFindings(first: readonly Finding[], later: readonly Finding[]): Finding[] {
+  const out = first.filter((f) => !later.some((l) => l.id === f.id));
+  return [...out, ...later];
+}
+
 /**
  * When each sentence of a sample visit is spoken after Play is pressed, and when the playback is over.
  * Every sentence is in it exactly once: a sample plays through one time and stops.

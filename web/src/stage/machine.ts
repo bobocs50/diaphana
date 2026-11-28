@@ -45,11 +45,11 @@ export function reduce(state: StageState, action: StageAction): StageState {
 /**
  * Whether the camera is in on the case's region. The live visit opens it at once: the case already says
  * which region the visit is about, so the zoom never waits for a word in the transcript. In the report the
- * patient chooses between the region and the whole body. On the profile, reading the patient's MRI opens it
- * on what the report names (D-017).
+ * patient chooses between the region and the whole body. The profile stays on the whole body: what the MRI
+ * names is shown on it from afar.
  */
-export function regionOpen(phase: Phase, zoomedOut: boolean, mriRead = false): boolean {
-  return phase === "live" || (phase === "report" && !zoomedOut) || (phase === "profile" && mriRead);
+export function regionOpen(phase: Phase, zoomedOut: boolean): boolean {
+  return phase === "live" || (phase === "report" && !zoomedOut);
 }
 
 /** "1 / 2" while the patient row is focused, "2 / 2" from the case row on. */

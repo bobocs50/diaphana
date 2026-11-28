@@ -1,8 +1,8 @@
-/* The patient's MRI on the Profile phase: one slice large on near-black, a strip of the others, the read under it */
-.card { display: flex; flex-direction: column; gap: var(--space-2); }
+/* The patient's MRI on the Profile phase: one slice large on near-black, a strip of the others */
+.card { display: flex; flex-direction: column; gap: var(--space-2); height: 100%; min-height: 0; }
 .card :is(p) { margin: 0; }
 .head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); font-size: var(--text-label); color: var(--ink-80); }
-.tag, .plane, .count, .status {
+.tag, .plane, .count {
   font-family: var(--font-mono);
   font-size: var(--text-mono);
   font-weight: var(--weight-medium);
@@ -14,7 +14,8 @@
 /* A scan is read on black: the slice sits in a dark well, never on the violet glass */
 .frame {
   position: relative;
-  aspect-ratio: 1 / 1;
+  /* The well takes the height the card has left, so the card can stand as tall as the column beside it */
+  flex: 1; min-height: 160px;
   overflow: hidden;
   border-radius: var(--radius-small);
   background: #07060f;
@@ -40,7 +41,7 @@
 .rail { position: absolute; left: 10px; right: 10px; bottom: 8px; height: 2px; border-radius: 1px; background: rgba(255, 255, 255, .16); }
 .rail i { display: block; height: 100%; border-radius: inherit; background: rgba(255, 255, 255, .78); transition: width var(--duration-fast) var(--ease-enter); }
 
-.strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 6px; }
+.strip { flex: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 6px; }
 .thumb {
   aspect-ratio: 1 / 1;
   padding: 0;
@@ -61,8 +62,3 @@
   .thumb:hover { opacity: .85; }
 }
 
-.read { display: flex; flex-direction: column; gap: 6px; padding-top: var(--space-2); border-top: 1px solid rgba(255, 255, 255, .12); }
-.finding { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-body); font-weight: var(--weight-medium); }
-.finding i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--mark-damaged); box-shadow: 0 0 0 3px rgba(226, 61, 45, .22); }
-.finding[data-kind="important"] i { background: var(--mark-important); box-shadow: 0 0 0 3px rgba(245, 184, 46, .22); }
-.status { color: var(--ink-80); }

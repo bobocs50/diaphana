@@ -6,7 +6,7 @@ import { parseRouteFindings } from "./api";
 import { parseMriCase, parseMriRead, sampleRead, shortCredit } from "./mri";
 import { INITIAL, menuCounter, reduce, regionOpen, type StageAction } from "./machine";
 import { SAMPLE_PATIENT, SAMPLE_SCRIPT } from "./sample";
-import { EMPTY_VISIT, clock, findingsOf, reportText, sampleAnswer, samplePlan, transcriptOf, type Visit } from "./visit";
+import { EMPTY_VISIT, clock, findingsOf, mergeFindings, reportText, sampleAnswer, samplePlan, transcriptOf, type Visit } from "./visit";
 
 const said: Visit = { ...EMPTY_VISIT, bubbles: SAMPLE_SCRIPT.map((l, id) => ({ id, ...l })) };
 const transcript = transcriptOf(said.bubbles);
@@ -117,10 +117,12 @@ describe("the stage", () => {
     expect(regionOpen("menu", false)).toBe(false);
   });
 
-  it("opens the knee on the profile only once the patient's MRI has been read", () => {
-    expect(regionOpen("profile", false, true)).toBe(true);
-    expect(regionOpen("profile", false, false)).toBe(false);
-    expect(regionOpen("menu", false, true)).toBe(false);
+  it("starts the visit from what the MRI names and lets the doctor's words have the last say", () => {
+    const mri = [{ id: "anterior_cruciate_ligament", label: "Anterior cruciate ligament", kind: "damaged" as const, note: "" }, { id: "patella", label: "Patella", kind: "important" as const, note: "" }];
+    const said = [{ id: "anterior_cruciate_ligament", label: "Anterior cruciate ligament", kind: "damaged" as const, note: "partly torn" }];
+    expect(mergeFindings(mri, said)).toEqual([mri[1], said[0]]);
+    expect(mergeFindings(mri, [])).toEqual(mri);
+    expect(mergeFindings([], said)).toEqual(said);
   });
 
   it("lets the patient zoom out to the whole body and back in the report", () => {

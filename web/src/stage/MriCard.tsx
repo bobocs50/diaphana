@@ -1,19 +1,14 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { DataCard } from "../kit";
-import type { MriCase, MriRead } from "./mri";
+import type { MriCase } from "./mri";
 import styles from "./Mri.module.css";
 
-export type MriCardProps = {
-  mri: MriCase;
-  read: MriRead | null;
-  reading: boolean;
-};
+export type MriCardProps = { mri: MriCase };
 
 // The patient's scan on the Profile phase: one slice large, the others as a strip under it. Dragging or
-// hovering across the large slice scrubs through them; the arrow keys do the same. Once the scan is read,
-// what the report names stands under it, in the same red as in 3D. The card shows the pictures only: the
-// report's words go to the reading route, and the scan's credit is in the README (R5).
-export function MriCard({ mri, read, reading }: MriCardProps) {
+// hovering across the large slice scrubs through them; the arrow keys do the same. The card shows the
+// pictures only: what the report names is shown on the body in 3D, and the scan's credit is in the README (R5).
+export function MriCard({ mri }: MriCardProps) {
   const [at, setAt] = useState(0);
   const frame = useRef<HTMLDivElement>(null);
   const count = mri.slices.length;
@@ -71,19 +66,6 @@ export function MriCard({ mri, read, reading }: MriCardProps) {
           </button>
         ))}
       </div>
-      {reading && <p className={styles.status}>Reading the scan…</p>}
-      {read && (
-        <div className={styles.read} aria-live="polite">
-          {read.findings.length === 0 && <p className={styles.status}>The report names no knee structure.</p>}
-          {read.findings.map((f) => (
-            <p key={f.id} className={styles.finding} data-kind={f.kind}>
-              <i aria-hidden="true" />
-              {f.label}
-            </p>
-          ))}
-          <p className={styles.tag}>{read.source === "gemini" ? "Placed by Gemini · findings from the report" : "Sample · read from the report's words"}</p>
-        </div>
-      )}
     </DataCard>
   );
 }
