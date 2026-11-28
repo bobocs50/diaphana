@@ -37,7 +37,7 @@ export function VoiceBand(p: VoiceBandProps) {
     <div className={styles.band}>
       <div className={styles.captions} role="log" aria-live="polite" aria-label="Transcript">
         <AnimatePresence initial={false} mode="popLayout">
-          {lines.length === 0 && (
+          {lines.length === 0 && p.hint && (
             <motion.p key="hint" className={styles.hint} exit={{ opacity: 0 }} transition={{ duration: still ? 0 : 0.3 }}>{p.hint}</motion.p>
           )}
           {lines.map(({ bubble, age }) => (

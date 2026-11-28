@@ -105,7 +105,6 @@ export function ReportPhase(p: ReportPhaseProps) {
           exit={{ opacity: 0, transition: { duration: DURATION.fast, ease: EASE_ENTER } }}
         >
           <AskPalette draft={p.draft} busy={p.busy} offers={p.offers} onDraft={p.onDraft} onAsk={p.onAsk} />
-          <p className={home.note}>Not medical advice · Tap a part of the knee to ask about it</p>
         </motion.div>
       )}
     </div>

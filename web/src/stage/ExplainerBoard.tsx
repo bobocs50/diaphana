@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Re
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { partOf } from "../body3d/atlas";
 import { sanitizeSvg } from "../live/svg";
-import { BOARD, DRAW_SECONDS, partsOnDrawing, stepParts, type BoardSource, type Explainer } from "./board";
+import { BOARD, DRAW_SECONDS, partsOnDrawing, stepParts, type Explainer } from "./board";
 import { roughArrow, roughLine, roughLoop, roughRect } from "./rough";
 import styles from "./Explainer.module.css";
 
@@ -33,13 +33,6 @@ export type ExplainerBoardProps = {
   onStep: (step: number) => void;
 };
 
-const FROM: Record<BoardSource, string> = {
-  answer: "From your visit · AI answer",
-  sample: "Your doctor's own words",
-  summary: "From your visit · AI summary",
-  doctor: "Your doctor's own words",
-  demo: "From your visit",
-};
 /** The pen starts a moment after a new explanation is on the deck, once the eye is there. */
 const START = 0.25;
 
@@ -178,12 +171,11 @@ export function ExplainerBoard({ explainer, step, waitingFor, deck, drawing, mir
                   </Frame>
                 </li>
               ))}
-              {explainer.askDoctor && <li className={styles.doctor}><Written text="Ask your doctor at your next visit." at={from + 0.9} lasts={0.5} /><span>Saved under “For my doctor” in Your visit</span></li>}
+              {explainer.askDoctor && <li className={styles.doctor}><Written text="Ask your doctor at your next visit." at={from + 0.9} lasts={0.5} /></li>}
             </ol>
             {circled && <KneeSketch drawing={drawing} mirrored={mirrored} names={onDrawing.get(circled) ?? []} label={partOf("knee", circled)?.label ?? circled} at={START + 0.5} />}
           </div>
           <footer className={styles.foot}>
-            <p className={styles.from}>{FROM[explainer.source]}{deck?.illustration && " · Illustration, movement exaggerated"}</p>
             {deck && (
               <div className={styles.player}>
                 <div className={styles.dots} role="group" aria-label="Steps of this explanation">
