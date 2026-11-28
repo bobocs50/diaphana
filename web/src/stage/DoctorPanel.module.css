@@ -1,0 +1,16 @@
+/* The doctor's panel on the right of the live visit (D-040): one glass card, quiet rows, no text beyond names */
+.panel { display: flex; flex-direction: column; gap: var(--space-3); width: 220px; padding: var(--space-4); }
+.apart { display: flex; flex-direction: column; gap: var(--space-2); font-size: 13px; color: var(--ink-80); }
+.range { width: 100%; height: 16px; margin: 0; background: none; cursor: pointer; appearance: none; -webkit-appearance: none; }
+.range::-webkit-slider-runnable-track { height: 2px; border-radius: 1px; background: rgba(26, 22, 56, .16); }
+.range::-moz-range-track { height: 2px; border-radius: 1px; background: rgba(26, 22, 56, .16); }
+.range::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -5px; border: 0; border-radius: 50%; background: var(--accent); }
+.range::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: var(--accent); }
+.layers { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.layer { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 8px; border: 0; border-radius: 10px; background: none; font: inherit; font-size: 14px; color: var(--ink-80); text-align: left; cursor: pointer; }
+.layer:hover { background: rgba(255, 255, 255, .45); }
+.layer i { width: 14px; height: 14px; border-radius: 4px; box-shadow: inset 0 0 0 1.5px var(--ink-40, rgba(26, 22, 56, .35)); }
+.layer[aria-pressed="true"] { color: var(--ink); }
+.layer[aria-pressed="true"] i { background: var(--accent); box-shadow: none; }
+.layer:focus-visible, .showAll:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+.showAll { align-self: flex-start; padding: 6px 12px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, .55); font: inherit; font-size: 13px; color: var(--ink); cursor: pointer; }

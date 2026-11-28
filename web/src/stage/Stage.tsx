@@ -30,6 +30,7 @@ import { digestOf, segmentsOf } from "./summary";
 import { pictureOf, treatmentFor, treatmentFromText, type Choice, type Played, type Step } from "./treatment";
 import { ACL, BETWEEN_SECONDS, SHOT_SECONDS, timelineAt, angleFor, asTrigger, liftedFor, matchShot, talksOfTheKnee, problemAnimation, treatmentToPlay, triggerFromText, type Shot, type Trigger } from "./liveAnimation";
 import { entryFor } from "./library";
+import { KNEE_LOOK, bodyHidden, kneeShown, type Layers } from "./kneeLayers";
 import { addressWith, openTakeHome, saveTakeHome, visitInAddress, type TakeHome } from "./takeHome";
 import { motionSeconds } from "../body3d/motions";
 import { useSummary } from "./useSummary";
@@ -113,6 +114,8 @@ export function Stage() {
   const [picked, setPicked] = useState<Part | null>(null);
   const [hover, setHover] = useState<Part | null>(null);
   const [apart, setApart] = useState(0);
+  // The doctor's switches on the knee in the live visit (DoctorPanel.tsx, D-040).
+  const [layers, setLayers] = useState<Layers>(KNEE_LOOK);
   // How far a slide of the take-home has the knee pulled apart, to show what it is about (captain, 2026-11-28).
   const [spread, setSpreadState] = useState(0);
   const spreadRef = useRef(0);
@@ -869,6 +872,8 @@ export function Stage() {
     run.current++;
     setWalk(null);
     setHiddenParts([]);
+    setLayers(KNEE_LOOK);
+    setApart(0);
     triggerRef.current = null;
     setAnim("idle");
   };
@@ -1060,11 +1065,11 @@ export function Stage() {
         marks={marks}
         bodyMarks={onBody ? bodyMarks : undefined}
         bodyContext={spineDemo ? lumbarContext : onBody && route?.pack === "body" ? route.context : undefined}
-        hiddenGroups={zoomed && (phase === "live" || phase === "report") ? [...hiddenGroups, ...KNEE_SOFT] : hiddenGroups}
+        hiddenGroups={zoomed && (phase === "live" || phase === "report") ? [...hiddenGroups, ...KNEE_SOFT, ...(phase === "live" ? bodyHidden(layers) : [])] : hiddenGroups}
         keep={keep}
         look={autoLook}
         focus={phase === "report" ? focus : null}
-        only={phase === "live" && zoomed && !onBody ? JOINT : null}
+        only={phase === "live" && zoomed && !onBody ? kneeShown(layers, ATLAS.knee) : null}
         atHome={phase === "menu"}
         shift={phase === "report" && width > NARROW ? reportShift(width) : 0}
         // Pulled apart by the doctor in the visit, and in the take-home by a slide, to show what it is about (captain, 2026-11-28).
@@ -1149,6 +1154,18 @@ export function Stage() {
             scrub={walk && walk.part === part ? { t: timeT, onT: onTimeline, seconds: walk.shots.length * SHOT_SECONDS } : undefined}
             onProblem={backToProblem}
             onFinish={finish}
+            panel={zoomed && !onBody ? {
+              layers,
+              onLayer: (layer, on) => setLayers((l) => ({ ...l, [layer]: on })),
+              apart,
+              onApart: setApart,
+              partsHidden: hiddenParts.length > 0,
+              onShowAll: () => {
+                setLayers(KNEE_LOOK);
+                setApart(0);
+                setHiddenParts([]);
+              },
+            } : undefined}
           />
         )}
         {phase === "open" && (
@@ -1229,7 +1246,7 @@ export function Stage() {
           />
         </div>
       )}
-      {hides && hiddenParts.length > 0 && (
+      {hides && phase !== "live" && hiddenParts.length > 0 && (
         <button type="button" className={styles.showAll} onClick={() => setHiddenParts([])}>Show all</button>
       )}
     </main>
