@@ -28,6 +28,15 @@ function overBudget(ip, now = Date.now()) {
   return false;
 }
 
+// F13 keeps adding drawing options (style, colours, view); pass whatever the stage sends straight through
+function merge(target, extra) {
+  for (const k in extra) {
+    if (extra[k] && typeof extra[k] === "object") target[k] = merge(target[k] || {}, extra[k]);
+    else target[k] = extra[k];
+  }
+  return target;
+}
+
 async function diagram(req, res) {
   if (!f13Key()) return send(res, 503, { error: { code: "no_key", message: "F13_API_KEY is not set on the server." } });
   if (overBudget(req.socket?.remoteAddress || "unknown")) return send(res, 429, { error: { code: "too_many_drawings", message: "Too many drawings from this address. Try again in a few minutes." } });
@@ -39,6 +48,7 @@ async function diagram(req, res) {
   if (body.labels === true) payload.labels = true;
   if (body.photo === true) payload.photo = true;
   if (typeof body.language === "string" && /^[A-Za-z-]{2,8}$/.test(body.language)) payload.language = body.language;
+  if (body.options && typeof body.options === "object") merge(payload, body.options);
   const started = Date.now();
   try {
     const r = await fetch(F13_URL, {
