@@ -13,11 +13,12 @@ import { kneeActionFor, labelsFor } from "./kneeAction";
 import { narrationOf } from "./narration";
 import { useNarration } from "./useNarration";
 import type { Deck } from "./ReportPhase";
+import { conduct, useDemoMode } from "./demo";
 import { HomeLight } from "./HomeLight";
 import { DragKnee } from "./DragKnee";
 import { LivePhase, type AnimState, type LivePart } from "./LivePhase";
 import { onConsultation } from "../live/sentScan";
-import { loadMriCase, readMri, type MriCase, type MriRead } from "./mri";
+import { loadMriCase, readMri, sampleRead, type MriCase, type MriRead } from "./mri";
 import { INITIAL, reduce, regionOpen } from "./machine";
 import { OpenPhase } from "./OpenPhase";
 import { ProfilePhase } from "./ProfilePhase";
@@ -128,7 +129,7 @@ export function Stage() {
   // The home screen plays its opening once; after a visit it is simply there again.
   const [returned, setReturned] = useState(false);
   const [mri, setMri] = useState<MriCase | null>(null);
-  const [mriRead, setMriRead] = useState<MriRead | null>(null);
+  const [mriAnswer, setMriRead] = useState<MriRead | null>(null);
   // What happens next (D-028 chapter 3): the treatment the doctor named (or the one shown when none was),
   // its steps from the server, and the animated step that is up.
   const [choice, setChoice] = useState<Choice | null>(null);
@@ -177,6 +178,10 @@ export function Stage() {
   };
   const [spineDemo] = useState(() => new URLSearchParams(window.location.search).get("demo") === "spine");
   const patient = spineDemo ? SPINE_PATIENT : SAMPLE_PATIENT;
+  // The demo mode (demo.ts): no key and no microphone, the doctor's talk is a script. The spine visit has its own.
+  const demoMode = useDemoMode() && !spineDemo;
+  // Without a server to read the scan, the report's own words are read here; a scan that was sent in brings its reading.
+  const mriRead = useMemo(() => mriAnswer ?? (demoMode && mri && patient.region === "knee" ? sampleRead(mri.report, patient.side) : null), [mriAnswer, demoMode, mri, patient.region, patient.side]);
   const speech = useSpeech("en-US");
   const level = useMicLevel(speech.listening);
   const { phase } = state;
@@ -198,14 +203,16 @@ export function Stage() {
     choiceRef.current = next;
     setChoice(next);
   }, []);
-  const say = useCallback((text: string, at?: number) => {
+  const say = useCallback((text: string, at?: number, led = false) => {
     const pinned = currentRef.current;
     setVisit((v) => ({ ...v, bubbles: [...v.bubbles, { id: v.bubbles.length, at: at ?? clockRef.current, text, ...(pinned ? { parts: [pinned] } : {}) }] }));
+    if (talksOfTheKnee(text)) setKneeOpen(true);
+    // A sentence the scripted doctor says for the step that is already up (demo.ts) starts and moves nothing more.
+    if (led) return;
     // A sentence that names a treatment starts it, as if the doctor had pressed its button: the steps load,
     // begin at the first and move on by themselves. Plain rules, read once per sentence (treatment.ts).
     // Naming the treatment that is already up again does not start its steps over.
     triggerRef.current = triggerFromText(text) ?? triggerRef.current;
-    if (talksOfTheKnee(text)) setKneeOpen(true);
     const up = choiceRef.current;
     const heardOf = spineDemo ? null : treatmentFromText(text, up);
     const named = heardOf && treatmentToPlay(heardOf);
@@ -242,12 +249,15 @@ export function Stage() {
 
   // The sample visit: the script's sentences, one after another, once (docs/FRONTEND.md "Stage demo" fallback).
   const timers = useRef<number[]>([]);
+  // Counts the scripted visits (demo.ts): one that was left or started over stops at its next sentence.
+  const demoRun = useRef(0);
   const stopSample = useCallback(() => {
     timers.current.forEach((t) => window.clearTimeout(t));
     timers.current = [];
+    demoRun.current++;
     setPlaying(false);
   }, []);
-  const playSample = () => {
+  const startOver = () => {
     stopSample();
     clockRef.current = 0;
     setVisit(EMPTY_VISIT);
@@ -255,6 +265,30 @@ export function Stage() {
     setRoute(null);
     pick(null);
     setPlaying(true);
+  };
+  // The demo's visit: the doctor's sentences arrive as if spoken and the visit's own buttons are pressed for
+  // them, so the knee is shown, walked through and treated without a microphone or a key (demo.ts).
+  const playDemo = () => {
+    startOver();
+    const mine = demoRun.current;
+    const wait = (ms: number) => new Promise<boolean>((done) => window.setTimeout(() => done(demoRun.current === mine), ms));
+    // A moment for the visit to open before the first word.
+    void wait(900)
+      .then((on) => (on ? conduct({
+        say: (text, led) => say(text, undefined, led),
+        part: () => partRef.current,
+        walk: () => walkRef.current,
+        showProblem: () => liveRef.current.playProblem(),
+        startTreatment: () => liveRef.current.startTreatment(),
+        goTo: (i) => liveRef.current.goTo(i),
+        wait,
+      }) : undefined))
+      .then(() => {
+        if (demoRun.current === mine) setPlaying(false);
+      });
+  };
+  const playSample = () => {
+    startOver();
     const plan = samplePlan(spineDemo ? SPINE_SCRIPT : SAMPLE_SCRIPT, SAMPLE_PACE);
     timers.current = [
       ...plan.lines.map((line) => window.setTimeout(() => say(line.text, line.at), line.afterMs)),
@@ -283,7 +317,7 @@ export function Stage() {
   // The scan is read in the background as soon as it is there: no button. By the time the visit starts the
   // 3D already knows what the report names.
   useEffect(() => {
-    if (!mri || spineDemo || mri.readerSample === "sent") return; // a sent-in scan was read already, by its reader
+    if (!mri || spineDemo || demoMode || mri.readerSample === "sent") return; // a sent-in scan was read already, by its reader
     const ctrl = new AbortController();
     void readMri(mri, patient.side, patient.region === "knee", ctrl.signal)
       .then((r) => {
@@ -291,19 +325,20 @@ export function Stage() {
       })
       .catch(() => undefined);
     return () => ctrl.abort();
-  }, [mri, patient.side, patient.region, spineDemo]);
+  }, [mri, patient.side, patient.region, spineDemo, demoMode]);
 
   // What the doctor has said so far is read by the plain rules at once; the transcript route, when it
   // answers (a few seconds later), has the last word on the marks and adds the plain-word facts.
   // The sample visit is a whole take-home on its own (sample.ts): played to the end, stopped on the way or
   // not played at all, the take-home tells all of it, so a demo never opens on an empty page.
-  const sampleOn = useMemo(() => !spineDemo && isSampleVisit(visit.bubbles), [spineDemo, visit.bubbles]);
+  // The demo's take-home is the sample visit's too, whatever its scripted doctor got to say (demo.ts).
+  const sampleOn = useMemo(() => !spineDemo && (demoMode || isSampleVisit(visit.bubbles)), [spineDemo, demoMode, visit.bubbles]);
   const said = useMemo(() => (phase === "report" && sampleOn ? SAMPLE_BUBBLES : visit.bubbles), [phase, sampleOn, visit.bubbles]);
   const transcript = transcriptOf(said);
   // A whole-body answer of the route comes back as findings of the body pack (D-026).
   const findings = useMemo(() => findingsOf(transcript, route?.marks, route?.pack === "body" ? "body" : "knee"), [transcript, route]);
   useEffect(() => {
-    if (!transcript || phase !== "live") return;
+    if (!transcript || phase !== "live" || demoMode) return;
     const ctrl = new AbortController();
     const id = window.setTimeout(() => {
       void routeFindings(visitId, transcript, patient.regionId, ctrl.signal).then((r) => {
@@ -323,10 +358,10 @@ export function Stage() {
       window.clearTimeout(id);
       ctrl.abort();
     };
-  }, [transcript, phase, visitId, patient.regionId]);
+  }, [transcript, phase, visitId, patient.regionId, demoMode]);
   // The report's first message is the server's summary of the visit, asked for when the report opens.
   const segments = useMemo(() => segmentsOf(said), [said]);
-  const { summary } = useSummary(phase === "report", { visitId, transcript, region: patient.regionId, segments });
+  const { summary } = useSummary(phase === "report" && !demoMode, { visitId, transcript, region: patient.regionId, segments });
   useEffect(() => {
     const on = () => setWidth(window.innerWidth);
     window.addEventListener("resize", on);
@@ -561,9 +596,9 @@ export function Stage() {
     setScrubT(w.shots[index].view === "drag" ? within : null);
   };
   // The words of a sentence reach these through a ref: the sentence handler is made once.
-  const liveRef = useRef({ goTo, startTreatment });
+  const liveRef = useRef({ goTo, startTreatment, playProblem });
   useEffect(() => {
-    liveRef.current = { goTo, startTreatment };
+    liveRef.current = { goTo, startTreatment, playProblem };
   });
 
   // The take-home's deck: the visit's own explanation first, then every topic tapped and question asked.
@@ -738,7 +773,8 @@ export function Stage() {
       if (closes) moving.current = window.setTimeout(look, KNEE_CLOSES_MS);
       else look();
     }
-    const live = await answerFor(visitId, question, lookingAt, voiceSignal);
+    // The demo asks no model: a question the sample has no explanation for is answered from the visit's own sentences.
+    const live = demoMode ? null : await answerFor(visitId, question, lookingAt, voiceSignal);
     if (session.current !== mine) return "";
     if (!live && ready && !voiceSignal?.aborted) {
       drawReady(ready);
@@ -837,7 +873,10 @@ export function Stage() {
       setKneeOpen(false);
       pinTo(null);
     }
-    if (speech.supported && !spineDemo) speech.start();
+    // The demo's doctor is a script: it starts with the visit, and is not started again on the way back from the hand-over.
+    if (demoMode) {
+      if (state.phase === "profile") playDemo();
+    } else if (speech.supported && !spineDemo) speech.start();
     else playSample();
   };
   // Without a microphone that answers, the visit's own recording plays instead, so the stage is never silent.
