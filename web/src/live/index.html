@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Live mode</title>
+<style>
+/* Live mode for the transcript lane: a working page, not the product UI (that is the frontend lane's). */
+:root{--bg:#f6f6fa;--surface:#fff;--fg:#17171f;--muted:#6b6b7a;--line:#e3e3ec;--accent:#5b4bd6;--mark:#e5484d;--ok:#1f9d63}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,sans-serif}
+.wrap{max-width:1200px;margin:0 auto;padding:24px 16px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:16px}
+@media (max-width:900px){.wrap{grid-template-columns:1fr}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:12px;min-width:0}
+h1{font-size:1.2rem;margin:0}
+.muted{color:var(--muted);font-size:.9rem}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button{font:inherit;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:8px 14px;cursor:pointer}
+button.primary{background:var(--accent);color:#fff;border-color:transparent;font-weight:600}
+button.rec{background:var(--mark);color:#fff;border-color:transparent}
+button:disabled{opacity:.45;cursor:not-allowed}
+textarea{width:100%;min-height:180px;border:1px solid var(--line);border-radius:12px;padding:12px;font:inherit;resize:vertical}
+.interim{color:var(--muted);font-style:italic;min-height:1.4em}
+.pill{display:inline-block;border-radius:999px;padding:2px 10px;font-size:.8rem;border:1px solid var(--line)}
+.pill.red{background:#fde8e8;color:var(--mark);border-color:transparent;font-weight:600}
+.pill.src{background:#eceafd;color:var(--accent);border-color:transparent}
+.diagram{position:relative;min-height:380px;border:1px dashed var(--line);border-radius:12px;display:grid;place-items:center;overflow:hidden}
+.diagram svg{width:100%;height:auto;max-height:560px;display:block}
+.diagram .mk{animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{50%{filter:drop-shadow(0 0 8px rgba(229,72,77,.9))}}
+.facts{display:flex;flex-direction:column;gap:6px;margin:0;padding-left:18px}
+code{font-size:.85rem;background:#f1f1f6;border-radius:6px;padding:1px 6px;word-break:break-word}
+.err{color:var(--mark)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <section class="card">
+    <h1>What the doctor says</h1>
+    <p class="muted">Speak, or type, or play a demo script. Every couple of sentences the transcript is turned into a drawing.</p>
+    <div class="row">
+      <button type="button" class="primary" id="micBtn">Start listening</button>
+      <select id="level" aria-label="Explain for"><option value="adult">Adult</option><option value="senior">Senior</option><option value="kid">Child</option></select>
+      <button type="button" id="drawBtn">Draw now</button>
+      <button type="button" id="clearBtn">Clear</button>
+    </div>
+    <p class="muted" id="micNote"></p>
+    <textarea id="transcript" placeholder="The transcript appears here. You can also type."></textarea>
+    <div class="interim" id="interim"></div>
+    <div class="row"><span class="muted">Demo scripts:</span>
+      <button type="button" data-script="knee">Torn knee ligament</button>
+      <button type="button" data-script="mi">Heart attack</button>
+      <button type="button" data-script="af">Atrial fibrillation</button>
+    </div>
+  </section>
+  <section class="card">
+    <div class="row"><h1>Drawing</h1><span class="pill src" id="source" hidden></span><span class="muted" id="timing"></span></div>
+    <div class="diagram" id="diagram"><span class="muted">Waiting for the doctor to name a body part.</span></div>
+    <div class="row" id="marks"></div>
+    <ul class="facts" id="facts"></ul>
+    <p class="muted">F13 request: <code id="prompt">none yet</code></p>
+    <p class="err" id="err" hidden></p>
+  </section>
+</div>
+<script src="live.js"></script>
+</body>
+</html>
