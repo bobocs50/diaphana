@@ -10,7 +10,17 @@ export function App({ mock }: { mock: boolean }) {
   const [viewerId, setViewerId] = useState<string | null>(null);
 
   const order = plan?.order ?? [];
-  const with3d = order.filter((id) => slots[id]?.status?.glb_url && slots[id]?.status?.manifest);
+  // A side view (D-016) belongs to the picture it measures: it shares that picture's
+  // number and sits next to it. One whose front picture is missing stands alone.
+  const sideOf = (id: string) => {
+    const of = slots[id]?.picture.side_of;
+    return of && of !== id && slots[of] ? of : null;
+  };
+  const mains = order.filter((id) => !sideOf(id));
+  const sidesOf = (id: string) => order.filter((s) => sideOf(s) === id);
+  const display = mains.flatMap((id) => [id, ...sidesOf(id)]);
+  const number = (id: string) => mains.indexOf(sideOf(id) ?? id);
+  const with3d = order.filter((id) => !slots[id]?.picture.side_of && slots[id]?.status?.glb_url && slots[id]?.status?.manifest);
   // One viewer, one WebGL context: the first finished model shows until the user picks another.
   const activeId = viewerId && with3d.includes(viewerId) ? viewerId : with3d[0] ?? null;
   const active = activeId ? slots[activeId]?.status : null;
@@ -29,10 +39,11 @@ export function App({ mock }: { mock: boolean }) {
             svgId: active.svg_id || null,
             svgUrl: active.svg_url,
             mock: active.mock,
+            layout: active.layout ?? null,
           }
         : null,
     // Rebuilt only when the shown model changes, not on every poll.
-    [active?.id, active?.svg_id, active?.glb_url, active?.manifest, active?.svg_url, active?.mock],
+    [active?.id, active?.svg_id, active?.glb_url, active?.manifest, active?.svg_url, active?.mock, active?.layout],
   );
 
   return (
@@ -86,9 +97,13 @@ export function App({ mock }: { mock: boolean }) {
                 <span className="muted small">{plan.topic}</span>
               </div>
               <div className="grid">
-                {order.map((id, i) =>
+                {mains.map((id, i) =>
                   slots[id] ? (
-                    <PlanCard key={id} index={i} picture={slots[id].picture} busy={phase !== "ready"} onEdit={editPicture} onRedraw={redraw} />
+                    <PlanCard key={id} index={i} picture={slots[id].picture} busy={phase !== "ready"} onEdit={editPicture} onRedraw={redraw}>
+                      {sidesOf(id).map((sid) => (
+                        <PlanCard key={sid} index={i} picture={slots[sid].picture} busy={phase !== "ready"} onEdit={editPicture} onRedraw={redraw} side />
+                      ))}
+                    </PlanCard>
                   ) : null,
                 )}
               </div>
@@ -99,13 +114,16 @@ export function App({ mock }: { mock: boolean }) {
                 <h2 id="pictures-title">Pictures</h2>
               </div>
               <div className="grid">
-                {order.map((id, i) => {
+                {display.map((id) => {
                   const s = slots[id]?.status;
                   return s ? (
                     <PictureCard
                       key={id}
-                      index={i}
+                      index={number(id)}
                       status={s}
+                      sideOf={slots[id].picture.side_of ?? null}
+                      slotId={id}
+                      onRedraw={redraw}
                       hasViewer={with3d.includes(id)}
                       viewerActive={activeId === id}
                       onShow3d={() => {
@@ -133,7 +151,7 @@ export function App({ mock }: { mock: boolean }) {
                           className={id === activeId ? "is-on" : ""}
                           onClick={() => setViewerId(id)}
                         >
-                          Picture {order.indexOf(id) + 1}
+                          Picture {number(id) + 1}
                         </button>
                       ))}
                     </div>

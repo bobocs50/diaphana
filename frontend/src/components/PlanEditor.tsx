@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import { MAX_REQUEST_CHARS, PICTURE_KINDS, type Picture, type PictureKind } from "../api/types";
 
 interface Props {
@@ -7,14 +7,19 @@ interface Props {
   busy: boolean;
   onEdit: (id: string, patch: Partial<Picture>) => void;
   onRedraw: (id: string) => void;
+  // A side view (D-016) renders compact, inside the card of the picture it measures,
+  // so the plan does not read as two copies of one picture.
+  side?: boolean;
+  children?: ReactNode;
 }
 
-export const PlanCard = memo(function PlanCard({ index, picture, busy, onEdit, onRedraw }: Props) {
+export const PlanCard = memo(function PlanCard({ index, picture, busy, onEdit, onRedraw, side, children }: Props) {
   const fieldId = `req-${picture.id}`;
+  const Tag = side ? "section" : "article";
   return (
-    <article className="card plan-card">
+    <Tag className={side ? "plan-side" : "card plan-card"} aria-label={side ? "Side view of this picture" : undefined}>
       <header className="card-head">
-        <span className="index">{index + 1}</span>
+        {side ? <span className="tag tag-quiet">Side view · used to measure depth</span> : <span className="index">{index + 1}</span>}
         <label className="sr-only" htmlFor={`kind-${picture.id}`}>
           Kind of picture
         </label>
@@ -30,7 +35,7 @@ export const PlanCard = memo(function PlanCard({ index, picture, busy, onEdit, o
             </option>
           ))}
         </select>
-        {picture.make_3d && <span className="tag">3D</span>}
+        {picture.make_3d && !side && <span className="tag">3D</span>}
       </header>
       <label className="field-label" htmlFor={fieldId}>
         What to draw
@@ -38,7 +43,7 @@ export const PlanCard = memo(function PlanCard({ index, picture, busy, onEdit, o
       <textarea
         id={fieldId}
         className="textarea"
-        rows={3}
+        rows={side ? 2 : 3}
         maxLength={MAX_REQUEST_CHARS}
         value={picture.request}
         onChange={(e) => onEdit(picture.id, { request: e.target.value })}
@@ -50,7 +55,7 @@ export const PlanCard = memo(function PlanCard({ index, picture, busy, onEdit, o
       <div className="count">
         {picture.request.length} / {MAX_REQUEST_CHARS}
       </div>
-      {picture.purpose && <p className="purpose">{picture.purpose}</p>}
+      {picture.purpose && !side && <p className="purpose">{picture.purpose}</p>}
       {picture.structures.length > 0 && (
         <ul className="chips small" aria-label="Structures">
           {picture.structures.map((s) => (
@@ -68,9 +73,10 @@ export const PlanCard = memo(function PlanCard({ index, picture, busy, onEdit, o
           onClick={() => onRedraw(picture.id)}
           title={busy ? "Starts a fresh drawing of this picture only" : undefined}
         >
-          Redraw
+          {side ? "Redraw side view" : "Redraw"}
         </button>
       </div>
-    </article>
+      {children}
+    </Tag>
   );
 });

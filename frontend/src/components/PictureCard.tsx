@@ -1,12 +1,13 @@
 import { memo, useEffect, useState, type CSSProperties } from "react";
 import { safeUrl } from "../api/client";
-import type { PictureStatus } from "../api/types";
+import type { PictureStatus, Verdict } from "../api/types";
 import { sanitizeSvg, type CleanSvg } from "../lib/sanitizeSvg";
 import { Elapsed, formatSeconds } from "./Elapsed";
 
 const PILL: Record<PictureStatus["status"], string> = {
   queued: "Queued",
   drawing: "Drawing",
+  checking: "Checking",
   building_3d: "Building 3D",
   done: "Done",
   error: "Error",
@@ -41,15 +42,82 @@ function downloadSvg(markup: string, name: string) {
   setTimeout(() => URL.revokeObjectURL(href), 1000);
 }
 
+const CHECKING_LINE = "Checking the picture and arranging the parts…";
+
+// A missing verdict (no Gemini key, or an older backend) shows nothing rather than
+// implying the picture was checked.
+function CheckLine({ check, onRedraw }: { check: Verdict; onRedraw?: () => void }) {
+  const missing = Array.isArray(check.missing) ? check.missing : [];
+  const note = check.note?.trim();
+  if (check.usable === false) {
+    return (
+      <div className="check-warn" role="status">
+        <p className="check-warn-text">
+          <strong>This picture may not show what was planned.</strong>
+          {note && <span> {note}</span>}
+        </p>
+        {missing.length > 0 && <MissingChips names={missing} />}
+        <div className="check-warn-actions">
+          <span className="muted small">Edit the request in the plan, or draw it again.</span>
+          {onRedraw && (
+            <button type="button" className="btn btn-small btn-quiet" onClick={onRedraw}>
+              Redraw
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+  if (missing.length > 0) {
+    return (
+      <div className="check-line">
+        <MissingChips names={missing} />
+        {note && <p className="check-note">{note}</p>}
+      </div>
+    );
+  }
+  if (check.ok) {
+    return (
+      <p className="check-line check-ok">
+        <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden>
+          <path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        Shows everything planned
+      </p>
+    );
+  }
+  return note ? <p className="check-line check-note">{note}</p> : null;
+}
+
+function MissingChips({ names }: { names: string[] }) {
+  return (
+    <div className="check-missing">
+      <span className="check-label">Not shown:</span>
+      <ul className="chips small" aria-label="Planned but not shown">
+        {names.map((n) => (
+          <li key={n} className="chip chip-quiet">
+            {n}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 interface Props {
   index: number;
   status: PictureStatus;
   hasViewer: boolean;
   viewerActive: boolean;
   onShow3d: () => void;
+  // Set when this picture is the side view of another one (D-016).
+  sideOf?: string | null;
+  // The slot id, which a redraw job's status may not echo back.
+  slotId?: string;
+  onRedraw?: (id: string) => void;
 }
 
-export const PictureCard = memo(function PictureCard({ index, status, hasViewer, viewerActive, onShow3d }: Props) {
+export const PictureCard = memo(function PictureCard({ index, status, hasViewer, viewerActive, onShow3d, sideOf, slotId, onRedraw }: Props) {
   const svgUrl = safeUrl(status.svg_url);
   const photoUrl = safeUrl(status.photo_url);
   // svg_id changes per job, so a redraw never reuses the old picture's ids.
@@ -71,6 +139,8 @@ export const PictureCard = memo(function PictureCard({ index, status, hasViewer,
       </header>
 
       <div className="frame">
+        {/* Over the frame rather than above it, so every card's picture stays on one line. */}
+        {sideOf && <span className="tag tag-quiet frame-tag">Side view · used to measure depth</span>}
         {svg?.svg ? (
           <div className="stack" style={{ "--ar": svg.svg.size[0] / svg.svg.size[1] } as CSSProperties}>
             <div className="svg-layer" style={{ opacity: photoUrl ? 1 - mix / 100 : 1 }} dangerouslySetInnerHTML={{ __html: svg.svg.markup }} />
@@ -92,6 +162,8 @@ export const PictureCard = memo(function PictureCard({ index, status, hasViewer,
             <p className="wait-line" aria-live="polite">
               {status.status === "queued" ? (
                 "Waiting for its turn…"
+              ) : status.status === "checking" ? (
+                CHECKING_LINE
               ) : (
                 <Elapsed
                   startedAt={status.started_at}
@@ -102,6 +174,8 @@ export const PictureCard = memo(function PictureCard({ index, status, hasViewer,
           </div>
         )}
       </div>
+
+      {status.check && <CheckLine check={status.check} onRedraw={onRedraw ? () => onRedraw(slotId ?? status.id) : undefined} />}
 
       <p className="request-line">{status.request}</p>
 
@@ -115,7 +189,9 @@ export const PictureCard = memo(function PictureCard({ index, status, hasViewer,
         )}
         <div className="foot-row">
           <span className="muted small">
-            {status.status === "building_3d" ? (
+            {status.status === "checking" ? (
+              CHECKING_LINE
+            ) : status.status === "building_3d" ? (
               <Elapsed startedAt={status.started_at} render={(s) => `Building 3D… ${formatSeconds(s)}`} />
             ) : status.timings?.total_s != null ? (
               `Ready in ${formatSeconds(Math.round(status.timings.total_s))}${status.cached ? " (cached)" : ""}`
