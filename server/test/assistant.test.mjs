@@ -58,12 +58,15 @@ const base = () => `http://localhost:${app.address().port}`;
 const ask = (body) => realFetch(`${base()}/api/assistant`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
 test("a question gets the answer, merged sources and a reading text", async () => {
+  const board = { headline: "The ligament", steps: [{ text: "What it does", partIds: [] }, { text: "What the scan shows", partIds: [] }] };
+  fake.answer.board = board;
   const r = await ask({ visitId: "v1", question: "Will it heal by itself?", partId: "anterior_cruciate_ligament", diagnosis: "partial ACL tear", level: "senior" });
   assert.equal(r.status, 200);
   const j = await r.json();
   assert.equal(j.head, fake.answer.head);
   assert.equal(j.partId, "anterior_cruciate_ligament");
   assert.equal(j.askDoctor, false);
+  assert.deepEqual(j.board, board);
   assert.deepEqual(j.sources.map((s) => s.url), ["https://www.nhs.uk/conditions/knee-ligament-injury/", "https://www.mayoclinic.org/acl", "https://medlineplus.gov/acl"]);
   assert.equal(j.speech, `${fake.answer.head} ${fake.answer.body}`);
   const answerCall = fake.asked.find((c) => c.path === "/api/live/answer");

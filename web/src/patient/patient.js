@@ -78,10 +78,59 @@ function show(r) {
     for (const f of r.facts) { dl.append(el("dt", "", f.head)); const dd = el("dd"); dd.append(linked(f.body)); dl.append(dd); }
   }
   if (r.diagrams[0]) showDiagram(r.diagrams[0]);
+  showDiscussedTreatments(r.discussedTreatments ?? []);
   loadSources(r);
   loadAtlas();
   setupAsk();
   tap("open");
+}
+
+function showDiscussedTreatments(treatments) {
+  const options = $("#treatmentOptions");
+  options.replaceChildren();
+  for (const treatment of treatments) {
+    if (!treatment.steps?.length) continue;
+    const option = el("details", "treatment-option");
+    const title = treatment.variant ? `${treatment.title} (${treatment.variant.replaceAll("-", " ")})` : treatment.title;
+    option.append(el("summary", "", title));
+    if (treatment.review?.status !== "reviewed") option.append(el("p", "muted", "Illustration awaiting clinical review."));
+    const stepText = el("p"), sources = el("span", "sources");
+    const count = el("span", "muted"), back = el("button", "", "Back"), next = el("button", "", "Next");
+    const nav = el("div", "treatment-nav");
+    const status = el("div");
+    status.setAttribute("aria-live", "polite");
+    status.append(count, stepText, sources);
+    nav.append(back, next);
+    option.append(status, nav);
+    const tradeoffs = treatment.tradeoffs ?? [];
+    const pageCount = treatment.steps.length + tradeoffs.length;
+    let at = 0;
+    function showStep() {
+      const inSteps = at < treatment.steps.length;
+      const step = inSteps ? treatment.steps[at] : tradeoffs[at - treatment.steps.length];
+      count.textContent = inSteps ? `Step ${at + 1} of ${treatment.steps.length}`
+        : `Things to weigh · ${at - treatment.steps.length + 1} of ${tradeoffs.length}`;
+      stepText.replaceChildren(linked(step.text, step.partIds));
+      sources.replaceChildren();
+      const seen = new Set();
+      for (const claim of step.claims) {
+        if (seen.has(claim.url) || !claim.url.startsWith("https://")) continue;
+        seen.add(claim.url);
+        const source = el("a", "", claim.publisher);
+        source.href = claim.url; source.target = "_blank"; source.rel = "noopener";
+        if (sources.childNodes.length) sources.append(" · ");
+        sources.append(source);
+      }
+      back.disabled = at === 0;
+      next.disabled = at === pageCount - 1;
+    }
+    back.type = next.type = "button";
+    back.addEventListener("click", () => { at--; showStep(); });
+    next.addEventListener("click", () => { at++; showStep(); });
+    showStep();
+    options.append(option);
+  }
+  $("#treatmentCard").hidden = !options.childElementCount;
 }
 
 function fillList(sel, items) {
@@ -132,7 +181,11 @@ function loadAtlas() {
 function sendCase(focus) {
   pending = focus;
   if (!atlasReady || !record?.region) return;
-  $("#atlas").contentWindow.postMessage({ type: "body-focus", region: record.region, marks: record.marks.map((m) => ({ id: m.id, kind: m.kind })).concat(focus && !record.marks.some((m) => m.id === focus) ? [{ id: focus, kind: "damaged" }] : []), focus: focus || undefined }, atlasUrl.origin);
+  const marks = record.marks.map((m) => ({ id: m.id, kind: m.kind }));
+  // Looking at a healthy muscle during rehabilitation must not turn it into a new injury (D-028).
+  const finding = marks.find((m) => m.id === focus);
+  if (focus && !finding) marks.push({ id: focus, kind: "suggested" });
+  $("#atlas").contentWindow.postMessage({ type: "body-focus", region: record.region, marks, focus: finding?.kind === "damaged" ? focus : undefined }, atlasUrl.origin);
 }
 function tap(type, detail = "") {
   fetch("/api/events", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ visitId, type, detail }) }).catch(() => {});
@@ -146,7 +199,9 @@ function focusPart(id, link) {
   sendCase(id);
   highlightDiagram(id);
   const frame = $(".body-card");
-  if (frame.getBoundingClientRect().top < 0 || frame.getBoundingClientRect().top > innerHeight * 0.6) frame.scrollIntoView({ behavior: "smooth", block: "start" });
+  if (frame.getBoundingClientRect().top < 0 || frame.getBoundingClientRect().top > innerHeight * 0.6) {
+    frame.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "start" });
+  }
 }
 
 function showDiagram(d) {

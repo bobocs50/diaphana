@@ -25,7 +25,7 @@ import type { KneeMode, Pose as ShinPose } from "./kneeDrag/drag";
 import { fractureMeshes } from "./tibia/meshes";
 import type { TibiaModel } from "./tibia/model";
 import { Implants } from "./implantMeshes";
-import { LUMBAR_SECONDS, herniatedDisc, lumbarDisc, lumbarFrame, lumbarIllustration, lumbarLevels, lumbarRotation, lumbarVertebra, type LumbarPlayback } from "./spine/motion";
+import { LUMBAR_FRAGMENT, LUMBAR_NERVE, LUMBAR_SECONDS, herniatedDisc, lumbarDisc, lumbarFrame, lumbarIllustration, lumbarLevels, lumbarRotation, lumbarVertebra, type LumbarPlayback } from "./spine/motion";
 import type { ImplantAsk } from "./implants";
 import { ASSEMBLE_SECONDS, DELAY_SHARE, bodyFlight, columnOf, dust, dustBehind, mulberry32, type Column } from "./particles";
 
@@ -1147,6 +1147,10 @@ export class StageScene {
 
   /** Where a structure is on the canvas in CSS pixels, or null while it is not shown. */
   project(picked: Picked): { x: number; y: number } | null {
+    if (picked.pack === "body" && (picked.id === LUMBAR_FRAGMENT || picked.id === LUMBAR_NERVE)) {
+      const v = this.lumbarArt?.anchor(picked.id)?.project(this.camera);
+      return v && Math.abs(v.z) <= 1 ? { x: (v.x + 1) * this.host.clientWidth / 2, y: (1 - v.y) * this.host.clientHeight / 2 } : null;
+    }
     if (this.fracture && picked.pack === "body") {
       const { model } = this.fracture;
       const anchor = picked.id === "left_tibia" ? model.cut.center : picked.id === "tibial_nail" ? model.nail[8] : picked.id === "locking_screw" ? model.locks[0].to : null;
@@ -1686,7 +1690,7 @@ export class StageScene {
       this.uncull(p, bent);
     }
     for (const [id, single] of this.singles) {
-      const mark = this.bodyMarks.get(id), m = single.material;
+      const mark = this.lumbar && id === herniatedDisc ? undefined : this.bodyMarks.get(id), m = single.material;
       m.opacity = approach(m.opacity, single.want * this.solid * this.opacity * (1 - this.away), step);
       single.mesh.visible = m.opacity > 0.004 && !(this.fracture && id === "left_tibia");
       m.depthWrite = m.opacity >= 0.99;

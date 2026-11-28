@@ -3,6 +3,8 @@ import { Box3, CatmullRomCurve3, Group, Matrix4, Mesh, MeshStandardMaterial, Sph
 export type LumbarMotion = "herniate" | "remove" | "bend-with-fragment" | "bend";
 export interface LumbarPlayback { motion: LumbarMotion; key: string; progress: number | null }
 export const LUMBAR_SECONDS = 2.8;
+export const LUMBAR_FRAGMENT = "disc-fragment";
+export const LUMBAR_NERVE = "schematic-nerve";
 export const lumbarLevels = ["first", "second", "third", "fourth", "fifth"] as const;
 export const lumbarVertebra = (level: number) => `${lumbarLevels[level]}_lumbar_vertebra`;
 export const lumbarDisc = (level: number) => `intervertebral_disk_of_${lumbarVertebra(level)}`;
@@ -30,12 +32,19 @@ export function lumbarIllustration(box: Box3) {
   const center = box.getCenter(new Vector3());
   const size = box.getSize(new Vector3());
   const fragmentGeometry = new SphereGeometry(1, 20, 12);
+  const vertices = fragmentGeometry.attributes.position;
+  for (let i = 0; i < vertices.count; i++) {
+    const x = vertices.getX(i), y = vertices.getY(i), z = vertices.getZ(i);
+    const taper = 0.77 + 0.23 * z;
+    vertices.setXYZ(i, x * taper + 0.15 * (1 - z * z), y * (0.84 + 0.16 * x) + 0.11 * z, z);
+  }
+  fragmentGeometry.computeVertexNormals();
   const fragmentMaterial = new MeshStandardMaterial({
     color: "#ff5143", emissive: "#b82617", emissiveIntensity: 0.65,
-    roughness: 0.38, transparent: true, depthWrite: false,
+    roughness: 0.56, transparent: true, depthWrite: false,
   });
   const fragment = new Mesh(fragmentGeometry, fragmentMaterial);
-  fragment.name = "disc-fragment";
+  fragment.name = LUMBAR_FRAGMENT;
   const posterior = new Vector3(center.x + size.x * 0.19, center.y, box.min.z);
   const nervePoint = (x: number, y: number, z: number) =>
     new Vector3(posterior.x + size.x * x, center.y + size.y * y, posterior.z + size.z * z);
@@ -49,7 +58,8 @@ export function lumbarIllustration(box: Box3) {
     transparent: true, depthWrite: false,
   });
   const nerve = new Mesh(nerveGeometry, nerveMaterial);
-  nerve.name = "schematic-nerve";
+  nerve.name = LUMBAR_NERVE;
+  const nerveAnchor = path.getPointAt(0.73);
   nerve.renderOrder = 7;
   fragment.renderOrder = 8;
   root.add(nerve, fragment);
@@ -60,13 +70,19 @@ export function lumbarIllustration(box: Box3) {
       fragment.position.set(
         posterior.x + size.x * 0.65 * frame.removal,
         posterior.y + size.y * 2.1 * frame.removal,
-        posterior.z + size.z * (0.13 - 0.35 * frame.emergence - 0.78 * frame.removal),
+        posterior.z + size.z * (0.13 - 0.29 * frame.emergence - 0.78 * frame.removal),
       );
-      fragment.scale.set(size.x * 0.16, size.y * 0.47, size.z * 0.24).multiplyScalar(0.4 + frame.emergence * 0.6);
+      fragment.scale.set(size.x * 0.23, size.y * 0.24, size.z * 0.34).multiplyScalar(0.4 + frame.emergence * 0.6);
       fragmentMaterial.opacity = frame.fragmentOpacity * opacity;
       fragment.visible = fragmentMaterial.opacity > 0.01;
       nerveMaterial.opacity = 0.9 * opacity;
       nerve.visible = motion !== "bend" && opacity > 0.01;
+    },
+    anchor(id: string): Vector3 | null {
+      if (!root.visible) return null;
+      if (id === LUMBAR_FRAGMENT && fragmentMaterial.opacity > 0.22) return fragment.getWorldPosition(new Vector3());
+      if (id === LUMBAR_NERVE && nerve.visible && nerveMaterial.opacity > 0.22) return root.localToWorld(nerveAnchor.clone());
+      return null;
     },
     dispose() {
       root.removeFromParent();

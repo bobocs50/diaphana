@@ -1,6 +1,6 @@
 import { Box3, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
-import { lumbarFrame, lumbarIllustration, lumbarRotation } from "./motion";
+import { LUMBAR_FRAGMENT, LUMBAR_NERVE, lumbarFrame, lumbarIllustration, lumbarRotation } from "./motion";
 
 describe("lumbar playback", () => {
   it("moves the fragment out of the model and keeps it gone during the bend", () => {
@@ -9,14 +9,19 @@ describe("lumbar playback", () => {
     art.pose(lumbarFrame("herniate", 1), "herniate", 1);
     const atDisc = fragment.position.clone();
     expect(fragment.visible).toBe(true);
+    expect(art.anchor(LUMBAR_FRAGMENT)?.distanceTo(fragment.getWorldPosition(new Vector3()))).toBe(0);
+    expect(art.anchor(LUMBAR_NERVE)).not.toBeNull();
     art.pose(lumbarFrame("remove", 0.5), "remove", 1);
     expect(fragment.position.z).toBeLessThan(atDisc.z);
     expect(fragment.position.x).toBeGreaterThan(atDisc.x);
     expect(fragment.visible).toBe(true);
     art.pose(lumbarFrame("remove", 1), "remove", 1);
     expect(fragment.visible).toBe(false);
+    expect(art.anchor(LUMBAR_FRAGMENT)).toBeNull();
+    expect(art.anchor(LUMBAR_NERVE)).not.toBeNull();
     art.pose(lumbarFrame("bend", 0.5), "bend", 1);
     expect(fragment.visible).toBe(false);
+    expect(art.anchor(LUMBAR_NERVE)).toBeNull();
     art.dispose();
   });
 

@@ -10,7 +10,7 @@ import { loadFullBody } from "./fullBody";
 import { leaderTo, spreadLabels } from "./labels";
 import type { ViewAngle } from "./cameraView";
 import type { TibiaModel } from "./tibia/model";
-import type { LumbarPlayback } from "./spine/motion";
+import { LUMBAR_FRAGMENT, LUMBAR_NERVE, type LumbarPlayback } from "./spine/motion";
 import type { ImplantAsk } from "./implants";
 import type { MotionName } from "./motions";
 import { ShinControls } from "./kneeDrag/ShinControls";
@@ -24,6 +24,10 @@ export type { MarkKind, Part, Picked, Region };
 
 /** Something that follows a structure on screen: a label. */
 export interface Anchor extends Picked { key: string; content: ReactNode }
+const LUMBAR_LABELS = [
+  { id: LUMBAR_FRAGMENT, text: "Disc fragment from L3-L4" },
+  { id: LUMBAR_NERVE, text: "Nearby nerve" },
+];
 /** What can be asked of the body from outside, beyond its props (see stage/stageApi.ts). */
 export interface StageBodyHandle {
   playMotion(name: MotionName): void;
@@ -346,6 +350,11 @@ function StageBodyInner({ formed, tibia, lumbar = null, region = null, zoomed = 
       <div ref={anchorsRef} className={styles.anchors}>
         {anchors?.map((a) => (
           <div key={a.key} data-pack={a.pack} data-id={a.id} className={styles.anchor}>{a.content}</div>
+        ))}
+        {lumbar && LUMBAR_LABELS.map(({ id, text }) => (
+          <div key={id} data-pack="body" data-id={id} className={styles.anchor}>
+            <span className={styles.motionLabel}>{text}<i className={styles.motionLeader} aria-hidden="true" /></span>
+          </div>
         ))}
       </div>
       {shinControls && live && zoomed && apart === 0 && region?.pack === "knee" && (marks?.anterior_cruciate_ligament === "damaged" || injury > 0) && solid > 0 && sceneRef.current &&

@@ -669,8 +669,8 @@ export function Stage() {
     at: board?.explainer && mine ? { at: mine.slides.indexOf(slides[here]) + 1, total: mine.slides.length, n: here + 1, last: here === slides.length - 1 } : null,
   };
 
-  const ask = (question: string, title = question) => {
-    if (pending !== null) return;
+  const ask = async (question: string, title = question, voiceSignal?: AbortSignal) => {
+    if (pending !== null) return "";
     const mine = session.current;
     // The sample visit has explanations ready (sample.ts). With no model about, one is drawn at once; with
     // one, the model answers first and the ready one stands in if it does not.
@@ -683,7 +683,10 @@ export function Stage() {
       setPending(null);
       tell(turn.id, turn.explainer, 0);
     };
-    if (ready && !modelOn) return drawReady(ready);
+    if (ready && !modelOn && !voiceSignal) {
+      drawReady(ready);
+      return "";
+    }
     // Until the route exists or answers: only the doctor's own sentences, labelled as a sample.
     const fallback = sampleAnswer(question, shownVisit);
     const lookingAt = spot[0] ?? null;
@@ -702,20 +705,25 @@ export function Stage() {
       if (closes) moving.current = window.setTimeout(look, KNEE_CLOSES_MS);
       else look();
     }
-    void answerFor(visitId, question, lookingAt).then((live) => {
-      if (session.current !== mine) return;
-      if (!live && ready) return drawReady(ready);
-      // The route names the structure its answer is about; only a knee structure of the manifest is shown for it.
-      const lookAt = [...new Set([...(live && KNEE_IDS.has(live.partId) ? [live.partId] : []), ...fallback.lookAt])];
-      const asked: Asked = { ...(live ? { head: live.head, body: live.body, askDoctor: live.askDoctor, sample: false, board: live.board, sources: live.sources } : fallback), question: title, lookAt };
-      const id = ++serial.current;
-      const turn: Turn = { id, kind: "asked", explainer: capBoard(boardOfAnswer(asked, `turn-${id}`)) };
-      setVisit((v) => ({ ...v, asked: [...v.asked, asked] }));
-      setTurns((all) => [...all, turn]);
-      setPending(null);
-      // The newest explanation opens: its first slide is drawn at once.
-      tell(turn.id, turn.explainer, 0);
-    });
+    const live = await answerFor(visitId, question, lookingAt, voiceSignal);
+    if (session.current !== mine) return "";
+    if (!live && ready && !voiceSignal?.aborted) {
+      drawReady(ready);
+      return "";
+    }
+    setPending(null);
+    if (voiceSignal?.aborted) {
+      setBoard(board);
+      return "";
+    }
+    const lookAt = [...new Set([...(live && KNEE_IDS.has(live.partId) ? [live.partId] : []), ...fallback.lookAt])];
+    const asked: Asked = { ...(live ? { head: live.head, body: live.body, askDoctor: live.askDoctor, sample: false, board: live.board, sources: live.sources } : fallback), question: title, lookAt };
+    const id = ++serial.current;
+    const turn: Turn = { id, kind: "asked", explainer: capBoard(boardOfAnswer(asked, `turn-${id}`)) };
+    setVisit((v) => ({ ...v, asked: [...v.asked, asked] }));
+    setTurns((all) => [...all, turn]);
+    tell(turn.id, turn.explainer, 0);
+    return live?.speech ?? "";
   };
   // The take-home opens on its first slide; there is no other page to come from.
   const opened = useRef(false);
@@ -1047,7 +1055,8 @@ export function Stage() {
             draft={draft}
             drawing={spineDemo ? "" : kneeDrawing}
             onDraft={setDraft}
-            onAsk={ask}
+            onAsk={(question, title) => { void ask(question, title); }}
+            onAskVoice={(question, signal) => ask(question, question, signal)}
             onGo={go}
             onOpenSlide={(group, slide) => {
               const to = presentations.find((p) => p.key === group)?.slides[slide];
