@@ -4,7 +4,13 @@ import { KNEE_IDS, partOf, type PackId } from "../body3d/atlas";
 import { findingsFromText } from "../body3d/findings.js";
 import type { Fact } from "../live/types";
 
-export interface Bubble { id: number; at: number; text: string }
+export interface Bubble {
+  id: number;
+  at: number;
+  text: string;
+  /** The knee structures the doctor had clicked while saying it: the sentence is pinned to them (D-025). */
+  parts?: string[];
+}
 
 /** A structure the doctor talked about, by its name in the knee pack's manifest. */
 export interface Finding {

@@ -1,74 +1,81 @@
-import { DataCard, GlassList } from "../kit";
+import { AnimatePresence, motion } from "motion/react";
+import { GlassList, Pill } from "../kit";
 import { Enter } from "./Enter";
 import { findingRows } from "./findingRows";
 import type { Patient } from "./profile";
 import { TopBar } from "./TopBar";
-import { TreatmentPanel, type TreatmentPanelProps } from "./TreatmentPanel";
 import type { Visit } from "./visit";
 import styles from "./Stage.module.css";
+
+/** The two parts of the live visit (docs/FRONTEND.md "Two parts: Problem, then Treatment"). */
+export type LivePart = "problem" | "treatment";
+/** What the knee shows in the treatment part: the steps in the stage's knee, or the drag with the new ligament. */
+export type TreatmentView = "steps" | "drag";
+/** Where a part's animation is: not played yet, playing, or played (and can be played again). */
+export type AnimState = "idle" | "playing" | "done";
 
 export type LivePhaseProps = {
   patient: Patient;
   visit: Visit;
-  /** What the switches act on: the knee pack's groups while the knee is open, the body's systems otherwise. */
-  shownIn: "knee" | "body";
-  groups: { group: string; count: number; shown: boolean }[];
-  onGroup: (group: string) => void;
-  /** How far the open region is pulled apart, 0 to 1; undefined while there is no region to pull apart. */
-  apart?: number;
-  onApart: (amount: number) => void;
-  /** "What happens next": the treatment the doctor picked or named, and its steps. Only while the knee is open. */
-  treatment?: TreatmentPanelProps;
-  onPrev: () => void;
-  onNext: () => void;
+  part: LivePart;
+  anim: AnimState;
+  onShowProblem: () => void;
+  onTreatment: () => void;
+  onReplay: () => void;
+  onProblem: () => void;
+  onFinish: () => void;
 };
 
-// The Live phase: the body in the middle and to the right; on the left what the doctor named, the switches
-// for what is shown in the knee and the pull-apart slider. What is said stands above the voice line at the
-// foot of the stage (VoiceBand), which the stage keeps up across this step and the drawing before it. On
-// the right, what happens next: the treatment, shown in the knee step by step (D-028 chapter 3).
+// The live visit in two parts on one stage (D-030; captain, 2026-11-28): the knee, the doctor's words as
+// subtitles (the voice band, Stage.tsx), and one thing to press at a time. The problem plays on "Show the
+// problem"; then "Next: treatment" plays the treatment; each can be played again. Which animation plays is
+// chosen from what the doctor says (liveAnimation.ts).
 export function LivePhase(p: LivePhaseProps) {
+  const problem = p.part === "problem";
+  const played = p.anim !== "playing" && (p.anim === "done" || !problem);
   return (
     <div className={styles.phase}>
-      <TopBar patient={p.patient} label="live visit" back={{ label: "Back to profile", onClick: p.onPrev }} primary={{ label: "Finish visit", onClick: p.onNext }} />
-      <section className={styles.left} data-keeps-clear aria-label="Findings and what is shown">
-        <Enter from="left">
-          <GlassList
-            title="Named in the visit"
-            counter={p.visit.findings.length ? String(p.visit.findings.length) : undefined}
-            rows={findingRows(p.visit.findings)}
-          />
-        </Enter>
-        <Enter from="left" order={2}>
-          <DataCard>
-            <p className={styles.cardLabel}>Shown in the {p.shownIn}</p>
-            <div className={styles.switches}>
-              {p.groups.map((g) => (
-                <button key={g.group} type="button" role="switch" aria-checked={g.shown} className={styles.switchRow} onClick={() => p.onGroup(g.group)}>
-                  <span className={styles.switchName}>{g.group}</span>
-                  <span className={styles.switchCount}>{g.count}</span>
-                  <span className={styles.switch} aria-hidden="true" />
-                </button>
-              ))}
-            </div>
-          </DataCard>
-        </Enter>
-        {p.apart !== undefined && (
-          <Enter from="left" order={3}>
-            <GlassList title="Pull apart" counter={`${Math.round(p.apart * 100)} %`}>
-              <label className={styles.range}>
-                <input type="range" min={0} max={100} value={Math.round(p.apart * 100)} aria-label="Pull the knee apart" onChange={(e) => p.onApart(Number(e.target.value) / 100)} />
-                <span aria-hidden="true"><i>Assembled</i><i>Every piece</i></span>
-              </label>
-            </GlassList>
+      <TopBar
+        patient={p.patient}
+        label={problem ? "The problem" : "The treatment"}
+        back={problem ? undefined : { label: "Back to the problem", onClick: p.onProblem }}
+      >
+        <p key={p.part} className={styles.partHeading}>{problem ? "The problem" : "The treatment"}</p>
+      </TopBar>
+      {problem && p.visit.findings.length > 0 && (
+        <section key="problem" className={styles.left} data-keeps-clear aria-label="What the visit is about">
+          <Enter from="left">
+            <GlassList
+              title="Named in the visit"
+              counter={String(p.visit.findings.length)}
+              rows={findingRows(p.visit.findings)}
+            />
           </Enter>
-        )}
-      </section>
-      {p.treatment && (
-        <section className={styles.right} data-keeps-clear aria-label="What happens next">
-          <Enter from="right" order={2}><TreatmentPanel {...p.treatment} /></Enter>
         </section>
       )}
+      <div className={styles.kneeFoot}>
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={`${p.part}-${p.anim === "playing" ? "playing" : played ? "played" : "ready"}`}
+            className={styles.kneeActions}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.25 }}
+          >
+            {p.anim === "playing" ? null : !played ? (
+              <Pill tone="white" onClick={p.onShowProblem}>Show the problem</Pill>
+            ) : (
+              <>
+                <Pill tone="glass" onClick={p.onReplay}>Replay</Pill>
+                {problem
+                  ? <Pill tone="white" onClick={p.onTreatment}>Next: treatment</Pill>
+                  : <Pill tone="white" onClick={p.onFinish}>Finish visit</Pill>}
+              </>
+            )}
+          </motion.div>
+        </AnimatePresence>
+      </div>
     </div>
   );
 }

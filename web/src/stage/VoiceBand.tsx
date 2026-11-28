@@ -21,6 +21,8 @@ export type VoiceBandProps = {
   onListen: () => void;
   onStop: () => void;
   onSample: () => void;
+  /** The visit runs by itself (D-030): no button starts or stops it, only its clock shows. */
+  auto?: boolean;
   /** Set while a recorded visit is played back: how far it is, how long it is, and the way out. */
   replay?: { at: number; of: number; onStop: () => void };
 };
@@ -71,7 +73,7 @@ export function VoiceBand(p: VoiceBandProps) {
         ) : (
           <>
             <span className={styles.timer}>{running && <span className={styles.liveDot} />}{clock(p.seconds).padStart(5, "0")}</span>
-            {running
+            {p.auto ? null : running
               ? <Pill tone="glass" className={styles.control} onClick={p.onStop}>Stop</Pill>
               : <>
                   <Pill tone="glass" className={styles.control} disabled={!p.micSupported} onClick={p.onListen}>Listen</Pill>

@@ -113,6 +113,21 @@
 /* With no column on the right, the left one can be wide enough for a structure's full name and its status on one row */
 .stage[data-phase="live"] .phase { grid-template-columns: minmax(240px, 304px) minmax(0, 1fr) minmax(0, 200px); }
 .body { transition: opacity var(--duration-slow) var(--ease); }
+/* The live visit in two parts (D-030). The treatment part has its panel on the right, as wide as the left
+   column of the problem part. */
+.stage[data-phase="live"][data-part="treatment"] .phase { grid-template-columns: minmax(0, 200px) minmax(0, 1fr) minmax(280px, 340px); }
+/* The name of the part under the patient's name: what the doctor is explaining now, said once and clearly */
+.partHeading { margin-top: var(--space-2) !important; font-size: var(--text-card); color: var(--ink-80); animation: appear var(--duration-slow) var(--ease) both; }
+/* Under the knee: the one thing to press now */
+.kneeFoot { grid-column: 1 / -1; grid-row: 2; align-self: end; margin-bottom: -26px; justify-self: center; display: flex; flex-direction: column; align-items: center; pointer-events: auto; }
+.kneeActions { display: flex; align-items: center; justify-content: center; gap: var(--space-3); min-height: 40px; }
+/* The draggable knee stands where the body stands, between the columns and above the voice band, so its
+   chips and the subtitles never sit on it; the body steps back while it is there */
+.dragKnee { position: absolute; inset: 132px max(22%, 330px) 210px; z-index: 1; opacity: 0; pointer-events: none; transition: opacity var(--duration-slow) var(--ease); }
+.dragKnee[data-shown="true"] { opacity: 1; pointer-events: auto; }
+.dragCanvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.dragNote { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: var(--text-label); color: var(--ink-80); }
+.bodyAway { opacity: 0; pointer-events: none; }
 .sheetSlot { grid-column: 2; grid-row: 2; align-self: center; justify-self: center; display: flex; flex-direction: column; align-items: center; gap: var(--space-3); width: min(100%, 720px, calc((100dvh - 400px) * 640 / 472)); pointer-events: auto; }
 /* The drawing's own proportions (640 x 472), so it fills the sheet without letterboxing */
 .sheet { position: relative; width: 100%; aspect-ratio: 640 / 472; padding: var(--space-4); border-radius: var(--glass-radius); background: var(--pill-white); box-shadow: var(--glass-shadow-panel); overflow: hidden; }
@@ -183,6 +198,7 @@
   .stage { height: auto; min-height: 100dvh; overflow: visible; padding-bottom: 56px; --page-pad: 20px; }
   .field { position: fixed; }
   .body { inset: 132px 0 auto 0; height: 58vh; --body-fill: .9; }
+  .dragKnee { position: fixed; inset: 132px 0 auto 0; height: 58vh; }
   /* Home: the body stands between the words and the menu, so its box starts under the headline */
   .stage[data-phase="menu"] .body { inset: 190px 0 auto 0; height: max(220px, calc(100dvh - 190px - 244px)); }
   .phase { position: relative; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; row-gap: var(--space-4); }
