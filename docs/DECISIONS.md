@@ -57,3 +57,16 @@ Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: LANES.md
 ## D-013 — Amina's agent runs the Aikido plant/fix loop overnight in the real app code on main, stretch 300+ fixes
 Rationale: user chose "Amina runs the loop", "Real app code", "main" (2026-11-28), over a sandbox folder. Clashes with D-012 lanes (plants touch server/ and web/ owned by other lanes); guarded by the rules in issue #10: demo must run after every fix, no plant open over 60 min, stop planting Sunday 07:00.
 Source: user, 2026-11-28 · Decided: 2026-11-28
+
+## D-014 — The pictures-to-3D MVP is a Python service (FastAPI) with a Vite + React viewer: Gemini plans the pictures, F13 Espresso draws them, svg2mesh inflates anatomy into a GLB with one named mesh per part
+Rationale: build brief pasted by the user, 2026-11-28. Clash: ARCHITECTURE.md 2.2 names a Node server and human-atlas for 3D; the brief is the more recent instruction, so it wins for this pipeline
+Source: user, 2026-11-28 · Decided: 2026-11-28 · Shapes: CONTRACTS.md "Pictures and 3D pipeline"
+
+## D-015 — The F13 key is read from ESPRESSO_API_KEY, falling back to F13_API_KEY
+Rationale: the brief names ESPRESSO_API_KEY, .env.example already had F13_API_KEY; both work so nobody's .env breaks
+Source: user brief, 2026-11-28 · Decided: 2026-11-28
+
+## D-016 — After F13 draws, Gemini checks each picture and supplies the front-to-back layout of its named parts; our code still builds the geometry, and the depth is marked as estimated
+Rationale: "have gemini after the f13 calls to judge and assemble the pieces together in a 3d way", then "yes, do it" (user, 2026-11-28). A side view from F13, where one exists, measures depth and overrides the estimate
+Rejected: rebuilding from front, back and side views: F13 keeps no memory between requests, and two back views of the knee came out different from each other and from the front
+Source: user, 2026-11-28 · Decided: 2026-11-28 · Shapes: CONTRACTS.md "Checked pictures and estimated depth"

@@ -1,0 +1,133 @@
+{
+    "source": "gemini",
+    "estimated": true,
+    "side_anterior": null,
+    "parts": [
+        {
+            "name": "fibula",
+            "z": -0.5,
+            "depth": 0.9,
+            "form": "solid",
+            "attached_to": [
+                "tibia",
+                "lateral_collateral_ligament"
+            ],
+            "source": "gemini"
+        },
+        {
+            "name": "femur",
+            "z": -0.1,
+            "depth": 1.1,
+            "form": "solid",
+            "attached_to": [
+                "articular_cartilage",
+                "anterior_cruciate_ligament",
+                "posterior_cruciate_ligament",
+                "lateral_collateral_ligament",
+                "medial_collateral_ligament"
+            ],
+            "source": "gemini"
+        },
+        {
+            "name": "posterior_cruciate_ligament",
+            "z": -0.35,
+            "depth": 0.3,
+            "form": "cord",
+            "attached_to": [
+                "femur",
+                "tibia"
+            ],
+            "source": "gemini"
+        },
+        {
+            "name": "tibia",
+            "z": -0.1,
+            "depth": 1.1,
+            "form": "solid",
+            "attached_to": [
+                "anterior_cruciate_ligament",
+                "posterior_cruciate_ligament",
+                "medial_collateral_ligament",
+                "medial_meniscus",
+                "lateral_meniscus",
+                "fibula"
+            ],
+            "source": "gemini"
+        },
+        {
+            "name": "anterior_cruciate_ligament",
+            "z": 0.45,
+            "depth": 0.3,
+            "form": "cord",
+            "attached_to": [
+                "femur",
+                "tibia"
+            ],
+            "source": "gemini"
+        },
+        {
+            "name": "articular_cartilage",
+            "z": 0.05,
+            "depth": 0.3,
+            "form": "sheet",
+            "attached_to": [
+                "femur"
+            ],
+            "source": "gemini"
+        },
+        {
+            "name": "patella",
+            "z": 0.95,
+            "depth": 0.4,
+            "form": "solid",
+            "attached_to": [
+                "femur"
+            ],
+            "source": "gemini"
+        },
+        {
+            "name": "lateral_meniscus",
+            "z": 0.1,
+            "depth": 0.5,
+            "form": "sheet",
+            "attached_to": [
+                "tibia"
+            ],
+            "source": "gemini"
+        },
+        {
+            "name": "medial_meniscus",
+            "z": 0.1,
+            "depth": 0.5,
+            "form": "sheet",
+            "attached_to": [
+                "tibia",
+                "medial_collateral_ligament"
+            ],
+            "source": "gemini"
+        },
+        {
+            "name": "lateral_collateral_ligament",
+            "z": 0.2,
+            "depth": 0.3,
+            "form": "cord",
+            "attached_to": [
+                "femur",
+                "fibula"
+            ],
+            "source": "gemini"
+        },
+        {
+            "name": "medial_collateral_ligament",
+            "z": 0.2,
+            "depth": 0.3,
+            "form": "cord",
+            "attached_to": [
+                "femur",
+                "tibia",
+                "medial_meniscus"
+            ],
+            "source": "gemini"
+        }
+    ]
+}

@@ -9,6 +9,7 @@ Undecided things and the act that would settle them.
 
 ## Q-001 — How fast is F13 per diagram, and does it keep stable named <g> groups per part?
 Settle: run a test call with "partial ACL tear, left knee" and inspect the SVG (build priority 1)
+Known: the two heart samples in samples/ carry part names. A drawing has one `component-N` group per part, named by a comment. A diagram has `data-part` groups and `data-label` on its labels. Speed, one live call each on 2026-11-28: a knee diagram came back in 1.2 s, a knee drawing with labels in 18.3 s; both carry part names. Not yet tried: whether names stay stable across restyled requests
 
 ## Q-002 — Which LLM runs planner/checker and explanations (Gemini per CONTRACTS.md, or other)?
 Settle: team picks; record as D-
@@ -52,3 +53,8 @@ Who: team · Opened: 2026-11-28 · Blocks: the live demo script
 ## Q-012 — How fast does Aikido rescan after a push, and can agents list findings without the dashboard (MCP or CLI)?
 Settles it: after the owner connects Aikido (issue #10, Step 0), push one plant, time until it shows in the feed; try `/aikido:setup` and `aikido-api-client` and see what each returns
 Who: Aikido side track · Opened: 2026-11-28 · Blocks: batch size for D-011
+
+## Q-013 — The pictures-to-3D pipeline (D-014) sits outside the lanes: it is Python in `backend/` and `frontend/` on branch `mvp-pictures-3d`, while LANES.md gives F13 to 3D to Artem in `server/` and `web/`. Merge it, port it, or keep it as a side demo?
+Known: it makes 3D from any F13 picture, including knee ligaments, which the anatomy data lacks (Q-011). It touches no lane-owned code, but the branch edits shared files (README.md, `.env.example`, CONTRACTS.md, `scripts/gate.sh`)
+Settles it: Vitor and Artem decide; until then it stays on its branch and is not merged into main
+Who: Vitor, Artem · Opened: 2026-11-28 · Blocks: merging the branch
