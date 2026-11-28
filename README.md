@@ -1,6 +1,9 @@
 <div align="center">
 
-<img src="assets/diaphana.svg" width="120" alt="diaphana">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/lockup-on-dark.svg">
+  <img src="docs/brand/lockup-on-light.svg" width="320" alt="diaphana">
+</picture>
 
 # diaphana
 
@@ -51,9 +54,40 @@ Our demo and test case is the knee MRI result talk at the orthopaedist or sports
 The doctor explains it once, on a live diagram of exactly this problem; the patient then explores the same stage and keeps asking.
 Every diagram is real vector graphics with named parts, so it can be tapped, marked and lit up in 3D. This is not medical advice and it does not diagnose.
 
+## The app today
+
+One page, one stage: the 3D body stays in the middle and the steps move around it. No routes, no links. It runs on a labelled sample patient (Maria, left knee).
+
+1. **Home.** The body builds itself out of points and becomes the solid anatomy model. A small menu picks the patient and the case, or starts the demo.
+2. **Profile.** Who the patient is, what this visit is for, their problems, and the MRI pictures. The body turns into an x-ray with the knee solid in it.
+3. **Mark in 2D.** The doctor talks and marks a drawing of the knee with a pen. Each mark keeps the moment it was made, so it belongs to the sentence said then.
+4. **Live in 3D.** The knee opens in 3D inside the see-through leg. What the doctor named is listed and labelled on the structure itself, the damaged one in red. Groups of structures can be switched off, and the knee can be pulled apart into its pieces.
+5. **Voice band.** Through steps 3 and 4 the foot of the stage shows the voice as a line and, just above it, what is being said as subtitles: the current sentence and the one before it.
+6. **Visit code.** After the visit the doctor gets a code to hand to the patient.
+7. **Take home.** *Your visit*: the summary, the doctor's own words and the patient's questions as a chat beside the 3D knee, each answer sketched on a board next to it. From there the patient goes on in the Explore deck (`web/src/patient/`), board by board, with the body in 3D.
+
+Everything shown as an answer is either what was said in the visit or what the server returned for it; sample answers say that they are samples.
+
+### Run it
+
+```sh
+node server/server.mjs              # the API, http://localhost:8787
+cd web && npm ci && npm run dev     # the app, http://127.0.0.1:5173 (it sends /api to the server on 8787)
+```
+
+Keys are optional for a first look: copy `.env.example` to `.env` to use the partner services; without keys the transcript route and the summary answer from labelled samples. `cd web && npm run build` builds the app into `web/dist`, which the server then serves at http://localhost:8787. Checks: `scripts/gate.sh` at the top, `npm test` and `npm run lint` in `web/`.
+
+### Branches
+
+- `main`: what everything is merged into.
+- `philipp_ui`: the frontend, the stage in `web/`. New stage work lands there first and is merged into `main`.
+- Other lanes work on branches of their own; who owns what is in [docs/LANES.md](docs/LANES.md).
+
 ## What we do, step by step
 
-This is the product we are building, shown here on the knee demo case. In `web/` the first phase, the profile, is on sample data; [docs/FRONTEND.md](docs/FRONTEND.md) has the full walkthrough and the build steps. There is one stage with no page changes.
+This is the whole product we are building, shown on the knee demo case; the section above is the part that runs today. [docs/FRONTEND.md](docs/FRONTEND.md) has the full walkthrough and the build steps.
+
+> **Update (D-030):** the live visit is now one draggable 3D knee, with no 2D drawing step. The doctor clicks what is broken, talks (every sentence is pinned to that part), drags the shin to show why the knee gives way, and shows the fix holding; the patient takes the same knee home. Steps 2 to 4 below describe the earlier plan; see [docs/FRONTEND.md](docs/FRONTEND.md) "Live flow now".
 
 **At the visit (live mode)**
 
@@ -62,6 +96,13 @@ This is the product we are building, shown here on the knee demo case. In `web/`
 3. **Mark while talking.** While explaining, the doctor circles what is torn or taps parts red (damaged) or blue (important) (D-019). What they say suggests parts; their marking confirms them. Each sentence is pinned to the parts marked while it was said (D-025).
 4. **Show in 3D.** The Human Atlas body flies to the knee and peels down to it; the marked part glows red and carries the doctor's sentences as labels.
 5. **Next.** The same stage moves on to the patient. A link and phone code come later.
+
+**The four questions the visit answers (D-028)**, each shown in 3D as an illustration:
+
+- **How did it happen?** The injury movement in slow motion: the foot planted, the knee buckles and twists, the ACL tears.
+- **What is broken?** The doctor marks it on the drawing; in 3D the ACL glows with the tear.
+- **Why does my knee give way?** A healthy and a torn knee moving: without the ACL the shin slides forward and the knee buckles.
+- **What happens next?** The treatment inside the knee: tunnels, the new ligament, the screws. Or the physio path.
 
 **For the patient (exploration mode)**
 
@@ -202,6 +243,7 @@ Copy `.env.example` to `.env` and fill in your own keys. `.env` is ignored by gi
 - **Sample lumbar spine MRI:** SPIDER lumbar spine MRI dataset, van der Graaf et al., CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), https://zenodo.org/records/10159290. Five middle sagittal T2 slices of patient 4 and of patient 12, cut and rescaled by `tools/mri_slices.py`, in `web/public/samples/mri/spine-spider-4/` and `web/src/live/samples/mri/`. The spine reader in `mri/spine/` was trained and tested on this dataset; its report texts in `web/src/live/samples/mri/` are sample text written from the dataset's grades, not a radiologist's report.
 - **Scan readers:** the knee reader runs the open model Volkopat/rsna-knee-2026-c9cu (CC BY-NC 4.0, research use, https://huggingface.co/Volkopat/rsna-knee-2026-c9cu); its weights are downloaded by `mri/knee/setup.sh` and are not in this repository. The optional spine segmenter is TotalSpineSeg (LGPL-3.0, https://github.com/neuropoly/totalspineseg), fetched by `mri/spine/setup.sh --segmenter`. Details and measured results: `mri/knee/README.md`, `mri/spine/README.md`.
 - **3D rendering:** three.js r128 (MIT), loaded from a CDN.
+- **Brand:** the diaphana mark (the "one-line knee") was drawn for this project; files in `docs/brand/`. The word in the lockup is set in Figtree Medium (SIL Open Font License 1.1) and turned into outlines, so the files need no font.
 
 More organs can be packed the same way by extending the group list in the tool.
 

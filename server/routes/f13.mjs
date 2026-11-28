@@ -18,8 +18,19 @@ function keep(svg) {
   return id;
 }
 
+// The route has no login, and each call is a paid F13 drawing, so one caller gets a fixed budget (Aikido AI pentest 64455773)
+const DRAWINGS_PER_IP = 20, WINDOW_MS = 10 * 60_000;
+const drawingsBy = new Map();
+function overBudget(ip, now = Date.now()) {
+  const recent = (drawingsBy.get(ip) || []).filter((t) => now - t < WINDOW_MS);
+  if (recent.length >= DRAWINGS_PER_IP) { drawingsBy.set(ip, recent); return true; }
+  recent.push(now); drawingsBy.set(ip, recent);
+  return false;
+}
+
 async function diagram(req, res) {
   if (!f13Key()) return send(res, 503, { error: { code: "no_key", message: "F13_API_KEY is not set on the server." } });
+  if (overBudget(req.socket?.remoteAddress || "unknown")) return send(res, 429, { error: { code: "too_many_drawings", message: "Too many drawings from this address. Try again in a few minutes." } });
   let body;
   try { body = await readJson(req); } catch (e) { return send(res, 400, { error: { code: "bad_request", message: e.message } }); }
   const request = typeof body.request === "string" ? body.request.trim() : "";

@@ -5,8 +5,8 @@ import { ATLAS, KNEE_IDS, kneeGroups, partOf, regionFor } from "../body3d/atlas"
 import { parseRouteFindings } from "./api";
 import { parseMriCase, parseMriRead, parsePreRead, sampleRead, shortCredit } from "./mri";
 import { INITIAL, menuCounter, reduce, regionOpen, type StageAction } from "./machine";
-import { SAMPLE_PATIENT, SAMPLE_SCRIPT, SAMPLES, SPINE_PATIENT } from "./sample";
-import { EMPTY_VISIT, clock, findingsOf, mergeFindings, sampleAnswer, samplePlan, transcriptOf, type Visit } from "./visit";
+import { SAMPLE_PATIENT, SAMPLE_SCRIPT, SAMPLE_VISIT_CODE, SAMPLES, SPINE_PATIENT } from "./sample";
+import { EMPTY_VISIT, clock, codeDigits, codeOpens, findingsOf, mergeFindings, sampleAnswer, samplePlan, transcriptOf, type Visit } from "./visit";
 
 const said: Visit = { ...EMPTY_VISIT, bubbles: SAMPLE_SCRIPT.map((l, id) => ({ id, ...l })) };
 const transcript = transcriptOf(said.bubbles);
@@ -96,7 +96,7 @@ describe("the visit", () => {
 describe("the stage", () => {
   const run = (actions: StageAction[]) => actions.reduce(reduce, INITIAL);
 
-  it("walks menu, profile, the drawing, live visit, report, and back", () => {
+  it("walks menu, profile, the drawing, live visit, the hand-over, report, and back", () => {
     expect(run([{ type: "menu.take", row: "patient" }])).toMatchObject({ phase: "menu", menuRow: "case" });
     const profile = run([{ type: "menu.take", row: "demo" }]);
     expect(profile.phase).toBe("profile");
@@ -104,7 +104,11 @@ describe("the stage", () => {
     expect(mark.phase).toBe("mark");
     expect(reduce(mark, { type: "next" }).phase).toBe("live");
     expect(reduce(mark, { type: "prev" }).phase).toBe("profile");
-    const report = run([{ type: "menu.take", row: "demo" }, { type: "next" }, { type: "next" }, { type: "next" }]);
+    const open = run([{ type: "menu.take", row: "demo" }, { type: "next" }, { type: "next" }, { type: "next" }]);
+    expect(open.phase).toBe("open");
+    expect(reduce(open, { type: "prev" }).phase).toBe("live");
+    expect(regionOpen("open", false)).toBe(false);
+    const report = reduce(open, { type: "next" });
     expect(report.phase).toBe("report");
     expect(reduce(report, { type: "next" })).toEqual(report);
     expect(reduce(report, { type: "prev" }).phase).toBe("live");
@@ -140,6 +144,16 @@ describe("the stage", () => {
 
   it("labels its patient as sample", () => {
     expect(SAMPLE_PATIENT.sample).toBe(true);
+  });
+
+  it("opens the visit with its six-digit code and with nothing else", () => {
+    expect(SAMPLE_VISIT_CODE).toMatch(/^\d{6}$/);
+    expect(codeOpens(SAMPLE_VISIT_CODE, SAMPLE_VISIT_CODE)).toBe(true);
+    expect(codeOpens("123 456", "123456")).toBe(true);
+    expect(codeOpens("123457", "123456")).toBe(false);
+    expect(codeOpens("12345", "123456")).toBe(false);
+    expect(codeOpens("", "")).toBe(false);
+    expect(codeDigits(" 12a3-45 6789")).toBe("123456");
   });
 });
 

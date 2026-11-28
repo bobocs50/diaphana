@@ -7,7 +7,6 @@ import type { Patient } from "./profile";
 import { SketchBoard } from "./SketchBoard";
 import type { Point, Sketch } from "./sketch";
 import { TopBar } from "./TopBar";
-import { Transcript } from "./Transcript";
 import { clock, type Visit } from "./visit";
 import styles from "./Stage.module.css";
 
@@ -21,25 +20,16 @@ export type MarkPhaseProps = {
   sketch: Sketch;
   /** How many changes the drawing has had: any change restarts the wait for 3D. */
   version: number;
-  /** Transcript line id -> the knee ids marked while it was spoken. */
-  tags: ReadonlyMap<number, string[]>;
-  seconds: number;
-  listening: boolean;
-  micSupported: boolean;
-  micError: string;
-  playing: boolean;
   onStroke: (points: Point[], parts: string[]) => void;
   onUndo: () => void;
   onClear: () => void;
-  onListen: () => void;
-  onStop: () => void;
-  onSample: () => void;
   onPrev: () => void;
   onNext: () => void;
 };
 
 // The step between the profile and the 3D knee: the doctor talks and marks a plain knee drawing with a pen.
-// Each mark keeps the time it was made, so it stands beside the sentence it was made during. `Show in 3D`,
+// Each mark keeps the time it was made, so it stands beside the sentence it was made during (the stage's
+// voice band shows it there). `Show in 3D`,
 // or a short pause after the last mark, opens the knee in 3D with the same structures in red.
 export function MarkPhase(p: MarkPhaseProps) {
   const reduce = useReducedMotion();
@@ -102,20 +92,6 @@ export function MarkPhase(p: MarkPhaseProps) {
           {waiting && <button type="button" className={styles.outlined} onClick={() => setStay(true)}>Stay in 2D</button>}
         </p>
       </motion.div>
-      <section className={styles.liveRight} aria-label="Transcript">
-        <Transcript
-          bubbles={p.visit.bubbles}
-          tags={p.tags}
-          hint={p.micError || (p.micSupported ? "Press Listen and talk, or play the sample visit." : "This browser has no speech-to-text. Play the sample visit.")}
-          seconds={p.seconds}
-          listening={p.listening}
-          playing={p.playing}
-          micSupported={p.micSupported}
-          onListen={p.onListen}
-          onStop={p.onStop}
-          onSample={p.onSample}
-        />
-      </section>
     </div>
   );
 }

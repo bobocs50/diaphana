@@ -5,7 +5,7 @@
 // the ones of web/src/body3d/focus.js (F13-to-3D lane), moved into the stage's own scene.
 import {
   ACESFilmicToneMapping, Box3, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, DirectionalLight,
-  DoubleSide, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial, PMREMGenerator, PerspectiveCamera, Points, type PointLight,
+  DoubleSide, HemisphereLight, Matrix3, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PMREMGenerator, PerspectiveCamera, Points, type PointLight,
   Raycaster, Scene, ShaderMaterial, Sphere, Vector2, Vector3, WebGLRenderer, type Object3D,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -13,6 +13,9 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { SYSTEM_LOOK, type PackId, type Region } from "./atlas";
 import type { BodyPack } from "./bodyPack";
 import type { FullBody } from "./fullBody";
+import { pullApart, type ApartPiece } from "./apart";
+import { besidePose, focusPose, type FocusInput, type Stand } from "./focusPose";
+import { MOTIONS, jointSide, motionFrame, motionSeconds, type JointSide, type MotionFrame, type MotionName } from "./motions";
 import { bodyOpacity, frameMarks, glide, isInner, kneeOpacity, swapShares } from "./visibility";
 import { ASSEMBLE_SECONDS, DELAY_SHARE, bodyFlight, columnOf, dust, mulberry32, type Column } from "./particles";
 
@@ -33,6 +36,8 @@ const REGION_TALL = 0.78;
 const REGION_WIDE = 0.85;
 /** Seconds the full-detail body takes to stand where the light one stood. */
 const SWAP_SECONDS = 0.4;
+/** Seconds the region takes to follow the pull-apart slider from one end to the other. */
+const APART_SECONDS = 0.5;
 /** The strength of the lamp in the room environment, as in the atlas viewer (see the constructor). */
 const ROOM_LAMP = 5;
 /** The idle sway: the body turns about 20 degrees to each side of where it faces, very slowly. */
@@ -163,7 +168,7 @@ function pointsMaterial(dustLayer: boolean, u: { size: number; opacity: number; 
 interface Layer { points: Points; material: ShaderMaterial; size: number; opacity: number; dust: boolean }
 interface Pose { at: Vector3; look: Vector3 }
 /** One mesh of a pack with what it looks like at rest. */
-interface Piece { mesh: Mesh; material: MeshStandardMaterial; base: number; baseColor: Color; group: string; want: number; level: number; glow?: number; old?: Outgoing }
+interface Piece { mesh: Mesh; material: MeshStandardMaterial; base: number; baseColor: Color; group: string; want: number; level: number; glow?: number; old?: Outgoing; home?: Vector3 }
 /** A whole system of the body drawn as one mesh: 2,126 structures would be 2,126 draw calls otherwise. */
 interface SystemPiece { mesh: Mesh; material: MeshStandardMaterial; base: number; want: number; level: number; old?: Outgoing }
 /** The light mesh of a piece while the full-detail one takes its place. Both are drawn from the piece's one `level`. */
@@ -191,6 +196,22 @@ export class StageScene {
   private detailed = false;
   /** Geometry of the light body, to let go of once the full one stands. */
   private outgoing: BufferGeometry[] = [];
+  /** Structures shown as "healthy" or "yours" for a comparison: the red copy that fades over the intact one. */
+  private readonly compare = new Map<string, { look: "healthy" | "yours"; fade: number; overlay: Mesh; material: MeshStandardMaterial; leaving: boolean }>();
+  /** A movement of the open region being played (motions.ts), and where the camera stood before it. */
+  private motion: { name: MotionName; t: number; started: boolean; from: Pose | null } | null = null;
+  private motionNow: MotionFrame | null = null;
+  /** The region's structures at rest: each one's own matrix, and its parent's way into the world and back. */
+  private motionPieces: { piece: Piece; side: JointSide; rest: Matrix4; out: Matrix4; back: Matrix4 }[] | null = null;
+  /** The region is being pointed at from outside the scene (a row about it is under the pointer). */
+  private nudged = false;
+  /** How far the region is pulled apart, 0 to 1: where the slider stands, and where the scene has got to. */
+  private apartGoal = 0;
+  private apart = 0;
+  /** The region's structures as they stand assembled, each with the way from the world into its own space. */
+  private apartPieces: { piece: Piece; box: ApartPiece; toLocal: Matrix3 }[] | null = null;
+  /** Where the camera stood when the pulling apart began; it goes back there. */
+  private apartFrom: Pose | null = null;
   private zoomed = false;
   private free = 1;
   /** true while the camera stands where the scene put it for a region, not where someone moved it. */
@@ -218,7 +239,9 @@ export class StageScene {
   private opacity = 1;
   private solid = 0;
   private home: Pose = { at: new Vector3(0, 0.86, 5), look: new Vector3(0, 0.86, 0) };
-  private flight: { from: Pose; to: Pose; t: number } | null = null;
+  private flight: { from: Pose; to: Pose; t: number; seconds: number } | null = null;
+  /** Where a board stands beside what the camera last flew onto, when room was left for one. */
+  private standing: Stand | null = null;
   private atHome = true;
   private reduced: boolean;
   private time = 0;
@@ -335,7 +358,7 @@ export class StageScene {
       material.side = DoubleSide;
       material.opacity = 0;
       mesh.visible = false;
-      this.pieces[pack].set(mesh.name, { mesh, material, base, baseColor: material.color.clone(), group: groups.get(mesh.name) ?? "", want: 0, level: 0 });
+      this.pieces[pack].set(mesh.name, { mesh, material, base, baseColor: material.color.clone(), group: groups.get(mesh.name) ?? "", want: 0, level: 0, home: mesh.position.clone() });
     };
     if (pack === "knee") {
       meshes.forEach(own);
@@ -429,6 +452,167 @@ export class StageScene {
     this.incoming = incoming;
   }
 
+  /** Draws the eye to the region's detailed pack: a soft glow that breathes, or holds still for reduced motion. */
+  setNudge(on: boolean): void {
+    this.nudged = on;
+  }
+
+  /**
+   * Pulls the open region apart: 0 is the joint as it is, 1 every structure on its own place of a flat sheet
+   * (apart.ts). The camera steps back to take the sheet in and returns when the region is put together again.
+   * A movement that is playing stops: the two cannot be shown at once.
+   */
+  setExplode(amount: number): void {
+    this.apartGoal = Math.min(1, Math.max(0, amount));
+    if (this.apartGoal > 0) this.endMotion(false);
+  }
+
+  /**
+   * Shows one structure of the open region as it is when healthy (intact, in its own colour) or as it is in
+   * this patient ("yours": the clear red of a damaged structure), cross-fading between the two. null ends
+   * the comparison and gives the structure back to its mark. The structure stays where it is and is seen
+   * either way, also inside the joint. An id the pack does not have is ignored.
+   */
+  setCompare(id: string, look: "healthy" | "yours" | null): void {
+    const piece = this.pieces.knee.get(id);
+    if (!piece) return;
+    const on = this.compare.get(id);
+    if (look === null) {
+      // It leaves as what its mark says it is, so nothing changes at the moment it is let go.
+      if (on) {
+        on.leaving = true;
+        on.look = this.marks.get(id) === "damaged" ? "yours" : "healthy";
+      }
+      return;
+    }
+    if (on) {
+      on.look = look;
+      on.leaving = false;
+      return;
+    }
+    // The red copy is the piece's own mesh again, a child of it, so it follows a movement or the pull-apart.
+    const material = piece.material.clone();
+    material.transparent = true;
+    material.opacity = 0;
+    material.depthWrite = false;
+    this.paintDamaged(material, 1, 1, 0);
+    const overlay = new Mesh(piece.mesh.geometry, material);
+    overlay.renderOrder = ON_TOP;
+    overlay.visible = false;
+    piece.mesh.add(overlay);
+    // A structure already marked damaged looks like the copy: the copy starts fully there and nothing jumps.
+    this.compare.set(id, { look, fade: this.marks.get(id) === "damaged" ? 1 : 0, overlay, material, leaving: false });
+    this.applyRegion();
+  }
+
+  private dropCompare(id: string): void {
+    const on = this.compare.get(id);
+    if (!on) return;
+    on.overlay.removeFromParent();
+    on.material.dispose();
+    this.compare.delete(id);
+  }
+
+  /**
+   * Plays one of the fixed movements of the open knee (motions.ts): there and back, twice, then everything
+   * is where it was. With reduced motion it is one still picture of the furthest point instead. Nothing
+   * happens while no region is open. A movement seen best from the side turns the camera there and back,
+   * unless someone has moved the camera themselves.
+   */
+  playMotion(name: MotionName): void {
+    if (!this.region || !this.zoomed || !this.roots.knee) return;
+    this.endMotion(false);
+    this.apartGoal = 0;
+    this.motion = { name, t: 0, started: false, from: null };
+  }
+
+  private endMotion(flyBack: boolean): void {
+    const m = this.motion;
+    this.motion = null;
+    this.motionNow = null;
+    for (const { piece } of this.motionPieces ?? []) {
+      piece.mesh.matrixAutoUpdate = true;
+      piece.mesh.updateMatrix();
+    }
+    if (flyBack && m?.from && this.framed) this.fly(m.from, false);
+  }
+
+  private advanceMotion(dt: number): void {
+    const m = this.motion, region = this.region;
+    if (!m) return;
+    if (!region || !this.zoomed || !this.roots.knee) return this.endMotion(false);
+    // A region that is still pulled apart is put together first.
+    if (this.apart > 0) return;
+    if (!this.motionPieces) {
+      this.roots.knee.updateMatrixWorld(true);
+      this.motionPieces = [...this.pieces.knee].filter(([, p]) => p.mesh.parent).map(([id, piece]) => {
+        piece.mesh.updateMatrix();
+        const out = piece.mesh.parent!.matrixWorld.clone();
+        return { piece, side: jointSide(id, piece.group), rest: piece.mesh.matrix.clone(), out, back: out.clone().invert() };
+      });
+    }
+    const joint = new Vector3().fromArray(region.focus);
+    if (!m.started) {
+      m.started = true;
+      if (MOTIONS[m.name].fromSide && this.framed && !this.reduced) {
+        m.from = { at: this.camera.position.clone(), look: this.controls.target.clone() };
+        // From the outer side of the leg, where bending and sliding are seen as what they are.
+        const dir = new Vector3(Math.sign(region.focus[0]) || 1, 0.08, 0.2).normalize();
+        this.fly({ at: joint.clone().add(dir.multiplyScalar(this.regionDepth(region) * 1.2)), look: joint }, false);
+      }
+    }
+    // The movement waits for the camera to arrive.
+    if (this.flight) return;
+    m.t = Math.min(1, m.t + dt / motionSeconds(m.name));
+    const f = motionFrame(m.name, m.t, this.reduced);
+    this.motionNow = f;
+    // The lower leg turns round the joint, from side to side through it, and slides forward; the thigh presses down.
+    const lower = new Matrix4().makeTranslation(joint.x, joint.y, joint.z + f.slide).multiply(new Matrix4().makeRotationX(f.bend)).multiply(new Matrix4().makeTranslation(-joint.x, -joint.y, -joint.z));
+    const upper = new Matrix4().makeTranslation(0, -f.press, 0);
+    for (const { piece, side, rest, out, back } of this.motionPieces) {
+      piece.mesh.matrixAutoUpdate = false;
+      if (side === "across") piece.mesh.matrix.copy(rest);
+      else piece.mesh.matrix.copy(back).multiply(side === "lower" ? lower : upper).multiply(out).multiply(rest);
+      piece.mesh.matrixWorldNeedsUpdate = true;
+    }
+    if (m.t === 1) this.endMotion(true);
+  }
+
+  // Moves the region's structures to where the slider says, and the camera with them while it still stands
+  // where the scene put it. The whole body is not part of this picture: it fades out as the pieces part.
+  private advanceApart(dt: number): void {
+    const goal = this.region && this.zoomed ? this.apartGoal : 0;
+    if (this.apart === goal && goal === 0) return;
+    const region = this.region;
+    if (!region || !this.roots.knee) {
+      this.apart = 0;
+      return;
+    }
+    if (!this.apartPieces) {
+      // Measured once, while everything is still in its place.
+      for (const p of this.pieces.knee.values()) if (p.home) p.mesh.position.copy(p.home);
+      this.roots.knee.updateMatrixWorld(true);
+      this.apartPieces = [...this.pieces.knee].filter(([, p]) => p.mesh.parent).map(([id, piece]) => {
+        const b = new Box3().setFromObject(piece.mesh);
+        return { piece, box: { id, group: piece.group, min: b.min.toArray(), max: b.max.toArray() }, toLocal: new Matrix3().setFromMatrix4(piece.mesh.parent!.matrixWorld).invert() };
+      });
+    }
+    if (this.apart === 0 && !this.flight) this.apartFrom = { at: this.camera.position.clone(), look: this.controls.target.clone() };
+    this.apart = this.reduced ? goal : approach(this.apart, goal, dt / APART_SECONDS);
+    const aspect = this.camera.aspect * this.free;
+    const plan = pullApart(this.apartPieces.map((p) => p.box), region.focus, region.radius, this.apart, aspect);
+    const v = new Vector3();
+    for (const { piece, box, toLocal } of this.apartPieces) {
+      piece.mesh.position.copy(piece.home!).add(v.fromArray(plan.offsets.get(box.id)!).applyMatrix3(toLocal));
+    }
+    if (!this.framed || this.flight || !this.apartFrom) return;
+    const tan = Math.tan((FOV * Math.PI) / 360), look = new Vector3().fromArray(region.focus);
+    const depth = Math.max(plan.height / REGION_TALL / (2 * tan), plan.width / REGION_WIDE / (2 * tan * aspect));
+    const sheet = { at: look.clone().add(new Vector3(0, 0.02, 1).normalize().multiplyScalar(depth)).toArray(), look: look.toArray() };
+    const g = glide({ at: this.apartFrom.at.toArray(), look: this.apartFrom.look.toArray() }, sheet, easeInOut(this.apart));
+    this.place({ at: new Vector3().fromArray(g.at), look: new Vector3().fromArray(g.look) });
+  }
+
   /** Which body is drawn, for a page that wants to watch the swap. */
   get detail(): "light" | "warming" | "swapping" | "full" {
     return this.detailed ? "full" : this.swapT !== null ? "swapping" : this.incoming ? "warming" : "light";
@@ -445,6 +629,14 @@ export class StageScene {
    */
   setRegion(region: Region | null, zoomed: boolean): void {
     const was = this.region && this.zoomed ? JSON.stringify(this.region) : "";
+    if (JSON.stringify(region) !== JSON.stringify(this.region) || !zoomed) {
+      for (const id of [...this.compare.keys()]) this.dropCompare(id);
+    }
+    if (JSON.stringify(region) !== JSON.stringify(this.region)) {
+      this.endMotion(false);
+      this.apartPieces = null;
+      this.motionPieces = null;
+    }
     this.region = region;
     this.zoomed = !!region && zoomed;
     this.applyRegion();
@@ -463,7 +655,7 @@ export class StageScene {
     const free = Math.min(1, Math.max(0.2, share));
     if (Math.abs(free - this.free) < 0.02) return;
     this.free = free;
-    if (this.region && this.zoomed && this.framed) this.fly(this.regionPose(this.region), false);
+    if (this.region && this.zoomed && this.framed && !this.motion) this.fly(this.regionPose(this.region), false);
   }
 
   // The whole region, as tall as most of the canvas and no wider than the free middle of it; from the front
@@ -547,6 +739,8 @@ export class StageScene {
     // In an open region the region stays the picture: the camera only leans towards the structure, so the
     // joint is still whole and the x-ray body still runs out of the frame around it.
     if (picked.pack === "knee" && this.region && this.zoomed) {
+      // Pulled apart, the sheet is the picture; the camera does not go looking for one piece of it.
+      if (this.apartGoal > 0 || this.apart > 0 || this.motion) return;
       look.lerp(new Vector3().fromArray(this.region.focus), 0.5);
       return this.fly({ at: look.clone().add(from.multiplyScalar(this.regionDepth(this.region) * 0.85)), look }, false);
     }
@@ -556,6 +750,48 @@ export class StageScene {
     const depth = Math.max(size.y / 0.34 / (2 * tan), size.x / 0.34 / (2 * tan * this.camera.aspect), 0.2);
     this.fly({ at: look.clone().add(from.multiplyScalar(depth)), look }, false);
   }
+
+  /**
+   * Flies the camera onto a few structures together, in `seconds`: near enough that they are the picture,
+   * and from their own side of the open region when they lie off its middle (focusPose.ts). An empty list
+   * goes back to the framing of the open region. For an answer that names structures. With `beside` (a
+   * board's width over its height) room is left for a board beside them: `stand` then says where it stands.
+   */
+  focusOn(picked: readonly Picked[], seconds = FLIGHT_SECONDS, beside?: number): void {
+    // Pulled apart, the sheet is the picture; the camera does not go looking for pieces of it.
+    if (this.apartGoal > 0 || this.apart > 0) return;
+    this.roots.knee?.updateMatrixWorld(true);
+    const box = new Box3();
+    for (const p of picked) {
+      const mesh = this.pieces[p.pack].get(p.id)?.mesh ?? (p.pack === "body" ? this.bodyParts.get(p.id)?.mesh : undefined);
+      if (mesh) box.expandByObject(mesh);
+    }
+    const region = this.region && this.zoomed ? this.region : null;
+    const whole = region ? this.regionPose(region) : null;
+    this.standing = null;
+    // A board stands beside the whole open region, with whatever was named in it: the joint stays the picture's other half.
+    if (region && beside) box.union(new Box3().setFromCenterAndSize(new Vector3().fromArray(region.focus), new Vector3().setScalar(region.radius)));
+    if (box.isEmpty()) {
+      if (whole) this.fly(whole, false, seconds);
+      return;
+    }
+    const off = whole ? whole.at.clone().sub(whole.look) : this.camera.position.clone().sub(this.controls.target);
+    const input: FocusInput = {
+      box: [...box.min.toArray(), ...box.max.toArray()], region, from: off.clone().normalize().toArray(), farthest: off.length(),
+      tan: Math.tan((FOV * Math.PI) / 360), aspect: this.camera.aspect, free: this.free,
+    };
+    const room = beside ? besidePose(input, beside) : null;
+    this.standing = room?.stand ?? null;
+    const pose = room?.camera ?? focusPose(input);
+    // The picture is now the caller's: a panel changing its width must not pull the camera back to the region.
+    this.framed = false;
+    this.fly({ at: new Vector3().fromArray(pose.at), look: new Vector3().fromArray(pose.look) }, false, seconds);
+  }
+
+  /** Where the board stands that the last `focusOn` left room for, or null. */
+  get stand(): Stand | null { return this.standing; }
+  /** The camera the picture is taken with, for a layer that has to line up with it. Read only. */
+  get lens(): PerspectiveCamera { return this.camera; }
 
   /** Moves the picture sideways by a share of the canvas width, so a panel can stand beside the body. */
   setShift(share: number): void {
@@ -656,11 +892,13 @@ export class StageScene {
       knee.position.fromArray(region.position);
       knee.scale.fromArray(region.scale);
     }
-    const inner = isInner(this.marks.keys());
-    const focused = this.zoomed && this.marks.size > 0;
+    // A structure being compared is looked at like a marked one: it stands solid, and the joint opens for it.
+    const shown = new Set([...this.marks.keys(), ...this.compare.keys()]);
+    const inner = isInner(shown);
+    const focused = this.zoomed && shown.size > 0;
     for (const [id, p] of this.pieces.knee) {
       p.want = kneeOpacity({
-        group: p.group, base: p.base, region: !!region, marked: this.marks.has(id), focused, inner,
+        group: p.group, base: p.base, region: !!region, marked: shown.has(id), focused, inner,
         hidden: this.hiddenGroups.has(p.group), kept: this.keep.has(id), alone: this.only ? this.only.has(id) : null,
       });
     }
@@ -795,14 +1033,14 @@ export class StageScene {
     if (p.old && s) put(p.old.mesh, p.old.material, s.light, s.lightOnTop);
   }
 
-  private fly(to: Pose, home: boolean): void {
+  private fly(to: Pose, home: boolean, seconds = FLIGHT_SECONDS): void {
     this.atHome = home;
     if (this.reduced) {
       this.flight = null;
       this.place(to);
       return;
     }
-    this.flight = { from: { at: this.camera.position.clone(), look: this.controls.target.clone() }, to, t: 0 };
+    this.flight = { from: { at: this.camera.position.clone(), look: this.controls.target.clone() }, to, t: 0, seconds };
   }
 
   private pickAt(e: PointerEvent): Picked | null {
@@ -922,7 +1160,7 @@ export class StageScene {
     this.solid = approach(this.solid, ready ? 1 : 0, dt / (this.reduced ? FADE_SECONDS : SOLID_SECONDS));
 
     if (this.flight) {
-      this.flight.t = Math.min(1, this.flight.t + dt / FLIGHT_SECONDS);
+      this.flight.t = Math.min(1, this.flight.t + dt / this.flight.seconds);
       const g = glide({ at: this.flight.from.at.toArray(), look: this.flight.from.look.toArray() }, { at: this.flight.to.at.toArray(), look: this.flight.to.look.toArray() }, easeInOut(this.flight.t));
       this.place({ at: new Vector3().fromArray(g.at), look: new Vector3().fromArray(g.look) });
       if (this.flight.t === 1) this.flight = null;
@@ -963,23 +1201,40 @@ export class StageScene {
     // An even fade over FADE seconds, whatever the distance: toggles, marks and the x-ray all cross-fade.
     const step = this.reduced ? 1 : dt / FADE;
     this.advanceSwap(dt);
+    this.advanceApart(dt);
+    this.advanceMotion(dt);
     const damaged = [...this.marks.values()].includes("damaged");
+    // What cannot bend with a movement steps back while it plays: the body round the region, and in the
+    // region whatever runs across the joint.
+    const hush = this.motionNow?.hush ?? 0, load = this.motionNow?.glow ?? 0;
+    // Pulled apart, every piece of the region shows itself whole, and the body round it is gone.
+    const aside = this.region ? (1 - this.apart) * (1 - hush) : 1;
     for (const pack of ["body", "knee"] as const) {
       for (const [id, p] of this.pieces[pack]) {
-        p.level = approach(p.level, p.want * this.solid * this.opacity, step);
+        // The rigid reference ACL cannot stay attached to a translating tibia (D-028).
+        const drawerAcl = this.motion?.name === "anterior-drawer" && pack === "knee" && id === "anterior_cruciate_ligament";
+        const across = drawerAcl ? 0 : pack === "knee" && hush > 0 && jointSide(id, p.group) === "across" ? 1 - hush : 1;
+        const want = pack === "knee" ? (p.want === 0 ? 0 : p.want + (1 - p.want) * this.apart) * across : p.want * aside;
+        p.level = approach(p.level, want * this.solid * this.opacity, step);
         const hovered = this.hover?.pack === pack && this.hover.id === id;
-        const mark = pack === "knee" ? this.marks.get(id) : undefined;
+        // While a structure is compared, the piece itself is the healthy one; its red copy is drawn below.
+        const compared = pack === "knee" ? this.compare.get(id) : undefined;
+        const mark = pack === "knee" && !compared ? this.marks.get(id) : undefined;
         // Colour and glow ease to where they belong; a mark never switches on like a lamp.
         const ease = Math.min(1, step * 2.5);
-        // Round a damaged structure the rest of the region steps back in colour too, so the red is the one colour there.
-        const rest = pack === "knee" && damaged ? TINT.copy(p.baseColor).lerp(MUTED, 0.6) : p.baseColor;
-        p.glow = approach(p.glow ?? 0, mark || hovered ? 1 : 0, step);
+        // Round a damaged structure the rest of the region steps back in colour too, so the red is the one colour
+        // there; pulled apart, each piece is looked at for itself and has its own colour again.
+        const rest = pack === "knee" && damaged && !compared ? TINT.copy(p.baseColor).lerp(MUTED, 0.6 * (1 - this.apart)) : p.baseColor;
+        // Menisci under load light up like the region does when it is pointed at, as strongly as they are loaded.
+        const loaded = pack === "knee" && p.group === "meniscus" && !mark && !hovered ? load : 0;
+        const nudged = pack === "knee" && (this.nudged || loaded > 0) && !mark && !hovered;
+        p.glow = approach(p.glow ?? 0, mark || hovered || nudged ? 1 : 0, step);
         if (mark === "damaged") this.paintDamaged(p.material, ease, p.glow, pulse);
         else {
           this.lit(p.material);
           p.material.color.lerp(mark ? this.colors[mark] : rest, ease);
-          p.material.emissive.lerp(mark ? this.colors[mark] : hovered ? this.colors.hover : BLACK, ease);
-          p.material.emissiveIntensity = p.glow * (mark ? 0.25 + 0.5 * pulse : 0.35);
+          p.material.emissive.lerp(mark ? this.colors[mark] : hovered || nudged ? this.colors.hover : BLACK, ease);
+          p.material.emissiveIntensity = p.glow * (mark ? 0.25 + 0.5 * pulse : loaded > 0 ? 0.1 + 0.6 * loaded : nudged ? (this.reduced ? 0.3 : 0.12 + 0.4 * pulse) : 0.35);
         }
         if (p.old) {
           p.old.material.color.copy(p.material.color);
@@ -988,10 +1243,27 @@ export class StageScene {
         }
         this.draw(p);
         if (mark === "damaged") p.mesh.renderOrder = ON_TOP;
+        if (compared) {
+          compared.fade = approach(compared.fade, compared.look === "yours" ? 1 : 0, step);
+          compared.material.opacity = compared.fade * p.level;
+          compared.material.emissiveIntensity = 0.82 + 0.08 * pulse;
+          compared.overlay.visible = compared.material.opacity > 0.004;
+          // Let go once it shows what the mark shows: the piece takes over from its copy unseen.
+          if (compared.leaving && compared.fade === (compared.look === "yours" ? 1 : 0)) {
+            // A damaged piece puts on the copy's look in the same frame the copy goes, not eased towards it.
+            if (this.marks.get(id) === "damaged") {
+              this.paintDamaged(p.material, 1, 1, pulse);
+              p.glow = 1;
+              p.mesh.renderOrder = ON_TOP;
+            }
+            this.dropCompare(id);
+            this.applyRegion();
+          }
+        }
       }
     }
     for (const p of this.systems.values()) {
-      p.level = approach(p.level, p.want * this.solid * this.opacity, step);
+      p.level = approach(p.level, p.want * aside * this.solid * this.opacity, step);
       this.draw(p);
     }
     for (const [id, single] of this.singles) {

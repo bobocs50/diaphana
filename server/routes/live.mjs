@@ -3,7 +3,7 @@
 // POST /api/live/prompt  { visitId, transcript, region?, level, language?, segments? }
 //   ->  { region, pack, marks: [{ id, label, kind, note }], segments: [{ text, ids }], facts: [{ head, body }], context: [id], source }
 //   source is "gemini", or "sample" when no Gemini key is set: then plain word rules pick the structures.
-// POST /api/live/answer  { visitId, question, partId, level, language }  ->  { head, body, partId, askDoctor, sources }
+// POST /api/live/answer  { visitId, question, partId, level, language }  ->  { head, body, partId, askDoctor, sources, board? }
 //   A visit this process never saw live is answered from its saved take-home record, behind GET /api/record's gate.
 // POST /api/live/transcribe  body: raw 16-bit mono PCM at 24 kHz, one phrase  ->  { text }
 // POST /api/live/translate  { visitId, text, from, to }  ->  { text, machine: true }
@@ -269,7 +269,23 @@ Rules:
 - Never add a diagnosis, prognosis, number, duration, chance or treatment advice that the visit does not contain.
 - If the visit does not settle the question, say so plainly in one or two sentences and set askDoctor to true. Otherwise askDoctor is false.
 - head: at most 60 characters. body: at most 400 characters. No disclaimers; the app labels the answer itself.
-- partId: the part the answer is about, from the given part ids, or "none".`;
+- partId: the part the answer is about, from the given part ids, or "none".
+- board: the same answer as a sketch a surgeon would draw at the desk, only when the visit settles the question. headline: at most 80 characters.
+  steps: 2 to 4, in this order as far as the visit covers them: what the part is, what happened, what it means, what is next.
+  Leave out a step the visit says nothing about. Each step text is one plain sentence of at most 160 characters,
+  and partIds are the given part ids that step is about, or an empty list. Leave board out when askDoctor is true.`;
+
+// The board is the answer drawn step by step on the take-home page. The model's steps are kept only as far as they
+// hold: text present, part ids from this visit's pack. Fewer than two steps is no explainer, so the page falls back
+// to head and body.
+export function cleanBoard(v, ids) {
+  if (!v || typeof v !== "object" || !Array.isArray(v.steps)) return null;
+  const steps = v.steps.map((x) => ({
+    text: str(x?.text, 160),
+    partIds: [...new Set((Array.isArray(x?.partIds) ? x.partIds : []).filter((id) => ids.has(id)))].slice(0, 6),
+  })).filter((x) => x.text).slice(0, 4);
+  return steps.length < 2 ? null : { headline: str(v.headline, 80), steps };
+}
 
 // Callers may spell an id kebab-case, as the F13 drawings do. Manifest ids are snake_case and a few carry a dash of
 // their own ("left_supra-orbital_nerve"), so both sides are compared with every dash read as an underscore.
@@ -313,6 +329,13 @@ async function liveAnswer(req, res) {
       }),
       schema: { type: "object", properties: {
         head: { type: "string" }, body: { type: "string" }, partId: { type: "string", enum: [...ids, "none"] }, askDoctor: { type: "boolean" },
+        // Plain strings, checked in cleanBoard: a second enum of the pack's ids makes Gemini refuse the schema as too large.
+        board: { type: "object", properties: {
+          headline: { type: "string" },
+          steps: { type: "array", items: { type: "object", properties: {
+            text: { type: "string" }, partIds: { type: "array", items: { type: "string" } },
+          }, required: ["text", "partIds"] } },
+        }, required: ["headline", "steps"] },
       }, required: ["head", "body", "partId", "askDoctor"] },
       timeoutMs: llmMs(),
     });
@@ -321,7 +344,8 @@ async function liveAnswer(req, res) {
     // Only a structure of this visit's anatomy pack may steer the camera; "none" keeps the part the patient was on,
     // anything else the model made up steers nowhere.
     const partId = ids.has(out.partId) ? out.partId : out.partId === "none" ? looking : null;
-    return send(res, 200, { head, body: text, partId, askDoctor: out.askDoctor === true, sources: [] });
+    const askDoctor = out.askDoctor === true, board = askDoctor ? null : cleanBoard(out.board, ids);
+    return send(res, 200, { head, body: text, partId, askDoctor, sources: [], ...(board ? { board } : {}) });
   } catch (e) { return fail(res, e); }
 }
 

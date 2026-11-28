@@ -7,6 +7,33 @@ Owner: frontend lane (Philipp). Decided with Philipp on 2026-11-28.
 
 The whole frontend in one place: the idea, the one stage and its phases, the look in detail, every reference, the 3D plan, the build steps, and the brief for firstmate (section 11).
 
+## Live flow now (D-030)
+
+Decided by Philipp on 2026-11-28. This overrides sections 3.2, 3.2a (the 2D geometry), 3.2b and 3.2c below where they differ. One 3D knee stays on screen; there is no 2D drawing step.
+
+The doctor does three things: **click** (what the talk is about), **talk** (the sentence is pinned to that part, D-025), **drag** (show what happens).
+
+| # | Step | Doctor does | Patient sees |
+|---|---|---|---|
+| 1 | The problem | Opens the visit: patient data, the MRI and its AI pre-read (D-027) | Their data and scan beside a healthy 3D knee |
+| 2 | What is broken | Clicks the ACL and says what is wrong | The ACL turns red with the tear; the sentence is pinned to it |
+| 3 | What no longer works | Drags the shin: Healthy, then Torn | Healthy: the ligament pulls tight, the shin stops. Torn: the shin slides forward and twists |
+| 4 | The fix | Picks the treatment (D-029); drags again | The new ligament with its fixation; the shin holds again |
+| 5 | Home | Presses Next | The same knee to explore: tap a part for the doctor's sentences in their language, replay the drags, ask more, see the whole visit |
+
+- Built: the drag (`web/src/body3d/kneeDrag/`, prototype branch `philipp_knee_drag`, carried to main by the 3D lane) and the treatment steps (branch `treatment-stage`, D-029).
+- Rules: a permanent label "Illustration, movement exaggerated"; no numbers; hand-written motion, never "AI-simulated" (D-028).
+- Dropped: the 2D marking stage, pen strokes, the `Show in 3D` handoff. The F13 drawing may stay as a take-home extra.
+- Open: an orthopaedist checks the three drags and the treatment steps (Q-018).
+
+### Two parts: Problem, then Treatment (Philipp, 2026-11-28)
+The live visit is split into two clearly separate parts on the same stage, built on Vitor's branch `treatment-stage` (the treatment panel and the tunnels, graft, screw and button in the 3D knee), with the 2D step removed.
+
+- **Part 1, the problem.** Starts by itself when the live visit starts: the microphone and the live transcript run in real time, and the doctor only talks, clicks and drags. It covers steps 1 to 3 above (the problem, what is broken, what no longer works). Nothing about treatment is on screen yet.
+- **One button: `Next: treatment`.** The only thing the doctor presses. No other step buttons.
+- **Part 2, the treatment.** The stage changes visibly (its own heading and treatment panel): the doctor picks the treatment, the steps play in the 3D knee as they talk, and the same drag shows the knee holding again. Then `Finish visit` leads to the take-home.
+- Removed from the flow: `MarkPhase`, `SketchBoard` and the `Mark the drawing` phase, with their buttons (`Show in 3D`, `Stay in 2D`, `Clear drawing`, `Back to drawing`).
+
 ## Redirect (2026-11-28, Philipp): what is built now
 
 This section overrides the rest of the file where the two differ (D-021). The walkthrough and sections 3, 6.3-6.6, 7a and 8 below describe the earlier plan and are kept for reference until they are rewritten.
@@ -123,6 +150,44 @@ A mark = **which part** (geometry) + **what kind** (pen colour) + **what is wron
 - **Result** (kept in the visit, sent to the 3D view by id and to the backend with the segments):
   `{ id: "anterior_cruciate_ligament", partId: "anterior-cruciate-ligament", kind: "damaged" | "important", severity: "partial" | "complete" | null, note: "partly torn", said: [{ t: 42, text: "This band here is partly torn" }] }`
   `severity` drives the tear effect (6.5): partial = the gap goes halfway, complete = through, null = glow only. It comes from the note's words (Gemini in `/api/live/prompt`, or the chip), never invented.
+
+### 3.2b The four chapters of the live visit (D-028)
+The middle of the visit follows the patient's questions. Each chapter keeps the doctor's sentences pinned to its parts (D-025) and is reachable again at home.
+
+| # | Patient question | What the stage shows | Doctor's input |
+|---|---|---|---|
+| 0 | How did it happen? | Slow motion: foot planted, knee slightly bent, it buckles inward and twists; the ACL tightens, glows red, tears | One tap: `turning` · `landing` · `contact` · `not known` |
+| 1 | What is broken? | 2D drawing marked while talking (3.2a), then 3D: the ACL glows with the tear | Marks and words |
+| 2 | Why does my knee give way? | Healthy vs torn knee bending; on load the torn knee's shin slides forward and twists, the knee buckles. Slider healthy ↔ torn | `Show movement` |
+| 3 | What happens next? | Reconstruction: the torn ACL fades, a tunnel appears in femur and tibia, the graft slides in, screws or a button fix it, the knee bends stable. Or physio: the thigh and hamstring muscles glow, with a simple timeline | Picks `physio` or `reconstruction` (graft type if known) |
+
+How: the GLBs are fixed meshes with no joints, so three.js moves the lower leg (tibia, fibula, lower meniscus parts) as one group: a hinge rotation to bend, plus a small forward shift and inward twist when torn. The ACL is stretched between its two attachments, or shown as two frayed ends. Tunnels, graft and screws are simple shapes.
+Rules: a visible label "Illustration, movement exaggerated"; no millimetres or degrees on screen; nothing about this patient the doctor did not say; an orthopaedist checks the animations before the demo.
+Build order: chapters 1 and 2 fully, 3 as a simple version without movement, 0 if time is left. The 3D knee belongs to the 3D lane (request in LANES.md).
+
+### 3.2c The doctor's pen drives the chapters (D-028)
+The 2D drawing is the doctor's notepad. They draw and talk as usual; each kind of stroke starts a chapter of 3.2b, so there are no buttons to press.
+
+| Stroke on the 2D | Means | 3D shows |
+|---|---|---|
+| Circle or tap on a part | "this is broken" | Chapter 1: the part glows and tears (3.2a) |
+| Arrow at the knee or lower leg | "this is how it moved" | Chapter 0: the injury movement in the arrow's direction (pointing inward = buckles, curved = twists), the ACL tears |
+| Arrow forward on the tibia | "this is where it slides" | Chapter 2: healthy vs torn knee, the shin slides forward |
+| Line through femur and tibia | "this is where we drill" | Chapter 3: tunnels, graft and screws appear |
+| Dot on a bone end | "the screw goes here" | Chapter 3: the screw turns in |
+
+Example:
+```
+"You turned with your foot planted..."  draws a curved arrow at the knee  -> 3D: slow-motion turn, the ACL tears
+"...and this band tore here."           circles the ACL                   -> 3D: the ACL glows red, the tear
+"That's why the shin slides forward."   arrow forward on the tibia        -> 3D: the knee bends, the shin slides
+"We'd replace it, here and here."       line through femur and tibia      -> 3D: tunnels, new ligament, screws
+```
+
+- Detection: an arrow is a stroke with a head (start, end, direction); a line counts as "through" when it crosses two bone parts. A few hours on top of the circle and tap logic.
+- The stroke only picks which animation runs; the 3D uses standard positions, never where the stroke was drawn, so nothing looks like a surgery planned to the millimetre.
+- An unclear stroke gets chips: `Movement?` · `Surgery?` · `Just a mark`.
+- The sketch stays: the patient takes home this drawing as "Your doctor's sketch" next to the 3D, each stroke with the sentence said with it (D-025).
 
 ### 3.3 Home (after Next)
 - Same stage, no reload: the camera eases to the doctor's view of the knee, the doctor's red marks keep glowing. Left: the topic cards with "Not opened". Right: a "From your visit" card with the doctor's 2-3 key sentences (from the transcript) and the visit date.

@@ -29,8 +29,8 @@ const draw = () => realFetch(`${base}/api/diagram`, { method: "POST", headers: {
 
 test("share ids are 128 random bits, so a drawing link cannot be guessed (round 13)", async () => {
   const ids = new Set();
-  for (let i = 0; i < 20; i++) ids.add((await draw()).shareId);
-  assert.equal(ids.size, 20);
+  for (let i = 0; i < 19; i++) ids.add((await draw()).shareId);
+  assert.equal(ids.size, 19);
   for (const id of ids) assert.match(id, /^[A-Za-z0-9_-]{22}$/);
 });
 
@@ -43,4 +43,19 @@ test("a shared drawing comes back as SVG under a CSP that blocks scripts, and an
   assert.match(res.headers.get("content-security-policy"), /default-src 'none'/);
   assert.match(res.headers.get("content-security-policy"), /sandbox/);
   assert.equal((await realFetch(`${base}/api/diagram/shared?id=abcde`)).status, 404);
+});
+
+test("the 21st drawing from one address within ten minutes is a 429, so a caller cannot run up the F13 bill (AI pentest 64455773)", async () => {
+  const res = await realFetch(`${base}/api/diagram`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ request: "a knee" }) });
+  assert.equal(res.status, 429);
+  assert.equal((await res.json()).error.code, "too_many_drawings");
+});
+
+test("the drawing route sends no CORS headers and has no preflight route, so another site cannot call it with the visitor's cookies (round 18)", async () => {
+  const { routes } = await import("../routes/f13.mjs");
+  assert.equal(routes["OPTIONS /api/diagram"], undefined);
+  const res = await realFetch(`${base}/api/diagram`, { method: "POST", headers: { "Content-Type": "application/json", Origin: "https://evil.example" }, body: JSON.stringify({ request: "a knee" }) });
+  await res.text();
+  assert.equal(res.headers.get("access-control-allow-origin"), null);
+  assert.equal(res.headers.get("access-control-allow-credentials"), null);
 });
