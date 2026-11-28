@@ -180,6 +180,7 @@ The phone number and the patient's name are not stored in ClickHouse.
   "marks": [{ "id": "anterior_cruciate_ligament", "label": "Anterior cruciate ligament", "kind": "damaged", "note": "partly torn" }],
   "segments": [{ "text": "the front cruciate ligament in your left knee is partly torn", "ids": ["anterior_cruciate_ligament"] }],
   "facts": [{ "head": "", "body": "" }],
+  "cause": { "chapter": "how-it-happened", "trigger": "turning", "text": "you planted your left foot to change direction and the knee gave out" },
   "context": ["femur", "tibia", "fibula", "patella"],
   "source": "gemini"
 }
@@ -189,6 +190,7 @@ The phone number and the patient's name are not stored in ClickHouse.
 - Every `id`, in `marks`, `segments` and `context`, is an id from the manifest `pack` names, as in the MRI intake. The model is offered only those ids and the server drops anything else, so no structure name is ever made up. `label` is the manifest's label; for the lumbar spine it names the level (`L4-L5 disc`, `L4 vertebra`).
 - `segments` are the sentences of the transcript that name a structure, in order, for the take-home report. `text` is the doctor's own words: a sentence that is not in the transcript is dropped. `ids` also lists structures the sentence calls healthy, so a segment can point at more than the marks.
 - `facts` are zero to four plain-language points at the reading level, each restating something the doctor said.
+- `cause` says that someone in the room told how the injury happened, which is the cue to play stage 0 (D-032); otherwise it is `null`. `text` is the sentence that told it, word for word: a sentence that is not in the transcript is dropped, so the movement never starts on a guess. `trigger` is `turning`, `landing` or `contact`, or `null` when it was told another way; pass it to `GET /api/treatments?pack=knee&chapter=how-it-happened&trigger=` for the sentences to show. Advice ("avoid twisting"), a symptom ("it gives way when you turn") and an unanswered "how did it happen?" are not a cause. The transcript goes in whole each time, so the same `cause` comes back on every later call: play it once per `text`. It can arrive before any structure is marked. Always `null` when `source` is `sample`.
 - `context` lists the structures to keep visible, faded, around the marks: the same list the MRI intake returns for that region.
 - `region` in the request is what the MRI intake returned: `left-knee`, `right-knee` or `lumbar-spine`; or `body` for the whole body. Without it the route reads it from the transcript's own words: knee words pick the knee (with no side named, `right-knee`, as in the MRI intake), lumbar words the lumbar spine, anything else the whole body.
 - **The whole body (D-026).** `region: "body"`, `pack: "body"`: the marks can be any of the 2,126 structures of `/anatomy/body.manifest.json`, so a shoulder, a wrist or a kidney works like the knee. What differs from the two regions:

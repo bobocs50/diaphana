@@ -15,7 +15,8 @@
           "posterior_cruciate_ligament",
           "medial_meniscus",
           "lateral_meniscus"
-        ]
+        ],
+        "cause": null
       }
     },
     {
@@ -30,7 +31,8 @@
         ],
         "notMarked": [
           "posterior_cruciate_ligament"
-        ]
+        ],
+        "cause": null
       }
     },
     {
@@ -255,6 +257,116 @@
       "expect": {
         "marked": [],
         "notMarked": []
+      }
+    },
+    {
+      "id": "cause-turning",
+      "region": "left-knee",
+      "level": "adult",
+      "language": "en",
+      "text": "So tell me what happened. You were playing football, you planted your left foot to change direction and the knee gave out with a pop. The MRI shows the front cruciate ligament is torn.",
+      "expect": {
+        "marked": [
+          "anterior_cruciate_ligament"
+        ],
+        "notMarked": [],
+        "cause": "turning"
+      }
+    },
+    {
+      "id": "cause-landing",
+      "region": "left-knee",
+      "level": "adult",
+      "language": "en",
+      "text": "You told me you came down from a rebound in basketball, landed on one leg and felt the knee go. On the scan the anterior cruciate ligament is torn.",
+      "expect": {
+        "marked": [
+          "anterior_cruciate_ligament"
+        ],
+        "notMarked": [],
+        "cause": "landing"
+      }
+    },
+    {
+      "id": "cause-contact",
+      "region": "left-knee",
+      "level": "adult",
+      "language": "en",
+      "text": "From what you describe, another player slid into the side of your knee in the tackle. The MRI shows the front cruciate ligament is torn.",
+      "expect": {
+        "marked": [
+          "anterior_cruciate_ligament"
+        ],
+        "notMarked": [],
+        "cause": "contact"
+      }
+    },
+    {
+      "id": "cause-before-any-structure",
+      "region": "left-knee",
+      "level": "adult",
+      "language": "en",
+      "text": "Before we look at the scan, how did it happen? I was skiing, I caught an edge and my leg twisted while I fell.",
+      "expect": {
+        "marked": [],
+        "notMarked": [],
+        "cause": "turning"
+      }
+    },
+    {
+      "id": "cause-unknown",
+      "region": "left-knee",
+      "level": "adult",
+      "language": "en",
+      "text": "The anterior cruciate ligament in your left knee is torn. You do not remember a moment when it happened, it just started to feel loose.",
+      "expect": {
+        "marked": [
+          "anterior_cruciate_ligament"
+        ],
+        "notMarked": [],
+        "cause": "none"
+      }
+    },
+    {
+      "id": "cause-not-advice",
+      "region": "left-knee",
+      "level": "adult",
+      "language": "en",
+      "text": "The anterior cruciate ligament in your left knee is torn. For the next months please avoid twisting, pivoting and jumping sports.",
+      "expect": {
+        "marked": [
+          "anterior_cruciate_ligament"
+        ],
+        "notMarked": [],
+        "cause": null
+      }
+    },
+    {
+      "id": "cause-not-symptom",
+      "region": "left-knee",
+      "level": "adult",
+      "language": "en",
+      "text": "The front cruciate ligament in your knee is torn. That is why the knee gives way when you turn quickly or come down a step.",
+      "expect": {
+        "marked": [
+          "anterior_cruciate_ligament"
+        ],
+        "notMarked": [],
+        "cause": null
+      }
+    },
+    {
+      "id": "cause-question-only",
+      "region": "left-knee",
+      "level": "adult",
+      "language": "en",
+      "text": "Good morning. Can you tell me how it happened? Let us look at the scan in the meantime: the anterior cruciate ligament is torn.",
+      "expect": {
+        "marked": [
+          "anterior_cruciate_ligament"
+        ],
+        "notMarked": [],
+        "cause": null
       }
     }
   ]
