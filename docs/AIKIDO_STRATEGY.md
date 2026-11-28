@@ -1,0 +1,36 @@
+# Aikido strategy: plant, find, fix (D-006)
+
+The winning point is not having the most secure repo. It is showing **many fixes, made with many Aikido tools, over the whole weekend**. So a "red" agent plants realistic security risks, Aikido finds them, and a "blue" agent fixes them with Aikido's own tools. Every round is a commit and a push, so the history tells the story.
+
+## The loop (one round, ~20-40 min)
+
+1. **Plant** (red agent): one small, realistic risk in a commit of its own, subject `plant: <risk> (aikido round N)`. Push.
+2. **Find**: wait for the Aikido scan (or trigger a rescan / run the CLI or IDE plugin). Screenshot the finding.
+3. **Triage**: read Aikido's reason, use AutoTriage / reachability, decide: fix, AutoFix, or ignore with a written reason.
+4. **Fix** (blue agent): prefer Aikido AutoFix (PR), else a manual fix citing the Aikido issue. Subject `fix: <risk> via aikido <tool> (round N)`. Push.
+5. **Log** the row in docs/aikido-sidetrack.md: round, planted risk, Aikido tool that found it, how it was fixed, commit/PR link, screenshot.
+
+## Tool rotation: use a different Aikido tool each round
+
+| Round | Plant | Aikido tool that should catch it | Fix path |
+|---|---|---|---|
+| 1 | Fake API key hard-coded in server code (test-format, never a real key) | Secrets scanning | Move to `.env`, rotate note |
+| 2 | Outdated dependency with a known CVE | Dependency scan (SCA) + reachability | AutoFix PR bumps version |
+| 3 | Patient code check via string-built SQL / ClickHouse query | SAST | AutoFix or parameterised query |
+| 4 | F13 SVG injected with `innerHTML`, no sanitising | SAST (XSS) | DOMPurify on SVG |
+| 5 | Dockerfile running as root, `latest` tag | IaC / container scan | Non-root user, pinned image |
+| 6 | Open CORS + no rate limit on `/api/diagram` (LLM cost abuse) | Zen in the Node API + DAST / surface scan | Rate limit, CORS allowlist, token cap |
+| 7 | Package with an unknown licence | Licence scan | Swap or document |
+| 8 | Typosquat-style dependency name (dry run, not installed) | Malware monitoring | Remove |
+| 9 | Free-text patient question passed straight into the LLM prompt | Ask Aikido / review + our own zod checks (no dedicated prompt-injection rule; ASSERTED) | Input schema, length cap, system prompt boundary |
+| 10 | Missing types / `any` on API input | IDE plugin / CLI pre-commit | zod + TypeScript strict |
+
+Also show at least once: IDE plugin flagging before commit, CLI in a local pre-push, ignoring a false positive *with a reason*, and a rescan showing the issue closed.
+
+## Rules
+
+- Planted risks are realistic but harmless: fake keys only, nothing deployed while a plant is open, never real patient data.
+- One risk per round, one commit to plant, one to fix. Many small pushes (D-007).
+- A swarm runs it: one red agent, one or two blue agents, one logger. Red and blue never touch the same file at the same time.
+- Free plan has 10 AutoFixes/month: spend them on rounds where AutoFix is the story (notes/AIKIDO_BODY_EXPLAINED.md).
+- Pitch line: "N risks found and fixed over 30 hours with M different Aikido tools."

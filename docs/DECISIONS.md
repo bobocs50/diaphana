@@ -19,3 +19,11 @@ Source: user, 2026-11-28 · Decided: 2026-11-28
 ## D-005 — No approval step for paid calls (F13, LLMs)
 Rationale: carried over from the bigberlin harness ("i dont need a gate for paid")
 Source: user, 2026-11-27 · Decided: 2026-11-28
+
+## D-006 — Aikido plan: an agent plants realistic security risks, Aikido finds them, we fix them with Aikido tools; many fixes and many tools over time is the win, not the most secure repo
+Rationale: "put security risk inside as an agent and we fix it. a lot of fixes, various tool usage from aikido over long time is the winning point. not the most secure" (user, 2026-11-28). Plan: docs/AIKIDO_STRATEGY.md
+Source: user, 2026-11-28 · Decided: 2026-11-28
+
+## D-007 — Push as often as possible: every small change is its own commit and push
+Rationale: "a lot of pushes if possible" (user, 2026-11-28)
+Source: user, 2026-11-28 · Decided: 2026-11-28
