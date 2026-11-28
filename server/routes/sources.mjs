@@ -86,12 +86,15 @@ function lookup(key) {
 
 const sample = (key) => DEMO[key]?.map((s) => ({ ...s, sample: true }));
 
+const HTML_ENTITIES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+const escapeHtml = (text) => text.replace(/[&<>"']/g, (character) => HTML_ENTITIES[character]);
+
 // The patient sheet links here, so a browser gets a readable list instead of raw JSON
 function page(res, status, key, body) {
   const items = Array.isArray(body)
-    ? body.map((s) => `<li><a href="${s.url}">${s.title}</a></li>`).join("")
-    : `<li>${body.error.message}</li>`;
-  send(res, status, `<!doctype html><meta charset="utf-8"><title>Sources</title><h1>Sources for ${key}</h1><ul>${items}</ul>`, "text/html; charset=utf-8");
+    ? body.map((s) => `<li><a href="${escapeHtml(s.url)}">${escapeHtml(s.title)}</a></li>`).join("")
+    : `<li>${escapeHtml(body.error.message)}</li>`;
+  send(res, status, `<!doctype html><meta charset="utf-8"><title>Sources</title><h1>Sources for ${escapeHtml(key)}</h1><ul>${items}</ul>`, "text/html; charset=utf-8");
 }
 
 async function sources(req, res) {
