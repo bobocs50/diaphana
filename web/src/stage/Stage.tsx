@@ -30,6 +30,7 @@ import { digestOf, segmentsOf } from "./summary";
 import { pictureOf, treatmentFor, treatmentFromText, type Choice, type Played, type Step } from "./treatment";
 import { ACL, BETWEEN_SECONDS, SHOT_SECONDS, timelineAt, angleFor, asTrigger, liftedFor, matchShot, talksOfTheKnee, problemAnimation, treatmentToPlay, triggerFromText, type Shot, type Trigger } from "./liveAnimation";
 import { entryFor } from "./library";
+import { addressWith, openTakeHome, saveTakeHome, visitInAddress, type TakeHome } from "./takeHome";
 import { motionSeconds } from "../body3d/motions";
 import { useSummary } from "./useSummary";
 import { VisitMenu } from "./VisitMenu";
@@ -87,13 +88,16 @@ const SAMPLE_BUBBLES = SAMPLE_SCRIPT.map((line, id) => ({ id, ...line }));
 interface Turn { id: number; kind: "visit" | "treatment" | "topic" | "asked"; explainer: Explainer }
 
 // The whole product is this one stage (docs/FRONTEND.md 2): the field and the body stay, the phase changes
-// what stands around them. No routes, no links.
+// what stands around them. No routes; one address, the patient's, which opens a finished visit (takeHome.ts).
 export function Stage() {
-  const [state, dispatch] = useReducer(reduce, INITIAL);
+  // A visit's own address, opened on the patient's device: the stage starts at the code box of that visit.
+  const [fromAddress, setFromAddress] = useState(() => visitInAddress(window.location.search));
+  const [state, dispatch] = useReducer(reduce, fromAddress ? { ...INITIAL, phase: "open" as const } : INITIAL);
   const [visit, setVisit] = useState<Visit>(EMPTY_VISIT);
   const [route, setRoute] = useState<RouteFindings | null>(null);
-  // One id per stage session, so the server can ground answers in what it was told about this visit.
-  const [visitId] = useState(() => `stage-${crypto.randomUUID()}`);
+  // One id per stage session, so the server can ground answers in what it was told about this visit; the
+  // visit the address names keeps its own.
+  const [visitId, setVisitId] = useState(() => fromAddress ?? `stage-${crypto.randomUUID()}`);
   const [playing, setPlaying] = useState(false);
   // The groups the user has switched off. Only the switches change this: a finding never does.
   const [hiddenGroups, setHiddenGroups] = useState<string[]>(SYSTEM_LOOK.hidden);
@@ -851,6 +855,9 @@ export function Stage() {
   };
   const close = () => {
     leave();
+    setAddress(null);
+    setFromAddress(null);
+    setVisitId(`stage-${crypto.randomUUID()}`);
     setVisit(EMPTY_VISIT);
     setTurns([]);
     causePlayed.current = "";
@@ -861,8 +868,36 @@ export function Stage() {
     setReturned(true);
     dispatch({ type: "close" });
   };
+  // The patient's address stands in the address bar while the take-home is open, so it can be opened again elsewhere.
+  const setAddress = (id: string | null) => window.history.replaceState(window.history.state, "", addressWith(window.location.href, id));
+  // What the take-home is drawn from, kept on the server under the visit and its code when the doctor finishes.
+  const finish = () => {
+    const takeHome: TakeHome<Turn> = { visit, route, choice: choiceRef.current, turns, mriRead: mriAnswer, trigger: triggerRef.current };
+    void saveTakeHome(visitId, SAMPLE_VISIT_CODE, takeHome);
+    step("next");
+  };
+  // The visit opened from its address: the code is checked by the server, which hands back the take-home.
+  const openFromAddress = async (typed: string): Promise<string | null> => {
+    const opened = await openTakeHome<Turn>(visitId, typed);
+    if ("error" in opened) {
+      if (opened.error === "wrong") return "That code is not right. Check it with your doctor and try again.";
+      if (opened.error === "missing") return "Your doctor has not finished this visit yet.";
+      if (opened.error === "shut") return "Too many wrong codes. Ask your doctor for the visit again.";
+      return "The visit did not open. Check the connection and try again.";
+    }
+    const t = opened.takeHome;
+    setVisit(t.visit);
+    setRoute(t.route);
+    pick(t.choice);
+    setTurns(t.turns);
+    setMriRead(t.mriRead);
+    triggerRef.current = t.trigger;
+    dispatch({ type: "next" });
+    return null;
+  };
   const step = (type: "next" | "prev") => {
     leave();
+    if (type === "prev") setAddress(null);
     setReturned(true);
     dispatch({ type });
     // The live visit starts by itself: the microphone runs at once, and the problem part comes first when it
@@ -1093,7 +1128,7 @@ export function Stage() {
             onNextStep={walk && walk.part === part ? () => goTo(walk.at + 1) : undefined}
             scrub={walk && walk.part === part ? { t: timeT, onT: onTimeline, seconds: walk.shots.length * SHOT_SECONDS } : undefined}
             onProblem={backToProblem}
-            onFinish={() => step("next")}
+            onFinish={finish}
           />
         )}
         {phase === "open" && (
@@ -1102,8 +1137,13 @@ export function Stage() {
             patient={patient}
             code={SAMPLE_VISIT_CODE}
             sample
-            onPrev={() => step("prev")}
-            onOpen={() => step("next")}
+            patientFirst={!!fromAddress}
+            check={fromAddress ? openFromAddress : undefined}
+            onPrev={fromAddress ? close : () => step("prev")}
+            onOpen={() => {
+              setAddress(visitId);
+              step("next");
+            }}
           />
         )}
         {phase === "report" && (
@@ -1130,7 +1170,7 @@ export function Stage() {
               if (to) tell(to.turn.id, to.turn.explainer, to.from);
             }}
             onBox={toBox}
-            onPrev={() => step("prev")}
+            onPrev={fromAddress ? close : () => step("prev")}
             onClose={close}
           />
         )}
