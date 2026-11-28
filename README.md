@@ -6,6 +6,8 @@
 
 **Doctors explain once. Patients see through.**
 
+*Nothing your doctor says gets lost: every sentence is pinned to the part of your body it was about.*
+
 *Greek* diaphanes, *"transparent".* Built at Big Berlin Hack 2026 in the Open Innovation track, drawn with F13.
 
 <br/>
@@ -33,6 +35,17 @@
 
 diaphana is for orthopaedics: it helps patients understand what their doctor found in their own body. They hear the result once and go home with questions; diaphana shows them the body part, marked by their doctor, and answers what they did not understand.
 
+## The core idea (D-025)
+
+**Every sentence the doctor says is remembered and pinned to the body part it was about.** While the doctor explains, they talk and mark on a live diagram at the same time; each sentence of the transcript is tied to the parts they marked or named while saying it. The 3D body then shows those sentences on their parts, and at home the patient taps a part and reads exactly what was said about it, in their own language, before asking more. So the patient leaves with the same understanding they had in the room, and can explore further.
+
+```
+0:42  doctor: "This band here is partly torn"   + circles the ACL on the diagram
+      -> the sentence is pinned to the anterior cruciate ligament
+3D:   the ACL glows red, with the doctor's sentence as a label
+Home: tap the ACL -> what your doctor said about it (translated) -> Ask more
+```
+
 Our demo and test case is the knee MRI result talk at the orthopaedist or sports doctor (D-017): a patient hears "partial ACL tear". The patient's own MRI report is a second way in.
 
 The doctor explains it once, on a live diagram of exactly this problem; the patient then explores the same stage and keeps asking.
@@ -44,15 +57,15 @@ This is the product we are building, shown here on the knee demo case. In `web/`
 
 **At the visit (live mode)**
 
-1. **Talk.** The doctor explains the MRI result as usual. A live transcript runs underneath.
+1. **Talk.** The doctor explains the MRI result as usual. A live transcript runs underneath the whole time, translated for the patient if needed (English to Polish in the demo, D-019).
 2. **Draw.** The transcript becomes an F13 request. F13 draws the knee as a vector diagram, with structures such as the ACL, the menisci and the femur as named, tappable parts.
-3. **Mark.** While explaining, the doctor circles what is torn or taps parts red (damaged) or blue (important) (D-019).
-4. **Show in 3D.** The body zooms to the knee and the marked part glows.
+3. **Mark while talking.** While explaining, the doctor circles what is torn or taps parts red (damaged) or blue (important) (D-019). What they say suggests parts; their marking confirms them. Each sentence is pinned to the parts marked while it was said (D-025).
+4. **Show in 3D.** The Human Atlas body flies to the knee and peels down to it; the marked part glows red and carries the doctor's sentences as labels.
 5. **Next.** The same stage moves on to the patient. A link and phone code come later.
 
 **For the patient (exploration mode)**
 
-6. **Open.** The knee is exactly as the doctor left it, next to a summary of the visit.
+6. **Open.** The knee is exactly as the doctor left it. Tap a part to read what the doctor said about it; a visit summary and the full transcript are there to take home.
 7. **Ask.** "What is the ACL?", "Will it heal by itself?", "Simpler please". The view flies to the part and answers there; what the visit cannot settle goes back to the doctor.
 8. **Find the way back.** A breadcrumb goes from the part back out to the knee and the body.
 
