@@ -19,6 +19,7 @@ export interface Anchor extends Picked { key: string; content: ReactNode }
 /** What can be asked of the body from outside, beyond its props (see stage/stageApi.ts). */
 export interface StageBodyHandle {
   playMotion(name: MotionName): void;
+  setCompare(id: string, look: "healthy" | "yours" | null): void;
 }
 
 export interface StageBodyProps {
@@ -112,7 +113,7 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const anchorsRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<StageScene | null>(null);
-  useImperativeHandle(ref, () => ({ playMotion: (name) => sceneRef.current?.playMotion(name) }), []);
+  useImperativeHandle(ref, () => ({ playMotion: (name) => sceneRef.current?.playMotion(name), setCompare: (id, look) => sceneRef.current?.setCompare(id, look) }), []);
   const pickRef = useRef(onPick);
   const hoverRef = useRef(onHover);
   useEffect(() => {

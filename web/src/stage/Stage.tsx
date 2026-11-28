@@ -53,7 +53,7 @@ export function Stage() {
   // What a phase can ask of the body directly (stageApi.ts): movements, pulling apart, taps on a structure.
   const bodyRef = useRef<StageBodyHandle>(null);
   const [taps] = useState(createTapHub);
-  const api = useMemo<StageApi>(() => ({ playMotion: (name) => bodyRef.current?.playMotion(name), setExplode: setApart, onPartTap: taps.listen }), [taps]);
+  const api = useMemo<StageApi>(() => ({ playMotion: (name) => bodyRef.current?.playMotion(name), setExplode: setApart, setCompare: (id, look) => bodyRef.current?.setCompare(id, look), onPartTap: taps.listen }), [taps]);
   const [asking, setAsking] = useState(false);
   // Where the report's board is: the structures its slide is about, or its last step, Explore.
   const [board, setBoard] = useState<{ parts: string[]; explore: boolean }>({ parts: [], explore: false });
