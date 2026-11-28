@@ -19,12 +19,22 @@
   // ---- speech to text: Gradium when the server has its key, otherwise the browser's own recognition (Chrome)
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition, rec = null, listening = false, useGradium = false;
   var health = fetch("/api/health").then(function (r) { return r.json(); }).catch(function () { return {}; });
+  // Both engines stay selectable until the team picks one (Q-010): ?stt=browser or ?stt=gradium starts on that one.
+  var sttPick = $("#stt"), wantStt = new URLSearchParams(location.search).get("stt");
+  function sttNote() {
+    useGradium = sttPick.value === "gradium";
+    $("#micBtn").disabled = !sttPick.value;
+    $("#micNote").textContent = useGradium ? "Speech recognition: Gradium, a phrase at a time."
+      : sttPick.value ? "Speech recognition: the browser's own (Chrome sends the audio to Google)."
+      : "No speech recognition here: open the page in Chrome, add a Gradium key, or type.";
+  }
   health.then(function (h) {
-    useGradium = !!h.gradium && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
-    if (useGradium) { $("#micNote").textContent = "Speech recognition: Gradium."; return; }
-    if (!SR) { $("#micBtn").disabled = true; $("#micNote").textContent = "No speech recognition here: open the page in Chrome, add a Gradium key, or type."; }
-    else $("#micNote").textContent = "Speech recognition: the browser's own (Chrome sends the audio to Google).";
+    var can = { gradium: !!h.gradium && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia), browser: !!SR };
+    Array.prototype.forEach.call(sttPick.options, function (o) { o.disabled = !can[o.value]; });
+    sttPick.value = can[wantStt] ? wantStt : can.gradium ? "gradium" : can.browser ? "browser" : "";
+    sttNote();
   });
+  sttPick.addEventListener("change", function () { if (listening) stopMic(); sttNote(); });
   function setListening(on) {
     listening = on; $("#micBtn").textContent = on ? "Stop listening" : "Start listening"; $("#micBtn").className = on ? "rec" : "primary";
     if (!on) interim.textContent = "";
@@ -67,7 +77,7 @@
         interim.textContent = "Transcribing";
         queue = queue.then(function () {
           return fetch("/api/transcribe", { method: "POST", headers: { "Content-Type": "audio/pcm" }, body: body })
-            .then(function (r) { return r.json(); }).then(function (j) { if (j.text) addFinal(j.text); else if (j.error) showErr(j.error.message); })
+            .then(function (r) { return r.json(); }).then(function (j) { if (j.text) { showErr(""); addFinal(j.text); } else showErr(j.error ? j.error.message : "Gradium heard that phrase but returned no words."); })
             .catch(function () { showErr("Gradium could not be reached."); })
             .then(function () { if (listening) interim.textContent = "Listening"; });
         });
