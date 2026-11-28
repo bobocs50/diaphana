@@ -11,7 +11,7 @@ const vonage = (method, requestId, body) => fetch(`${vonageUrl()}/${encodeURICom
   body: body && JSON.stringify(body), signal: AbortSignal.timeout(20_000),
 });
 const visits = new Map();
-const MAX_VISITS = 500, MAX_CODE_TRIES = 5, RESEND_WAIT_MS = 30_000;
+const MAX_VISITS = 500, MAX_CODE_TRIES = 5, RESEND_WAIT_MS = 30_000, SETTLE_MS = 10_000;
 
 // POST /api/visits  { patientName, phone, diagnosis, level, marked }  ->  { visitId }
 async function createVisit(req, res) {
@@ -71,6 +71,8 @@ async function verifyCheck(req, res) {
     const r = await vonage("POST", entry.requestId, { code });
     if (r.ok) { entry.verified = true; return send(res, 200, { ok: true, visit: entry.visit }); }
     if (r.status === 400) return send(res, 200, { ok: false });
+    // Vonage answers 404 for a request it has just created (measured 28/11: 404 at +0 s, 400 at +3 s), so that is not an expired code.
+    if (r.status === 404 && Date.now() - entry.sentAt < SETTLE_MS) { entry.tries -= 1; return send(res, 200, { ok: false }); }
     // 404, 409 and 410: the code timed out, was used, or had too many wrong tries; only a new code helps.
     if ([404, 409, 410].includes(r.status)) {
       entry.requestId = ""; entry.sentAt = 0;

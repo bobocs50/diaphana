@@ -7,7 +7,7 @@ import { routes } from "../routes/visits.mjs";
 // Like Vonage, it refuses a second open request to the same number (409).
 const calls = [];
 const requests = new Map();
-const fakeVonage = { maxTries: 100, failDelete: false };
+const fakeVonage = { maxTries: 100, failDelete: false, settleMs: 0 };
 let fake, app, seq = 0;
 
 before(async () => {
@@ -22,7 +22,7 @@ before(async () => {
         const to = body.workflow[0].to;
         if ([...requests.values()].some((r) => r.to === to && r.state === "open")) return send(409, { title: "Conflict" });
         const id = `req-${++seq}`;
-        requests.set(id, { to, tries: 0, state: "open" });
+        requests.set(id, { to, tries: 0, state: "open", createdAt: Date.now() });
         return send(202, { request_id: id });
       }
       const id = decodeURIComponent(req.url.split("/").pop());
@@ -32,7 +32,7 @@ before(async () => {
         if (!r || r.state !== "open") return send(404, { title: "Not Found" });
         r.state = "cancelled"; return send(204);
       }
-      if (!r || r.state === "done" || r.state === "cancelled") return send(404, { title: "Not Found" });
+      if (!r || r.state === "done" || r.state === "cancelled" || Date.now() - r.createdAt < fakeVonage.settleMs) return send(404, { title: "Not Found" });
       if (r.state === "expired") return send(410, { title: "Gone" });
       if (body.code === "123456") { r.state = "done"; return send(200, { request_id: id, status: "completed" }); }
       if (++r.tries >= fakeVonage.maxTries) { r.state = "expired"; return send(410, { title: "Gone" }); }
@@ -53,7 +53,7 @@ before(async () => {
 
 after(() => { fake.close(); app.close(); });
 
-beforeEach(() => { fakeVonage.maxTries = 100; fakeVonage.failDelete = false; });
+beforeEach(() => { fakeVonage.maxTries = 100; fakeVonage.failDelete = false; fakeVonage.settleMs = 0; });
 
 const api = async (path, body) => {
   const res = await fetch(`http://localhost:${app.address().port}${path}`, {
@@ -67,10 +67,12 @@ let phone = 1512345000;
 const newVisit = async () =>
   (await api("/api/visits", { patientName: "Sample Patient", phone: `+49 ${phone++}`, diagnosis: "sample", level: "adult", marked: ["left-atrium"] })).body.visitId;
 const lastRequestId = () => [...requests.keys()].pop();
-const waitPastResend = async (fn) => {
+// Runs a test on a fake clock, so it can skip the 30 s resend wait and the 10 s settle window.
+const onFakeClock = (fn) => async () => {
   mock.timers.enable({ apis: ["Date"], now: Date.now() });
-  try { mock.timers.tick(31_000); return await fn(); } finally { mock.timers.reset(); }
+  try { await fn(); } finally { mock.timers.reset(); }
 };
+const wait = (ms) => mock.timers.tick(ms);
 
 test("sends a 6-digit SMS code with Basic auth", async () => {
   const visitId = await newVisit();
@@ -114,13 +116,23 @@ test("an expired code gets 410 expired, and the doctor can resend at once", asyn
   assert.equal((await api("/api/verify/check", { visitId, code: "123456" })).body.ok, true);
 });
 
-test("a code Vonage no longer knows (404) also counts as expired", async () => {
+test("a code Vonage no longer knows (404) also counts as expired", onFakeClock(async () => {
   const visitId = await newVisit();
   await api("/api/verify/start", { visitId });
+  wait(11_000);
   requests.delete(lastRequestId());
   const r = await api("/api/verify/check", { visitId, code: "123456" });
   assert.equal(r.status, 410);
   assert.equal(r.body.error.code, "expired");
+}));
+
+test("a check right after the send, while Vonage still answers 404, is not an expired code", async () => {
+  fakeVonage.settleMs = 60_000;
+  const visitId = await newVisit();
+  await api("/api/verify/start", { visitId });
+  assert.deepEqual(await api("/api/verify/check", { visitId, code: "123456" }), { status: 200, body: { ok: false } });
+  fakeVonage.settleMs = 0;
+  assert.equal((await api("/api/verify/check", { visitId, code: "123456" })).body.ok, true);
 });
 
 test("too many wrong tries: the server stops at 5 without asking Vonage", async () => {
@@ -152,25 +164,27 @@ test("a resend within 30 s is refused", async () => {
   assert.equal((await api("/api/verify/start", { visitId })).status, 429);
 });
 
-test("a resend cancels the open request first, so Vonage accepts the new one", async () => {
+test("a resend cancels the open request first, so Vonage accepts the new one", onFakeClock(async () => {
   const visitId = await newVisit();
   await api("/api/verify/start", { visitId });
   const firstId = lastRequestId();
-  const r = await waitPastResend(() => api("/api/verify/start", { visitId }));
+  wait(31_000);
+  const r = await api("/api/verify/start", { visitId });
   assert.deepEqual(r.body, { sent: true });
   assert.ok(calls.some((c) => c.method === "DELETE" && c.url === `/v2/verify/${firstId}`));
   assert.notEqual(lastRequestId(), firstId);
   assert.equal((await api("/api/verify/check", { visitId, code: "123456" })).body.ok, true);
-});
+}));
 
-test("if the cancel fails and Vonage says a code is open, the doctor gets code_open", async () => {
+test("if the cancel fails and Vonage says a code is open, the doctor gets code_open", onFakeClock(async () => {
   const visitId = await newVisit();
   await api("/api/verify/start", { visitId });
   fakeVonage.failDelete = true;
-  const r = await waitPastResend(() => api("/api/verify/start", { visitId }));
+  wait(31_000);
+  const r = await api("/api/verify/start", { visitId });
   assert.equal(r.status, 409);
   assert.equal(r.body.error.code, "code_open");
-});
+}));
 
 test("unknown visits and malformed codes never reach Vonage", async () => {
   const sent = calls.length;
