@@ -6,8 +6,10 @@ import { addPose } from "./session";
 import { MAX_EVENTS, patientMovementLink, type MovementMemory } from "./movementShare";
 import styles from "../StageBody.module.css";
 
-export function ShinControls({scene, fixed, treating, side, memory, implants}: {
+export function ShinControls({scene, fixed, treating, side, memory, implants, injury = 0}: {
   implants: readonly ImplantAsk[]; scene: StageScene; fixed: boolean; treating: boolean; side: "left" | "right"; memory: MovementMemory;
+  /** Counts the times how it happened was asked for (D-032): each new count plays it once. */
+  injury?: number;
 }) {
   const [choice, select] = useState<KneeMode | null>(null);
   const mode = fixed ? "graft" : treating ? null : choice;
@@ -38,6 +40,16 @@ export function ShinControls({scene, fixed, treating, side, memory, implants}: {
     scene.setShin(mode);
     if (mode === null) setWide(false);
   }, [scene, memory, mode]);
+
+  // How it happened leaves the knee torn, so the choice follows it there and the drag starts from what was shown.
+  // Not during the treatment: by then the talk is about the fix.
+  const played = useRef(0);
+  useEffect(() => {
+    if (injury <= played.current) return;
+    played.current = injury;
+    if (fixed || treating) return;
+    scene.playInjury(() => { select("torn"); setWide(false); });
+  }, [scene, injury, fixed, treating]);
 
   if (treating && !fixed) return null;
   function compare(next: KneeMode) {

@@ -24,6 +24,8 @@ export interface Anchor extends Picked { key: string; content: ReactNode }
 /** What can be asked of the body from outside, beyond its props (see stage/stageApi.ts). */
 export interface StageBodyHandle {
   playMotion(name: MotionName): void;
+  /** Plays how it happened in the open knee and leaves the ACL torn (D-032). Nothing happens unless the live knee is open. */
+  playInjury(): void;
   setCompare(id: string, look: "healthy" | "yours" | null): void;
   isolate(ids: readonly string[] | null, fadeOthers?: boolean): void;
   setCameraView(ids: readonly string[], angle?: ViewAngle): void;
@@ -128,7 +130,8 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const anchorsRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<StageScene | null>(null);
-  useImperativeHandle(ref, () => ({ playMotion: (name) => sceneRef.current?.playMotion(name), setCompare: (id, look) => sceneRef.current?.setCompare(id, look), isolate: (ids, fadeOthers) => sceneRef.current?.isolate(ids, fadeOthers), setCameraView: (ids, angle) => sceneRef.current?.setCameraView(ids, angle), pose: () => sceneRef.current?.pose ?? null, flyTo: (at, look, seconds) => sceneRef.current?.flyTo(at, look, seconds) }), []);
+  const [injury, setInjury] = useState(0);
+  useImperativeHandle(ref, () => ({ playMotion: (name) => sceneRef.current?.playMotion(name), playInjury: () => setInjury((n) => n + 1), setCompare: (id, look) => sceneRef.current?.setCompare(id, look), isolate: (ids, fadeOthers) => sceneRef.current?.isolate(ids, fadeOthers), setCameraView: (ids, angle) => sceneRef.current?.setCameraView(ids, angle), pose: () => sceneRef.current?.pose ?? null, flyTo: (at, look, seconds) => sceneRef.current?.flyTo(at, look, seconds) }), []);
   const pickRef = useRef(onPick);
   const hoverRef = useRef(onHover);
   useEffect(() => {
@@ -302,8 +305,8 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
           <div key={a.key} data-pack={a.pack} data-id={a.id} className={styles.anchor}>{a.content}</div>
         ))}
       </div>
-      {live && zoomed && apart === 0 && region?.pack === "knee" && marks?.anterior_cruciate_ligament === "damaged" && solid > 0 && sceneRef.current &&
-        <ShinControls scene={sceneRef.current} memory={memory} side={side} treating={!!treatment} implants={treatment?.implants ?? []}
+      {live && zoomed && apart === 0 && region?.pack === "knee" && (marks?.anterior_cruciate_ligament === "damaged" || injury > 0) && solid > 0 && sceneRef.current &&
+        <ShinControls scene={sceneRef.current} memory={memory} side={side} injury={injury} treating={!!treatment} implants={treatment?.implants ?? []}
           fixed={treatment?.implants.some(a => a.kind === "graft") === true && treatment.implants.some(a => a.kind === "screw" || a.kind === "button")}/>}
       {error && <p className={styles.note}>The 3D body did not load ({error}).</p>}
     </div>

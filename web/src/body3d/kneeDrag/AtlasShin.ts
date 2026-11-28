@@ -3,7 +3,7 @@
 import { BufferAttribute, BufferGeometry, Matrix4, Mesh, Raycaster, Vector2, Vector3, type Object3D, type PerspectiveCamera } from "three";
 import type { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { aclWeights, alongLine, stumps, weightedGeometry } from "./skin";
-import { atRest, CALIBRATION, clampPose, lowerMatrix, respond, REST, showInput, SHOW_SECONDS, springBack, type KneeMode, type Pose } from "./drag";
+import { atRest, CALIBRATION, clampPose, injuryFrame, injuryMatrix, INJURY_SECONDS, lowerMatrix, respond, REST, showInput, SHOW_SECONDS, springBack, type KneeMode, type Pose } from "./drag";
 import { motionFrame, motionSeconds } from "../motions";
 import { dragInput } from "./kneeScene";
 
@@ -22,6 +22,8 @@ export class AtlasShin {
   private bendOnly = false;
   private showTime: number | null = null;
   private settling = false;
+  /** How it happened being played (D-032): seconds into it, negative while the camera is still turning. */
+  private injury: { t: number; done?: () => void } | null = null;
   mode: KneeMode = "torn";
   get moving() { return !atRest(this.pose); }
 
@@ -50,6 +52,7 @@ export class AtlasShin {
 
   setMode(mode: KneeMode) {
     this.release();
+    this.injury = null;
     this.showTime = null;
     this.settling = false;
     this.mode = mode;
@@ -72,8 +75,39 @@ export class AtlasShin {
     else this.showTime = 0;
   }
 
+  /**
+   * Plays how it happened (D-032): the whole knee buckles inward and twists, the ACL tears, and the knee is left
+   * torn, which is the mode the drag then starts from. `done` is called once it is. With reduced motion there is
+   * no movement, only the torn ligament.
+   */
+  showInjury(reduced: boolean, done?: () => void, lead = 0.7) {
+    this.setMode("healthy");
+    if (reduced) { this.setMode("torn"); done?.(); return; }
+    this.injury = { t: -lead, done };
+  }
+
+  private advanceInjury(dt: number) {
+    const play = this.injury!;
+    play.t += dt;
+    if (play.t < 0) return;
+    const frame = injuryFrame(play.t);
+    if (frame.torn && this.mode !== "torn") {
+      this.mode = "torn";
+      this.acl.geometry = this.torn.geometry;
+    }
+    if (play.t >= INJURY_SECONDS) {
+      this.injury = null;
+      this.apply(REST);
+      play.done?.();
+      return;
+    }
+    // The recorded replay knows slide, twist and bend only, so this movement is kept out of it: it is replayed by name.
+    this.place(injuryMatrix(frame, CALIBRATION, this.transform), REST);
+  }
+
   advance(dt: number) {
-    if (this.showTime !== null) {
+    if (this.injury) this.advanceInjury(dt);
+    else if (this.showTime !== null) {
       this.showTime += dt;
       this.apply(this.demonstration(this.showTime));
       if (this.showTime >= (this.bendOnly ? motionSeconds("knee-bend") : SHOW_SECONDS)) { this.showTime = null; this.apply(REST); }
@@ -86,19 +120,22 @@ export class AtlasShin {
   }
 
   apply(pose: Pose) {
+    this.place(lowerMatrix(pose, CALIBRATION, this.transform), pose);
+  }
+
+  private place(transform: Matrix4, pose: Pose) {
     this.pose = pose;
-    lowerMatrix(pose, CALIBRATION, this.transform);
     for (const {mesh, rest} of this.lower) {
       mesh.matrixAutoUpdate = false;
-      mesh.matrix.multiplyMatrices(this.transform, rest);
+      mesh.matrix.multiplyMatrices(transform, rest);
       mesh.matrixWorldNeedsUpdate = true;
     }
-    if (this.mode !== "graft") (this.mode === "torn" ? this.torn : this.intact).move(this.transform);
-    this.onPose(pose, this.transform);
+    if (this.mode !== "graft") (this.mode === "torn" ? this.torn : this.intact).move(transform);
+    this.onPose(pose, transform);
   }
 
   private down = (e: PointerEvent) => {
-    if (e.button !== 0 || !e.isPrimary || this.pointer) return;
+    if (e.button !== 0 || !e.isPrimary || this.pointer || this.injury) return;
     const box = this.canvas.getBoundingClientRect();
     this.ray.setFromCamera(new Vector2((e.clientX-box.left)/box.width*2-1, 1-(e.clientY-box.top)/box.height*2), this.camera);
     if (!this.ray.intersectObjects(this.lower.map(p=>p.mesh).filter(m=>m.visible), false).length) return;

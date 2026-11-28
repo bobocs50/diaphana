@@ -257,6 +257,28 @@ export class StageScene {
 
   showShinMovement() { this.shin?.show(this.reduced); }
 
+  /**
+   * Plays how it happened in the open knee (D-032): from the front, where buckling inward is seen as what it is,
+   * the whole knee gives way, the ACL tears and stays torn. `done` is called when the knee is back at rest.
+   * Returns false, and calls nothing, while the knee is not open.
+   */
+  playInjury(done?: () => void): boolean {
+    this.setShin("healthy");
+    if (!this.shin || !this.region) return false;
+    if (!this.reduced) {
+      const look = new Vector3().fromArray(this.region.position);
+      const front = new Vector3(Math.sign(this.region.scale[0]) * .22, .1, 1).normalize();
+      this.framed = false;
+      this.fly({look, at: look.clone().addScaledVector(front, this.region.scale[2] * Math.max(2.9, 3 / this.camera.aspect))}, false);
+    }
+    this.shin.showInjury(this.reduced, () => {
+      // The drag that follows is seen from the side again.
+      if (!this.reduced && this.shin) this.frameShin(false);
+      done?.();
+    });
+    return true;
+  }
+
   private implants: Implants | null = null;
   private implantAsks: ImplantAsk[] = [];
   /** Structures of the open region a treatment has taken away: gone whatever their mark says. */
