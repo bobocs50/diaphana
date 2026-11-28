@@ -106,6 +106,23 @@ Source: glendonC/1321 `src/styles/header.css` `.nav-link:hover` and `.cta-link`.
 ```
 It only looks like liquid glass over a coloured, blurry background (1321 uses a sky photo or WebGL atmosphere). For us that background is the lavender mesh plus the particle body.
 
+### 5.3 Dark glass panels over a 3D scene (glendonchin.com, frontend_references/11, 15)
+Source: the live CSS of https://glendonchin.com, read 2026-11-28. These panels are simpler than the 1321 ones: a dark navy fill at about 48% alpha, a 1px inner white edge drawn with `inset 0 0 0 1px`, a deep drop shadow, and blur(18px) saturate(150%). The site is built with three.js, using `InstancedMesh` and `PointsMaterial` for the particle animals. Its font is Aspekta (a variable font, 100-900).
+```css
+--glass: #0d101c7a;  --glass-hover: #121626a3;  --glass-edge: #ffffff29;
+--glass-active: #ffffff29; --glass-active-edge: #ffffff52;
+--ink: #f3f5fb; --ink-dim: #f3f5fbb8; --ink-faint: #f3f5fb7a;
+--radius: 10px; --control: 36px; --ease: cubic-bezier(.22,1,.36,1);
+.panel { border-radius: var(--radius); background: var(--glass);
+  box-shadow: inset 0 0 0 1px var(--glass-edge), 0 20px 50px #00000040;
+  backdrop-filter: blur(18px) saturate(150%); -webkit-backdrop-filter: blur(18px) saturate(150%); }
+.showcase { /* the project card */ background: var(--glass);
+  box-shadow: inset 0 0 0 1px var(--glass-edge), 0 24px 60px #0000004d;
+  backdrop-filter: blur(22px) saturate(150%); transition: opacity .35s var(--ease); }
+.segmented .is-active { background: var(--glass-active); box-shadow: inset 0 0 0 1px var(--glass-active-edge); }
+```
+Use this dark glass for the side panel and info cards that sit on top of the 3D body in live doctor mode. Use the light glass (5, 5.1, 5.2) for buttons and chips on the lavender pages.
+
 Nav: a 48px square mark + a 48px pill (padding 5px 7px, radius 13px) + a 48px menu, all glass (seorak `navMark`, `navPill`).
 
 ## 6. Shape and space

@@ -17,6 +17,7 @@ Screens the look of Body Explained borrows from. Most are glendonC projects (see
 | 12_seorak_particle_body_hero.png | seorak.app | Chosen style: Figtree, lavender mesh, particle human, glass question chips |
 | 13_seorak_liquid_glass_nav.png | seorak.app | Liquid glass nav and buttons; recipe in docs/DESIGN.md 5 |
 | 14_1321_glass_nav_pill.png | 1321 header | Glass nav pill with a light spot; CSS in docs/DESIGN.md 5.2 |
+| 15_portfolio_glass_panels.png | glendonchin.com | Dark glass segmented tabs, list panel, project card over 3D; CSS in docs/DESIGN.md 5.3 |
 | 11_portfolio_particle_world.png | glendonC portfolio | Particle 3D creatures, glass side menu with coloured dots, roam pill |
 
 The "equipped" screens are the education product we adapt into medical (D-008, D-009).
