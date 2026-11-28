@@ -84,28 +84,27 @@ function sampleRecord() {
   let svg = "";
   try { svg = readFileSync(path.join(ROOT, "samples", "knee-labelled.svg"), "utf8"); } catch { /* page shows the 3D only */ }
   sample = clean({
-    visitId: "sample", sample: true, doctor: "Dr. Weber, orthopaedics", patientName: "Sam",
-    diagnosis: "Complete tear of the anterior cruciate ligament (ACL) and a small tear of the medial meniscus, right knee",
-    region: "right-knee",
+    visitId: "sample", sample: true, doctor: "Dr. Weber, orthopaedics", patientName: "Maria",
+    diagnosis: "Complete tear of the anterior cruciate ligament (ACL), left knee",
+    region: "left-knee",
     marks: [
       { id: "anterior_cruciate_ligament", label: "Anterior cruciate ligament", kind: "damaged", note: "complete tear" },
-      { id: "medial_meniscus", label: "Medial meniscus", kind: "damaged", note: "small tear" },
     ],
     facts: [
-      { head: "The ACL holds the shin bone in place", body: "It runs inside the knee from the thigh bone to the shin bone and stops the shin bone sliding forward." },
-      { head: "The meniscus is a cushion", body: "Two C-shaped pads of cartilage sit between the thigh bone and the shin bone. Yours has a small tear on the inner side." },
+      { head: "What you noticed", body: "You described your left knee giving way on stairs." },
+      { head: "What the ACL does", body: "The ACL helps keep the shin bone from sliding forward under the thigh bone." },
     ],
     summary: {
-      have: ["A complete tear of the ACL in your right knee.", "A small tear of the inner (medial) meniscus."],
-      next: ["See the physiotherapist this week to start exercises.", "Come back in two weeks to decide together about surgery."],
-      watch: ["Call us if the knee locks, gives way, or swells a lot."],
+      have: ["A complete tear of the ACL in your left knee.", "Both menisci look intact."],
+      next: [],
+      watch: [],
       sections: [
-        { from: 0, to: 35, title: "What the MRI shows", said: "Your MRI shows that the anterior cruciate ligament in your right knee is completely torn.", partIds: ["anterior_cruciate_ligament"] },
-        { from: 35, to: 70, title: "The meniscus", said: "There is also a small tear in the medial meniscus, the cushion on the inner side of the knee.", partIds: ["medial_meniscus"] },
-        { from: 70, to: 110, title: "Why the knee feels unstable", said: "Without the ACL the shin bone can slide forward under the femur, so the knee can give way when you turn.", partIds: ["anterior_cruciate_ligament", "tibia", "femur"] },
+        { from: 8, to: 15, title: "What the scan shows", said: "Your left knee has a complete tear of the anterior cruciate ligament, the ACL.", partIds: ["anterior_cruciate_ligament"] },
+        { from: 15, to: 22, title: "Why your knee can give way", said: "That is the band inside the knee that keeps the shin bone from sliding forward.", partIds: ["anterior_cruciate_ligament", "tibia"] },
+        { from: 22, to: 22, title: "The menisci", said: "The menisci look fine.", partIds: ["medial_meniscus", "lateral_meniscus"] },
       ],
     },
-    diagrams: svg ? [{ title: "Your knee, front view (drawn by F13)", request: "labelled front view of a left knee joint", svg }] : [],
+    diagrams: svg ? [{ title: "Left knee, front view (adapted from the F13 drawing)", request: "labelled front view of a right knee joint", svg }] : [],
   });
   return sample;
 }

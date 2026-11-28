@@ -1144,7 +1144,9 @@ export class StageScene {
     const aside = this.region ? (1 - this.apart) * (1 - hush) : 1;
     for (const pack of ["body", "knee"] as const) {
       for (const [id, p] of this.pieces[pack]) {
-        const across = pack === "knee" && hush > 0 && jointSide(id, p.group) === "across" ? 1 - hush : 1;
+        // The rigid reference ACL cannot stay attached to a translating tibia (D-028).
+        const drawerAcl = this.motion?.name === "anterior-drawer" && pack === "knee" && id === "anterior_cruciate_ligament";
+        const across = drawerAcl ? 0 : pack === "knee" && hush > 0 && jointSide(id, p.group) === "across" ? 1 - hush : 1;
         const want = pack === "knee" ? (p.want === 0 ? 0 : p.want + (1 - p.want) * this.apart) * across : p.want * aside;
         p.level = approach(p.level, want * this.solid * this.opacity, step);
         const hovered = this.hover?.pack === pack && this.hover.id === id;

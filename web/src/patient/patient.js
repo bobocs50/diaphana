@@ -61,6 +61,12 @@ function show(r) {
   const date = r.savedAt ? new Date(r.savedAt).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }) : "";
   $("#who").textContent = [r.doctor, date].filter(Boolean).join(", ");
   $("#diagnosis").textContent = r.diagnosis;
+  const lesson = $("#aclLesson");
+  const side = /^(left|right)-knee$/.exec(r.region)?.[1];
+  const complete = r.marks.some(m => m.id === "anterior_cruciate_ligament" &&
+    m.kind === "damaged" && /^(complete tear|full.thickness (tear|rupture)|complete rupture)$/i.test(String(m.note || "").trim()));
+  lesson.hidden = !(side && complete);
+  if (!lesson.hidden) lesson.href = "/atlas/acl.html?side=" + side;
   $("#marks").innerHTML = "";
   for (const m of r.marks) {
     const b = el("button", "mark", label(m.id) + (m.note ? `: ${m.note}` : ""));
@@ -156,6 +162,25 @@ function showDiagram(d) {
   svg.querySelectorAll("*").forEach((n) => [...n.attributes].forEach((a) => {
     if (/^on/i.test(a.name) || (/href$/i.test(a.name) && !a.value.startsWith("#"))) n.removeAttribute(a.name);
   }));
+  // The stored F13 reference is a front view of a right knee. Mirror its geometry and
+  // move its labels separately when illustrating Maria's left knee (D-028).
+  if (visitId === "sample" && record.region === "left-knee" && d.request === "labelled front view of a right knee joint") {
+    const [x, , width] = svg.getAttribute("viewBox").split(/\s+/).map(Number);
+    const axis = 2 * x + width;
+    const shapes = doc.createElementNS("http://www.w3.org/2000/svg", "g");
+    shapes.setAttribute("transform", `matrix(-1 0 0 1 ${axis} 0)`);
+    for (const child of [...svg.children]) {
+      if (!child.matches("title, desc, defs, style, [data-role='background'], [data-labels]")) shapes.append(child);
+    }
+    svg.insertBefore(shapes, svg.querySelector("[data-labels]"));
+    for (const label of svg.querySelectorAll("[data-labels] line,[data-labels] circle,[data-labels] text")) {
+      for (const attr of ["x", "x1", "x2", "cx"]) if (label.hasAttribute(attr)) {
+        label.setAttribute(attr, String(axis - Number(label.getAttribute(attr))));
+      }
+      if (label.matches("text")) label.setAttribute("text-anchor", label.getAttribute("text-anchor") === "end" ? "start" : "end");
+    }
+    if (svg.querySelector("desc")) svg.querySelector("desc").textContent = "Front view of the left knee with the kneecap removed to show its ligaments.";
+  }
   svg.removeAttribute("width"); svg.removeAttribute("height");
   $("#diagramTitle").textContent = d.title || "Diagram";
   $("#diagram").append(document.importNode(svg, true));
