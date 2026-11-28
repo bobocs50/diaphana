@@ -12,7 +12,7 @@ The whole frontend in one place: the idea, the one stage and its phases, the loo
 One stage, no page changes. Section numbers point to the detail below.
 
 **Before the visit (Profile, 3.1)**
-1. The doctor opens diaphana: an empty violet stage, a liquid-glass menu (ref 20): Patient · Maria (sample), Case · Left knee.
+1. The doctor opens diaphana: an empty violet stage, a liquid-glass menu (ref 20): Patient · Maria (sample), Case · Left knee, **Doctor speaks · English, Patient reads · Polski** (the transcript and translation languages are set here, at the start).
 2. The body assembles: particles fly in, form a loose cloud, settle into a human (refs 17-19, 6.2).
 3. Maria's profile: title "Maria · Left knee", profile cards right (sample), empty topic cards left, pill **Start live visit**.
 
@@ -74,7 +74,7 @@ Two ways in (D-017): the doctor's live visit, or "I have my MRI report" in the P
 - **Left column**, heading "Left knee" then topic cards (dark violet glass): title (ACL tear / Meniscus / Surgery or physio / Recovery), status line with a dot (● Understood, ▲ Unclear, ○ Not opened), right-aligned "n / m", a footer line ("Asked 2 questions"), and a segmented progress bar (white segments, amber for unclear). The not-opened card uses a dashed border (ref 16 "Branching Recursion").
 - **Right column**: big-number cards: "Understood 3 / 5" with segmented bar, "Questions 6", "Still unclear" listing the topic + an outlined `Explain` button, "Profile" (age, height, sport: sample).
 - **Bottom centre**: a white pill `Start live visit ●`; next to it a quiet glass pill `I have my MRI report`.
-- **First visit**: before any data, the liquid-glass menu (ref 20) floats right: header "New visit  1 / 2" faint mono, rows with icon + label + value: Patient · Maria (sample), Case · Left knee, `Try the demo instead ›`; the focused row is a solid white pill.
+- **First visit**: before any data, the liquid-glass menu (ref 20) floats right: header "New visit  1 / 2" faint mono, rows with icon + label + value: Patient · Maria (sample), Case · Left knee, **Doctor speaks · English**, **Patient reads · Polski**, `Try the demo instead ›`; the focused row is a solid white pill. The two languages are set here, at the start: *Doctor speaks* sets speech-to-text (`en-US`) and the `language` of `/api/live/prompt`; *Patient reads* sets `/api/live/translate` `to`, and the `language` of answers, summary and suggestions (D-019 demo: English → Polish). Both stay visible as small pills on the stage and can be changed any time.
 - Numbers are SAMPLE until Home logs real events; say so in the mono label.
 
 ### 3.2 Live (refs 01, 03, 06, Clio)
@@ -191,7 +191,7 @@ Clio (github.com/inin-zou/Clio, a Big Berlin Hack project; **no licence: re-impl
 ## 7a. Live translation (decided by Philipp: a step after Live)
 
 The doctor speaks their language; the patient reads it live in theirs.
-- **Pick**: a glass pill on the Profile, `Patient speaks: Türkçe` (list: German, English, Turkish, Arabic, Ukrainian, Russian, Polish). Demo (D-019): doctor speaks English, patient reads Polish.
+- **Pick**: at the start, in the visit menu (3.1): `Doctor speaks` and `Patient reads`; afterwards two small glass pills on the stage, `EN → PL` (list: German, English, Turkish, Arabic, Ukrainian, Russian, Polish). Demo (D-019): doctor speaks English, patient reads Polish.
 - **Transcript**: each finished sentence goes to `POST /api/live/translate` (CONTRACTS.md); the bubble shows the **translation large** and the **original small and faint** underneath, so the doctor sees what the patient reads. A mono tag `MACHINE TRANSLATION`.
 - **Correct**: the doctor taps a bubble to edit the translation; edited bubbles lose the tag.
 - **Everywhere**: the F13 request carries `language` (labels in the patient's language), `/api/live/answer` gets the patient's `language`, captions and suggestions follow it.
