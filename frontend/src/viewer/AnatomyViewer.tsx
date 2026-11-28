@@ -1,8 +1,8 @@
 import { Bounds, ContactShadows, OrbitControls } from "@react-three/drei";
 import { Canvas } from "@react-three/fiber";
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, safeUrl } from "../api/client";
-import { THICKNESS_MAX, THICKNESS_MIN, type Part } from "../api/types";
+import { THICKNESS_MAX, THICKNESS_MIN, type Layout, type LayoutPart, type Part } from "../api/types";
 import { disposeModel, loadModel, type LoadedModel } from "./loadModel";
 import { ModelScene } from "./ModelScene";
 import { PinTracker } from "./Pins";
@@ -15,6 +15,8 @@ export interface ViewerSource {
   svgId: string | null;
   svgUrl: string | null;
   mock: boolean;
+  // Gemini's front-to-back arrangement the model was built with (D-016); null means flat stacking.
+  layout: Layout | null;
 }
 
 const RELIEF = (35 * Math.PI) / 180;
@@ -46,29 +48,63 @@ function useModel(url: string | null, manifest: Part[], key: string) {
   return { model, error };
 }
 
+function depthLine(layout: Layout | null): string {
+  if (!layout) return "Depth from flat stacking";
+  return layout.source.includes("side_view")
+    ? "Depth measured from the side view where available, estimated elsewhere"
+    : "Depth estimated by Gemini";
+}
+
 export const AnatomyViewer = memo(function AnatomyViewer({ source }: { source: ViewerSource }) {
-  const [override, setOverride] = useState<{ key: string; glbUrl: string; manifest: Part[] } | null>(null);
+  // useLayout records which build the override is, so the depth notes describe the
+  // model on screen rather than the one still being requested.
+  const [override, setOverride] = useState<{ key: string; glbUrl: string; manifest: Part[]; useLayout: boolean } | null>(null);
+  const [wantLayout, setWantLayout] = useState(true);
+  const [partOrder, setPartOrder] = useState<"drawing" | "depth">("drawing");
   const [thickness, setThickness] = useState(1);
   const [rebuilding, setRebuilding] = useState(false);
   const [rebuildError, setRebuildError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
-  const [relief, setRelief] = useState(true);
+  // With real depth the back is worth seeing, so a layout starts on a full turn.
+  const [relief, setRelief] = useState(() => !source.layout);
   const [wireframe, setWireframe] = useState(false);
   const [labels, setLabels] = useState(true);
 
-  const current = override && override.key === source.key ? override : { glbUrl: source.glbUrl, manifest: source.manifest };
+  const current =
+    override && override.key === source.key ? override : { glbUrl: source.glbUrl, manifest: source.manifest, useLayout: true };
   const glbUrl = safeUrl(current.glbUrl);
   const manifest = current.manifest;
   const { model, error } = useModel(glbUrl, manifest, source.key);
+  const layout = source.layout && current.useLayout ? source.layout : null;
+  // Only a picture with a layout can be rebuilt either way; without one the field is left
+  // out so a backend that predates D-016 still accepts the request.
+  const canSwitch = !!source.layout && !!source.svgId;
+
+  const depthByName = useMemo(() => {
+    const m = new Map<string, LayoutPart>();
+    for (const p of layout?.parts ?? []) if (p && typeof p.name === "string" && Number.isFinite(p.z)) m.set(p.name, p);
+    return m;
+  }, [layout]);
+  const listed = useMemo(() => {
+    if (!layout || partOrder !== "depth") return manifest;
+    // Parts the layout does not place go last, in drawing order.
+    const z = (p: Part) => depthByName.get(p.name)?.z ?? -Infinity;
+    return [...manifest].sort((a, b) => z(b) - z(a));
+  }, [manifest, layout, partOrder, depthByName]);
 
   // A new picture starts from a clean slate; a thickness swap does not come through here.
   useEffect(() => {
     setThickness(1);
+    setWantLayout(true);
+    setPartOrder("drawing");
     setSelected(null);
     setHovered(null);
     setRebuildError(null);
   }, [source.key]);
+  // Keyed on the layout's arrival too: the bare viewer's layout file can land after the model.
+  const hasLayout = !!source.layout;
+  useEffect(() => setRelief(!hasLayout), [source.key, hasLayout]);
 
   // Selection is kept by part name across swaps, and dropped if the new model lacks it.
   useEffect(() => {
@@ -77,25 +113,40 @@ export const AnatomyViewer = memo(function AnatomyViewer({ source }: { source: V
 
   const reqId = useRef(0);
   const debounce = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const changeThickness = (value: number) => {
-    setThickness(value);
+  // Thickness and depth mode go through one rebuild, so each request carries both and
+  // only the newest answer is shown.
+  const rebuild = (value: number, useLayout: boolean, delay: number, failure: string) => {
     if (!source.svgId) return;
     clearTimeout(debounce.current);
     const svgId = source.svgId;
     const key = source.key;
+    const shown = current.useLayout;
     debounce.current = setTimeout(async () => {
       const id = ++reqId.current;
       setRebuilding(true);
       setRebuildError(null);
       try {
-        const res = await api.model(svgId, value);
-        if (id === reqId.current) setOverride({ key, glbUrl: res.glb_url, manifest: res.manifest });
+        const res = await api.model(svgId, value, canSwitch ? useLayout : null);
+        if (id === reqId.current) setOverride({ key, glbUrl: res.glb_url, manifest: res.manifest, useLayout: canSwitch ? useLayout : true });
       } catch {
-        if (id === reqId.current) setRebuildError("Could not rebuild at this thickness.");
+        if (id === reqId.current) {
+          setRebuildError(failure);
+          // The toggle falls back to the model still on screen.
+          setWantLayout(shown);
+        }
       } finally {
         if (id === reqId.current) setRebuilding(false);
       }
-    }, 450);
+    }, delay);
+  };
+  const changeThickness = (value: number) => {
+    setThickness(value);
+    rebuild(value, wantLayout, 450, "Could not rebuild at this thickness.");
+  };
+  const changeDepthMode = (useLayout: boolean) => {
+    if (useLayout === wantLayout) return;
+    setWantLayout(useLayout);
+    rebuild(thickness, useLayout, 0, useLayout ? "Could not rebuild with estimated depth." : "Could not rebuild as a flat relief.");
   };
   useEffect(() => () => clearTimeout(debounce.current), []);
 
@@ -120,14 +171,32 @@ export const AnatomyViewer = memo(function AnatomyViewer({ source }: { source: V
   const active = selected ?? hovered;
 
   return (
-    <div className="viewer">
+    <div className={`viewer ${layout ? "has-depth" : ""}`}>
       <aside className="parts" aria-label="Body parts">
         <div className="parts-head">
           <span className="eyebrow">Parts</span>
           {source.mock && <span className="badge-sample">Sample data</span>}
         </div>
+        {layout && (
+          <div className="parts-tools">
+            <div className="segmented segmented-small" role="group" aria-label="Order of parts">
+              <button type="button" className={partOrder === "drawing" ? "is-on" : ""} aria-pressed={partOrder === "drawing"} onClick={() => setPartOrder("drawing")}>
+                As drawn
+              </button>
+              <button type="button" className={partOrder === "depth" ? "is-on" : ""} aria-pressed={partOrder === "depth"} onClick={() => setPartOrder("depth")}>
+                Front to back
+              </button>
+            </div>
+            <div className="depth-legend" aria-hidden>
+              <span>front</span>
+              <span>back</span>
+            </div>
+          </div>
+        )}
         <ul className="parts-list">
-          {manifest.map((p) => (
+          {listed.map((p) => {
+            const d = layout ? depthByName.get(p.name) : undefined;
+            return (
             <li key={p.name}>
               <button
                 type="button"
@@ -140,10 +209,21 @@ export const AnatomyViewer = memo(function AnatomyViewer({ source }: { source: V
                 onClick={() => select(p.name)}
               >
                 <span className="swatch" style={{ background: p.color }} aria-hidden />
-                <span className="part-label">{p.label}</span>
+                <span className="part-text">
+                  <span className="part-label">{p.label}</span>
+                  {d?.source === "side_view" && <span className="measured" title="Depth measured from the side view">measured</span>}
+                </span>
+                {d && (
+                  <span className="depth-mark" title={d.source === "side_view" ? "Depth measured from the side view" : "Estimated depth"}>
+                    {/* Left is front, matching the legend; z runs from -1 (back) to +1 (front). */}
+                    <span style={{ left: `${((1 - Math.max(-1, Math.min(1, d.z))) / 2) * 100}%` }} />
+                  </span>
+                )}
+                {d && <span className="sr-only">{`, ${d.z > 0.33 ? "towards the front" : d.z < -0.33 ? "towards the back" : "in the middle"}`}</span>}
               </button>
             </li>
-          ))}
+            );
+          })}
         </ul>
         <p className="parts-hint muted small">Click a part to focus it. Esc or a click on empty space clears.</p>
       </aside>
@@ -189,6 +269,24 @@ export const AnatomyViewer = memo(function AnatomyViewer({ source }: { source: V
               SVG
             </a>
           )}
+        </div>
+
+        {/* The depth switch sits on the line that says where the depth came from. */}
+        <div className="depth-row">
+          {canSwitch && (
+            <div className="segmented segmented-small" role="group" aria-label="Depth">
+              <button type="button" className={wantLayout ? "is-on" : ""} aria-pressed={wantLayout} onClick={() => changeDepthMode(true)}>
+                Estimated depth
+              </button>
+              <button type="button" className={!wantLayout ? "is-on" : ""} aria-pressed={!wantLayout} onClick={() => changeDepthMode(false)}>
+                Flat relief
+              </button>
+            </div>
+          )}
+          <p className={`depth-line ${layout ? "is-estimated" : ""}`}>
+            <span className="depth-dot" aria-hidden />
+            {depthLine(layout)}
+          </p>
         </div>
 
         <div
@@ -263,7 +361,11 @@ export const AnatomyViewer = memo(function AnatomyViewer({ source }: { source: V
           {rebuilding && <div className="stage-chip">Rebuilding…</div>}
           {rebuildError && <div className="stage-chip error-text">{rebuildError}</div>}
         </div>
-        <p className="fineprint">Not medical advice. 3D depth is estimated from a flat drawing; the back is a mirror of the front.</p>
+        <p className="fineprint">
+          {layout
+            ? "Not medical advice. Front-to-back depth is estimated from the drawings, not measured on a body; read the 3D shape as an approximation."
+            : "Not medical advice. 3D depth is estimated from a flat drawing; the back is a mirror of the front."}
+        </p>
       </div>
     </div>
   );

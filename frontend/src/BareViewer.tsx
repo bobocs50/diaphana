@@ -1,14 +1,27 @@
 import { useEffect, useState } from "react";
 import { safeUrl } from "./api/client";
-import type { Part } from "./api/types";
+import type { Layout, Part } from "./api/types";
 import { AnatomyViewer, type ViewerSource } from "./viewer/AnatomyViewer";
 
-// `/?glb=<url>&manifest=<url>`: checks a fixture model with no backend running.
-export function BareViewer({ glb, manifest }: { glb: string; manifest: string | null }) {
+// `/?glb=<url>&manifest=<url>[&layout=<url>]`: checks a fixture model with no backend running.
+export function BareViewer({ glb, manifest, layout }: { glb: string; manifest: string | null; layout?: string | null }) {
   const [parts, setParts] = useState<Part[] | null>(manifest ? null : []);
+  const [depth, setDepth] = useState<Layout | null>(null);
   const [error, setError] = useState<string | null>(null);
   const glbUrl = safeUrl(glb);
   const manifestUrl = safeUrl(manifest);
+  const layoutUrl = safeUrl(layout);
+
+  useEffect(() => {
+    if (!layoutUrl) return;
+    fetch(layoutUrl)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((j: unknown) => {
+        if (!j || typeof j !== "object" || !Array.isArray((j as Layout).parts)) throw new Error("not a layout");
+        setDepth(j as Layout);
+      })
+      .catch(() => setError("The layout could not be loaded."));
+  }, [layoutUrl]);
 
   useEffect(() => {
     if (!manifestUrl) return;
@@ -22,7 +35,7 @@ export function BareViewer({ glb, manifest }: { glb: string; manifest: string | 
   }, [manifestUrl]);
 
   const source: ViewerSource | null =
-    glbUrl && parts ? { key: glbUrl, glbUrl, manifest: parts, svgId: null, svgUrl: null, mock: false } : null;
+    glbUrl && parts ? { key: glbUrl, glbUrl, manifest: parts, svgId: null, svgUrl: null, mock: false, layout: depth } : null;
 
   return (
     <div className="page bare">

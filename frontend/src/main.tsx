@@ -14,6 +14,6 @@ const root = createRoot(document.getElementById("root")!);
 
 initApi().then(({ mock }) => {
   root.render(
-    <StrictMode>{glb ? <BareViewer glb={glb} manifest={params.get("manifest")} /> : <App mock={mock} />}</StrictMode>,
+    <StrictMode>{glb ? <BareViewer glb={glb} manifest={params.get("manifest")} layout={params.get("layout")} /> : <App mock={mock} />}</StrictMode>,
   );
 });
