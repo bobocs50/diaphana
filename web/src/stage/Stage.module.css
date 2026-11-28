@@ -69,7 +69,7 @@
 .heading { padding-top: 4px; text-align: center; }
 .title { font-size: clamp(1.5rem, 2.2vw, 1.9rem); font-weight: var(--weight-regular); line-height: 1.1; letter-spacing: -.02em; text-shadow: var(--text-lift); }
 .titleCase { color: var(--muted); }
-.phaseLabel, .tag, .tagLine, .time, .timer, .bubbleLabel, .pickedSystem, .markerLabel span {
+.phaseLabel, .tag, .tagLine, .time, .pickedSystem, .markerLabel span {
   font-family: var(--font-mono);
   font-weight: var(--weight-medium);
   letter-spacing: var(--eyebrow-tracking);
@@ -111,20 +111,7 @@
 .bottom { grid-column: 1 / -1; grid-row: 3; display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); padding-top: var(--space-4); }
 
 /* Live, right: the transcript as a quiet chat, newest line last, and under it the controls to listen */
-.liveRight { grid-column: 3; grid-row: 2; align-self: end; display: flex; flex-direction: column; gap: var(--space-4); min-height: 0; max-height: 100%; pointer-events: auto; }
-.chat {
-  display: flex; flex-direction: column; gap: var(--space-3);
-  min-height: 0; max-height: 46vh; overflow-y: auto; scrollbar-width: none; scroll-behavior: smooth;
-  /* Older lines dissolve into the field as they scroll up: a long soft fade, never a cut edge */
-  padding-top: 24px;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, rgba(0, 0, 0, .18) 20px, rgba(0, 0, 0, .6) 44px, #000 64px);
-  mask-image: linear-gradient(to bottom, transparent 0, rgba(0, 0, 0, .18) 20px, rgba(0, 0, 0, .6) 44px, #000 64px);
-}
-.chat > :first-child { margin-top: auto; }
-.bubble { font-size: var(--text-label); line-height: 1.5; color: var(--ink-80); animation: rise var(--duration-base) var(--ease-enter) both; }
-.bubble:last-child { color: var(--ink); }
-.bubbleLabel { display: block; margin-bottom: 2px; font-size: var(--text-mono); color: var(--muted); }
-.bubbleHint { font-size: var(--text-label); line-height: 1.5; color: var(--ink-80); }
+.liveRight { grid-column: 3; grid-row: 2; align-self: end; display: flex; flex-direction: column; min-height: 0; max-height: 100%; pointer-events: auto; }
 /* Switches: one row per group of the knee, on or off in 3D */
 .switches { display: flex; flex-direction: column; margin-top: var(--space-2); }
 .switchRow {
@@ -141,10 +128,6 @@
 .switchRow[aria-checked="true"] .switch { background: rgba(255, 255, 255, .62); }
 .switchRow[aria-checked="true"] .switch::after { transform: translateX(12px); background: var(--on-solid); }
 .switchRow[aria-checked="false"] .switchName { opacity: .55; }
-.liveControls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); flex: none; }
-.timer { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-80); font-variant-numeric: tabular-nums; }
-.liveDot { width: 8px; height: 8px; border-radius: 50%; background: var(--mark-understood); animation: pulse 1.4s ease-in-out infinite; }
-@keyframes pulse { 50% { opacity: .35; } }
 
 /* Report: the patient's copy as one glass panel on the right */
 .report { grid-column: 3; grid-row: 2; align-self: center; max-height: 100%; min-height: 0; display: flex; }
@@ -199,11 +182,10 @@
   .right, .report { grid-column: 1; grid-row: auto; }
   .bottom { grid-row: auto; }
   .liveRight { grid-column: 1; grid-row: auto; }
-  .chat { max-height: 40vh; }
   .picked { position: fixed; top: auto; bottom: 16px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   /* A near-zero duration would strobe a looping animation, so these are off altogether */
-  .blobLight, .blobDeep, .blobTop, .liveDot { animation: none; }
+  .blobLight, .blobDeep, .blobTop { animation: none; }
 }

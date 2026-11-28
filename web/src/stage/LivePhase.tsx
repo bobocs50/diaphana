@@ -1,9 +1,9 @@
-import { useEffect, useRef } from "react";
-import { DataCard, Pill } from "../kit";
+import { DataCard } from "../kit";
 import { Enter } from "./Enter";
 import type { Patient } from "./profile";
 import { TopBar } from "./TopBar";
-import { clock, type Visit } from "./visit";
+import { Transcript } from "./Transcript";
+import type { Visit } from "./visit";
 import styles from "./Stage.module.css";
 
 export type LivePhaseProps = {
@@ -27,12 +27,6 @@ export type LivePhaseProps = {
 // The Live phase: the body in the middle; on the left what the doctor named and the switches for what is
 // shown in the knee; on the right, quietly, the transcript and the controls to listen.
 export function LivePhase(p: LivePhaseProps) {
-  const chat = useRef<HTMLDivElement>(null);
-  // The newest sentence is always in view; older ones move up and fade.
-  useEffect(() => {
-    chat.current?.scrollTo({ top: chat.current.scrollHeight });
-  }, [p.visit.bubbles.length]);
-  const talking = p.listening || p.playing;
   return (
     <div className={styles.phase}>
       <TopBar patient={p.patient} label="live visit" back={{ label: "Back to profile", onClick: p.onPrev }} primary={{ label: "Finish visit", onClick: p.onNext }} />
@@ -65,24 +59,17 @@ export function LivePhase(p: LivePhaseProps) {
         </Enter>
       </section>
       <section className={styles.liveRight} aria-label="Transcript">
-        <div className={styles.chat} ref={chat} aria-live="polite">
-          {p.visit.bubbles.length === 0 && <p className={styles.bubbleHint}>{p.micError || (p.micSupported ? "Press Listen and talk, or play the sample visit." : "This browser has no speech-to-text. Play the sample visit.")}</p>}
-          {p.visit.bubbles.map((b) => (
-            <p key={b.id} className={styles.bubble}>
-              <span className={styles.bubbleLabel}>{clock(b.at)}</span>
-              {b.text}
-            </p>
-          ))}
-        </div>
-        <Enter className={styles.liveControls} order={2}>
-          <span className={styles.timer}>{talking && <span className={styles.liveDot} />}{clock(p.seconds).padStart(5, "0")}</span>
-          {talking
-            ? <Pill tone="glass" onClick={p.onStop}>Stop</Pill>
-            : <>
-                <Pill tone="glass" disabled={!p.micSupported} onClick={p.onListen}>Listen</Pill>
-                <Pill tone="glass" onClick={p.onSample}>Play sample visit</Pill>
-              </>}
-        </Enter>
+        <Transcript
+          bubbles={p.visit.bubbles}
+          hint={p.micError || (p.micSupported ? "Press Listen and talk, or play the sample visit." : "This browser has no speech-to-text. Play the sample visit.")}
+          seconds={p.seconds}
+          listening={p.listening}
+          playing={p.playing}
+          micSupported={p.micSupported}
+          onListen={p.onListen}
+          onStop={p.onStop}
+          onSample={p.onSample}
+        />
       </section>
     </div>
   );
