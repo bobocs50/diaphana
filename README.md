@@ -33,7 +33,7 @@
 
 diaphana is for orthopaedics: it helps patients understand what their doctor found in their own body. They hear the result once and go home with questions; diaphana shows them the body part, marked by their doctor, and answers what they did not understand.
 
-Our demo and test case is the knee MRI result talk at the orthopaedist or sports doctor (D-017): a patient hears "partial ACL tear". The patient's own MRI report is a second way in.
+Our demo and test case is the knee MRI result talk at the orthopaedist or sports doctor (D-017): a patient hears "complete ACL tear", matching the sample knee MRI the stage shows. The patient's own MRI report is a second way in.
 
 The doctor explains it once, on a live diagram of exactly this problem; the patient then explores the same stage and keeps asking.
 Every diagram is real vector graphics with named parts, so it can be tapped, marked and lit up in 3D. This is not medical advice and it does not diagnose.
@@ -185,6 +185,7 @@ Copy `.env.example` to `.env` and fill in your own keys. `.env` is ignored by gi
 - **Anatomy geometry:** BodyParts3D, © The Database Center for Life Science, licensed under CC Attribution 4.0 International. https://dbarchive.biosciencedbc.jp/en/bodyparts3d/download.html
 - **Simplified, browser-ready form of that geometry:** the human-atlas project (MIT code), https://github.com/ashemag/human-atlas. `tools/extract_heart.py` reads its model files and writes the heart and great vessels (17 groups, about 85,000 triangles) into `prototype/heart.json`. Our changes: selection of heart structures, recentring, scaling and packing.
 - **Knee anatomy:** SPL Knee Atlas, Surgical Planning Laboratory, Brigham and Women's Hospital (Harvard), via Open Anatomy, under the 3D Slicer License (research use). `tools/knee_atlas_pack.py` turns its 48 MRI-derived structures into `frontend/public/anatomy/knee.glb`. Details: `frontend/public/anatomy/ATTRIBUTION.md`.
+- **Sample knee MRI:** Shahare P, Dwidmuthe S, Das D, Reddy H. "A Unique Presentation of Bilateral Posterolateral Corner Injury With Right Posterior Cruciate Ligament and Left Anterior Cruciate Ligament Tears", Cureus 2026, https://doi.org/10.7759/cureus.106046, Figure 3, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Cropped into four panels; the red marks are the authors'. In `web/public/samples/mri/knee-acl-left/`; its one-line report is sample text we shortened from the article, not a radiologist's report.
 - **3D rendering:** three.js r128 (MIT), loaded from a CDN.
 
 More organs can be packed the same way by extending the group list in the tool.

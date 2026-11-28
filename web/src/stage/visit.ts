@@ -14,7 +14,7 @@ export interface Finding {
   /** The manifest's label; never a name of our own. */
   label: string;
   kind: "damaged" | "important";
-  /** The doctor's own words for it ("partial tear"), when the transcript route gave them. */
+  /** The doctor's own words for it ("complete tear"), when the transcript route gave them. */
   note: string;
 }
 
