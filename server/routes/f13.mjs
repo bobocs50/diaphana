@@ -28,7 +28,23 @@ function overBudget(ip, now = Date.now()) {
   return false;
 }
 
+// The Vite dev server and the patient phone page run on other origins, so answer whichever origin asks
+function allowCaller(req, res) {
+  if (!req.headers.origin) return;
+  res.setHeader("Access-Control-Allow-Origin", req.headers.origin);
+  res.setHeader("Access-Control-Allow-Credentials", "true");
+  res.setHeader("Access-Control-Allow-Headers", req.headers["access-control-request-headers"] || "Content-Type");
+  res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
+}
+
+function preflight(req, res) {
+  allowCaller(req, res);
+  res.writeHead(204);
+  res.end();
+}
+
 async function diagram(req, res) {
+  allowCaller(req, res);
   if (!f13Key()) return send(res, 503, { error: { code: "no_key", message: "F13_API_KEY is not set on the server." } });
   if (overBudget(req.socket?.remoteAddress || "unknown")) return send(res, 429, { error: { code: "too_many_drawings", message: "Too many drawings from this address. Try again in a few minutes." } });
   let body;
@@ -67,5 +83,5 @@ function shared(req, res) {
   res.end(svg);
 }
 
-export const routes = { "POST /api/diagram": diagram, "GET /api/diagram/shared": shared };
+export const routes = { "POST /api/diagram": diagram, "OPTIONS /api/diagram": preflight, "GET /api/diagram/shared": shared };
 export const health = () => ({ f13: Boolean(f13Key()) });
