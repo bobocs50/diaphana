@@ -21,7 +21,7 @@ import { SAMPLE_PATIENT, SAMPLE_QUESTIONS, SAMPLE_SCRIPT, SAMPLE_VISIT, SAMPLE_V
 import { StageApiContext, createTapHub, type StageApi } from "./stageApi";
 import { digestOf, segmentsOf } from "./summary";
 import { pictureOf, treatmentFor, treatmentFromText, type Choice, type Played, type Step } from "./treatment";
-import { ACL, BETWEEN_SECONDS, matchShot, problemAnimation, problemShots, problemSteps, treatmentShots, treatmentToPlay, triggerFromText, type Shot, type Trigger } from "./liveAnimation";
+import { ACL, BETWEEN_SECONDS, matchShot, talksOfTheKnee, problemAnimation, problemShots, problemSteps, treatmentShots, treatmentToPlay, triggerFromText, type Shot, type Trigger } from "./liveAnimation";
 import { motionSeconds } from "../body3d/motions";
 import { useSummary } from "./useSummary";
 import { VisitMenu } from "./VisitMenu";
@@ -120,6 +120,9 @@ export function Stage() {
     walkRef.current = w;
     setWalkState(w);
   };
+  // The live visit stays on the whole see-through person while the doctor greets and talks in general, and
+  // moves in once the talk reaches the knee: its words, a knee finding, a click on it, or a part started.
+  const [kneeOpen, setKneeOpen] = useState(false);
   const animRef = useRef<AnimState>("idle");
   useEffect(() => {
     animRef.current = anim;
@@ -165,6 +168,7 @@ export function Stage() {
     // begin at the first and move on by themselves. Plain rules, read once per sentence (treatment.ts).
     // Naming the treatment that is already up again does not start its steps over.
     triggerRef.current = triggerFromText(text) ?? triggerRef.current;
+    if (talksOfTheKnee(text)) setKneeOpen(true);
     const up = choiceRef.current;
     const heardOf = treatmentFromText(text, up);
     const named = heardOf && treatmentToPlay(heardOf);
@@ -288,7 +292,7 @@ export function Stage() {
   // a see-through x-ray round it and the detailed pack stands solid in its place.
   const region = phase === "menu" || onBody ? null : regionFor(patient.side, patient.region);
   // Never the whole body in the take-home: it is in on the knee from the first moment.
-  const zoomed = !!region && regionOpen(phase, false);
+  const zoomed = !!region && regionOpen(phase, false) && (phase !== "live" || kneeOpen || findings.some((f) => f.pack === "knee"));
   // The 3D starts from what the MRI report names; from the live visit on, what the doctor says is added to
   // it and has the last word on a structure both name. Marks elsewhere on the body stand alone.
   const onProfile = phase === "profile";
@@ -399,6 +403,7 @@ export function Stage() {
   const run = useRef(0);
   const playProblem = () => {
     clearTimers();
+    setKneeOpen(true);
     setAnim("playing");
     setWalk(null);
     const mine = ++run.current;
@@ -416,6 +421,7 @@ export function Stage() {
   // then the new ligament holding in the drag.
   const startTreatment = () => {
     clearTimers();
+    setKneeOpen(true);
     setPart("treatment");
     partRef.current = "treatment";
     setPicked(null);
@@ -629,6 +635,7 @@ export function Stage() {
       partRef.current = "problem";
       setWalk(null);
       setAnim("idle");
+      setKneeOpen(false);
       pinTo(null);
     }
     if (speech.supported) speech.start();
@@ -772,6 +779,7 @@ export function Stage() {
           setPicked(p);
           // In the live visit a click on a knee structure makes it what the talk is about (D-025).
           if (phase === "live" && p?.pack === "knee") pinTo(p.id);
+          if (phase === "live" && p && (p.pack === "knee" || region?.bodyParts.includes(p.id))) setKneeOpen(true);
           if (p) taps.emit(p.id, p.label);
           // In the take-home a tap on a structure writes the question about it into the ask box; the patient sends it.
           if (p && phase === "report") setDraft(whatIs(p.label));
@@ -797,7 +805,8 @@ export function Stage() {
       <AnimatePresence>
         {phase === "live" && (
           <motion.div key="voice" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }}>
-            <VoiceBand bubbles={shownVisit.bubbles} error={speech.error} level={playing ? 0.5 : level} />
+            {/* Without a microphone the recorded visit takes over at once, so its failure is not shown. */}
+            <VoiceBand bubbles={shownVisit.bubbles} error={playing || noMic ? "" : speech.error} level={playing ? 0.5 : level} />
           </motion.div>
         )}
       </AnimatePresence>

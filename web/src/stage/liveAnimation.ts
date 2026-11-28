@@ -135,3 +135,11 @@ export async function problemSteps(trigger: Trigger | null, signal?: AbortSignal
   };
   return (await Promise.all(PROBLEM_CHAPTERS.map(one))).flat();
 }
+
+/**
+ * Whether a sentence turns the talk to the knee itself, which is when the camera leaves the whole body and
+ * moves in (captain, 2026-11-28). A greeting, or the scan named on its own, keeps the whole body in view.
+ */
+export function talksOfTheKnee(text: string): boolean {
+  return /\b(knees?|acl|cruciate|ligaments?|menisc\w*|kneecap|patella|shin ?bone|thigh ?bone)\b/i.test(text);
+}

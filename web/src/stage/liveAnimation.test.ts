@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACL, animatedSteps, matchShot, problemAnimation, problemShots, treatmentShots, treatmentToPlay, triggerFromText } from "./liveAnimation";
+import { ACL, animatedSteps, matchShot, talksOfTheKnee, problemAnimation, problemShots, treatmentShots, treatmentToPlay, triggerFromText } from "./liveAnimation";
 import type { Step } from "./treatment";
 
 type Act = Step["actions"][number] & { a?: string; b?: string };
@@ -71,5 +71,12 @@ describe("the live visit's animations", () => {
     expect(triggerFromText("You twisted it when you changed direction.")).toBe("turning");
     expect(triggerFromText("It went when you landed from the jump.")).toBe("landing");
     expect(triggerFromText("This band in the middle is the ACL.")).toBeNull();
+  });
+
+  it("moves in to the knee when the talk reaches it, not on a greeting or the scan alone", () => {
+    expect(talksOfTheKnee("Hello, thanks for coming in.")).toBe(false);
+    expect(talksOfTheKnee("So I have looked at your MRI.")).toBe(false);
+    expect(talksOfTheKnee("Your left knee has a complete tear of the anterior cruciate ligament, the ACL.")).toBe(true);
+    expect(talksOfTheKnee("The ACL keeps the shin from sliding.")).toBe(true);
   });
 });
