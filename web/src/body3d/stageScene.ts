@@ -14,6 +14,7 @@ import { SYSTEM_LOOK, type PackId, type Region } from "./atlas";
 import type { BodyPack } from "./bodyPack";
 import type { FullBody } from "./fullBody";
 import { pullApart, type ApartPiece } from "./apart";
+import { focusPose } from "./focusPose";
 import { bodyOpacity, frameMarks, glide, isInner, kneeOpacity, swapShares } from "./visibility";
 import { ASSEMBLE_SECONDS, DELAY_SHARE, bodyFlight, columnOf, dust, mulberry32, type Column } from "./particles";
 
@@ -230,7 +231,7 @@ export class StageScene {
   private opacity = 1;
   private solid = 0;
   private home: Pose = { at: new Vector3(0, 0.86, 5), look: new Vector3(0, 0.86, 0) };
-  private flight: { from: Pose; to: Pose; t: number } | null = null;
+  private flight: { from: Pose; to: Pose; t: number; seconds: number } | null = null;
   private atHome = true;
   private reduced: boolean;
   private time = 0;
@@ -620,6 +621,36 @@ export class StageScene {
     this.fly({ at: look.clone().add(from.multiplyScalar(depth)), look }, false);
   }
 
+  /**
+   * Flies the camera onto a few structures together, in `seconds`: near enough that they are the picture,
+   * and from their own side of the open region when they lie off its middle (focusPose.ts). An empty list
+   * goes back to the framing of the open region. For an answer that names structures.
+   */
+  focusOn(picked: readonly Picked[], seconds = FLIGHT_SECONDS): void {
+    // Pulled apart, the sheet is the picture; the camera does not go looking for pieces of it.
+    if (this.apartGoal > 0 || this.apart > 0) return;
+    this.roots.knee?.updateMatrixWorld(true);
+    const box = new Box3();
+    for (const p of picked) {
+      const mesh = this.pieces[p.pack].get(p.id)?.mesh ?? (p.pack === "body" ? this.bodyParts.get(p.id)?.mesh : undefined);
+      if (mesh) box.expandByObject(mesh);
+    }
+    const region = this.region && this.zoomed ? this.region : null;
+    const whole = region ? this.regionPose(region) : null;
+    if (box.isEmpty()) {
+      if (whole) this.fly(whole, false, seconds);
+      return;
+    }
+    const off = whole ? whole.at.clone().sub(whole.look) : this.camera.position.clone().sub(this.controls.target);
+    const pose = focusPose({
+      box: [...box.min.toArray(), ...box.max.toArray()], region, from: off.clone().normalize().toArray(), farthest: off.length(),
+      tan: Math.tan((FOV * Math.PI) / 360), aspect: this.camera.aspect, free: this.free,
+    });
+    // The picture is now the caller's: a panel changing its width must not pull the camera back to the region.
+    this.framed = false;
+    this.fly({ at: new Vector3().fromArray(pose.at), look: new Vector3().fromArray(pose.look) }, false, seconds);
+  }
+
   /** Moves the picture sideways by a share of the canvas width, so a panel can stand beside the body. */
   setShift(share: number): void {
     this.shiftGoal = share;
@@ -858,14 +889,14 @@ export class StageScene {
     if (p.old && s) put(p.old.mesh, p.old.material, s.light, s.lightOnTop);
   }
 
-  private fly(to: Pose, home: boolean): void {
+  private fly(to: Pose, home: boolean, seconds = FLIGHT_SECONDS): void {
     this.atHome = home;
     if (this.reduced) {
       this.flight = null;
       this.place(to);
       return;
     }
-    this.flight = { from: { at: this.camera.position.clone(), look: this.controls.target.clone() }, to, t: 0 };
+    this.flight = { from: { at: this.camera.position.clone(), look: this.controls.target.clone() }, to, t: 0, seconds };
   }
 
   private pickAt(e: PointerEvent): Picked | null {
@@ -985,7 +1016,7 @@ export class StageScene {
     this.solid = approach(this.solid, ready ? 1 : 0, dt / (this.reduced ? FADE_SECONDS : SOLID_SECONDS));
 
     if (this.flight) {
-      this.flight.t = Math.min(1, this.flight.t + dt / FLIGHT_SECONDS);
+      this.flight.t = Math.min(1, this.flight.t + dt / this.flight.seconds);
       const g = glide({ at: this.flight.from.at.toArray(), look: this.flight.from.look.toArray() }, { at: this.flight.to.at.toArray(), look: this.flight.to.look.toArray() }, easeInOut(this.flight.t));
       this.place({ at: new Vector3().fromArray(g.at), look: new Vector3().fromArray(g.look) });
       if (this.flight.t === 1) this.flight = null;

@@ -37,6 +37,11 @@ export interface StageBodyProps {
   only?: readonly string[] | null;
   /** A structure to fly the camera onto. */
   look?: Picked | null;
+  /**
+   * Structures to fly the camera onto together, as for an answer that names them, in `seconds`. A new `key`
+   * flies again to the same ones; an empty list goes back to the open region.
+   */
+  focus?: { parts: readonly Picked[]; key: number; seconds?: number } | null;
   /** How far the open region is pulled apart: 0 assembled, 1 every structure on its own. */
   apart?: number;
   /** Draw the eye to the region: its structures glow softly, in and out, while this is on. */
@@ -97,7 +102,7 @@ function wantsFullBody(): boolean {
 /** The body meshes a detailed pack can stand in for, over all regions (regions.json). */
 const REPLACEABLE = new Set(Object.values(ATLAS.regions).flatMap((r) => r.bodyParts));
 
-export function StageBody({ formed, region = null, zoomed = false, marks, bodyMarks, bodyContext, hiddenGroups, keep, only = null, look = null, atHome = false, shift = 0, apart = 0, nudge = false, anchors, onPick, onHover, className }: StageBodyProps) {
+export function StageBody({ formed, region = null, zoomed = false, marks, bodyMarks, bodyContext, hiddenGroups, keep, only = null, look = null, focus = null, atHome = false, shift = 0, apart = 0, nudge = false, anchors, onPick, onHover, className }: StageBodyProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const anchorsRef = useRef<HTMLDivElement>(null);
@@ -229,6 +234,11 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
     const at = JSON.parse(lookKey) as Picked | null;
     if (at) sceneRef.current?.lookAt(at);
   }, [lookKey, solid]);
+  const focusKey = JSON.stringify(focus);
+  useEffect(() => {
+    const on = JSON.parse(focusKey) as { parts: Picked[]; seconds?: number } | null;
+    if (on) sceneRef.current?.focusOn(on.parts, on.seconds);
+  }, [focusKey, solid]);
   useEffect(() => {
     if (atHome) sceneRef.current?.goHome();
   }, [atHome]);
