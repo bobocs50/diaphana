@@ -20,9 +20,9 @@ One stage, no page changes. Section numbers point to the detail below.
 4. Start live visit: the profile cards slide away, the body stays, the **Clio-style audio ribbon** rises at the bottom (section 7).
 5. The doctor just talks; the ribbon swells with the voice and the live transcript runs underneath (Clio bubbles, `/api/live/prompt`).
 6. Topics fill in by themselves: "ACL tear · mentioned", "Meniscus", "Surgery or physio".
-7. The body flies to the knee: the Human Atlas knee bones turn solid, the rest fades to particles (6.3).
-8. The F13 knee model fades in between the bones; tapping "ACL tear" opens the F13 drawing, which draws itself (section 8).
-9. The doctor draws a red circle around the ACL: red in 2D and glowing red in 3D at the same moment.
+7. **2D first**: as the doctor explains, the F13 knee drawing appears on the stage next to the body (it draws itself line by line, section 8); the body stays as particles in the background.
+8. **The doctor marks while explaining**: circles the ACL in red with the cursor, taps parts red or amber, all while talking ("this band here is partly torn"). Marks show only in 2D at this point.
+9. **Then 3D**: the doctor presses `Show in 3D` (or the step finishes on its own after marking): the drawing slides aside, the body flies to the knee, the Human Atlas bones turn solid, the F13 knee model fades in between them, and the marked ACL glows red with the tear effect and the healthy ↔ torn slider (6.3, 6.5).
 10. **Next**: a white pill `NEXT →` moves the same stage on to the patient's canvas. No link, QR or phone code for now (decided by Philipp; verification later).
 
 **Patient canvas (Home, 3.3)**
@@ -79,9 +79,9 @@ Two ways in (D-017): the doctor's live visit, or "I have my MRI report" in the P
 1. **Enter**: pressing Start live visit dissolves the Profile cards (fade + 6 px drop, staggered 40 ms), the body stays. The right column becomes the profile cards only; the left column becomes an empty "Topics" list.
 2. **Listening**: a bottom bar rises: the **audio ribbon** (section 7) across the full width, under it the last 2-3 transcript bubbles, a pulsing live dot and a mono timer `00:42`. A glass pill `Stop`.
 3. **Topics fill**: as the transcript mentions a structure, a topic card slides into the left list (fade up 6 px, 220 ms) with status "Mentioned".
-4. **Zoom** (section 6.3): on the first knee mention, the camera flies to the knee and the F13 knee model appears.
-5. **The drawing**: tapping a topic card expands it in place into the F13 SVG (white card, radius 22, the drawing draws itself, section 8). Tabs on top of the card for other views when the backend returns them (front / side).
-6. **Red circle**: the doctor draws freehand with the cursor (pen icon pill to arm it). The stroke is #e23d2d, 3 px, round caps, slight smoothing; on release the loop closes and every `data-part` whose box centre lies inside it is marked damaged: red fill in 2D and a red glow on the same part in 3D. Tap a part = toggle red / amber / off. Undo pill.
+4. **2D first**: on the first knee mention the F13 drawing (normal knee, section 8) opens as a large white card left of the body and draws itself; the body stays as particles. Tabs on the card for other views when the backend returns them (front / side). Tapping a topic card re-opens its drawing.
+5. **Mark while explaining**: the doctor draws freehand with the cursor (pen pill to arm it): stroke `#e23d2d`, 3 px, round caps, slight smoothing; on release the loop closes and every `data-part` whose box centre lies inside it is marked damaged (red fill). Tap a part = toggle red / amber / off. Undo pill. The transcript keeps running; the marks are 2D only at this point.
+6. **Then 3D**: the pill `Show in 3D` (enabled once something is marked): the card slides to the left column, the body flies to the knee (6.3), the F13 knee model fades in between the Atlas bones, and every mark appears on its mesh with glow + tear effect + healthy ↔ torn slider (6.5). Marks changed afterwards in 2D update the 3D live.
 7. **Next**: the pill `NEXT →` (pale, white arrow chip) ends the live part: the ribbon sinks, the marking tools fade, and the stage carries on into Home with everything in place. Later (not now): Send to patient with QR, link and phone code.
 
 ### 3.3 Home (after Next)
