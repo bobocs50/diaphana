@@ -819,6 +819,15 @@ export class StageScene {
     this.fly({ at: new Vector3().fromArray(pose.at), look: new Vector3().fromArray(pose.look) }, false, seconds);
   }
 
+  /**
+   * Flies the camera to a pose given from outside, in `seconds`: a replay puts the camera where the recording
+   * says it was. After it the picture is the caller's, as after focusOn.
+   */
+  flyTo(at: readonly number[], look: readonly number[], seconds = FLIGHT_SECONDS): void {
+    this.framed = false;
+    this.fly({ at: new Vector3().fromArray(at as number[]), look: new Vector3().fromArray(look as number[]) }, false, seconds);
+  }
+
   /** Moves the picture sideways by a share of the canvas width, so a panel can stand beside the body. */
   setShift(share: number): void {
     this.shiftGoal = share;
