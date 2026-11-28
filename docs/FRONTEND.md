@@ -7,7 +7,7 @@ Owner: frontend lane (Philipp). Decided with Philipp on 2026-11-28.
 
 The whole frontend in one place: the idea, the one stage and its phases, the look in detail, every reference, the 3D plan, the build steps, and the brief for firstmate (section 11).
 
-## The flow and the rules now (D-031, D-033 to D-036)
+## The flow and the rules now (D-031, D-033 to D-037)
 
 Decided by Philipp on 2026-11-28 (evening). This is the current word; where a section below says something else, this wins.
 
@@ -28,6 +28,28 @@ Decided by Philipp on 2026-11-28 (evening). This is the current word; where a se
 **Branches** (D-036): `philipp_ui` is the source of truth for the UI. A merge into `main` keeps the UI of `philipp_ui` and takes only the backend from `main`.
 
 **How far it is built** (on `philipp_ui`, 2026-11-28 late evening, read from the code, not all seen on screen): 1 and 2 are built. 3: the three buttons and the two parts are there; the old buttons, the switches card and the slider are gone. 4 is built. 5: a deck beside the knee and an ask box are there; `All slides`, the ten-slide limit and the replay of the recorded visit in the deck are not. The visit is recorded with its moments (`web/src/stage/recording.ts`); playing it back is not wired into the stage yet.
+
+## The library of explanations (D-037)
+
+Decided by Philipp on 2026-11-28 (late evening). Problems and treatments are not pages or cases to pick: they are entries in one library, and every entry plays on the same stage with the same controls.
+
+| Part of an entry | What it is |
+|---|---|
+| `region` | The region of the body it explains, as the patient's case names it (`knee`) |
+| `words`, `parts` | What points to it: words in the doctor's talk, and structures whose finding names it |
+| `owner` | The lane that keeps its animations |
+| `problem` | A player that hands back the problem's steps (a D-029 script) and how each is shown |
+| `treatment` | The same for the treatment the doctor named, or the entry's own |
+
+How the live visit uses it: the whole see-through person while the doctor greets; the camera moves in when the talk reaches the region; the entry is the one the patient's findings and the doctor's words point to most (a finding counts twice). `Show the problem` walks its problem through, a step at a time: a step moves on when the doctor's words meet the next one, or on a quiet `Next step`. `Next: treatment` does the same for the treatment. A step is shown in the stage's knee (the camera on its parts, its shapes drawn in, its movement played) or in the knee drag, with a slider and play under it to move slowly through the pull. Click a part to make it current or hide it; `Show all` brings back what is hidden.
+
+| # | Entry | Problem | Treatment | Owner |
+|---|---|---|---|---|
+| 1 | ACL tear (built) | Vitor's chapters: what the ACL does, how it happened, why the knee gives way; the knee drag torn | Reconstruction only for now: tunnels, graft, screw, button; the knee drag held | Vitor (scripts), Philipp (stage) |
+| 2 | Tibial shaft fracture (planned) | | Intramedullary nail and locking screws | Artem |
+| 3 | Spine (planned) | | | Amina, Vitor |
+
+To add an entry: write it in `web/src/stage/library.ts` with its region, words, parts and two players; the players may use the treatment scripts' format (`server/treatments/`, D-029). The take-home replaying an entry the same way is not built yet.
 
 ## Live flow now (D-030)
 

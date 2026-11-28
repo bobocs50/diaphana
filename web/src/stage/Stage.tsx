@@ -21,7 +21,8 @@ import { SAMPLE_PATIENT, SAMPLE_QUESTIONS, SAMPLE_SCRIPT, SAMPLE_VISIT, SAMPLE_V
 import { StageApiContext, createTapHub, type StageApi } from "./stageApi";
 import { digestOf, segmentsOf } from "./summary";
 import { pictureOf, treatmentFor, treatmentFromText, type Choice, type Played, type Step } from "./treatment";
-import { ACL, BETWEEN_SECONDS, matchShot, talksOfTheKnee, problemAnimation, problemShots, problemSteps, treatmentShots, treatmentToPlay, triggerFromText, type Shot, type Trigger } from "./liveAnimation";
+import { ACL, BETWEEN_SECONDS, matchShot, talksOfTheKnee, problemAnimation, treatmentToPlay, triggerFromText, type Shot, type Trigger } from "./liveAnimation";
+import { entryFor } from "./library";
 import { motionSeconds } from "../body3d/motions";
 import { useSummary } from "./useSummary";
 import { VisitMenu } from "./VisitMenu";
@@ -305,6 +306,8 @@ export function Stage() {
   // The problem to show, from what the visit calls damaged (the transcript route's marks and the MRI).
   const damagedIds = useMemo(() => shownFindings.filter((f) => f.pack === "knee" && f.kind === "damaged").map((f) => f.id), [shownFindings]);
   const problem = useMemo(() => problemAnimation(damagedIds), [damagedIds]);
+  // What this visit explains, from the library (D-037): the patient's region, their findings and the doctor's words.
+  const entry = useMemo(() => entryFor({ region: patient.region, said: transcript, findings: damagedIds }), [patient.region, transcript, damagedIds]);
   // The treatment in the take-home's deck (captain, 2026-11-28). The steps are the treatment script's own
   // (GET /api/treatments, D-029), a slide each; the deck takes the first, which says why, and the ones that
   // put something into the knee: the tunnels, the graft, the screw and the button. Nothing is written here.
@@ -410,14 +413,15 @@ export function Stage() {
     setAnim("playing");
     setWalk(null);
     const mine = ++run.current;
-    if (problem.kind === "motion") {
+    if (!entry && problem.kind === "motion") {
       pinTo(problem.part);
       bodyRef.current?.playMotion(problem.motion);
       animTimers.current = [window.setTimeout(() => setAnim("done"), (motionSeconds(problem.motion) + BETWEEN_SECONDS) * 1000)];
       return;
     }
-    void problemSteps(triggerRef.current).then((all) => {
-      if (mine === run.current) begin("problem", all, problemShots(all));
+    if (!entry) return setAnim("done");
+    void entry.problem({ trigger: triggerRef.current }).then((script) => {
+      if (mine === run.current) begin("problem", script.steps, script.shots);
     });
   };
   // The treatment: the reconstruction, with the graft the doctor named, step by step in the stage's knee,
@@ -430,12 +434,12 @@ export function Stage() {
     setPicked(null);
     setAnim("playing");
     setWalk(null);
-    const choice = treatmentToPlay(choiceRef.current);
-    if (choice.treatment !== choiceRef.current?.treatment || choice.variant !== choiceRef.current?.variant) pick(choice);
     const mine = ++run.current;
-    void treatmentFor(choice).then((played) => {
-      const steps = played?.steps ?? [];
-      if (mine === run.current) begin("treatment", steps, treatmentShots(steps));
+    if (!entry) return setAnim("done");
+    void entry.treatment(choiceRef.current).then(({ choice, script }) => {
+      if (mine !== run.current) return;
+      if (choice.treatment !== choiceRef.current?.treatment || choice.variant !== choiceRef.current?.variant) pick(choice);
+      begin("treatment", script.steps, script.shots);
     });
   };
   const backToProblem = () => {
