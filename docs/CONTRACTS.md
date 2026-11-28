@@ -247,12 +247,15 @@ One finished sentence at a time, so the transcript can stream. Medical terms kee
   "have":  [""],
   "next":  [""],
   "watch": [""],
-  "sections": [{ "from": 0, "to": 42, "title": "What the ACL is", "said": "", "partIds": ["anterior_cruciate_ligament"] }],
-  "elsewhere": [{ "id": "right_scapula", "label": "Right scapula", "kind": "important", "note": "" }]
+  "sections": [{ "from": 0, "to": 42, "title": "What the ACL is", "said": "", "partIds": ["anterior_cruciate_ligament"], "citations": [{ "phrase": "anterior cruciate ligament", "sourceIndex": 0 }] }],
+  "elsewhere": [{ "id": "right_scapula", "label": "Right scapula", "kind": "important", "note": "" }],
+  "sources": [{ "title": "", "url": "https://...", "publisher": "AAOS OrthoInfo" }]
 }
 ```
 
-- Built only from that visit's transcript and marks; no sentence that the doctor did not say or imply. `from` / `to` are seconds into the visit, taken from the timed `segments` sent to `/api/live/prompt`; `null` when none were sent. `partIds` are manifest ids of the visit's pack.
+- Grounded in that visit's transcript and marks; never contradicts the doctor (R3). `have` / `next` / `watch` restate only what the visit says or clearly implies. `from` / `to` are seconds into the visit, taken from the timed `segments` sent to `/api/live/prompt`; `null` when none were sent. `partIds` are manifest ids of the visit's pack.
+- `sources` (D-023): up to 5 verified `https` patient pages returned by Tavily Search for the visit's primary finding/region, filtered to the exact host and path allowlist of `GET /api/sources` (`server/routes/sources.mjs`, one per site). `[]` when `TAVILY_API_KEY` is unset, Tavily fails/times out, or no allowlisted page matched; Tavily errors never fail the summary route.
+- `sections[].citations` is optional (omitted when none): `[{ phrase, sourceIndex }]` linking a phrase that appears in `section.said` to `sources[sourceIndex]`. The server drops any citation whose `sourceIndex` is out of range or whose `phrase` does not appear in `section.said`, so no URL or citation is ever invented. When `sources` are available, `sections[].said` may include concise plain-language background backed by those pages without contradicting the doctor.
 - `have` / `next` / `watch` are short plain sentences for the three summary blocks; empty lists are fine.
 - `elsewhere` is the list of the same name from the visit's latest `/api/live/prompt` call (D-038): parts of the body outside the visit's region that were mentioned, for an "also mentioned in your visit" line on the take-home. Body pack ids, not the visit's pack; `[]` when there are none. The model is told they are not the patient's problem, so they stay out of `have`, `next` and `watch`.
 - 404 `{ "error": { "code": "no_visit" } }` when no `/api/live/prompt` call exists for that visit, like `/api/live/answer`.
@@ -273,16 +276,18 @@ One finished sentence at a time, so the transcript can stream. Medical terms kee
   "body": "",
   "partId": "anterior_cruciate_ligament",
   "askDoctor": false,
-  "sources": [{ "title": "", "url": "" }],
-  "board": { "headline": "", "steps": [{ "text": "", "partIds": ["anterior_cruciate_ligament"] }] }
+  "sources": [{ "title": "", "url": "https://...", "publisher": "AAOS OrthoInfo" }],
+  "citations": [{ "phrase": "anterior cruciate ligament", "sourceIndex": 0 }],
+  "board": { "headline": "", "steps": [{ "text": "", "partIds": ["anterior_cruciate_ligament"], "citations": [{ "phrase": "anterior cruciate ligament", "sourceIndex": 0 }] }] }
 }
 ```
 
-- `board` is optional: the same answer as an explainer the take-home page can draw step by step, the way a surgeon sketches it at the desk. 2 to 4 steps in the order what the part is, what happened, what it means, what is next, as far as the visit covers them; each `text` is one plain sentence, `partIds` are manifest ids of the visit's pack and may be empty. It is left out when `askDoctor` is true or the model gave fewer than two usable steps; the page then splits `head` and `body` itself. It holds nothing the visit does not, like the rest of the answer.
-- The answer is grounded in this visit only: its transcript and marks. It never contradicts the doctor and is labelled as not medical advice.
+- `board` is optional: the same answer as an explainer the take-home page can draw step by step, the way a surgeon sketches it at the desk. 2 to 4 steps in the order what the part is, what happened, what it means, what is next, as far as the visit and trusted sources cover them; each `text` is one plain sentence, `partIds` are manifest ids of the visit's pack and may be empty, and `citations` is optional (`[{ phrase, sourceIndex }]`, omitted when none). `board` is left out when `askDoctor` is true or the model gave fewer than two usable steps; the page then splits `head` and `body` itself.
+- The visit's transcript, marks and facts are primary truth and are never contradicted (R3). When Tavily returns allowlisted medical pages for the visit's finding and question, Gemini may use them to explain general medical background and cite them inline; personal clinical decisions not covered by the visit still set `askDoctor: true`.
 - `partId` tells the frontend where to fly the camera; it is a manifest id of the visit's pack (the `pack` that `/api/live/prompt` returned), or `null`.
 - `askDoctor: true` when the visit cannot settle it; the frontend then shows "Ask your doctor at the next visit" and logs it as still unclear.
-- `sources` may be empty until Tavily has an owner (LANES.md section 6).
+- `sources` (D-023): up to 5 verified `https` patient pages from Tavily Search filtered by the same host and path allowlist as `GET /api/sources` (`server/routes/sources.mjs`, one per site), cached in memory per normalized query. `[]` without `TAVILY_API_KEY` or when Tavily fails/times out; Tavily errors never fail the answer route.
+- `citations` (top-level, matched against `body`) and `board.steps[].citations` (matched against `step.text`) are optional arrays of `{ phrase, sourceIndex }` omitted when empty. The server verifies every `phrase` appears in its text and `0 <= sourceIndex < sources.length`.
 - A visit this server process has not seen through `/api/live/prompt` is answered from its saved take-home record (`POST /api/record`): its diagnosis and summary stand in for the transcript, with its region, marks and facts. Only when `GET /api/record` would hand the record out: `visitId: "sample"`, or a visit whose phone code passed. Otherwise 404 `no_visit`, the same answer as for a visit with no record, and no model call. A visit seen live in this process still wins over its record.
 - The request's `partId` may be kebab-case (`anterior-cruciate-ligament`): it is matched with every `-` read as `_`. The answer's `partId` is always the manifest id.
 
