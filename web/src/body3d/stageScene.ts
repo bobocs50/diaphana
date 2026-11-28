@@ -5,7 +5,7 @@
 // the ones of web/src/body3d/focus.js (F13-to-3D lane), moved into the stage's own scene.
 import {
   ACESFilmicToneMapping, Box3, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, DirectionalLight,
-  DoubleSide, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial, PMREMGenerator, PerspectiveCamera, Points, type PointLight,
+  DoubleSide, HemisphereLight, Matrix3, Mesh, MeshBasicMaterial, MeshStandardMaterial, PMREMGenerator, PerspectiveCamera, Points, type PointLight,
   Raycaster, Scene, ShaderMaterial, Sphere, Vector2, Vector3, WebGLRenderer, type Object3D,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -13,6 +13,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { SYSTEM_LOOK, type PackId, type Region } from "./atlas";
 import type { BodyPack } from "./bodyPack";
 import type { FullBody } from "./fullBody";
+import { pullApart, type ApartPiece } from "./apart";
 import { bodyOpacity, frameMarks, glide, isInner, kneeOpacity, swapShares } from "./visibility";
 import { ASSEMBLE_SECONDS, DELAY_SHARE, bodyFlight, columnOf, dust, mulberry32, type Column } from "./particles";
 
@@ -33,6 +34,8 @@ const REGION_TALL = 0.78;
 const REGION_WIDE = 0.85;
 /** Seconds the full-detail body takes to stand where the light one stood. */
 const SWAP_SECONDS = 0.4;
+/** Seconds the region takes to follow the pull-apart slider from one end to the other. */
+const APART_SECONDS = 0.5;
 /** The strength of the lamp in the room environment, as in the atlas viewer (see the constructor). */
 const ROOM_LAMP = 5;
 /** The idle sway: the body turns about 20 degrees to each side of where it faces, very slowly. */
@@ -163,7 +166,7 @@ function pointsMaterial(dustLayer: boolean, u: { size: number; opacity: number; 
 interface Layer { points: Points; material: ShaderMaterial; size: number; opacity: number; dust: boolean }
 interface Pose { at: Vector3; look: Vector3 }
 /** One mesh of a pack with what it looks like at rest. */
-interface Piece { mesh: Mesh; material: MeshStandardMaterial; base: number; baseColor: Color; group: string; want: number; level: number; glow?: number; old?: Outgoing }
+interface Piece { mesh: Mesh; material: MeshStandardMaterial; base: number; baseColor: Color; group: string; want: number; level: number; glow?: number; old?: Outgoing; home?: Vector3 }
 /** A whole system of the body drawn as one mesh: 2,126 structures would be 2,126 draw calls otherwise. */
 interface SystemPiece { mesh: Mesh; material: MeshStandardMaterial; base: number; want: number; level: number; old?: Outgoing }
 /** The light mesh of a piece while the full-detail one takes its place. Both are drawn from the piece's one `level`. */
@@ -191,6 +194,13 @@ export class StageScene {
   private detailed = false;
   /** Geometry of the light body, to let go of once the full one stands. */
   private outgoing: BufferGeometry[] = [];
+  /** How far the region is pulled apart, 0 to 1: where the slider stands, and where the scene has got to. */
+  private apartGoal = 0;
+  private apart = 0;
+  /** The region's structures as they stand assembled, each with the way from the world into its own space. */
+  private apartPieces: { piece: Piece; box: ApartPiece; toLocal: Matrix3 }[] | null = null;
+  /** Where the camera stood when the pulling apart began; it goes back there. */
+  private apartFrom: Pose | null = null;
   private zoomed = false;
   private free = 1;
   /** true while the camera stands where the scene put it for a region, not where someone moved it. */
@@ -335,7 +345,7 @@ export class StageScene {
       material.side = DoubleSide;
       material.opacity = 0;
       mesh.visible = false;
-      this.pieces[pack].set(mesh.name, { mesh, material, base, baseColor: material.color.clone(), group: groups.get(mesh.name) ?? "", want: 0, level: 0 });
+      this.pieces[pack].set(mesh.name, { mesh, material, base, baseColor: material.color.clone(), group: groups.get(mesh.name) ?? "", want: 0, level: 0, home: mesh.position.clone() });
     };
     if (pack === "knee") {
       meshes.forEach(own);
@@ -429,6 +439,49 @@ export class StageScene {
     this.incoming = incoming;
   }
 
+  /**
+   * Pulls the open region apart: 0 is the joint as it is, 1 every structure on its own place of a flat sheet
+   * (apart.ts). The camera steps back to take the sheet in and returns when the region is put together again.
+   */
+  setApart(amount: number): void {
+    this.apartGoal = Math.min(1, Math.max(0, amount));
+  }
+
+  // Moves the region's structures to where the slider says, and the camera with them while it still stands
+  // where the scene put it. The whole body is not part of this picture: it fades out as the pieces part.
+  private advanceApart(dt: number): void {
+    const goal = this.region && this.zoomed ? this.apartGoal : 0;
+    if (this.apart === goal && goal === 0) return;
+    const region = this.region;
+    if (!region || !this.roots.knee) {
+      this.apart = 0;
+      return;
+    }
+    if (!this.apartPieces) {
+      // Measured once, while everything is still in its place.
+      for (const p of this.pieces.knee.values()) if (p.home) p.mesh.position.copy(p.home);
+      this.roots.knee.updateMatrixWorld(true);
+      this.apartPieces = [...this.pieces.knee].filter(([, p]) => p.mesh.parent).map(([id, piece]) => {
+        const b = new Box3().setFromObject(piece.mesh);
+        return { piece, box: { id, group: piece.group, min: b.min.toArray(), max: b.max.toArray() }, toLocal: new Matrix3().setFromMatrix4(piece.mesh.parent!.matrixWorld).invert() };
+      });
+    }
+    if (this.apart === 0 && !this.flight) this.apartFrom = { at: this.camera.position.clone(), look: this.controls.target.clone() };
+    this.apart = this.reduced ? goal : approach(this.apart, goal, dt / APART_SECONDS);
+    const aspect = this.camera.aspect * this.free;
+    const plan = pullApart(this.apartPieces.map((p) => p.box), region.focus, region.radius, this.apart, aspect);
+    const v = new Vector3();
+    for (const { piece, box, toLocal } of this.apartPieces) {
+      piece.mesh.position.copy(piece.home!).add(v.fromArray(plan.offsets.get(box.id)!).applyMatrix3(toLocal));
+    }
+    if (!this.framed || this.flight || !this.apartFrom) return;
+    const tan = Math.tan((FOV * Math.PI) / 360), look = new Vector3().fromArray(region.focus);
+    const depth = Math.max(plan.height / REGION_TALL / (2 * tan), plan.width / REGION_WIDE / (2 * tan * aspect));
+    const sheet = { at: look.clone().add(new Vector3(0, 0.02, 1).normalize().multiplyScalar(depth)).toArray(), look: look.toArray() };
+    const g = glide({ at: this.apartFrom.at.toArray(), look: this.apartFrom.look.toArray() }, sheet, easeInOut(this.apart));
+    this.place({ at: new Vector3().fromArray(g.at), look: new Vector3().fromArray(g.look) });
+  }
+
   /** Which body is drawn, for a page that wants to watch the swap. */
   get detail(): "light" | "warming" | "swapping" | "full" {
     return this.detailed ? "full" : this.swapT !== null ? "swapping" : this.incoming ? "warming" : "light";
@@ -445,6 +498,7 @@ export class StageScene {
    */
   setRegion(region: Region | null, zoomed: boolean): void {
     const was = this.region && this.zoomed ? JSON.stringify(this.region) : "";
+    if (JSON.stringify(region) !== JSON.stringify(this.region)) this.apartPieces = null;
     this.region = region;
     this.zoomed = !!region && zoomed;
     this.applyRegion();
@@ -547,6 +601,8 @@ export class StageScene {
     // In an open region the region stays the picture: the camera only leans towards the structure, so the
     // joint is still whole and the x-ray body still runs out of the frame around it.
     if (picked.pack === "knee" && this.region && this.zoomed) {
+      // Pulled apart, the sheet is the picture; the camera does not go looking for one piece of it.
+      if (this.apartGoal > 0 || this.apart > 0) return;
       look.lerp(new Vector3().fromArray(this.region.focus), 0.5);
       return this.fly({ at: look.clone().add(from.multiplyScalar(this.regionDepth(this.region) * 0.85)), look }, false);
     }
@@ -963,16 +1019,21 @@ export class StageScene {
     // An even fade over FADE seconds, whatever the distance: toggles, marks and the x-ray all cross-fade.
     const step = this.reduced ? 1 : dt / FADE;
     this.advanceSwap(dt);
+    this.advanceApart(dt);
     const damaged = [...this.marks.values()].includes("damaged");
+    // Pulled apart, every piece of the region shows itself whole, and the body round it is gone.
+    const aside = this.region ? 1 - this.apart : 1;
     for (const pack of ["body", "knee"] as const) {
       for (const [id, p] of this.pieces[pack]) {
-        p.level = approach(p.level, p.want * this.solid * this.opacity, step);
+        const want = pack === "knee" ? (p.want === 0 ? 0 : p.want + (1 - p.want) * this.apart) : p.want * aside;
+        p.level = approach(p.level, want * this.solid * this.opacity, step);
         const hovered = this.hover?.pack === pack && this.hover.id === id;
         const mark = pack === "knee" ? this.marks.get(id) : undefined;
         // Colour and glow ease to where they belong; a mark never switches on like a lamp.
         const ease = Math.min(1, step * 2.5);
-        // Round a damaged structure the rest of the region steps back in colour too, so the red is the one colour there.
-        const rest = pack === "knee" && damaged ? TINT.copy(p.baseColor).lerp(MUTED, 0.6) : p.baseColor;
+        // Round a damaged structure the rest of the region steps back in colour too, so the red is the one colour
+        // there; pulled apart, each piece is looked at for itself and has its own colour again.
+        const rest = pack === "knee" && damaged ? TINT.copy(p.baseColor).lerp(MUTED, 0.6 * (1 - this.apart)) : p.baseColor;
         p.glow = approach(p.glow ?? 0, mark || hovered ? 1 : 0, step);
         if (mark === "damaged") this.paintDamaged(p.material, ease, p.glow, pulse);
         else {
@@ -991,7 +1052,7 @@ export class StageScene {
       }
     }
     for (const p of this.systems.values()) {
-      p.level = approach(p.level, p.want * this.solid * this.opacity, step);
+      p.level = approach(p.level, p.want * aside * this.solid * this.opacity, step);
       this.draw(p);
     }
     for (const [id, single] of this.singles) {

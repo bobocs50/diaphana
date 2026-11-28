@@ -116,6 +116,11 @@
 .sheetFoot { display: flex; align-items: center; gap: var(--space-3); min-height: 30px; font-family: var(--font-mono); font-size: var(--text-mono); font-weight: var(--weight-medium); letter-spacing: var(--eyebrow-tracking); text-transform: uppercase; color: var(--ink-80); text-shadow: var(--text-lift); }
 
 /* Switches: one row per group of the knee, on or off in 3D */
+/* The pull-apart slider: one thin line and a violet knob, its two ends named under it */
+.range { display: flex; flex-direction: column; gap: 6px; padding: 2px var(--space-3) var(--space-2); }
+.range input { width: 100%; height: 20px; margin: 0; background: transparent; accent-color: var(--accent); cursor: pointer; }
+.range span { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
+.range i { font-style: normal; }
 .switches { display: flex; flex-direction: column; margin-top: var(--space-2); }
 .switchRow {
   display: flex; align-items: center; gap: var(--space-2);

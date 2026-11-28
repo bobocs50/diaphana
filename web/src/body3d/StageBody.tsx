@@ -37,6 +37,8 @@ export interface StageBodyProps {
   only?: readonly string[] | null;
   /** A structure to fly the camera onto. */
   look?: Picked | null;
+  /** How far the open region is pulled apart: 0 assembled, 1 every structure on its own. */
+  apart?: number;
   /** true on the home screen: arriving there puts the camera back on the whole body, undoing any turn or zoom. */
   atHome?: boolean;
   /** Share of the width the picture moves right, to make room for a panel. */
@@ -93,7 +95,7 @@ function wantsFullBody(): boolean {
 /** The body meshes a detailed pack can stand in for, over all regions (regions.json). */
 const REPLACEABLE = new Set(Object.values(ATLAS.regions).flatMap((r) => r.bodyParts));
 
-export function StageBody({ formed, region = null, zoomed = false, marks, bodyMarks, bodyContext, hiddenGroups, keep, only = null, look = null, atHome = false, shift = 0, anchors, onPick, onHover, className }: StageBodyProps) {
+export function StageBody({ formed, region = null, zoomed = false, marks, bodyMarks, bodyContext, hiddenGroups, keep, only = null, look = null, atHome = false, shift = 0, apart = 0, anchors, onPick, onHover, className }: StageBodyProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const anchorsRef = useRef<HTMLDivElement>(null);
@@ -231,6 +233,9 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
   useEffect(() => {
     sceneRef.current?.setShift(shift);
   }, [shift, ready]);
+  useEffect(() => {
+    sceneRef.current?.setApart(apart);
+  }, [apart, ready]);
 
   const cls = [styles.host, className].filter(Boolean).join(" ");
   if (!webgl) return <div className={cls}><p className={styles.note}>This browser cannot show the 3D body.</p></div>;

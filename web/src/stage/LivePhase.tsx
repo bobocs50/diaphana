@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { DataCard } from "../kit";
+import { DataCard, GlassList } from "../kit";
 import { Enter } from "./Enter";
 import type { Patient } from "./profile";
 import { Ribbon } from "./Ribbon";
@@ -17,6 +17,9 @@ export type LivePhaseProps = {
   shownIn: "knee" | "body";
   groups: { group: string; count: number; shown: boolean }[];
   onGroup: (group: string) => void;
+  /** How far the open region is pulled apart, 0 to 1; undefined while there is no region to pull apart. */
+  apart?: number;
+  onApart: (amount: number) => void;
   seconds: number;
   /** 0-1 loudness of the doctor's voice, for the ribbon. */
   level: number;
@@ -76,6 +79,16 @@ export function LivePhase(p: LivePhaseProps) {
             </div>
           </DataCard>
         </Enter>
+        {p.apart !== undefined && (
+          <Enter from="left" order={3}>
+            <GlassList title="Pull apart" counter={`${Math.round(p.apart * 100)} %`}>
+              <label className={styles.range}>
+                <input type="range" min={0} max={100} value={Math.round(p.apart * 100)} aria-label="Pull the knee apart" onChange={(e) => p.onApart(Number(e.target.value) / 100)} />
+                <span aria-hidden="true"><i>Assembled</i><i>Every piece</i></span>
+              </label>
+            </GlassList>
+          </Enter>
+        )}
       </section>
       <section className={styles.liveRight} data-keeps-clear style={height ? { height } : undefined} aria-label="Transcript">
         <Transcript

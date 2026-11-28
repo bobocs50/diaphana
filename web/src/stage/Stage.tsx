@@ -47,6 +47,7 @@ export function Stage() {
   const [picked, setPicked] = useState<Part | null>(null);
   const [hover, setHover] = useState<Part | null>(null);
   const [look, setLook] = useState<Picked | null>(null);
+  const [apart, setApart] = useState(0);
   const [asking, setAsking] = useState(false);
   // Where the report's board is: the structures its slide is about, or its last step, Explore.
   const [board, setBoard] = useState<{ parts: string[]; explore: boolean }>({ parts: [], explore: false });
@@ -221,6 +222,7 @@ export function Stage() {
   const toBoardStep = useCallback((parts: string[], explore: boolean) => {
     setBoard({ parts, explore });
     setLook(null);
+    setApart(0);
     setPicked(null);
     // The slides stay in on the case's region; Explore starts out on the whole body.
     setZoomedOut(explore);
@@ -246,6 +248,7 @@ export function Stage() {
     speech.stop();
     stopSample();
     setLook(null);
+    setApart(0);
     setPicked(null);
   };
   const close = () => {
@@ -268,6 +271,7 @@ export function Stage() {
   // Between the drawing and the 3D knee the doctor is still talking: the microphone and the sample play on.
   const turn = useCallback((type: "next" | "prev") => {
     setLook(null);
+    setApart(0);
     setPicked(null);
     dispatch({ type });
   }, []);
@@ -317,6 +321,7 @@ export function Stage() {
         look={look ?? slideLook ?? autoLook}
         atHome={phase === "menu"}
         shift={phase === "report" ? -0.1 : 0}
+        apart={phase === "live" && zoomed ? apart : 0}
         anchors={anchors}
         onPick={(p) => {
           setPicked(p);
@@ -379,6 +384,8 @@ export function Stage() {
             tags={tags}
             groups={groups}
             onGroup={toggleGroup}
+            apart={zoomed ? apart : undefined}
+            onApart={setApart}
             seconds={seconds}
             level={playing ? 0.5 : level}
             listening={speech.listening}
@@ -410,6 +417,7 @@ export function Stage() {
             onAsk={ask}
             onZoom={(out) => {
               setLook(null);
+    setApart(0);
               setZoomedOut(out);
             }}
             onStep={toBoardStep}
