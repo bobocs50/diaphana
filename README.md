@@ -87,6 +87,8 @@ Keys are optional for a first look: copy `.env.example` to `.env` to use the par
 
 This is the whole product we are building, shown on the knee demo case; the section above is the part that runs today. [docs/FRONTEND.md](docs/FRONTEND.md) has the full walkthrough and the build steps.
 
+> **Update (D-030):** the live visit is now one draggable 3D knee, with no 2D drawing step. The doctor clicks what is broken, talks (every sentence is pinned to that part), drags the shin to show why the knee gives way, and shows the fix holding; the patient takes the same knee home. Steps 2 to 4 below describe the earlier plan; see [docs/FRONTEND.md](docs/FRONTEND.md) "Live flow now".
+
 **At the visit (live mode)**
 
 1. **Talk.** The doctor explains the MRI result as usual. A live transcript runs underneath the whole time, translated for the patient if needed (English to Polish in the demo, D-019).

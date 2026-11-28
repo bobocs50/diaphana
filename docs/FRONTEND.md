@@ -7,6 +7,25 @@ Owner: frontend lane (Philipp). Decided with Philipp on 2026-11-28.
 
 The whole frontend in one place: the idea, the one stage and its phases, the look in detail, every reference, the 3D plan, the build steps, and the brief for firstmate (section 11).
 
+## Live flow now (D-030)
+
+Decided by Philipp on 2026-11-28. This overrides sections 3.2, 3.2a (the 2D geometry), 3.2b and 3.2c below where they differ. One 3D knee stays on screen; there is no 2D drawing step.
+
+The doctor does three things: **click** (what the talk is about), **talk** (the sentence is pinned to that part, D-025), **drag** (show what happens).
+
+| # | Step | Doctor does | Patient sees |
+|---|---|---|---|
+| 1 | The problem | Opens the visit: patient data, the MRI and its AI pre-read (D-027) | Their data and scan beside a healthy 3D knee |
+| 2 | What is broken | Clicks the ACL and says what is wrong | The ACL turns red with the tear; the sentence is pinned to it |
+| 3 | What no longer works | Drags the shin: Healthy, then Torn | Healthy: the ligament pulls tight, the shin stops. Torn: the shin slides forward and twists |
+| 4 | The fix | Picks the treatment (D-029); drags again | The new ligament with its fixation; the shin holds again |
+| 5 | Home | Presses Next | The same knee to explore: tap a part for the doctor's sentences in their language, replay the drags, ask more, see the whole visit |
+
+- Built: the drag (`web/src/body3d/kneeDrag/`, prototype branch `philipp_knee_drag`, carried to main by the 3D lane) and the treatment steps (branch `treatment-stage`, D-029).
+- Rules: a permanent label "Illustration, movement exaggerated"; no numbers; hand-written motion, never "AI-simulated" (D-028).
+- Dropped: the 2D marking stage, pen strokes, the `Show in 3D` handoff. The F13 drawing may stay as a take-home extra.
+- Open: an orthopaedist checks the three drags and the treatment steps (Q-018).
+
 ## Redirect (2026-11-28, Philipp): what is built now
 
 This section overrides the rest of the file where the two differ (D-021). The walkthrough and sections 3, 6.3-6.6, 7a and 8 below describe the earlier plan and are kept for reference until they are rewritten.
