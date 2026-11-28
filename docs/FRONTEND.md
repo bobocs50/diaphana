@@ -7,6 +7,28 @@ Owner: frontend lane (Philipp). Decided with Philipp on 2026-11-28.
 
 The whole frontend in one place: the idea, the one stage and its phases, the look in detail, every reference, the 3D plan, the build steps, and the brief for firstmate (section 11).
 
+## The flow and the rules now (D-031, D-033 to D-036)
+
+Decided by Philipp on 2026-11-28 (evening). This is the current word; where a section below says something else, this wins.
+
+**Flow**
+
+| # | Screen | What is there |
+|---|---|---|
+| 1 | Menu | The solid body; pick the patient and the case, or the demo |
+| 2 | Profile | Side cards tilted towards the body (D-035): Patient, This visit, Problems on the left, the MRI on the right. The body is see-through with the knee solid |
+| 3 | Live visit (D-033) | No 2D step (D-030). The microphone and the live transcription start by themselves; what is said is quiet text under the voice line. `Show the problem` plays the problem animation, then `Replay` or `Next: treatment`. The treatment animation plays (tunnels, graft, screw, button, from the treatment script, D-029), then `Replay` or `Finish visit`. The model picks among the ready animations from what the doctor says, as they say it |
+| 4 | Visit code | The code the doctor hands to the patient |
+| 5 | Take-home (D-034) | One screen. Left: the knee alone, animating. Right: a tilted, pen-drawn slide deck that replays the visit, the problem then the treatment, a summary slide per moment; pages turn; ten slides at most; `All slides` overview. An ask box makes new slides from the visit's own data. Three one-line fact boxes |
+
+**Not there** (each was there once): the 2D drawing step; Listen, Play and timer buttons; the card of layer switches; the pull-apart slider; the treatment panel; in the take-home the dashboard, the tabs, the transcript page and the chat.
+
+**Rules for every screen** (D-035): Lilac air; one glass card style; side panels tilted towards the middle; sentence case; one solid button per step; no disclaimer, hint, sample or warning text (D-031); the external genitals are left out of the body.
+
+**Branches** (D-036): `philipp_ui` is the source of truth for the UI. A merge into `main` keeps the UI of `philipp_ui` and takes only the backend from `main`.
+
+**How far it is built** (on `philipp_ui`, 2026-11-28 late evening, read from the code, not all seen on screen): 1 and 2 are built. 3: the three buttons and the two parts are there; the old buttons, the switches card and the slider are gone. 4 is built. 5: a deck beside the knee and an ask box are there; `All slides`, the ten-slide limit and the replay of the recorded visit in the deck are not. The visit is recorded with its moments (`web/src/stage/recording.ts`); playing it back is not wired into the stage yet.
+
 ## Live flow now (D-030)
 
 Decided by Philipp on 2026-11-28. This overrides sections 3.2, 3.2a (the 2D geometry), 3.2b and 3.2c below where they differ. One 3D knee stays on screen; there is no 2D drawing step.
