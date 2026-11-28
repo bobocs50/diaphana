@@ -1,6 +1,7 @@
 // F13 drawings. Lane: F13 to 3D (docs/LANES.md).
 // POST /api/diagram  { request, labels?, language?, photo? }  ->  { svg, seconds, photo?, shareId }
 // GET  /api/diagram/shared?id=<shareId>  ->  that drawing as SVG, for the "send this drawing" link
+import { randomBytes } from "node:crypto";
 import { send, readJson } from "../lib/http.mjs";
 
 const F13_URL = "https://ls-espresso-openai-yezmxbhcwq-ew.a.run.app/v1/chat/completions";
@@ -8,7 +9,8 @@ const f13Key = () => process.env.F13_API_KEY || process.env.ESPRESSO_API_KEY;
 
 // Drawings made this session, so a doctor can send one as a short link (kept in memory, newest 200)
 const saved = new Map();
-const shareId = () => Math.random().toString(36).slice(2, 7);
+// The link is the only key to a patient drawing, so it must not be guessable: 128 random bits, not Math.random
+const shareId = () => randomBytes(16).toString("base64url");
 function keep(svg) {
   const id = shareId();
   saved.set(id, svg);
@@ -49,7 +51,9 @@ async function diagram(req, res) {
 function shared(req, res) {
   const svg = saved.get(new URL(req.url, "http://localhost").searchParams.get("id") || "");
   if (!svg) return send(res, 404, { error: { code: "not_found", message: "No drawing with that link." } });
-  send(res, 200, svg, "image/svg+xml");
+  // The SVG is model output served from our own origin; the CSP stops any script or outside load inside it from running
+  res.writeHead(200, { "Content-Type": "image/svg+xml", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox" });
+  res.end(svg);
 }
 
 export const routes = { "POST /api/diagram": diagram, "GET /api/diagram/shared": shared };
