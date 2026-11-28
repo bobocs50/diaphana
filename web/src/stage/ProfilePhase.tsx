@@ -47,7 +47,7 @@ export function ProfilePhase({ patient, mri, onPrev, onNext }: ProfilePhaseProps
   return (
     <div className={styles.phase}>
       <TopBar patient={patient} label="before the visit" back={{ label: "Change patient", onClick: onPrev }} />
-      <section ref={left} className={styles.left} aria-label="Patient">
+      <section ref={left} className={styles.left} data-keeps-clear aria-label="Patient">
         <Enter from="left" order={1}>
           <DataCard>
             <p className={styles.cardLabel}>Patient{patient.sample && <span className={styles.tag}>Sample</span>}</p>
@@ -71,7 +71,7 @@ export function ProfilePhase({ patient, mri, onPrev, onNext }: ProfilePhaseProps
           </Enter>
         ))}
       </section>
-      <section className={styles.right} style={height ? { height } : undefined} aria-label="MRI">
+      <section className={styles.right} data-keeps-clear style={height ? { height } : undefined} aria-label="MRI">
         {mri && (
           <Enter className={styles.fill} from="right" order={1}>
             <MriCard mri={mri} />

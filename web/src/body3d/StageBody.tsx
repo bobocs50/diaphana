@@ -6,7 +6,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { FULL_BODY, ATLAS, partOf, type PackId, type Part, type Region } from "./atlas";
 import { loadBodyPack } from "./bodyPack";
 import { loadFullBody } from "./fullBody";
-import { LABEL_ASIDE, spreadLabels } from "./labels";
+import { leaderTo, spreadLabels } from "./labels";
 import { StageScene, type MarkKind, type Picked } from "./stageScene";
 import styles from "./StageBody.module.css";
 
@@ -67,6 +67,22 @@ const GROUPS: Record<PackId, Map<string, string>> = {
   knee: new Map(ATLAS.knee.map((p) => [p.id, p.group])),
 };
 
+/**
+ * The free middle of the stage in the host's pixels: between whatever carries `data-keeps-clear` on its left
+ * and on its right (the phase's panels). Labels and the framing of a region keep to it.
+ */
+function freeMiddle(host: HTMLElement): { left: number; right: number } {
+  const r = host.getBoundingClientRect();
+  let left = 0, right = r.width;
+  for (const el of Array.from(document.querySelectorAll("[data-keeps-clear]"))) {
+    const b = el.getBoundingClientRect();
+    if (!b.width || !b.height) continue;
+    if (b.left + b.width / 2 < r.left + r.width / 2) left = Math.max(left, b.right - r.left);
+    else right = Math.min(right, b.left - r.left);
+  }
+  return { left: left + 12, right: right - 12 };
+}
+
 /** Six times the triangles and 33 MB to fetch: not for a browser that asked to save data, or a device short of memory. */
 function wantsFullBody(): boolean {
   const nav = navigator as Navigator & { connection?: { saveData?: boolean }; deviceMemory?: number };
@@ -106,6 +122,7 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
     scene.onPick = (p) => pickRef.current?.(p ? partOf(p.pack, p.id) : null);
     scene.onHover = (p) => hoverRef.current?.(p ? partOf(p.pack, p.id) : null);
     // Anchors move every frame, so they are placed straight on the DOM instead of through React state.
+    let area: { left: number; right: number } | null = null;
     scene.onFrame = () => {
       const box = anchorsRef.current;
       if (!box) return;
@@ -118,15 +135,24 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
         const label = el.firstElementChild as HTMLElement | null;
         shown.push({ el, x: at.x, y: at.y, w: label?.offsetWidth ?? 0, h: label?.offsetHeight ?? 0 });
       }
-      // Marks that lie close together must not have their labels on top of each other.
-      const rise = spreadLabels(shown);
-      shown.forEach(({ el }, i) => {
-        const dy = Math.round(rise[i]);
-        if (el.dataset.dy === String(dy)) return;
-        el.dataset.dy = String(dy);
+      // What stands at the sides of the stage is measured now and then, not every frame: it only moves
+      // when the phase or the window changes.
+      if (scene.frames % 20 === 0 || !area) {
+        area = freeMiddle(host);
+        scene.setFree((area.right - area.left) / Math.max(1, host.clientWidth));
+      }
+      // A label keeps to the free middle, and marks that lie close together do not get theirs on top of each other.
+      const places = spreadLabels(shown, area);
+      shown.forEach(({ el, w, h }, i) => {
+        const dx = Math.round(places[i].dx), dy = Math.round(places[i].dy);
+        const key = `${dx},${dy},${w},${h}`;
+        if (el.dataset.at === key) return;
+        el.dataset.at = key;
+        const line = leaderTo({ dx, dy }, w, h);
+        el.style.setProperty("--dx", `${dx}px`);
         el.style.setProperty("--dy", `${dy}px`);
-        el.style.setProperty("--len", `${Math.hypot(LABEL_ASIDE, dy).toFixed(1)}px`);
-        el.style.setProperty("--ang", `${((Math.atan2(dy, LABEL_ASIDE) * 180) / Math.PI).toFixed(2)}deg`);
+        el.style.setProperty("--len", `${line.len.toFixed(1)}px`);
+        el.style.setProperty("--ang", `${line.ang.toFixed(2)}deg`);
       });
     };
     const fail = (what: string) => () => {

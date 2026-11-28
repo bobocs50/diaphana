@@ -46,7 +46,6 @@ export function Stage() {
   const [hiddenGroups, setHiddenGroups] = useState<string[]>(SYSTEM_LOOK.hidden);
   const [picked, setPicked] = useState<Part | null>(null);
   const [hover, setHover] = useState<Part | null>(null);
-  const [alone, setAlone] = useState(false);
   const [look, setLook] = useState<Picked | null>(null);
   const [asking, setAsking] = useState(false);
   // Where the report's board is: the structures its slide is about, or its last step, Explore.
@@ -173,7 +172,9 @@ export function Stage() {
   // point somewhere else (D-026): its marks are then on the body pack and there is no region to open.
   const elsewhere = useMemo<Finding[]>(() => (phase === "live" || phase === "report" ? findings.filter((f) => f.pack === "body") : []), [findings, phase]);
   const onBody = elsewhere.length > 0;
-  const region = phase === "menu" || onBody ? null : regionFor(patient.side, patient.region);
+  // On the profile the body is the whole solid person, as on the menu; it turns into an x-ray round the
+  // region only from the step where the region is what is looked at.
+  const region = phase === "menu" || phase === "profile" || onBody ? null : regionFor(patient.side, patient.region);
   const zoomed = !!region && regionOpen(phase, zoomedOut);
   // The 3D starts from what the MRI report names; from the live visit on, what the doctor says is added to
   // it and has the last word on a structure both name. Marks elsewhere on the body stand alone.
@@ -221,7 +222,6 @@ export function Stage() {
     setBoard({ parts, explore });
     setLook(null);
     setPicked(null);
-    setAlone(false);
     // The slides stay in on the case's region; Explore starts out on the whole body.
     setZoomedOut(explore);
   }, []);
@@ -247,7 +247,6 @@ export function Stage() {
     stopSample();
     setLook(null);
     setPicked(null);
-    setAlone(false);
   };
   const close = () => {
     leave();
@@ -270,7 +269,6 @@ export function Stage() {
   const turn = useCallback((type: "next" | "prev") => {
     setLook(null);
     setPicked(null);
-    setAlone(false);
     dispatch({ type });
   }, []);
   const toLive = useCallback(() => turn("next"), [turn]);
@@ -316,14 +314,12 @@ export function Stage() {
         bodyContext={onBody && route?.pack === "body" ? route.context : undefined}
         hiddenGroups={hiddenGroups}
         keep={keep}
-        only={alone && picked?.pack === "knee" ? [picked.id] : null}
         look={look ?? slideLook ?? autoLook}
         atHome={phase === "menu"}
         shift={phase === "report" ? -0.1 : 0}
         anchors={anchors}
         onPick={(p) => {
           setPicked(p);
-          setAlone(false);
         }}
         onHover={setHover}
       />
@@ -414,7 +410,6 @@ export function Stage() {
             onAsk={ask}
             onZoom={(out) => {
               setLook(null);
-              setAlone(false);
               setZoomedOut(out);
             }}
             onStep={toBoardStep}
@@ -427,13 +422,6 @@ export function Stage() {
         <Glass className={styles.picked} role="status">
           <span className={styles.pickedSystem}>{named.group}</span>
           <strong>{named.label}</strong>
-          {picked && (
-            <span className={styles.cardActions}>
-              <button type="button" className={styles.outlined} onClick={() => setLook({ pack: picked.pack, id: picked.id })}>Zoom to</button>
-              {picked.pack === "knee" && <button type="button" className={styles.outlined} aria-pressed={alone} onClick={() => setAlone((v) => !v)}>Isolate</button>}
-              <button type="button" className={styles.outlined} onClick={() => { setPicked(null); setAlone(false); }}>Clear</button>
-            </span>
-          )}
         </Glass>
       )}
     </main>

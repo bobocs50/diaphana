@@ -28,6 +28,9 @@ const SOLID_SECONDS = 0.7; // the particles dissolve away as the solid body come
 const FLIGHT_SECONDS = 1.5; // camera moves take 900-1800 ms (docs/FRONTEND.md 4)
 /** Seconds a structure takes to fade or change colour: nothing on the stage snaps. */
 const FADE = 0.4;
+/** A region fills this share of the canvas height, and at most this share of the free width between the panels. */
+const REGION_TALL = 0.78;
+const REGION_WIDE = 0.85;
 /** Seconds the full-detail body takes to stand where the light one stood. */
 const SWAP_SECONDS = 0.4;
 const BODY_TINT = new Color("#e6e0ff"); // white with a lilac tint
@@ -193,6 +196,9 @@ export class StageScene {
   /** Geometry of the light body, to let go of once the full one stands. */
   private outgoing: BufferGeometry[] = [];
   private zoomed = false;
+  private free = 1;
+  /** true while the camera stands where the scene put it for a region, not where someone moved it. */
+  private framed = false;
   private glow: Mesh | null = null;
   /** Marks on the whole body, and the bones to keep around them (D-026). */
   private bodyMarks = new Map<string, MarkKind>();
@@ -272,7 +278,7 @@ export class StageScene {
     this.controls.minDistance = 0.12;
     this.controls.maxDistance = 9;
     // The body can be turned from the first frame, the particle intro included.
-    this.controls.addEventListener("start", () => { this.flight = null; this.atHome = false; this.held = true; });
+    this.controls.addEventListener("start", () => { this.flight = null; this.atHome = false; this.framed = false; this.held = true; });
     this.controls.addEventListener("end", () => { this.held = false; this.rested = 0; });
     canvas.addEventListener("pointerdown", this.onDown);
     canvas.addEventListener("pointerup", this.onUp);
@@ -444,10 +450,33 @@ export class StageScene {
     const now = this.region && this.zoomed ? JSON.stringify(this.region) : "";
     if (was === now) return;
     if (!region || !this.zoomed) return this.fly(this.home, true);
+    this.fly(this.regionPose(region), false);
+  }
+
+  /**
+   * The share of the canvas width that is free between the panels at its sides. A region is framed to fit
+   * that middle, not the whole canvas; when the share changes while the scene's own framing still stands,
+   * the camera glides to the new one.
+   */
+  setFree(share: number): void {
+    const free = Math.min(1, Math.max(0.2, share));
+    if (Math.abs(free - this.free) < 0.02) return;
+    this.free = free;
+    if (this.region && this.zoomed && this.framed) this.fly(this.regionPose(this.region), false);
+  }
+
+  // The whole region, as tall as most of the canvas and no wider than the free middle of it; from the front
+  // and a little to the outer side of the leg, as focus.js and the atlas viewer do.
+  private regionPose(region: Region): Pose {
+    this.framed = true;
     const look = new Vector3().fromArray(region.focus);
-    // From the front and a little to the outer side of the leg, as focus.js does.
     const dir = new Vector3(Math.sign(region.focus[0]) * 0.35, 0.15, 1).normalize();
-    this.fly({ at: look.clone().add(dir.multiplyScalar(region.radius * 3.4)), look }, false);
+    return { at: look.clone().add(dir.multiplyScalar(this.regionDepth(region))), look };
+  }
+
+  private regionDepth(region: Region): number {
+    const tan = Math.tan((FOV * Math.PI) / 360);
+    return Math.max((2 * region.radius) / REGION_TALL / (2 * tan), (1.1 * region.radius) / REGION_WIDE / (2 * tan * this.camera.aspect * this.free));
   }
 
   /**
@@ -511,11 +540,17 @@ export class StageScene {
     if (picked.pack === "knee") this.roots.knee?.updateMatrixWorld(true);
     const box = new Box3().setFromObject(mesh);
     const look = box.getCenter(new Vector3());
+    const from = this.camera.position.clone().sub(this.controls.target).normalize();
+    // In an open region the region stays the picture: the camera only leans towards the structure, so the
+    // joint is still whole and the x-ray body still runs out of the frame around it.
+    if (picked.pack === "knee" && this.region && this.zoomed) {
+      look.lerp(new Vector3().fromArray(this.region.focus), 0.5);
+      return this.fly({ at: look.clone().add(from.multiplyScalar(this.regionDepth(this.region) * 0.85)), look }, false);
+    }
     const size = box.getSize(new Vector3());
     const tan = Math.tan((FOV * Math.PI) / 360);
     // A third of the view for the structure itself: the bones around it stay in the picture as context.
     const depth = Math.max(size.y / 0.34 / (2 * tan), size.x / 0.34 / (2 * tan * this.camera.aspect), 0.2);
-    const from = this.camera.position.clone().sub(this.controls.target).normalize();
     this.fly({ at: look.clone().add(from.multiplyScalar(depth)), look }, false);
   }
 
@@ -626,14 +661,15 @@ export class StageScene {
         hidden: this.hiddenGroups.has(p.group), kept: this.keep.has(id), alone: this.only ? this.only.has(id) : null,
       });
     }
-    // The body: whole and solid when no region matters; a soft x-ray around the region when one does; gone
-    // when the camera is in on a marked structure, where it would only sit in front of it.
+    // The body: whole and solid when no region matters; a soft x-ray around the region when one does. It
+    // stays when the camera is in on the region, fainter, so the joint is seen inside a leg and not afloat:
+    // the atlas viewer's own values for a case (atlas/app/scene.tsx: skeleton 0.12, the rest 0.04).
     const onBody = !region && this.bodyMarks.size > 0;
     if (!region && !onBody && this.zoomed) this.zoomed = false;
-    const buried = !!region && this.zoomed && this.marks.size > 0;
-    const xray = (base: number) => Math.min(base, base > 0.5 ? XRAY : XRAY / 2);
+    const near = !!region && this.zoomed;
+    const xray = (base: number, group: string) => Math.min(base, near ? (group === "skeletal" ? 0.12 : 0.04) : base > 0.5 ? XRAY : XRAY / 2);
     for (const [group, p] of this.systems) {
-      p.want = this.hiddenGroups.has(group) || buried ? 0 : onBody ? bodyOpacity({ base: p.base, marked: false, context: false, anyMarked: true }) : region ? xray(p.base) : p.base;
+      p.want = this.hiddenGroups.has(group) ? 0 : onBody ? bodyOpacity({ base: p.base, marked: false, context: false, anyMarked: true }) : region ? xray(p.base, group) : p.base;
     }
     // The marked structures and the bones around them come out of their merged system as meshes of their own.
     const wanted = new Set(onBody ? [...this.bodyMarks.keys(), ...this.bodyContext] : []);
@@ -656,7 +692,7 @@ export class StageScene {
     const replaced = new Set(region?.bodyParts ?? []);
     for (const [id, p] of this.pieces.body) {
       const mark = onBody && (this.bodyMarks.has(id) || this.bodyContext.has(id));
-      p.want = this.hiddenGroups.has(p.group) || buried || replaced.has(id) ? 0 : mark ? bodyOpacity({ base: 1, marked: this.bodyMarks.has(id), context: this.bodyContext.has(id), anyMarked: true }) : onBody ? 0.04 : region ? xray(p.base) : p.base;
+      p.want = this.hiddenGroups.has(p.group) || replaced.has(id) ? 0 : mark ? bodyOpacity({ base: 1, marked: this.bodyMarks.has(id), context: this.bodyContext.has(id), anyMarked: true }) : onBody ? 0.04 : region ? xray(p.base, p.group) : p.base;
     }
   }
 

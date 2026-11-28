@@ -49,7 +49,7 @@ export function LivePhase(p: LivePhaseProps) {
   return (
     <div className={styles.phase}>
       <TopBar patient={p.patient} label="live visit" back={{ label: "Back to drawing", onClick: p.onPrev }} primary={{ label: "Finish visit", onClick: p.onNext }} />
-      <section ref={left} className={styles.left} aria-label="Findings and what is shown">
+      <section ref={left} className={styles.left} data-keeps-clear aria-label="Findings and what is shown">
         <Enter from="left"><h2 className={styles.columnTitle}>Named in the visit</h2></Enter>
         {p.visit.findings.length === 0 && (
           <Enter from="left" order={1}><DataCard dashed><p className={styles.cardNote}>Nothing yet. It fills in as the doctor talks.</p></DataCard></Enter>
@@ -77,7 +77,7 @@ export function LivePhase(p: LivePhaseProps) {
           </DataCard>
         </Enter>
       </section>
-      <section className={styles.liveRight} style={height ? { height } : undefined} aria-label="Transcript">
+      <section className={styles.liveRight} data-keeps-clear style={height ? { height } : undefined} aria-label="Transcript">
         <Transcript
           bubbles={p.visit.bubbles}
           tags={p.tags}
