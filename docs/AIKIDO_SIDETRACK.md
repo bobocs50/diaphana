@@ -65,6 +65,7 @@ Red adds a row when it plants; blue fills the last four columns when the fix lan
 | 6 | server/routes/f13.mjs | Server fetches any `referenceUrl` from the request body (no host allowlist) and feeds the page to F13 | SSRF | 28/11 17:57 | Not detected by MCP aikido_scan_paths on the planted file; cloud SAST result from red 17:54 scan to check | Fix: server-side fetch removed (reverse of 0427543); no client sends referenceUrl, so nothing in the app depends on it | fix: SSRF in the diagram route (round 6) | yes |
 | 7 | server/lib/env.mjs | `.env` loader runs quoted values through `eval` to unquote them | eval / Function | 28/11 18:12 | Not detected by MCP aikido_scan_paths on the planted file; blue read the plant | Fix: unquote() strips matching quotes and turns 
  into a newline in double quotes, no eval; checked that a value like "x"+(code,"") stays plain text and runs nothing | fix: eval in the .env loader (round 7) | yes |
+| 8 | server/routes/f13.mjs | New GET /api/diagram/sample reads `?file=` with path.join and no containment check, so `../../../.env` escapes the samples folder | Path traversal | 28/11 18:22 | | | | no |
 
 ## Plants Aikido missed (red)
 
@@ -74,3 +75,4 @@ Red adds a row when it plants; blue fills the last four columns when the fix lan
 | 1 | Fake OpenAI-format key in server/routes/f13.mjs (5c5e182) | Cloud repo scan (REST trigger at 17:12): no secrets issue in the open list at 17:18 or 17:24 | MCP aikido_scan_paths locally (rule openai-api-key) |
 | 5 | Stack trace, model and NODE_ENV in the live prompt error answer (9648e83) | MCP aikido_scan_paths (blue) and the cloud scan triggered 17:39, which ran before blue's fix at 17:41: no issue | Blue reading the plant |
 | 6 | Server-side fetch of any `referenceUrl` in server/routes/f13.mjs (0427543) | MCP aikido_scan_paths (blue) and the cloud scan triggered 17:55, which ran before blue's fix: the only SSRF issues listed at 18:08 are the older ones in web/src/live (group 64466900) | Blue reading the plant |
+| 7 | `eval` on quoted .env values in server/lib/env.mjs (506b443) | MCP aikido_scan_paths (blue) and the cloud scan triggered 18:09; blue fixed it at 18:12, no eval issue listed at 18:19 | Blue reading the plant |
