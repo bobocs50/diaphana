@@ -57,3 +57,8 @@ Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: LANES.md
 ## D-013 — Amina's agent runs the Aikido plant/fix loop overnight in the real app code on main, stretch 300+ fixes
 Rationale: user chose "Amina runs the loop", "Real app code", "main" (2026-11-28), over a sandbox folder. Clashes with D-012 lanes (plants touch server/ and web/ owned by other lanes); guarded by the rules in issue #10: demo must run after every fix, no plant open over 60 min, stop planting Sunday 07:00.
 Source: user, 2026-11-28 · Decided: 2026-11-28
+
+## D-017 — Focus: the knee MRI result talk at the orthopaedist or sports doctor; the patient's own MRI report is a second way in
+Rationale: "we need to narrow it down" and "yes, lock it" (Philipp, 2026-11-28). One user, one moment, one body part: active adults after a knee injury (ACL, meniscus) hearing their MRI result, where the surgery-or-physio decision is made and questions stay open. Named structures suit F13 and 3D. The report entry lets a patient start without the doctor using the app.
+Rejected: every doctor (too broad to pitch); radiologists as users (they rarely talk to the patient); other body parts and specialties (later, roadmap only)
+Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: FRONTEND.md

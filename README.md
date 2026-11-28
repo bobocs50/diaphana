@@ -31,7 +31,9 @@
 
 ---
 
-diaphana is for the moment after a diagnosis. The doctor explains it once, on a live diagram of exactly this problem; the patient opens it at home and explores it at their own pace and their own level.
+diaphana is for the moment after a knee MRI. Patients hear "partial ACL tear" once and go home with questions; diaphana shows them their own knee, marked by their doctor, and answers what they did not understand. We start with orthopaedists and sports doctors, and with the MRI report patients bring home.
+
+The doctor explains it once, on a live diagram of exactly this problem; the patient opens it at home and explores it at their own pace and their own level.
 Every diagram is real vector graphics with named parts, so it can be tapped, marked, lit up in 3D and redrawn for a child or a senior. This is not medical advice and it does not diagnose.
 
 ## What we do, step by step
