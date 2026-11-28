@@ -59,8 +59,8 @@ async function assistant(req, res) {
     level: b.level || "adult", language: "en", // Gradium has no Polish (D-019)
   };
   const diagnosis = String(b.diagnosis || "").trim();
-  // A teammate's phone page can point the assistant at the laptop that runs the live visit
-  const base = String(b.upstream || upstream()).replace(/\/+$/, "");
+  // Only the server's own setting picks where these calls go; a caller-chosen base would let anyone aim them at internal hosts (aikido round 20)
+  const base = upstream().replace(/\/+$/, "");
   const [answer, found] = await Promise.allSettled([
     getJson(`${base}/api/live/answer`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(ask) }, 20_000),
     diagnosis ? getJson(`${base}/api/sources?diagnosis=${encodeURIComponent(diagnosis)}`, {}, 8_000) : Promise.resolve([]),

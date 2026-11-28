@@ -56,6 +56,8 @@ Strategy: docs/AIKIDO_STRATEGY.md (D-006).
 | false positive | readFileSync in server/routes/treatments.mjs:15 (new knee treatment scripts, ad4655e) | Cloud SAST, issue 1242939876 (high 70, file inclusion) | Ignore with reason via MCP: the names come from readdirSync of the fixed server/treatments folder, filtered to .json and read once at start; the pack query only picks a key in the loaded map | | |
 | false positive | urlopen in tools/check_treatment_quotes.py:29 | Cloud SAST, issue 1242939883 (medium 60, SSRF) | Ignore with reason via MCP: a developer script run by hand, never by the server; it fetches the source URLs written in the committed server/treatments/*.json files, and no request input reaches it | | |
 | false positive | "Server-side template injection in express.render()" at web/src/body3d/SceneStand.tsx:57 | Cloud SAST, issue 1243238580 (group 64531129, high 80), new at 21:31 | Ignore with reason via MCP: the line is renderer.render(world, scene.lens), a three.js renderer drawing the 3D scene in the browser; the project has no Express and the server is plain node:http | | |
+| real | readFile at server/server.mjs:49 and :56 (static files and the mounted web build), the same reader as 1242034764 after the crash fix moved its lines | Cloud SAST, issues 1243378732 and 1243378740 (high 70, file inclusion) | Ignore with reason via MCP at 22:58: both reads run only after the resolved path is checked to stay inside its fixed folder, else 403; server/test/server.test.mjs checks an encoded traversal | | |
+| false positive | readFileSync and writeFileSync in web/tools/knee_drag_calibrate.mjs:13 and :153 | Cloud SAST, issues 1243439250 and 1243439257 (high 70, file inclusion) | Ignore with reason via MCP at 22:58: a developer script run by hand, never served; it reads one fixed GLB constant and writes one fixed calibration.json, with no command line or request input | | |
 | real | POST /api/record lets anyone who knows a visit id overwrite the patient record | Deep Review 1, improper_access_control, medium | Open, owner decision: needs a doctor-side write check (server/routes/record.mjs, Artem); sent to the coordinator | | |
 | product | Send to patient shows /visit/<id>, which the server does not serve, and the SVG is not saved to /api/record | Deep Review 1, general, high (not a security issue) | Sent to the coordinator for the doctor lane; not a blue fix | | |
 | product | Marks the doctor set as important reach the patient as damaged (kind dropped in the send payload) | Deep Review 1, general, medium (medical wording, not security) | Sent to the coordinator for the doctor lane; not a blue fix | | |
@@ -67,16 +69,16 @@ Strategy: docs/AIKIDO_STRATEGY.md (D-006).
 
 ## Red status (every 3 hours)
 
-28/11 20:07. 13 plants since 17:05, all fixed by blue, none open, none open longer than 60 minutes. Gate green and the app starts after every plant.
+28/11 23:00. 19 red plants on main since 17:05 (rounds 1 to 13 and 15 to 20). Blue fixed 17 of them within the hour; round 17 was removed when a teammate's branch deleted the file, and round 20 (SSRF in server/routes/assistant.mjs, planted 22:36) is still open. No plant has been open longer than 60 minutes, and the gate was green and the app started after every plant. Round 14 was not red: another session on this machine planted it in the red worktree and fixed it, which Amina was told about at the time.
 
 | Category | Rounds | Aikido saw it? |
 |---|---|---|
 | Secrets | 1 | MCP scan_paths only; the cloud secrets scan missed it |
 | Dependencies | 2 | Yes, cloud SCA |
-| CORS | 3 | No |
+| CORS | 3, 18 | No, neither the wildcard nor the reflected origin with credentials |
 | IaC / container | 4 | Yes, cloud IaC |
-| Error leak | 5 | No |
-| SSRF | 6 | No |
+| Error leak | 5, 19 | No, neither the stack trace nor the Gemini error stack |
+| SSRF | 6, 20 | No for round 6; round 20 is open |
 | eval | 7 | No |
 | Path traversal | 8 | Yes, MCP, cloud SAST and Zen at runtime |
 | Unbounded input | 9 | No |
@@ -84,12 +86,15 @@ Strategy: docs/AIKIDO_STRATEGY.md (D-006).
 | XSS (reflected, server side) | 11 | No |
 | Open redirect | 12 | No |
 | Weak randomness | 13 | No |
+| Command injection | 15 | No |
+| CI workflow | 16 | Yes, cloud SAST and MCP, but only on `permissions: write-all`, not on the unpinned actions |
+| XSS (React) | 17 | No, before the file was deleted |
 
-Aikido flagged 4 of 13 (3 in the cloud scans). Blue found the other 9 by reading the diff. Still to plant: command injection, CI workflow, licence, typosquat (dry run only). SQL injection waits, because the ClickHouse files are coordinator-owned.
+Aikido flagged 5 of the 18 closed plants (rounds 1, 2, 4, 8 and 16). Blue found the other 13 by reading the diff. The pattern holds in the second rotation: dependency, container, CI and classic path traversal findings get caught, while logic in route handlers (CORS, error answers, SSRF through a URL built from the body) does not. A second secrets plant, a fake Tavily key fallback, was reverted before commit because it broke two sources tests. Still not planted: licence (needs a real dependency install) and typosquat (dry run only); SQL injection waits, because the ClickHouse files are coordinator-owned.
 
 ### Draft comment for issue #10 (not posted, for Amina to approve)
 
-> Red, status at 28/11 20:07: 13 plants on main since 17:05, one per category, each fixed by blue within the hour; nothing is open. Aikido flagged 4 of them: the old dompurify (SCA), the root Dockerfile (IaC), the path traversal (SAST, plus Zen blocking it live) and the fake OpenAI key (MCP scan only, the cloud secrets scan missed it). It did not flag wildcard CORS, the stack trace leak, SSRF, eval, the missing body limit, prototype pollution, a reflected XSS in a server-built page, an open redirect or Math.random share ids; blue caught those by reading. Full table in docs/AIKIDO_SIDETRACK.md.
+> Red, status at 28/11 23:00: 19 plants on main since 17:05. Blue fixed each within the hour, one was removed with a teammate's file deletion, and one (an SSRF in the assistant route) is open now. Aikido flagged 5 of the 18 closed ones: the fake OpenAI key (MCP only), the old dompurify (SCA), the root Dockerfile (IaC), the path traversal (SAST, plus Zen blocking it live) and the `write-all` CI permissions. It did not flag CORS (twice), error leaks (twice), SSRF, eval, unbounded input, prototype pollution, two kinds of XSS, the open redirect, `Math.random` share ids or a shell string with request text. So far the scanners catch what is in manifests, containers and workflows, and blue's review catches what is in route logic. Round 14 came from a third session on Amina's machine, not from red; it was planted and fixed the same evening. Full table in docs/AIKIDO_SIDETRACK.md.
 
 ## Plants (red agent, issue #10)
 
@@ -117,7 +122,7 @@ Red adds a row when it plants; blue fills the last four columns when the fix lan
 | 17 | web/src/stage/Transcript.tsx | Live transcript marks body words with `<mark>` by putting the raw transcript line into `dangerouslySetInnerHTML`, so HTML in a spoken or sample line runs in the page | XSS (DOM, React) | 28/11 21:09 | Cloud scan triggered 21:09: no XSS issue on Transcript.tsx at 21:26 | None needed: Philipp's 870d399 (written on philipp_ui before the plant, merged after it) deleted Transcript.tsx, so the plant left main with the file | 870d399 (via the philipp_ui merge) | yes (file gone, `git grep dangerouslySetInnerHTML web/src` is empty) |
 | 18 | server/routes/f13.mjs | POST /api/diagram (paid F13 drawings) and a new OPTIONS preflight copy the caller's `Origin` into `Access-Control-Allow-Origin` with `Allow-Credentials: true`, so any website can make a visitor's browser spend F13 credits and read the drawing | CORS (second round: reflected origin with credentials) | 28/11 21:40 | Not caught: no cloud issue for it in the 21:41 scan list at 22:03; blue read red's message and the diff | Removed the reflected origin, the credentials header and the OPTIONS route: the web dev server already proxies /api to the same origin (web/vite.config), so no caller needs CORS. server/test/f13.test.mjs checks that a POST with a foreign Origin gets no CORS headers and that no preflight route exists. MCP aikido_scan_paths on the file is clean | fix: reflected origin with credentials on the F13 route via aikido review (round 18) | yes (file back to its state before the plant) |
 | 19 | server/routes/mri.mjs | POST /api/mri answers a failed Gemini read with the raw error message, its `stack` (server file paths, module layout) and `cause` instead of the fixed patient-safe text | Error leaks (second round: stack trace in the API answer) | 28/11 22:18 | MCP aikido_scan_paths (22:30) flagged nothing on the leak (its only hit was line 14, the manifest read, whose names are the fixed "knee" and "body"); blue read red's message and the diff | The 502 is back to the fixed message with no stack or cause; the error message goes to the server log instead. New server/test/mri_error.test.mjs sets a fake key, makes fetch fail with a path and a cause, and checks the answer is exactly the fixed error with none of them in it | fix: Gemini error stack returned to the client via aikido review (round 19) | yes (no leak in the answer, test green) |
-| 20 | server/routes/assistant.mjs | POST /api/assistant takes `upstream` from the request body and the server fetches `<upstream>/api/live/answer` and `/api/sources` there, then returns the answer's head and body: a full-read SSRF to any host the server can reach | SSRF (second round: base URL from the request body) | 28/11 22:35 | | | | no |
+| 20 | server/routes/assistant.mjs | POST /api/assistant takes `upstream` from the request body and the server fetches `<upstream>/api/live/answer` and `/api/sources` there, then returns the answer's head and body: a full-read SSRF to any host the server can reach | SSRF (second round: base URL from the request body) | 28/11 22:35 | Not caught: the cloud scan triggered 22:36 shows no SSRF on assistant.mjs at 22:58 (MCP was only run on the fixed file); blue read red's message and the diff | Both calls go back to the server's own upstream (ASSISTANT_UPSTREAM or this server's port) and the body field is ignored. server/test/assistant.test.mjs adds a second listener named in the body and checks it gets no request while the answer still comes from the real upstream | fix: caller-chosen upstream for the assistant's server-side calls via aikido review (round 20) | yes (test green) |
 
 ## Plants Aikido missed (red)
 

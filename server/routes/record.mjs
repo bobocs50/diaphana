@@ -1,13 +1,14 @@
 // The patient's take-home record: everything from the visit, saved when the doctor ends it, opened by the
 // patient only after the phone code passes. Shapes: docs/CONTRACTS.md ("Take-home record").
-// POST /api/record          { visitId, doctor?, diagnosis, region, marks, facts?, summary?, diagrams?, sources? }  ->  { saved: true }
-// GET  /api/record?visitId= ->  the record, once isUnlocked(visitId); the sample visit opens without a code.
+// POST /api/record          { visitId, doctor?, diagnosis, region, marks, facts?, summary?, diagrams?, sources?, cause? }  ->  { saved: true }
+// GET  /api/record?visitId= ->  the record plus happened, once isUnlocked(visitId); the sample visit opens without a code.
 // Stored in memory with a JSON copy under data/records/ (git-ignored), so a server restart keeps the demo.
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { ROOT } from "../lib/env.mjs";
 import { send, readJson } from "../lib/http.mjs";
 import { isUnlocked } from "./visits.mjs";
+import { chapter, library } from "./treatments.mjs";
 
 const DIR = path.join(ROOT, "data", "records");
 const VISIT_ID = /^[\w-]{1,64}$/;
@@ -15,6 +16,30 @@ const KEBAB_OR_SNAKE = /^[a-z0-9]+([_-][a-z0-9]+)*$/;
 const records = new Map();
 const clip = (v, n) => String(v ?? "").trim().slice(0, n);
 const list = (v, n) => (Array.isArray(v) ? v.slice(0, n) : []);
+
+// The triggers server/treatments/knee.json has a sentence for, as POST /api/live/prompt names them (D-032).
+const TRIGGERS = ["turning", "landing", "contact"];
+// "How it happened" is a chapter of the knee library only: on any other region its ACL sentences would be about
+// a structure the visit is not about.
+const KNEE_REGIONS = new Set(["left-knee", "right-knee"]);
+
+// The cause is the sentence someone said in the room. A text that is too long is dropped, not cut, because a cut
+// sentence is no longer what was said; a trigger outside the three becomes none, which shows the general step only.
+function cleanCause(c) {
+  if (!c || typeof c !== "object" || Array.isArray(c) || typeof c.text !== "string") return null;
+  const text = c.text.replace(/\s+/g, " ").trim();
+  if (!text || text.length > 1000) return null;
+  return { trigger: TRIGGERS.includes(c.trigger) ? c.trigger : null, text };
+}
+
+// Looked up on every read rather than saved, so a corrected quote in the library reaches records saved before it.
+// Only what the library returns, so the patient page has no words of its own here (D-032).
+function withHappened(r) {
+  if (!r) return r;
+  const cause = cleanCause(r.cause);
+  const lib = cause && KNEE_REGIONS.has(r.region) ? library("knee") : null;
+  return { ...r, cause, happened: (lib && chapter(lib, "how-it-happened", cause.trigger)?.steps) || [] };
+}
 
 function clean(b) {
   const ids = (v) => list(v, 20).map((x) => clip(x, 80)).filter((x) => KEBAB_OR_SNAKE.test(x));
@@ -36,6 +61,7 @@ function clean(b) {
     // F13 drawings are shown inline on the patient page; the page sanitises them before inserting
     diagrams: list(b.diagrams, 6).map((d) => ({ title: clip(d?.title, 120), request: clip(d?.request, 600), svg: String(d?.svg ?? "").slice(0, 900_000) })).filter((d) => d.svg.startsWith("<svg")),
     sources: list(b.sources, 8).map((s) => ({ title: clip(s?.title, 160), url: clip(s?.url, 400) })).filter((s) => /^https:\/\//.test(s.url)),
+    cause: cleanCause(b.cause),
     sample: b.sample === true,
   };
 }
@@ -66,14 +92,14 @@ async function getRecord(req, res) {
   if (visitId !== "sample" && !isUnlocked(visitId)) return send(res, 403, { error: { code: "locked", message: "Enter the code from the text message first." } });
   const record = visitId === "sample" ? sampleRecord() : load(visitId);
   if (!record) return send(res, 404, { error: { code: "no_record", message: "Your doctor has not finished this visit yet." } });
-  send(res, 200, record);
+  send(res, 200, withHappened(record));
 }
 
 // For /api/live/answer (server/routes/live.mjs), which answers the patient's questions from this record: the same
 // gate as GET /api/record, so a guessed visitId never has a locked patient's record read out.
 export function recordFor(visitId) {
-  if (visitId === "sample") return sampleRecord();
-  return VISIT_ID.test(String(visitId)) && isUnlocked(visitId) ? load(visitId) : null;
+  if (visitId === "sample") return withHappened(sampleRecord());
+  return VISIT_ID.test(String(visitId)) && isUnlocked(visitId) ? withHappened(load(visitId)) : null;
 }
 
 // The sample visit: a knee case built from real assets in the repo (an F13 drawing in samples/). Its texts are
