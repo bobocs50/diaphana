@@ -21,6 +21,18 @@ Decided by Philipp on 2026-11-28 (evening). This is the current word; where a se
 | 4 | Visit code | The code the doctor hands to the patient |
 | 5 | Take-home (D-034) | One screen. Left: the knee inside the see-through person, animating. Right: a tilted, pen-drawn slide deck that replays the visit, the problem then the treatment, as one presentation counting its own slides (ten at most); a question asked is a presentation of its own and turns the page; `All slides` overview. An ask box makes new slides from the visit's own data |
 
+**Polish of the live visit (D-040)** (Philipp, 2026-11-29; this wins over row 3 above and the "Not there" list where they differ):
+
+- **One knee.** The same model, colours and see-through level in every step, from the profile to the take-home. Today the see-through leg and the bare knee alternate between steps; that stops. Proposed look, to confirm on screen: the detailed knee (white bones, coloured ligaments, the torn one red) inside the faint outline of the leg.
+- **One way in.** From the whole body the camera flies to the knee and the leg fades to its outline, in one move.
+- **Movement you can see.** For a leg movement the camera stands far enough back to show thigh and shin, and the angle does not switch while it moves.
+- **One slider.** It moves through the steps of the part, forwards and backwards. No `Next step`, no `Replay`. The doctor's words still move it on.
+- **Treatment at once.** The treatment plays as soon as the treatment part opens.
+- **The doctor's panel**, on the right: pull the knee apart, hide or show groups of structures, while the animation is paused or playing.
+- **Buttons:** one solid button per part, `Next: treatment` and then `Finish visit`.
+- Open: pulling the knee apart as a step of the walk itself, or only in the panel. For now only in the panel.
+- Until this is done, no other case is merged (the spine voice flow waits on its branch).
+
 **Not there** (each was there once): the 2D drawing step; Listen, Play and timer buttons; the card of layer switches; the pull-apart slider; the treatment panel; in the take-home the dashboard, the tabs, the transcript page and the chat.
 
 **Rules for every screen** (D-035): Lilac air; one glass card style; side panels tilted towards the middle; sentence case; one solid button per step; no disclaimer, hint, sample or warning text (D-031); the external genitals are left out of the body.

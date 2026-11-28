@@ -206,3 +206,18 @@ Open: how the two live side by side (a server setting, or the handover PIN alone
 Rejected: a database for two roles (nothing to query yet); the browser's local storage (the patient opens the visit on another device)
 Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: CONTRACTS.md "Phone code" and "Take-home record"
 
+## D-040 — The live visit shows one knee, is moved by one slider, and gives the doctor a panel to take the knee apart
+Rationale: "its different versions which is super confusing, its not consistent"; "the leg movement is too zoomed in, you cant see it"; "no next step, only the drag would go to next step, or before - we keep it simple, and no replay button, only the slider"; "it should start to show its treatment right away"; "when the knee is showing, the doctor has no control, its just something they look at ... a box at the right side where we put the knee apart, deselect something to see more, so the doctor can use the time to actually analyze it instead of watching a prerecorded video" (Philipp, 2026-11-29, after trying the live visit on `philipp_ui`).
+Rules:
+- One knee look from the profile to the take-home. The same model, colours and see-through level in every step of the problem and the treatment; a step never swaps the see-through leg for the bare knee or back. Proposed look, for Philipp to confirm on screen: the detailed knee (bones white, ligaments coloured, the torn one red) inside the faint outline of the leg.
+- The way in is one move: from the whole body the camera flies to the knee and the leg fades to its outline. No cut.
+- A movement is framed so it can be seen: the camera is far enough back to show thigh and shin while the leg moves, and the angle does not switch during a movement.
+- One slider per part moves through its steps, forwards and backwards. No `Next step` button and no `Replay` button; the small play and pause sign at the slider stays. What the doctor says still moves the slider on (D-033).
+- The treatment starts playing as soon as the treatment part opens.
+- The doctor's panel stands on the right during the live visit: pull the knee apart, and hide or show groups of structures. It works while an animation is paused or playing, so the doctor examines the knee instead of watching a film.
+- One solid button per part stays: `Next: treatment`, then `Finish visit`.
+Open: whether pulling the knee apart is also a step of the problem's own walk, or only a control in the panel (Philipp: "idk if we need this"); until decided it is only in the panel.
+Order: this polish of the knee comes before any other case. The voice-driven spine flow (Vitor, branch `vitor/spine-voice`) is not merged into `main` or `philipp_ui` until it is done.
+Replaces: in D-033 the `Replay` buttons and the quiet `Next step`; in D-033's "not there" list the card of layer switches and the pull-apart slider, which come back as the one doctor's panel
+Rejected: keeping two knee looks, one for movement and one for detail (the change between them is what confuses); buttons to step through the walk (the slider does both directions)
+Source: user, 2026-11-29 · Decided: 2026-11-29 · Detail: FRONTEND.md "Polish of the live visit (D-040)"
