@@ -18,5 +18,9 @@ export default defineConfig({
         changeOrigin: true,
       },
     },
+    // The 3D heart is read straight from prototype/heart.json, so the frozen reference stays the one copy.
+    fs: {
+      allow: ['..'],
+    },
   },
 })
