@@ -457,14 +457,27 @@ def measure_side_view(front_svg: str, side_svg: str, anterior: str) -> dict | No
   "facts": [{ "head": "", "body": "" }],
   "summary": { "have": [""], "next": [""], "watch": [""], "sections": [{ "from": 0, "to": 35, "title": "", "said": "", "partIds": ["anterior_cruciate_ligament"] }] },
   "diagrams": [{ "title": "", "request": "", "svg": "<svg ...>" }],
-  "sources": [{ "title": "", "url": "https://..." }]
+  "sources": [{ "title": "", "url": "https://..." }],
+  "cause": { "trigger": "turning", "text": "you planted your left foot to change direction and the knee gave out" }
 }
 ```
 
 - `summary` is the answer of `POST /api/live/summary`; `marks`, `region` and `facts` come from `POST /api/live/prompt` or `POST /api/mri`; `diagrams` are F13 drawings from `POST /api/diagram`.
 - Ids are anatomy pack ids (`frontend/public/anatomy/*.manifest.json`). Answers `{ "saved": true }`; 400 `bad_request` without `visitId` or `diagnosis`.
+- `cause` is optional: the latest non-null `cause` of `POST /api/live/prompt` for this visit, as `{ trigger, text }` (its `chapter` may be sent along and is not kept), so the take-home can replay how it happened (D-032). A `trigger` other than `turning`, `landing` or `contact` is stored as `null`; a `text` that is not a string, is empty or is longer than 1000 characters drops the whole cause (stored as `null`, still `saved: true`). On read, a record without it, and every record saved before the field existed, has `cause: null`. `happened` is added on read and never sent: the steps of `GET /api/treatments?pack=knee&chapter=how-it-happened&trigger=<cause.trigger>`, in the same shape and with their sources, so the patient page needs no second request and no words of its own. It is `[]` when there is no cause, and also when `region` is not `left-knee` or `right-knee`, because the chapter is about the ACL. The steps are `unreviewed` (Q-018), as in "Treatment scripts".
 
-`GET /api/record?visitId=` returns the record, but only after `POST /api/verify/check` passed for that visit: before that, 403 `locked`. 404 `no_record` until the doctor saved one. `visitId=sample` opens a demo knee visit without a code.
+`GET /api/record?visitId=` returns the record, but only after `POST /api/verify/check` passed for that visit: before that, 403 `locked`. 404 `no_record` until the doctor saved one. `visitId=sample` opens a demo knee visit without a code. The record comes back with `cause` and `happened` added:
+
+```json
+{
+  "visitId": "", "region": "right-knee", "diagnosis": "", "…": "the fields above",
+  "cause": { "trigger": "turning", "text": "you planted your left foot to change direction and the knee gave out" },
+  "happened": [
+    { "id": "trigger-turning", "trigger": "turning", "text": "", "partIds": ["anterior_cruciate_ligament"], "actions": [], "claims": [{ "id": "orthoinfo-acl", "publisher": "", "title": "", "url": "", "quote": "" }] },
+    { "id": "injury-movement", "text": "", "partIds": [], "actions": [], "claims": [] }
+  ]
+}
+```
 
 The page: `/patient/?visit=<visitId>` (`web/src/patient/`). Names of structures in the summary are links; a click lights the structure up on the 3D body (the atlas viewer, embedded with `?embed=1&parent=<origin>`, driven by `postMessage({ type: "body-focus", region, marks, focus })`) and on the F13 drawing.
 
