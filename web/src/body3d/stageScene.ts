@@ -4,12 +4,13 @@
 // pack of that region takes its place and the marked structures glow. The fly-in and its opacity rules are
 // the ones of web/src/body3d/focus.js (F13-to-3D lane), moved into the stage's own scene.
 import {
-  AdditiveBlending, Box3, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, DirectionalLight,
-  DoubleSide, Fog, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera, Points,
+  ACESFilmicToneMapping, AdditiveBlending, Box3, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, DirectionalLight,
+  DoubleSide, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial, PMREMGenerator, PerspectiveCamera, Points,
   Raycaster, Scene, ShaderMaterial, Vector2, Vector3, WebGLRenderer, type Object3D,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import type { PackId, Region } from "./atlas";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { SYSTEM_LOOK, type PackId, type Region } from "./atlas";
 import type { BodyPack } from "./bodyPack";
 import { bodyOpacity, frameMarks, glide, isInner, kneeOpacity } from "./visibility";
 import { ASSEMBLE_SECONDS, DELAY_SHARE, bodyFlight, columnOf, dust, mulberry32, type Column } from "./particles";
@@ -27,6 +28,8 @@ const FLIGHT_SECONDS = 1.5; // camera moves take 900-1800 ms (docs/FRONTEND.md 4
 /** Seconds a structure takes to fade or change colour: nothing on the stage snaps. */
 const FADE = 0.4;
 const BODY_TINT = new Color("#e6e0ff"); // white with a lilac tint
+/** How much of the room environment lights the body (see the constructor). */
+const ENVIRONMENT = 0.45;
 /** The idle sway: the body turns about 20 degrees to each side of where it faces, very slowly. */
 const SWAY = 0.35;
 /** Seconds for one full sway, there and back. */
@@ -215,7 +218,6 @@ export class StageScene {
   private rested = SWAY_REST;
   private swayClock = 0;
   private swayAngle = 0;
-  private readonly fog = new Fog(0x7b6fd8, 4, 9);
   private ground!: Mesh;
   /** Called after every frame, so labels can follow their structures without going through React state. */
   onFrame: (() => void) | null = null;
@@ -230,17 +232,24 @@ export class StageScene {
     this.reduced = reducedMotion;
     this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
     this.renderer.setClearColor(0x000000, 0);
-    // Depth from light: a soft sky, a key from the upper right, a cool fill from the left, a rim from behind.
-    this.scene.add(new HemisphereLight(0xffffff, 0x5e52c4, 1.15));
-    const key = new DirectionalLight(0xfff4ea, 1.7);
-    key.position.set(1.6, 2.6, 2.4);
-    const fill = new DirectionalLight(0xc9d2ff, 0.55);
-    fill.position.set(-2.2, 0.8, 1.6);
-    const rim = new DirectionalLight(0xdfe6ff, 1.5);
-    rim.position.set(-1.2, 1.8, -2.6);
-    this.scene.add(key, fill, rim);
-    // Far things sink a little into the field's colour.
-    this.scene.fog = this.fog;
+    // The look of the solid body is the atlas viewer's own (atlas/app/scene.tsx, human-atlas, MIT): filmic
+    // tone mapping at its exposure, a soft room as the environment, a white sky, a warm key from the upper
+    // left and a cool rim from behind. No fog and no tinted light: the anatomy keeps its colours on our field.
+    this.renderer.toneMapping = ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.12;
+    const pmrem = new PMREMGenerator(this.renderer), room = new RoomEnvironment();
+    this.scene.environment = pmrem.fromScene(room, 0.04).texture;
+    // The viewer runs three 0.159; in the three this app uses the same room lights the body noticeably
+    // brighter, so its share is turned down until the muscles sit at the tone of the viewer's own picture.
+    this.scene.environmentIntensity = ENVIRONMENT;
+    room.dispose();
+    pmrem.dispose();
+    this.scene.add(new HemisphereLight(0xffffff, 0xa7acb2, 1.05));
+    const key = new DirectionalLight(0xfffaf4, 2.3);
+    key.position.set(-2, 4, 3);
+    const rim = new DirectionalLight(0xe9f0ff, 1.8);
+    rim.position.set(2, 2, -3);
+    this.scene.add(key, rim);
     this.ground = this.makeGround();
     this.scene.add(this.ground);
     this.controls = new OrbitControls(this.camera, canvas);
@@ -320,6 +329,11 @@ export class StageScene {
       this.bodyParts.set(mesh.name, { mesh, group });
       if (replaceable.has(mesh.name)) {
         own(mesh);
+        const piece = this.pieces.body.get(mesh.name)!;
+        if (SYSTEM_LOOK.color[group]) piece.material.color.set(SYSTEM_LOOK.color[group]);
+        piece.baseColor.copy(piece.material.color);
+        piece.material.metalness = SYSTEM_LOOK.metalness;
+        piece.material.roughness = SYSTEM_LOOK.roughness;
         this.scene.attach(mesh);
         continue;
       }
@@ -327,7 +341,8 @@ export class StageScene {
     }
     for (const [group, list] of bySystem) {
       const src = list[0].material as MeshStandardMaterial;
-      const material = new MeshStandardMaterial({ color: src.color.clone(), roughness: src.roughness, metalness: src.metalness, transparent: true, opacity: 0, side: DoubleSide });
+      // The atlas viewer's material for a system: its colour, a little metal, a soft sheen.
+      const material = new MeshStandardMaterial({ color: SYSTEM_LOOK.color[group] ?? src.color.clone(), metalness: SYSTEM_LOOK.metalness, roughness: SYSTEM_LOOK.roughness, transparent: true, opacity: 0, side: DoubleSide });
       const mesh = new Mesh(mergeMeshes(list), material);
       mesh.visible = false;
       this.scene.add(mesh);
@@ -395,12 +410,11 @@ export class StageScene {
     this.applyRegion();
   }
 
-  /** Colours read from the page's tokens, so a new palette needs no change here. */
-  setColors(damaged: string, important: string, hover: string, field: string): void {
+  /** Mark colours read from the page's tokens, so a new palette needs no change here. */
+  setColors(damaged: string, important: string, hover: string): void {
     if (damaged) this.colors.damaged.set(damaged);
     if (important) this.colors.important.set(important);
     if (hover) this.colors.hover.set(hover);
-    if (field) this.fog.color.set(field);
     this.applyRegion();
   }
 
@@ -541,7 +555,7 @@ export class StageScene {
       const part = this.bodyParts.get(id);
       if (!part || this.singles.has(id) || this.pieces.body.has(id)) continue;
       const base = (this.systems.get(part.group)?.material.color ?? BLACK).clone();
-      const material = new MeshStandardMaterial({ color: base.clone(), roughness: 0.7, transparent: true, opacity: 0, side: DoubleSide });
+      const material = new MeshStandardMaterial({ color: base.clone(), metalness: SYSTEM_LOOK.metalness, roughness: SYSTEM_LOOK.roughness, transparent: true, opacity: 0, side: DoubleSide });
       const mesh = new Mesh(part.mesh.geometry, material);
       mesh.matrixAutoUpdate = false;
       mesh.matrix.copy(part.mesh.matrixWorld);
@@ -707,9 +721,6 @@ export class StageScene {
       }
       this.controls.update();
     }
-    const away = this.camera.position.distanceTo(this.controls.target);
-    this.fog.near = away * 0.95;
-    this.fog.far = away * 1.9 + 0.3;
     const ground = this.ground.material as MeshBasicMaterial;
     ground.opacity = approach(ground.opacity, this.solid * this.opacity * (this.zoomed ? 0 : 1), dt / FADE);
     this.ground.visible = ground.opacity > 0.01;

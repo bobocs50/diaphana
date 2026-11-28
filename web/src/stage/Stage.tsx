@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
 import { AnimatePresence } from "motion/react";
 import { Glass } from "../kit";
-import { ATLAS, KNEE_IDS, kneeGroups, regionFor } from "../body3d/atlas";
+import { ATLAS, KNEE_IDS, SYSTEM_LOOK, kneeGroups, regionFor } from "../body3d/atlas";
 import { StageBody, type Anchor, type MarkKind, type Part, type Picked } from "../body3d/StageBody";
 import { useSpeech } from "../live/useSpeech";
 import { useMicLevel } from "./useMicLevel";
@@ -43,7 +43,7 @@ export function Stage() {
   const [playing, setPlaying] = useState(false);
   const [zoomedOut, setZoomedOut] = useState(false);
   // The groups the user has switched off. Only the switches change this: a finding never does.
-  const [hiddenGroups, setHiddenGroups] = useState<string[]>([]);
+  const [hiddenGroups, setHiddenGroups] = useState<string[]>(SYSTEM_LOOK.hidden);
   const [picked, setPicked] = useState<Part | null>(null);
   const [hover, setHover] = useState<Part | null>(null);
   const [alone, setAlone] = useState(false);
@@ -255,7 +255,7 @@ export function Stage() {
     setRoute(null);
     setSketches([]);
     setZoomedOut(false);
-    setHiddenGroups([]);
+    setHiddenGroups(SYSTEM_LOOK.hidden);
     clockRef.current = 0;
     setSeconds(0);
     setReturned(true);

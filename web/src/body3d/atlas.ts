@@ -42,6 +42,22 @@ export const ATLAS = {
   regions: regionsJson as Record<string, Region>,
 };
 
+/**
+ * How the atlas viewer draws each system of the whole body: its colour table and material settings, copied
+ * from atlas/app/anatomy.ts and atlas/app/scene.tsx (human-atlas, MIT), so the body looks here as it does there.
+ */
+export const SYSTEM_LOOK = {
+  color: {
+    skeletal: "#e2d9ba", muscular: "#a85b50", cardiac: "#b96760", sensory: "#b0c8ce", arterial: "#c05245", venous: "#527c9f",
+    nervous: "#d8b565", respiratory: "#b98991", digestive: "#b8916b", urinary: "#b47961", lymphatic: "#879f7c", endocrine: "#c5a09a",
+    reproductive: "#bda098", integumentary: "#ba9b7d", connective: "#aec3bb",
+  } as Record<string, string>,
+  metalness: 0.08,
+  roughness: 0.53,
+  /** The body surface is off until someone switches it on, as in the atlas viewer's own defaults. */
+  hidden: ["integumentary"],
+};
+
 export const KNEE_IDS = new Set(ATLAS.knee.map((p) => p.id));
 const BY_ID = { body: new Map(ATLAS.body.map((p) => [p.id, p])), knee: new Map(ATLAS.knee.map((p) => [p.id, p])) };
 
