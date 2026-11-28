@@ -23,7 +23,7 @@ Who builds what, and which files each person owns (D-012). Written for people an
 |---|---|---|---|
 | Frontend | Philipp | `web/` except `web/src/body3d/` and `web/src/live/`; docs/FRONTEND.md; docs/DESIGN.md; `frontend_references/`. App code on branch `philipp_ui`; shared docs on main | The real app as one stage (docs/FRONTEND.md): Profile, Live, the patient's Ask and take-home summary, for the knee demo (D-017, D-019). Mounts the 3D component and the transcript panel from the other lanes. |
 | Aikido side track | Philipp | docs/AIKIDO_STRATEGY.md, docs/AIKIDO_SIDETRACK.md, the firewall lines in `server/server.mjs` | Aikido connected and scanning all weekend, findings triaged (D-002, D-006). |
-| F13 to 3D | Artem | `server/routes/f13.mjs`, `web/src/body3d/`, `tools/f13_draw.mjs`, `tools/extract_heart.py`, `prototype/`, `samples/` | F13 drawings through `POST /api/diagram`. A 3D component that takes the part names of an F13 drawing, finds the same structures in the anatomy data, lights them up and reports taps back. Organ packs for the demo diagnoses (Q-011). |
+| 3D anatomy (human atlas) | Artem | `web/src/body3d/`, `frontend/public/anatomy/`, `tools/body_atlas_pack.py`, `tools/knee_atlas_pack.py`, `server/routes/f13.mjs`, `tools/f13_draw.mjs`, `tools/extract_heart.py`, `prototype/`, `samples/` | Open-track pivot: the whole person from the human atlas, then a fly-in to the diagnosis with the named structures in red. Orthopedics first: the detailed MRI-based knee (SPL Knee Atlas). Report and speech wording to structures (`web/src/body3d/findings.js`). |
 | Transcript to F13 request | Vitor | `server/routes/live.mjs`, `server/lib/gemini.mjs`, `web/src/live/` | `POST /api/live/prompt` (D-010): the transcript and patient profile go in; the F13 request, the marks, the plain-language facts and the anatomy names come out. The microphone and transcript panel, and the choice of speech-to-text (Q-010). |
 | Keys and accounts | Amina | `.env.example`, `tools/check_keys.mjs`, the key and credit rows in docs/PLATFORM_CONSTRAINTS.md | Every partner key obtained and given to each teammate privately. A free check that says which keys work. Credits watched so nothing runs dry during the demo. |
 | Server core | Artem | `server/server.mjs`, `server/lib/` | The server stays small and running. Other lanes add a file under `server/routes/` and one line in the MODULES list; that one line needs no request. |
@@ -43,6 +43,13 @@ Checked by running it, on 28 Nov.
 | Explanations at three levels | Sample texts only | `prototype/index.html` (search `var DX`) |
 
 Run it: `node server/server.mjs`, then open http://localhost:8787. No install needed.
+
+### Embedding the body focus view (for the frontend lane)
+
+- Page: `/body3d/` on `server/server.mjs` (models served from `/anatomy/`). It starts on the whole person.
+- Show a case: `bodyFocusFrame.contentWindow.postMessage({ type: "body-focus", text }, origin)` from a page on the same server, or `window.bodyFocus.show(text)` inside it. `text` is MRI report wording or what the doctor said; "left"/"right" picks the knee, the right one if neither is named. Back to the whole person: the same message without `text`, or `window.bodyFocus.reset()`.
+- What gets marked: `findingsFromText(text, ids)` in `web/src/body3d/findings.js`, which returns `{ id, kind, phrase }`; `kind` is `damaged` or `noted`, and structures called intact or normal are left out.
+- Knee structures: 48, listed in `frontend/public/anatomy/knee.manifest.json`. The whole body: `body.manifest.json`. Where the knee sits in the body: `regions.json`.
 
 ## 4. Done when
 
