@@ -21,7 +21,7 @@ Who builds what, and which files each person owns (D-012). Written for people an
 
 | Lane | Owner | Owns these files | Delivers |
 |---|---|---|---|
-| Frontend | Philipp | `web/` except `web/src/body3d/` and `web/src/live/`; docs/DESIGN.md; `frontend_references/` | The real app: the doctor's live dashboard and the patient's home board (D-009), in the agreed look. Mounts the 3D component and the transcript panel from the other lanes. |
+| Frontend | Philipp | `web/` except `web/src/body3d/` and `web/src/live/`; docs/FRONTEND.md; docs/DESIGN.md; `frontend_references/`. App code on branch `philipp_ui`; shared docs on main | The real app as one stage (docs/FRONTEND.md): Profile, Live, the patient's Ask and take-home summary, for the knee demo (D-017, D-019). Mounts the 3D component and the transcript panel from the other lanes. |
 | Aikido side track | Philipp | docs/AIKIDO_STRATEGY.md, docs/AIKIDO_SIDETRACK.md, the firewall lines in `server/server.mjs` | Aikido connected and scanning all weekend, findings triaged (D-002, D-006). |
 | F13 to 3D | Artem | `server/routes/f13.mjs`, `web/src/body3d/`, `tools/f13_draw.mjs`, `tools/extract_heart.py`, `prototype/`, `samples/` | F13 drawings through `POST /api/diagram`. A 3D component that takes the part names of an F13 drawing, finds the same structures in the anatomy data, lights them up and reports taps back. Organ packs for the demo diagnoses (Q-011). |
 | Transcript to F13 request | Vitor | `server/routes/live.mjs`, `server/lib/gemini.mjs`, `web/src/live/` | `POST /api/live/prompt` (D-010): the transcript and patient profile go in; the F13 request, the marks, the plain-language facts and the anatomy names come out. The microphone and transcript panel, and the choice of speech-to-text (Q-010). |
@@ -60,7 +60,9 @@ Run it: `node server/server.mjs`, then open http://localhost:8787. No install ne
 |---|---|---|---|
 | F13 to 3D | Transcript to F13 request | Write the part names in the F13 request the way the anatomy data names them, so the 3D match is exact | Open |
 | Aikido side track | Everyone | Amina's overnight agent plants and fixes small security risks in `server/` and `web/` (D-013, issue #10). Pull with rebase often; tell Amina if a plant touches code you are changing | Open |
-| F13 to 3D | Everyone | Agree the demo diagnoses; the anatomy data has no knee ligaments (Q-011) | Open |
+| F13 to 3D | Everyone | Agree the demo diagnoses; the anatomy data has no knee ligaments (Q-011) | Settled: partial ACL tear, front view (D-017, D-019); atlas bones + F13 ligaments (docs/FRONTEND.md 6) |
+| Frontend | F13 to 3D | A slim Human Atlas pack for the knee demo: a body point cloud (30-60k points) + the knee bone meshes (femur, tibia, fibula, patella) + the muscles and tendons that attach at the knee, cut out like `tools/extract_heart.py` (docs/FRONTEND.md 6.2, 6.3) | Open |
+| Frontend | Transcript to F13 request | `/api/live/prompt` (+ `source`, `segments`, `svg`, `parts`), `/api/live/answer`, `/api/live/translate`, `/api/live/summary` as in CONTRACTS.md; doctor and patient language picked at the start | In progress (Vitor's agents, branch `live-prompt`) |
 | Amina (phone code) | F13 to 3D (`prototype/`) | On the code screen, show `r.body.error.message` when `/api/verify/check` answers 410 (`expired`). Today every non-429 failure says "That code is not right", so a patient with an expired code keeps retyping it instead of asking for a new one | Open |
 
 ## 6. Nobody owns these yet
@@ -69,5 +71,5 @@ Run it: `node server/server.mjs`, then open http://localhost:8787. No install ne
 - Trusted sources through Tavily.
 - Read aloud through Gradium.
 - One real-phone test of the phone code. The Vonage account has little credit left (docs/PLATFORM_CONSTRAINTS.md).
-- The demo script, the 2-minute video and the submission README (R4).
+- The demo script, the 2-minute video and the submission README (R4). The stage demo needs a rehearsed English doctor script for the partial ACL tear (D-019).
 - Making the repository public before the deadline. Only the repository owner can do this.
