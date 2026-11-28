@@ -2,7 +2,9 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
 // The browser only ever talks to its own origin; the proxy reaches the Python service.
-const backend = "http://localhost:8000";
+// BACKEND_URL lets a machine whose port 8000 is taken point the proxy elsewhere.
+const env = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
+const backend = env?.BACKEND_URL || "http://localhost:8000";
 
 export default defineConfig({
   plugins: [react()],
