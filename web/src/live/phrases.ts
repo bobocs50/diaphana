@@ -3,7 +3,8 @@
 // Same rule as the working page web/src/live/live.js.
 
 export const PHRASE_RATE = 24_000
-const PAUSE_S = 0.7     // a pause this long ends the phrase
+const PAUSE_S = 0.4     // a pause this long ends the phrase; at 0.7 a sentence often waited for the next one to end
+                        // too, and 0.4 still cut no sentence at a comma (sample audio, 28 Nov)
 const MIN_VOICE_S = 0.5 // shorter than this is a cough or a click, not a phrase
 const MAX_PHRASE_S = 10 // the route takes 15 s; cutting earlier keeps the transcript moving
 const LEAD_BLOCKS = 4   // quiet blocks kept before the first loud one, so the first consonant is not clipped

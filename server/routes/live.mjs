@@ -21,6 +21,10 @@ import { search as tavilySearch, hasKey as hasTavilyKey } from "../lib/tavily.mj
 import { SITES } from "./sources.mjs";
 
 const llmMs = () => Number(process.env.LIVE_LLM_TIMEOUT_MS) || 30_000;
+// The prompt step runs while the doctor talks, so it can have a faster model of its own. Measured on 28 Nov
+// (live_cases.json and the sample visit): gemini-3.1-flash-lite with MINIMAL thinking passed every case
+// gemini-3.8-flash passed, in under a third of the time. Unset, the step runs on GEMINI_MODEL at LOW as before.
+const promptModel = () => ({ model: process.env.LIVE_PROMPT_MODEL || undefined, thinkingLevel: process.env.LIVE_PROMPT_THINKING || "LOW" });
 
 // Every id this route returns is an id of an anatomy pack manifest; nothing else leaves the server (R3, D-022).
 const ANATOMY = path.join(ROOT, "frontend", "public", "anatomy");
@@ -342,7 +346,7 @@ async function livePrompt(req, res) {
     // Without a key there are no word rules for the whole body, so nothing is marked rather than guessed (R3).
     const answer = hasGemini()
       ? cleanPrompt(await generateJson({ system: PROMPT_SYSTEM + BODY_SYSTEM + style, user: JSON.stringify({ region: "whole body", parts: BODY_PARTS.map((x) => x.id), text }),
-          schema: promptSchema(null), timeoutMs: llmMs() }), BODY_PARTS, text)
+          schema: promptSchema(null), timeoutMs: llmMs(), ...promptModel() }), BODY_PARTS, text)
       : { marks: [], segments: [], facts: [], cause: null };
     const context = bonesNear(answer.marks.map((m) => m.id));
     // The answer and summary routes offer the model this visit's structures as an enum, so they get the few
@@ -357,7 +361,7 @@ async function livePrompt(req, res) {
       const info = REGIONS[region];
       const answer = hasGemini()
         ? cleanPrompt(await generateJson({ system: PROMPT_SYSTEM + style, user: JSON.stringify({ region: info.name, parts: info.parts, text }),
-            schema: promptSchema(info.parts.map((x) => x.id)), timeoutMs: llmMs() }), info.parts, text)
+            schema: promptSchema(info.parts.map((x) => x.id)), timeoutMs: llmMs(), ...promptModel() }), info.parts, text)
         : sampleAnswer(info, text);
       out = { region, pack: info.pack, answer, context: info.context, parts: info.parts };
       // The visit is filed under one region, but a doctor also talks about the rest of the patient. When nothing

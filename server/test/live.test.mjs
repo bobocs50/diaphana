@@ -95,6 +95,9 @@ before(async () => {
   Object.assign(process.env, { TAVILY_BASE_URL: `http://localhost:${tavily.address().port}`, GEMINI_BASE_URL: `http://localhost:${gemini.address().port}/v1beta`, GEMINI_API_KEY: GEMINI_KEY, GEMINI_MODEL: "sample-model",
     VONAGE_BASE_URL: `http://localhost:${vonage.address().port}`, VONAGE_API_KEY: "sample-key", VONAGE_API_SECRET: "sample-secret" });
   delete process.env.LIVE_LLM_TIMEOUT_MS;
+  // A .env that picks a model of its own for the prompt step must not change what these tests send.
+  delete process.env.LIVE_PROMPT_MODEL;
+  delete process.env.LIVE_PROMPT_THINKING;
   for (const k of ["log", "warn", "error"]) { const orig = console[k]; console[k] = (...a) => { logs.push(a.join(" ")); if (k === "error") orig(...a); }; }
   const all = { ...routes, ...visitRoutes, ...recordRoutes };
   app = http.createServer((req, res) => {
@@ -356,6 +359,23 @@ test("Gemini too slow: 504 timeout", async () => {
   const r = await prompt();
   assert.equal(r.status, 504);
   assert.equal(r.body.error.code, "timeout");
+});
+
+test("the prompt step can run on a model and thinking level of its own; the other steps keep GEMINI_MODEL", async () => {
+  Object.assign(process.env, { LIVE_PROMPT_MODEL: "sample-fast-model", LIVE_PROMPT_THINKING: "MINIMAL" });
+  try {
+    fakes.prompt = bodyFake(SHOULDER, () => ({ json: { onTopic: false, marks: [], segments: [], facts: [] } }));
+    assert.equal((await prompt({ visitId: "sample-visit", transcript: "Sample: the shoulder." })).status, 200);
+    assert.equal((await api("/api/live/answer", { visitId: "sample-visit", question: "Sample?" })).status, 200);
+    const [region, body, answerCall] = geminiCalls;
+    for (const c of [region, body]) {
+      assert.match(c.url, /\/models\/sample-fast-model:generateContent$/);
+      assert.equal(c.body.generationConfig.thinkingConfig.thinkingLevel, "MINIMAL");
+    }
+    assert.equal(answerCall.step, "answer");
+    assert.match(answerCall.url, /\/models\/sample-model:generateContent$/);
+    assert.equal(answerCall.body.generationConfig.thinkingConfig.thinkingLevel, "LOW");
+  } finally { delete process.env.LIVE_PROMPT_MODEL; delete process.env.LIVE_PROMPT_THINKING; }
 });
 
 test("missing GEMINI_MODEL: a clear error naming the variable", async () => {
