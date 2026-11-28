@@ -38,3 +38,8 @@ Who: anyone on site · Opened: 2026-11-27 · Blocks: nothing
 Known: notes/F13.md found no public mention
 Settles it: ask the F13 team on site
 Who: anyone on site · Opened: 2026-11-28 · Blocks: Q-001
+
+## Q-010 — Which speech-to-text runs the live transcript: Gradium, the browser's Web Speech API, or another?
+Known: notes/ say Gradium speech-to-text is cloud; the equipped reference uses Chrome speech ("Chrome sends your voice to Google")
+Settles it: test Gradium STT latency on site; fall back to Web Speech API for the demo
+Who: team · Opened: 2026-11-28 · Blocks: nothing (D-010 works with either)

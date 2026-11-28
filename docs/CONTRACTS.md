@@ -91,3 +91,20 @@ The visit is never returned before the code is checked.
 ## Read aloud (Gradium)
 
 `POST /api/speak` with `{ "text": "", "level": "senior" }` returns audio.
+
+## Transcript to diagram prompt (LLM, D-010)
+
+`POST /api/live/prompt`
+
+```json
+{ "visitId": "", "transcript": "…the front cruciate ligament in your left knee is partly torn…", "level": "adult", "language": "en" }
+```
+
+```json
+{
+  "f13Prompt": "Labelled side view of a left knee: femur, tibia, patella, ACL (id acl), PCL (id pcl), medial meniscus (id meniscus-medial). Clean medical illustration.",
+  "marks": [{ "partId": "acl", "kind": "damaged", "note": "partial tear" }],
+  "facts": [{ "head": "", "body": "" }],
+  "atlasNames": { "acl": "Anterior cruciate ligament" }
+}
+```

@@ -27,7 +27,7 @@ Judges reward a wow effect in a space nobody has thought of yet; creativity is 7
 ## 4. The two modes (D-009)
 
 ### 4.1 Live mode: the doctor's dashboard, during the visit
-The doctor talks the patient through it on one screen (look: frontend_references/01, 03).
+The doctor just talks; the live transcript becomes the F13 prompt, the SVG and then the 3D view (D-010, ARCHITECTURE.md 2.5). The doctor talks the patient through it on one screen (look: frontend_references/01, 03).
 - Left: the F13 diagram of this diagnosis. The doctor draws a circle around the problem, taps parts red or yellow, pins a word.
 - Centre/right: the 3D body (human-atlas). Every mark lights up the same structure in 3D, the rest fades, the camera turns to it. The doctor rotates it to show "this is how it looks in your knee".
 - Side panel: plain-language facts, what happens next, trusted sources (Tavily), the age style picker.
