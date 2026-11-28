@@ -1,4 +1,4 @@
-// The epic deck's clock (scout prototype): when the pen does what on a slide, and which sentence of the
+// The deck's clock: when the pen does what on a slide, and which sentence of the
 // visit a slide's narration quotes. Pure functions, so the times can be tested and a headless check can
 // seek to them. Nothing is written here: a narration is a sentence the doctor said, or there is none (R3).
 import type { Bubble } from "./visit";

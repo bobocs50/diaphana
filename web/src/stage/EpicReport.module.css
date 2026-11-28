@@ -1,4 +1,4 @@
-/* The take-home as one screen (scout prototype): the knee has the left of the stage, the paper stands on the
+/* The take-home as one screen: the knee has the left of the stage, the paper stands on the
    right as large as the stage allows, the ask box is at the foot in the middle. Stage.tsx (reportShift)
    puts the knee into the middle of what the paper leaves free, by the same widths. */
 /* Doubled on purpose: it has to win over Stage.module.css `.phase` whichever file the bundler emits last. */

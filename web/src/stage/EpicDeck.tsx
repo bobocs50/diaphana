@@ -406,7 +406,7 @@ function Sheet({ explainer, step, deck, drawing, mirrored, bubbles, onGo, onStep
   );
 }
 
-// The take-home's deck as a presentation (scout prototype): one large sheet of dotted paper standing in the
+// The take-home's deck as a presentation: one large sheet of dotted paper standing in the
 // scene beside the knee, turned a little towards it, a pile of sheets under it. It turns a touch with the
 // pointer and breathes; a new explanation is a new sheet taken from the pile.
 export function EpicDeck({ explainer, waitingFor, ...p }: EpicDeckProps) {

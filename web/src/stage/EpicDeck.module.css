@@ -1,4 +1,4 @@
-/* The epic deck (scout prototype): a sheet of dotted paper standing in the scene, turned towards the knee,
+/* The take-home's deck: a sheet of dotted paper standing in the scene, turned towards the knee,
    on a pile of sheets; a pen draws on it (frontend_references/02, 05, 21). Colours are mixed from
    styles/tokens.css, so the paper and the ink follow the palette. */
 .slot {
@@ -8,15 +8,18 @@
   --board-soft: color-mix(in srgb, var(--on-solid) 62%, transparent);
   --board-dot: color-mix(in srgb, var(--accent) 26%, transparent);
   position: relative; aspect-ratio: 760 / 540;
-  perspective: 1500px; perspective-origin: 20% 45%;
+  /* The room the paper stands in is the stage's own (styles/hud.css): the same depth as every panel beside
+     the body, the eye in front of the middle of the stage, which is near the paper's left edge. */
+  perspective: var(--hud-depth); perspective-origin: 4% 48%;
   pointer-events: none;
 }
 .float { position: absolute; inset: 0; transform-style: preserve-3d; animation: breathe 7s ease-in-out infinite alternate; }
 @keyframes breathe { from { transform: translate3d(0, -4px, 0); } to { transform: translate3d(0, 5px, 0); } }
-/* Turned so its right edge is the near one: it faces the knee on its left */
+/* Turned so its right edge is the near one: it faces the knee on its left, by the HUD tilt every panel on
+   the right of the body has (tokens.css, --hud-tilt; captain, 2026-11-28) */
 .tilt {
   position: absolute; inset: 0; transform-style: preserve-3d; transform-origin: 60% 50%;
-  transform: rotateY(calc(-11deg + var(--px) * 2.5deg)) rotateX(calc(3deg - var(--py) * 2deg)) rotateZ(-.6deg);
+  transform: rotateY(calc(-1 * var(--hud-tilt) + var(--px) * 2.5deg)) rotateX(calc(3deg - var(--py) * 2deg)) rotateZ(-.6deg);
   transition: transform .7s var(--ease-enter);
 }
 .pile {
