@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ATLAS, KNEE_IDS, kneeGroups, partOf, regionFor } from "../body3d/atlas";
 import { INITIAL, menuCounter, reduce, regionOpen, type StageAction } from "./machine";
 import { SAMPLE_PATIENT, SAMPLE_SCRIPT } from "./sample";
-import { EMPTY_VISIT, clock, findingsOf, reportText, sampleAnswer, transcriptOf, withManual, type Visit } from "./visit";
+import { EMPTY_VISIT, clock, findingsOf, reportText, sampleAnswer, transcriptOf, type Visit } from "./visit";
 
 const said: Visit = { ...EMPTY_VISIT, bubbles: SAMPLE_SCRIPT.map((l, id) => ({ id, ...l })) };
 const transcript = transcriptOf(said.bubbles);
@@ -39,14 +39,6 @@ describe("the visit", () => {
 
   it("adds the doctor's own note when the transcript route gave one", () => {
     expect(findingsOf(transcript, { anterior_cruciate_ligament: "partial tear" })[0].note).toBe("partial tear");
-  });
-
-  it("lets the doctor's hand add a mark, change one, and take one away", () => {
-    const found = findingsOf(transcript);
-    const marked = withManual(found, { patella: "important", anterior_cruciate_ligament: "none" });
-    expect(marked).toEqual([{ id: "patella", label: "Patella", kind: "important", note: "Marked by the doctor" }]);
-    expect(withManual(found, { anterior_cruciate_ligament: "important" })[0].kind).toBe("important");
-    expect(withManual(found, { not_a_structure: "damaged" })).toEqual(found);
   });
 
   it("answers only with the doctor's own sentences, and sends the rest to the next visit", () => {

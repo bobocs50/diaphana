@@ -47,20 +47,6 @@ export function findingsOf(transcript: string, notes: Readonly<Record<string, st
   }));
 }
 
-/** What the doctor did to a structure with the marking tool: marked it, or took a mark away. */
-export type ManualMark = "damaged" | "important" | "none";
-
-/** Marks from the transcript and marks set by hand are one list; the doctor's hand has the last word. */
-export function withManual(found: readonly Finding[], manual: Readonly<Record<string, ManualMark>>): Finding[] {
-  const out = found.filter((f) => manual[f.id] !== "none").map((f) => (manual[f.id] ? { ...f, kind: manual[f.id] as Finding["kind"] } : f));
-  for (const [id, kind] of Object.entries(manual)) {
-    if (kind === "none" || out.some((f) => f.id === id)) continue;
-    const part = partOf("knee", id);
-    if (part) out.push({ id, label: part.label, kind, note: "Marked by the doctor" });
-  }
-  return out;
-}
-
 const STOP = new Set(["what", "when", "where", "which", "will", "with", "does", "have", "this", "that", "from", "your", "about", "need", "should", "could", "would", "long", "until", "again", "itself", "myself", "them", "they", "there", "then", "than", "into", "more"]);
 
 /**
