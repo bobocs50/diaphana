@@ -11,6 +11,7 @@ import {
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { PackId, Region } from "./atlas";
 import type { BodyPack } from "./bodyPack";
+import { glide, isInner, kneeOpacity } from "./visibility";
 import { ASSEMBLE_SECONDS, DELAY_SHARE, bodyFlight, columnOf, dust, mulberry32, type Column } from "./particles";
 
 /** How the doctor marked a structure: the problem itself, or a part worth pointing at (docs/CONTRACTS.md). */
@@ -22,12 +23,10 @@ const SEED = 20261128;
 const DUST_POINTS = 900;
 const FADE_SECONDS = 0.32; // reduced motion: a fade the length of a UI entrance, no flight
 const SOLID_SECONDS = 1.1; // particles hand over to the solid body
-const FLIGHT_SECONDS = 1.4; // camera moves take 900-1800 ms (docs/FRONTEND.md 4)
+const FLIGHT_SECONDS = 1.5; // camera moves take 900-1800 ms (docs/FRONTEND.md 4)
+/** Seconds a structure takes to fade or change colour: nothing on the stage snaps. */
+const FADE = 0.4;
 const BODY_TINT = new Color("#e6e0ff"); // white with a lilac tint
-/** What stays of the particles once the body is solid: a faint shimmer on its skin, so it never reads as a flat model. */
-const HALO = 0.16;
-/** Seconds a burst of particles lasts when the view changes. */
-const BURST_SECONDS = 1.3;
 /** The idle sway: the body turns about 20 degrees to each side of where it faces, very slowly. */
 const SWAY = 0.35;
 /** Seconds for one full sway, there and back. */
@@ -159,7 +158,7 @@ function pointsMaterial(dustLayer: boolean, u: { size: number; opacity: number; 
 interface Layer { points: Points; material: ShaderMaterial; size: number; opacity: number; dust: boolean }
 interface Pose { at: Vector3; look: Vector3 }
 /** One mesh of a pack with what it looks like at rest. */
-interface Piece { mesh: Mesh; material: MeshStandardMaterial; base: number; baseColor: Color; group: string; want: number }
+interface Piece { mesh: Mesh; material: MeshStandardMaterial; base: number; baseColor: Color; group: string; want: number; glow?: number }
 /** A whole system of the body drawn as one mesh: 2,126 structures would be 2,126 draw calls otherwise. */
 interface SystemPiece { mesh: Mesh; material: MeshStandardMaterial; base: number; want: number }
 /** How much of a system stays when a region matters: the body turns into a soft x-ray around it. */
@@ -211,7 +210,6 @@ export class StageScene {
   private rested = SWAY_REST;
   private swayClock = 0;
   private swayAngle = 0;
-  private burst = 0;
   private readonly fog = new Fog(0x7b6fd8, 4, 9);
   private ground!: Mesh;
   /** Called after every frame, so labels can follow their structures without going through React state. */
@@ -349,7 +347,6 @@ export class StageScene {
     this.applyRegion();
     const now = this.region && this.zoomed ? JSON.stringify(this.region) : "";
     if (was === now) return;
-    this.burst = 1;
     if (!region || !this.zoomed) return this.fly(this.home, true);
     const look = new Vector3().fromArray(region.focus);
     // From the front and a little to the outer side of the leg, as focus.js does.
@@ -484,24 +481,13 @@ export class StageScene {
       knee.position.fromArray(region.position);
       knee.scale.fromArray(region.scale);
     }
-    const inner = [...this.marks.keys()].some((id) => /cruciate|menisc|cartilage/.test(id));
+    const inner = isInner(this.marks.keys());
+    const focused = this.zoomed && this.marks.size > 0;
     for (const [id, p] of this.pieces.knee) {
-      const mark = this.marks.get(id);
-      let want = p.base;
-      if (!region) want = 0;
-      else if (this.only) want = this.only.has(id) ? 1 : 0.03;
-      else if (mark) want = 1;
-      else if (this.hiddenGroups.has(p.group) && !this.keep.has(id)) want = 0;
-      else if (p.group === "bone") want = inner ? 0.28 : 0.9;
-      else if (p.group === "cartilage") want = inner ? 0.45 : 0.9;
-      // Beyond focus.js: the bands and tendons in front would hide a problem inside the joint, so they thin out too.
-      else if (inner && (p.group === "ligament" || p.group === "tendon")) want = 0.2;
-      else if (inner && p.group === "meniscus") want = 0.55;
-      else if (p.group === "muscle" || p.group === "fat") want = 0.05;
-      else if (p.group === "vessel" || p.group === "nerve") want = 0.12;
-      p.want = want;
-      p.material.color.copy(mark ? this.colors[mark] : p.baseColor);
-      p.material.emissive.copy(mark ? this.colors[mark] : new Color(0));
+      p.want = kneeOpacity({
+        group: p.group, base: p.base, region: !!region, marked: this.marks.has(id), focused, inner,
+        hidden: this.hiddenGroups.has(p.group), kept: this.keep.has(id), alone: this.only ? this.only.has(id) : null,
+      });
     }
     // The body: whole and solid when no region matters; a soft x-ray around the region when one does; gone
     // when the camera is in on a marked structure, where it would only sit in front of it.
@@ -644,8 +630,8 @@ export class StageScene {
 
     if (this.flight) {
       this.flight.t = Math.min(1, this.flight.t + dt / FLIGHT_SECONDS);
-      const e = easeInOut(this.flight.t);
-      this.place({ at: this.flight.from.at.clone().lerp(this.flight.to.at, e), look: this.flight.from.look.clone().lerp(this.flight.to.look, e) });
+      const g = glide({ at: this.flight.from.at.toArray(), look: this.flight.from.look.toArray() }, { at: this.flight.to.at.toArray(), look: this.flight.to.look.toArray() }, easeInOut(this.flight.t));
+      this.place({ at: new Vector3().fromArray(g.at), look: new Vector3().fromArray(g.look) });
       if (this.flight.t === 1) this.flight = null;
     } else {
       // A very slow idle sway of the whole body. It rests while someone drags or hovers the body and picks
@@ -667,9 +653,8 @@ export class StageScene {
     this.fog.near = away * 0.95;
     this.fog.far = away * 1.9 + 0.3;
     const ground = this.ground.material as MeshBasicMaterial;
-    ground.opacity = this.solid * this.opacity * (this.zoomed ? 0 : 1);
+    ground.opacity = approach(ground.opacity, this.solid * this.opacity * (this.zoomed ? 0 : 1), dt / FADE);
     this.ground.visible = ground.opacity > 0.01;
-    this.burst = Math.max(0, this.burst - dt / BURST_SECONDS);
     this.shift = this.reduced ? this.shiftGoal : this.shift + (this.shiftGoal - this.shift) * Math.min(1, dt * 4);
     const w = this.host.clientWidth, h = this.host.clientHeight;
     if (Math.abs(this.shift) > 0.0005) this.camera.setViewOffset(w, h, -this.shift * w, 0, w, h);
@@ -679,32 +664,31 @@ export class StageScene {
       const u = l.material.uniforms;
       u.uProgress.value = this.progress;
       u.uTime.value = this.time;
-      // Once the body is solid the particles stay as a shimmer on its skin, and swell for a moment when
-      // the view changes; while a region is open they step back.
-      const halo = (this.zoomed ? 0.25 : 1) * HALO + 0.5 * this.burst;
-      u.uDrift.value = this.reduced ? 0 : 1 + 2.5 * this.solid + 6 * this.burst;
-      u.uOpacity.value = l.opacity * (l.dust ? 1 : this.opacity * (1 - this.solid * (1 - halo)));
+      // The particles are the opening only: once the body is solid nothing sparkles on it or around it.
+      u.uDrift.value = this.reduced ? 0 : 1;
+      u.uOpacity.value = l.opacity * (l.dust ? 1 : this.opacity * (1 - this.solid));
     }
     const pulse = 0.5 + 0.5 * Math.sin((this.time * 2 * Math.PI) / 1.6);
-    const rate = this.reduced ? 1 : Math.min(1, dt * 5);
+    // An even fade over FADE seconds, whatever the distance: toggles, marks and the x-ray all cross-fade.
+    const step = this.reduced ? 1 : dt / FADE;
     for (const pack of ["body", "knee"] as const) {
       for (const [id, p] of this.pieces[pack]) {
-        const want = p.want * this.solid * this.opacity;
-        p.material.opacity += (want - p.material.opacity) * rate;
-        if (Math.abs(want - p.material.opacity) < 0.004) p.material.opacity = want;
+        p.material.opacity = approach(p.material.opacity, p.want * this.solid * this.opacity, step);
         p.mesh.visible = p.material.opacity > 0.004;
         // A see-through piece must not hide what lies inside it.
         p.material.depthWrite = p.material.opacity >= 0.99;
         const hovered = this.hover?.pack === pack && this.hover.id === id;
         const mark = pack === "knee" ? this.marks.get(id) : undefined;
-        if (!mark) p.material.emissive.copy(hovered ? this.colors.hover : BLACK);
-        p.material.emissiveIntensity = mark ? 0.25 + 0.5 * pulse : hovered ? 0.35 : 0;
+        // Colour and glow ease to where they belong; a mark never switches on like a lamp.
+        const ease = Math.min(1, step * 2.5);
+        p.material.color.lerp(mark ? this.colors[mark] : p.baseColor, ease);
+        p.material.emissive.lerp(mark ? this.colors[mark] : hovered ? this.colors.hover : BLACK, ease);
+        p.glow = approach(p.glow ?? 0, mark || hovered ? 1 : 0, step);
+        p.material.emissiveIntensity = p.glow * (mark ? 0.25 + 0.5 * pulse : 0.35);
       }
     }
     for (const p of this.systems.values()) {
-      const want = p.want * this.solid * this.opacity;
-      p.material.opacity += (want - p.material.opacity) * rate;
-      if (Math.abs(want - p.material.opacity) < 0.004) p.material.opacity = want;
+      p.material.opacity = approach(p.material.opacity, p.want * this.solid * this.opacity, step);
       p.mesh.visible = p.material.opacity > 0.004;
       p.material.depthWrite = p.material.opacity >= 0.99;
     }

@@ -55,13 +55,11 @@ describe("the assemble curve", () => {
 });
 
 describe("dust", () => {
-  it("is spread wide around the body, not on it", () => {
-    const d = dust(200, { minY: 0, maxY: 1.7, cx: 0, cz: 0 }, mulberry32(5));
-    let minX = Infinity, maxX = -Infinity;
-    for (let i = 0; i < 600; i += 3) {
-      minX = Math.min(minX, d.at[i]);
-      maxX = Math.max(maxX, d.at[i]);
+  it("stays out in the field and behind the body, never on it", () => {
+    const d = dust(300, { minY: 0, maxY: 1.7, cx: 0, cz: 0 }, mulberry32(5));
+    for (let i = 0; i < 900; i += 3) {
+      expect(Math.abs(d.at[i])).toBeGreaterThanOrEqual(0.75);
+      expect(d.at[i + 2]).toBeLessThan(-0.3);
     }
-    expect(maxX - minX).toBeGreaterThan(3);
   });
 });
