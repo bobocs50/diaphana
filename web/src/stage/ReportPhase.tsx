@@ -2,20 +2,21 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { DURATION, EASE_ENTER } from "../kit";
 import { AskPalette, type Offer } from "./AskPalette";
 import type { Explainer } from "./board";
-import { DeckOverview, EpicDeck, type DeckAt, type DeckSheet } from "./EpicDeck";
+import { DeckOverview, EpicDeck, type DeckAt, type DeckGroup } from "./EpicDeck";
 import type { Patient } from "./profile";
 import { TopBar } from "./TopBar";
 import epic from "./EpicReport.module.css";
 import styles from "./Stage.module.css";
 
-/** What the deck shows: the explanation and its box, or the question whose slides are on their way. */
-export interface Deck { explainer: Explainer | null; step: number; waitingFor: string | null; at: DeckAt | null }
+/** What the deck shows: the slide (an explanation and the boxes of it the slide tells) and the presentation it belongs to, or the question whose slides are on their way. */
+export interface Deck { explainer: Explainer | null; from: number; to: number; presentation: string; waitingFor: string | null; at: DeckAt | null }
 
 export type ReportPhaseProps = {
   patient: Patient;
   deck: Deck;
-  /** Every explanation of the deck, for the overview, and whether the overview is open. */
-  sheets: readonly DeckSheet[];
+  /** Every presentation of the deck, for the overview, the slide that is up, and whether the overview is open. */
+  groups: readonly DeckGroup[];
+  current: { group: string; slide: number } | null;
   overview: boolean;
   /** A question is being answered right now. */
   busy: boolean;
@@ -28,8 +29,10 @@ export type ReportPhaseProps = {
   onDraft: (text: string) => void;
   onAsk: (question: string, title?: string) => void;
   onGo: (by: number) => void;
-  /** To one slide of the deck, counted from 1 over all of it: from its ticks, or from the overview. */
-  onSlide: (n: number) => void;
+  /** To one slide of a presentation, counted from 0: from the overview. */
+  onOpenSlide: (group: string, slide: number) => void;
+  /** The box the slide that is up has come to. */
+  onBox: (box: number) => void;
   onPrev: () => void;
   onClose: () => void;
 };
@@ -52,10 +55,10 @@ export function ReportPhase(p: ReportPhaseProps) {
         exit={{ opacity: 0, transition: { duration: DURATION.fast, ease: EASE_ENTER } }}
       >
         <AnimatePresence>
-          {p.overview && <DeckOverview key="overview" sheets={p.sheets} at={p.deck.at?.at ?? null} drawing={p.drawing} mirrored={mirrored} onOpen={p.onSlide} />}
+          {p.overview && <DeckOverview key="overview" groups={p.groups} current={p.current} drawing={p.drawing} mirrored={mirrored} onOpen={p.onOpenSlide} />}
         </AnimatePresence>
         <div className={epic.slot} data-away={p.overview || undefined} inert={p.overview}>
-          <EpicDeck explainer={p.deck.explainer} step={p.deck.step} waitingFor={p.deck.waitingFor} deck={p.deck.at} drawing={p.drawing} mirrored={mirrored} onGo={p.onGo} onSlide={p.onSlide} onOverview={() => p.onOverview(true)} onEnd={() => document.querySelector<HTMLInputElement>(`.${epic.under} input`)?.focus()} />
+          <EpicDeck explainer={p.deck.explainer} from={p.deck.from} to={p.deck.to} presentation={p.deck.presentation} waitingFor={p.deck.waitingFor} deck={p.deck.at} drawing={p.drawing} mirrored={mirrored} onGo={p.onGo} onBox={p.onBox} onOverview={() => p.onOverview(true)} onEnd={() => document.querySelector<HTMLInputElement>(`.${epic.under} input`)?.focus()} />
         </div>
         <div className={epic.under} data-away={p.overview || undefined} inert={p.overview}>
           <AskPalette draft={p.draft} busy={p.busy} offers={p.offers} onDraft={p.onDraft} onAsk={p.onAsk} />

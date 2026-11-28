@@ -7,7 +7,7 @@ import { StageBody, type Anchor, type MarkKind, type Part, type Picked, type Sta
 import { useSpeech } from "../live/useSpeech";
 import { useMicLevel } from "./useMicLevel";
 import { answerFor, routeFindings, type RouteFindings } from "./api";
-import { actionFor, capBoard, capDeck, chaptersOfTreatment, boardOfAnswer, boardOfSample, boardOfVisit, stepParts, type Explainer } from "./board";
+import { actionFor, capBoard, capDeck, chaptersOfTreatment, boardOfAnswer, boardOfSample, boardOfVisit, presentationsOf, stepParts, type Explainer } from "./board";
 import type { Deck } from "./ReportPhase";
 import { HomeLight } from "./HomeLight";
 import { DragKnee } from "./DragKnee";
@@ -65,7 +65,7 @@ function reportShift(width: number): number {
 /** The sample visit's sentences as the transcript holds them. */
 const SAMPLE_BUBBLES = SAMPLE_SCRIPT.map((line, id) => ({ id, ...line }));
 /** One explanation in the deck: the visit's own, a topic of it, or an answer to a question. */
-interface Turn { id: number; kind: "visit" | "treatment" | "topic" | "asked"; explainer: Explainer; /** A treatment sheet's short name (board.ts, Chapter). */ short?: string }
+interface Turn { id: number; kind: "visit" | "treatment" | "topic" | "asked"; explainer: Explainer }
 
 // The whole product is this one stage (docs/FRONTEND.md 2): the field and the body stay, the phase changes
 // what stands around them. No routes, no links.
@@ -92,6 +92,7 @@ export function Stage() {
   const [draft, setDraft] = useState("");
   // The slide the deck shows: which turn it draws (null with `waiting` while an answer is on its way), and
   // which of its boxes is the newest on it.
+  // `step` is the box the slide has come to; which boxes share its slide is the deck's to say (board.ts, presentationsOf).
   const [board, setBoard] = useState<{ turn: number | null; explainer: Explainer | null; waiting: string | null; step: number } | null>(null);
   // The damaged structure shown as a healthy one looks, instead of as it is: only a box of a board asks for it.
   const [healthy, setHealthy] = useState(false);
@@ -532,12 +533,15 @@ export function Stage() {
     // first three parts), then the treatment a step a slide, then whatever was asked.
     const all: Turn[] = [
       ...(own ? [{ id: VISIT_TURN, kind: "visit" as const, explainer: { ...own, steps: own.steps.slice(0, 3) } }] : []),
-      ...chapters.map((c, i) => ({ id: TREATMENT_TURN - i, kind: "treatment" as const, explainer: c.explainer, short: c.short })),
+      ...chapters.map((c, i) => ({ id: TREATMENT_TURN - i, kind: "treatment" as const, explainer: c.explainer })),
       ...turns,
     ];
     return capDeck(all);
   }, [digest, turns, chapters]);
-  const sheets = useMemo(() => deck.map((t) => ({ id: t.id, explainer: t.explainer, label: t.kind === "visit" ? "Your visit" : t.kind === "treatment" ? t.explainer.title : t.kind === "asked" ? `You asked: ${t.explainer.title}` : t.explainer.title })), [deck]);
+  // The deck as presentations (captain, 2026-11-28): the visit with its treatment is one, each question
+  // one of its own; each counts its own slides.
+  const presentations = useMemo(() => presentationsOf(deck), [deck]);
+  const groups = useMemo(() => presentations.map((p) => ({ key: p.key, label: p.main ? "Your visit" : `You asked: ${p.slides[0].turn.explainer.title}`, slides: p.slides.map((x) => ({ explainer: x.turn.explainer, from: x.from, to: x.to })) })), [presentations]);
   // The overview of the deck: all its explanations as cards, the knee out of the picture meanwhile.
   const [overview, setOverview] = useState(false);
   const allSlides = overview && phase === "report";
@@ -572,38 +576,31 @@ export function Stage() {
     // The movement starts when the camera has arrived, so it is seen from where the slide sent it.
     if (act.motion) moving.current = window.setTimeout(() => api.playMotion(act.motion!), GLIDE_SECONDS * 1000 + 200);
   };
-  // The patient goes through the deck a slide at a time: nothing moves on by itself. A tick of the paper or
-  // a slide of the overview goes straight to that slide, counted from 1 over the whole deck.
-  const toSlide = (n: number) => {
-    let first = 1;
-    for (const t of deck) {
-      if (n < first + t.explainer.steps.length) return tell(t.id, t.explainer, Math.max(0, n - first));
-      first += t.explainer.steps.length;
-    }
-  };
-  // One slide back or on, through every explanation of the deck.
+  // The patient goes through the deck a slide at a time: nothing moves on by itself. Back and on go through
+  // every presentation in turn; a slide gone back to is there finished, at its last box.
+  const slides = presentations.flatMap((p) => p.slides);
+  // The slide the box that is up is on. It is read from the deck each time, so a deck that grows while a
+  // slide is up (the treatment's steps arrive after the visit's) never leaves a box behind.
+  const here = board && board.turn !== null ? slides.findIndex((x) => x.turn.id === board.turn && board.step >= x.from && board.step <= x.to) : -1;
   const go = (by: number) => {
-    const here = deck.findIndex((t) => t.id === board?.turn);
-    if (!board?.explainer || here < 0) return;
-    const at = board.step + by;
-    if (at >= 0 && at < board.explainer.steps.length) return tell(deck[here].id, board.explainer, at);
-    const other = deck[here + by];
-    if (other) tell(other.id, other.explainer, by > 0 ? 0 : other.explainer.steps.length - 1);
+    const other = slides[here + by];
+    if (here >= 0 && other) tell(other.turn.id, other.turn.explainer, by > 0 ? other.from : other.to);
   };
-  // What the deck shows, for the slide and its controls.
-  const before = deck.slice(0, Math.max(0, deck.findIndex((t) => t.id === board?.turn))).reduce((n, t) => n + t.explainer.steps.length, 0);
+  // A slide that tells several boxes says which one it has come to (EpicDeck.tsx): the knee follows it.
+  const toBox = (box: number) => {
+    const on = slides[here];
+    if (!on || !board?.explainer || box === board.step || box < on.from || box > on.to) return;
+    tell(on.turn.id, board.explainer, box);
+  };
+  // What the deck shows, for the slide and its controls: the count is the presentation's own.
+  const mine = presentations.find((p) => p.slides.includes(slides[here]));
   const shown: Deck = {
     explainer: board?.explainer ?? null,
-    step: board?.step ?? 0,
+    from: slides[here]?.from ?? board?.step ?? 0,
+    to: slides[here]?.to ?? board?.step ?? 0,
+    presentation: mine?.key ?? board?.explainer?.key ?? "",
     waitingFor: board?.waiting ?? null,
-    at: board?.explainer && board.turn !== null
-      ? {
-          at: before + board.step + 1,
-          total: deck.reduce((n, t) => n + t.explainer.steps.length, 0),
-          // The sections under the paper's ticks, by the short names the deck is told in.
-          sections: deck.map((t) => ({ label: t.kind === "visit" ? "Your visit" : t.kind === "asked" ? "You asked" : t.short ?? t.explainer.title, count: t.explainer.steps.length })),
-        }
-      : null,
+    at: board?.explainer && mine ? { at: mine.slides.indexOf(slides[here]) + 1, total: mine.slides.length, n: here + 1, last: here === slides.length - 1 } : null,
   };
 
   const ask = (question: string, title = question) => {
@@ -950,7 +947,8 @@ export function Stage() {
             key="report"
             patient={patient}
             deck={shown}
-            sheets={sheets}
+            groups={groups}
+            current={mine ? { group: mine.key, slide: mine.slides.indexOf(slides[here]) } : null}
             overview={allSlides}
             onOverview={setOverview}
             busy={pending !== null}
@@ -960,10 +958,12 @@ export function Stage() {
             onDraft={setDraft}
             onAsk={ask}
             onGo={go}
-            onSlide={(n) => {
+            onOpenSlide={(group, slide) => {
+              const to = presentations.find((p) => p.key === group)?.slides[slide];
               setOverview(false);
-              toSlide(n);
+              if (to) tell(to.turn.id, to.turn.explainer, to.from);
             }}
+            onBox={toBox}
             onPrev={() => step("prev")}
             onClose={close}
           />
