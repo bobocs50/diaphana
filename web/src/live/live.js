@@ -70,7 +70,8 @@
   };
   function startPhrases(engine) {
     navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } }).then(function (stream) {
-      var ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+      // the device's own rate, not 24 kHz: Firefox cannot connect a microphone to a context of another rate
+      var ctx = new (window.AudioContext || window.webkitAudioContext)();
       var src = ctx.createMediaStreamSource(stream), proc = ctx.createScriptProcessor(4096, 1, 1);
       var rate = ctx.sampleRate, chunks = [], voiced = 0, silent = 0, floor = 0.004, queue = Promise.resolve();
       function flush() {
@@ -104,8 +105,13 @@
     }).catch(function () { $("#micNote").textContent = "The microphone is blocked. Allow it in the browser and try again."; });
   }
   function resample(pcm, from, to) {
-    var out = new Int16Array(Math.floor(pcm.length * to / from));
-    for (var i = 0; i < out.length; i++) out[i] = pcm[Math.min(pcm.length - 1, Math.round(i * from / to))];
+    // each output sample is the mean of the input samples it covers, so high hiss does not fold into the voice
+    var step = from / to, out = new Int16Array(Math.floor(pcm.length / step));
+    for (var i = 0; i < out.length; i++) {
+      var a = Math.floor(i * step), b = Math.max(a + 1, Math.min(pcm.length, Math.floor((i + 1) * step))), sum = 0;
+      for (var j = a; j < b; j++) sum += pcm[j];
+      out[i] = sum / (b - a);
+    }
     return out;
   }
 
