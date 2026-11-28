@@ -77,9 +77,17 @@ export function ProfilePhase({ patient, mri, preRead, onProblem, onPrev, onNext 
         )}
       </section>
       <section className={styles.right} data-keeps-clear style={height ? { height } : undefined} aria-label="MRI">
-        {mri && (
+        {mri && mri.slices.length > 0 && (
           <Enter className={styles.fill} from="right" order={1}>
             <MriCard mri={mri} />
+          </Enter>
+        )}
+        {mri && mri.slices.length === 0 && (
+          // A scan we may read but not publish: say so instead of leaving the place empty.
+          <Enter from="right" order={1}>
+            <GlassList title="MRI" counter={mri.sample ? "SAMPLE" : undefined} rows={[{ id: "none", icon: <Minus {...ICON} />, label: "Pictures not shown", note: mri.title }]}>
+              <p className={styles.preReadNotice}>{mri.reportNote}</p>
+            </GlassList>
           </Enter>
         )}
       </section>

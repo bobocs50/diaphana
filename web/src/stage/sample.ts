@@ -201,8 +201,47 @@ export const SPINE_SCRIPT: { at: number; text: string }[] = [
   { at: 22, text: "The discs above look fine." },
 ];
 
+// SAMPLE DATA, third case. Alex is not a real patient: the intake data and complaints are stand-ins. The scan
+// is real: volume 482432-6 of the KneeMRI dataset (Rijeka), which its radiologists labelled as a completely
+// ruptured ACL. It is the scan the knee reader looks at (D-027). Five of its slices are shown unchanged, with
+// the dataset's credit, for this non-commercial demo (Q-015, Vitor's decision). The dataset does not say in a
+// form we could check which knee it is: "right" here belongs to the stand-in patient, not to the scan.
+export const SCAN_KNEE_PATIENT: Patient = {
+  id: "knee-scan",
+  name: "Alex",
+  age: 29,
+  caseLabel: "Right knee",
+  region: "knee",
+  side: "right",
+  regionId: "right-knee",
+  mriBase: "/samples/mri/knee-kneemri-482432/",
+  drawing: true,
+  sample: true,
+  problems: [
+    { id: "pain", title: "Knee pain", detail: "Right knee, since a fall while skiing" },
+    { id: "unstable", title: "Knee gives way", detail: "When turning on the leg" },
+  ],
+  intake: [
+    { label: "Age", value: "29" },
+    { label: "Height", value: "176 cm" },
+    { label: "Sport", value: "Skiing" },
+  ],
+  visit: [
+    { label: "Reason", value: "MRI result talk" },
+    { label: "Region", value: "Right knee" },
+  ],
+};
+
+export const SCAN_KNEE_SCRIPT: { at: number; text: string }[] = [
+  { at: 1, text: "Hello, thanks for coming in." },
+  { at: 4, text: "So I have looked at the MRI of your right knee." },
+  { at: 8, text: "The anterior cruciate ligament, the ACL, is completely torn." },
+  { at: 15, text: "That is the band inside the knee that keeps the shin bone from sliding forward." },
+];
+
 /** The sample cases the stage can open, each with the visit that plays for it. */
 export const SAMPLES: { patient: Patient; script: { at: number; text: string }[] }[] = [
   { patient: SAMPLE_PATIENT, script: SAMPLE_SCRIPT },
   { patient: SPINE_PATIENT, script: SPINE_SCRIPT },
+  { patient: SCAN_KNEE_PATIENT, script: SCAN_KNEE_SCRIPT },
 ];

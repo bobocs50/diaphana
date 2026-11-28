@@ -200,7 +200,7 @@ export function Stage() {
   useEffect(() => {
     const ctrl = new AbortController();
     void loadMriCase(patient.mriBase, ctrl.signal).then((c) => {
-      if (!ctrl.signal.aborted) setMri(c && c.slices.length ? c : null);
+      if (!ctrl.signal.aborted) setMri(c && (c.slices.length || c.readerSample) ? c : null); // a scan may have no pictures to show and still be read
     });
     return () => ctrl.abort();
   }, [patient.mriBase]);
@@ -232,7 +232,8 @@ export function Stage() {
   // The sample visit is a whole take-home on its own (sample.ts): played to the end, stopped on the way or
   // not played at all, the take-home tells all of it, so a demo never opens on an empty page.
   // Maria's knee visit only: the second sample patient has no ready-made take-home.
-  const sampleOn = useMemo(() => onKnee && isSampleVisit(visit.bubbles), [onKnee, visit.bubbles]);
+  // The ready-made take-home is Maria's alone: it is about her case and nothing else.
+  const sampleOn = useMemo(() => patient.id === "knee" && isSampleVisit(visit.bubbles), [patient.id, visit.bubbles]);
   const said = useMemo(() => (phase === "report" && sampleOn ? SAMPLE_BUBBLES : visit.bubbles), [phase, sampleOn, visit.bubbles]);
   const transcript = transcriptOf(said);
   // A whole-body answer of the route comes back as findings of the body pack (D-026).

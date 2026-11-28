@@ -200,7 +200,8 @@ describe("the patient's MRI", () => {
 
 describe("the second sample case and the AI pre-read (D-027)", () => {
   it("every sample case names a region the routes know and a scan to load", () => {
-    expect(SAMPLES.map((c) => c.patient.regionId)).toEqual(["left-knee", "lumbar-spine"]);
+    expect(SAMPLES.map((c) => c.patient.regionId)).toEqual(["left-knee", "lumbar-spine", "right-knee"]);
+    expect(new Set(SAMPLES.map((c) => c.patient.id)).size).toBe(SAMPLES.length);
     for (const c of SAMPLES) {
       expect(c.patient.mriBase).toMatch(/^\/samples\/mri\/[\w-]+\/$/);
       expect(existsSync(path.join(__dirname, "../../public", c.patient.mriBase, "case.json"))).toBe(true);
