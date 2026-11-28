@@ -3,22 +3,20 @@ import { AnimatePresence } from "motion/react";
 import { Glass } from "../kit";
 import { ATLAS, KNEE_IDS, kneeGroups, regionFor } from "../body3d/atlas";
 import { StageBody, type Anchor, type MarkKind, type Part, type Picked } from "../body3d/StageBody";
+import { useSpeech } from "../live/useSpeech";
 import { answerFor, routeFindings, type RouteFindings } from "./api";
 import { LivePhase } from "./LivePhase";
 import { INITIAL, reduce, regionOpen } from "./machine";
 import { ProfilePhase } from "./ProfilePhase";
 import { ReportPhase } from "./ReportPhase";
 import { SAMPLE_PATIENT, SAMPLE_SCRIPT } from "./sample";
-import { useListening } from "./useListening";
 import { VisitMenu } from "./VisitMenu";
-import { EMPTY_VISIT, findingsOf, sampleAnswer, transcriptOf, type Visit } from "./visit";
+import { EMPTY_VISIT, findingsOf, sampleAnswer, samplePlan, transcriptOf, type Visit } from "./visit";
 import styles from "./Stage.module.css";
 
 /** The sample visit plays a little faster than it was spoken, so a demo does not wait. */
 const SAMPLE_PACE = 0.55;
 const GROUPS = kneeGroups();
-/** What stays on screen around a marked structure: the bones, as the context a finding is read in. */
-const CONTEXT_GROUP = "bone";
 /** The whole body's systems, by the pack's own group names, with how many structures each has. */
 const SYSTEMS = [...new Set(ATLAS.body.map((p) => p.group))].map((group) => ({ group, parts: ATLAS.body.filter((p) => p.group === group) }));
 
@@ -33,8 +31,8 @@ export function Stage() {
   const [seconds, setSeconds] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [zoomedOut, setZoomedOut] = useState(false);
-  // null: the stage decides what to hide; a list: the user has taken over with the show and hide buttons.
-  const [chosenHidden, setChosenHidden] = useState<string[] | null>(null);
+  // The groups the user has switched off. Only the switches change this: a finding never does.
+  const [hiddenGroups, setHiddenGroups] = useState<string[]>([]);
   const [picked, setPicked] = useState<Part | null>(null);
   const [hover, setHover] = useState<Part | null>(null);
   const [alone, setAlone] = useState(false);
@@ -42,7 +40,7 @@ export function Stage() {
   const [asking, setAsking] = useState(false);
   const [date] = useState(() => new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }));
   const patient = SAMPLE_PATIENT;
-  const speech = useListening("en-US");
+  const speech = useSpeech("en-US");
   const { phase } = state;
   const running = speech.listening || playing;
 
@@ -67,7 +65,17 @@ export function Stage() {
     for (; heard.current < speech.segments.length; heard.current++) say(speech.segments[heard.current]);
   }, [speech.segments, say]);
 
-  // The sample visit: the script's sentences, one after another (docs/FRONTEND.md "Stage demo" fallback).
+  // A pinch on a trackpad arrives as ctrl + wheel. Over the body it zooms the camera; anywhere else it
+  // would zoom the whole page and push the stage off its edges, so the page itself never zooms.
+  useEffect(() => {
+    const keep = (e: WheelEvent) => {
+      if (e.ctrlKey) e.preventDefault();
+    };
+    window.addEventListener("wheel", keep, { passive: false });
+    return () => window.removeEventListener("wheel", keep);
+  }, []);
+
+  // The sample visit: the script's sentences, one after another, once (docs/FRONTEND.md "Stage demo" fallback).
   const timers = useRef<number[]>([]);
   const stopSample = useCallback(() => {
     timers.current.forEach((t) => window.clearTimeout(t));
@@ -81,10 +89,10 @@ export function Stage() {
     setVisit(EMPTY_VISIT);
     setRoute(null);
     setPlaying(true);
-    const end = SAMPLE_SCRIPT[SAMPLE_SCRIPT.length - 1].at + 3;
+    const plan = samplePlan(SAMPLE_SCRIPT, SAMPLE_PACE);
     timers.current = [
-      ...SAMPLE_SCRIPT.map((line) => window.setTimeout(() => say(line.text, line.at), line.at * 1000 * SAMPLE_PACE)),
-      window.setTimeout(() => setPlaying(false), end * 1000 * SAMPLE_PACE),
+      ...plan.lines.map((line) => window.setTimeout(() => say(line.text, line.at), line.afterMs)),
+      window.setTimeout(() => setPlaying(false), plan.endMs),
     ];
   };
   useEffect(() => stopSample, [stopSample]);
@@ -127,14 +135,10 @@ export function Stage() {
         ),
       }))
     : [];
-  // With something marked, only the marked structures and the bones around them stay: the rest would bury
-  // them. The switches on the left bring any group back.
-  const autoHidden = useMemo(() => (zoomed && findings.length > 0 ? GROUPS.map((g) => g.group).filter((g) => g !== CONTEXT_GROUP) : []), [zoomed, findings.length]);
   // The route says which structures to keep around the marks; they stay even when their group is hidden.
   const keep = route?.context;
-  const hiddenGroups = chosenHidden ?? autoHidden;
   const groups = useMemo(() => (zoomed ? GROUPS : SYSTEMS).map((g) => ({ group: g.group, count: g.parts.length, shown: !hiddenGroups.includes(g.group) })), [hiddenGroups, zoomed]);
-  const toggleGroup = (group: string) => setChosenHidden(hiddenGroups.includes(group) ? hiddenGroups.filter((g) => g !== group) : [...hiddenGroups, group]);
+  const toggleGroup = (group: string) => setHiddenGroups((h) => (h.includes(group) ? h.filter((g) => g !== group) : [...h, group]));
   // The camera frames what was marked last, unless the user has asked to look at something else.
   const lastMarked = findings.length ? findings[findings.length - 1].id : null;
   const autoLook: Picked | null = zoomed && lastMarked ? { pack: "knee", id: lastMarked } : null;
@@ -167,7 +171,7 @@ export function Stage() {
     setVisit(EMPTY_VISIT);
     setRoute(null);
     setZoomedOut(false);
-    setChosenHidden(null);
+    setHiddenGroups([]);
     clockRef.current = 0;
     setSeconds(0);
     dispatch({ type: "close" });

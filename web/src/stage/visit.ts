@@ -29,6 +29,16 @@ export interface Visit {
 
 export const EMPTY_VISIT: Visit = { bubbles: [], findings: [], facts: [], asked: [] };
 
+/**
+ * When each sentence of a sample visit is spoken after Play is pressed, and when the playback is over.
+ * Every sentence is in it exactly once: a sample plays through one time and stops.
+ */
+export function samplePlan(script: readonly { at: number; text: string }[], pace: number): { lines: { at: number; text: string; afterMs: number }[]; endMs: number } {
+  const lines = script.map((l) => ({ ...l, afterMs: Math.round(l.at * 1000 * pace) }));
+  const last = lines.length ? lines[lines.length - 1].at : 0;
+  return { lines, endMs: Math.round((last + 3) * 1000 * pace) };
+}
+
 export const transcriptOf = (bubbles: readonly Bubble[]) => bubbles.map((b) => b.text).join(" ");
 
 export const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
