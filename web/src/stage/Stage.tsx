@@ -636,7 +636,7 @@ export function Stage() {
           <motion.div key="voice" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }}>
             <VoiceBand
               bubbles={shownVisit.bubbles}
-              hint={speech.error || (speech.supported ? "Press Listen and talk, or play the sample visit." : "This browser has no speech-to-text. Play the sample visit.")}
+              hint={speech.error || (speech.supported ? "Press Listen and talk, or play the visit." : "This browser has no speech-to-text. Play the visit.")}
               seconds={seconds}
               level={playing ? 0.5 : level}
               listening={speech.listening}

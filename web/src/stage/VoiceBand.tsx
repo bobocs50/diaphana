@@ -22,7 +22,7 @@ export type VoiceBandProps = {
   onStop: () => void;
   onSample: () => void;
   /** Set while a recorded visit is played back: how far it is, how long it is, and the way out. */
-  replay?: { at: number; of: number; sample: boolean; onStop: () => void };
+  replay?: { at: number; of: number; onStop: () => void };
 };
 
 // The voice of the visit, across the foot of the stage for as long as the explaining lasts (the drawing and
@@ -66,7 +66,6 @@ export function VoiceBand(p: VoiceBandProps) {
         {p.replay ? (
           <>
             <span className={styles.timer}><span className={styles.liveDot} />{clock(p.replay.at)} / {clock(p.replay.of)}</span>
-            {p.replay.sample && <span className={styles.sample}>Sample</span>}
             <Pill tone="glass" className={styles.control} onClick={p.replay.onStop}>Stop replay</Pill>
           </>
         ) : (
@@ -76,7 +75,7 @@ export function VoiceBand(p: VoiceBandProps) {
               ? <Pill tone="glass" className={styles.control} onClick={p.onStop}>Stop</Pill>
               : <>
                   <Pill tone="glass" className={styles.control} disabled={!p.micSupported} onClick={p.onListen}>Listen</Pill>
-                  <Pill tone="glass" className={styles.control} onClick={p.onSample}>Play sample visit</Pill>
+                  <Pill tone="glass" className={styles.control} onClick={p.onSample}>Play the visit</Pill>
                 </>}
           </>
         )}

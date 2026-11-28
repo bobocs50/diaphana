@@ -31,7 +31,7 @@ export function MriCard({ mri }: MriCardProps) {
   };
 
   return (
-    <GlassList title="MRI" counter={mri.sample ? "SAMPLE" : undefined} className={styles.card}>
+    <GlassList title="MRI" className={styles.card}>
       <div
         ref={frame}
         className={styles.frame}

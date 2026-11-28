@@ -17,7 +17,7 @@ export type GlassListRow = {
 
 export type GlassListProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
   title: string;
-  /** Faint mono text on the right of the header: a count, or "SAMPLE". */
+  /** Faint mono text on the right of the header: a count. */
   counter?: string;
   /** What the card is about, as its own line under the header: a name. It is a title, not a row. */
   lead?: string;

@@ -46,7 +46,7 @@ export function VisitMenu({ patient, other, focused, quick = false, onFocus, onT
     ref.current?.querySelector<HTMLButtonElement>('[aria-current="true"]')?.focus({ preventScroll: true });
   }, []);
   const rows: GlassMenuRow[] = [
-    { id: "patient", icon: <User {...ICON} />, label: "Patient", value: patient.sample ? `${patient.name} (sample)` : patient.name },
+    { id: "patient", icon: <User {...ICON} />, label: "Patient", value: patient.name },
     { id: "case", icon: <ClipboardList {...ICON} />, label: "Case", value: patient.caseLabel },
     { id: "demo", icon: <MonitorPlay {...ICON} />, label: "Try the demo instead", apart: true },
     ...(other ? [{ id: "other", icon: <Repeat {...ICON} />, label: "Other sample", value: `${other.name}, ${other.caseLabel.toLowerCase()}` }] : []),

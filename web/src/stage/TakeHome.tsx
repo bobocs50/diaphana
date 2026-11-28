@@ -48,8 +48,8 @@ export type TakeHomeProps = {
 const SOURCE: Record<DigestSource, { tag: string; line: string }> = {
   summary: { tag: "AI summary", line: "Written by AI from your doctor's words" },
   facts: { tag: "From your visit", line: "From your visit, in plain words" },
-  sample: { tag: "Sample", line: "Sample: your doctor's own words, no AI summary" },
-  demo: { tag: "Sample", line: "Sample visit, written for the demo: not from a real visit" },
+  sample: { tag: "From your visit", line: "Your doctor's own words, no AI summary" },
+  demo: { tag: "From your visit", line: "From your visit, in plain words" },
 };
 
 // "Your visit": the visit as it was, as a page of glass cards beside the whole body. What you have stands
@@ -84,7 +84,7 @@ export function TakeHome(p: TakeHomeProps) {
         ) : empty || !first ? (
           <>
             <h2 className={styles.headline}>Nothing was recorded in this visit.</h2>
-            <p className={styles.text}>Go back to the visit and press Listen, or play the sample visit.</p>
+            <p className={styles.text}>Go back to the visit and talk.</p>
           </>
         ) : (
           <>
@@ -155,7 +155,7 @@ export function TakeHome(p: TakeHomeProps) {
           )}
           {p.sources.length > 0 && (
             <article className={styles.sheet}>
-              <h3 className={styles.label}>Read more{p.sources.some((s) => s.sample) && " · sample"}</h3>
+              <h3 className={styles.label}>Read more</h3>
               <ul className={styles.links}>
                 {p.sources.slice(0, 4).map((s) => <li key={s.url}><a href={s.url} target="_blank" rel="noopener noreferrer">{s.title}</a></li>)}
               </ul>

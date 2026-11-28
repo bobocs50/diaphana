@@ -52,7 +52,7 @@ export function OpenPhase({ patient, code, sample, onPrev, onOpen }: OpenPhasePr
         <AnimatePresence mode="wait" initial={false}>
           {side === "doctor" ? (
             <motion.div key="doctor" className={open.sheet} {...swap}>
-              <p className={open.eyebrow}><span>Visit finished</span>{sample && <span>Sample</span>}</p>
+              <p className={open.eyebrow}><span>Visit finished</span></p>
               <h2 className={open.title}>Visit code</h2>
               <p className={open.code} aria-label={`Visit code ${code.split("").join(" ")}`}>{spaced(code)}</p>
               <p className={open.text}>Give this code to {patient.name}. It opens the visit to take home: the summary, what you said, and the knee in 3D.</p>
@@ -60,7 +60,7 @@ export function OpenPhase({ patient, code, sample, onPrev, onOpen }: OpenPhasePr
             </motion.div>
           ) : (
             <motion.form key="patient" className={open.sheet} onSubmit={submit} {...swap}>
-              <p className={open.eyebrow}><span>{patient.name}</span>{sample && <span>Sample code</span>}</p>
+              <p className={open.eyebrow}><span>{patient.name}</span></p>
               <h2 className={open.title}>Open your visit</h2>
               <p className={open.text}>Enter the 6-digit code from your doctor.</p>
               <div className={open.row}>
