@@ -90,7 +90,7 @@ async function read(req, res) {
     const answer = {
       sample: s.id, region: s.region, pack: spine ? "body" : "knee", preRead: spine ? spinePreRead(out) : kneePreRead(out), context: CONTEXT[spine ? "body" : "knee"],
       reader: String(out.reader || s.reader), maskSource: out.mask_source || null, seconds: round(out.seconds, 1),
-      caveats: (Array.isArray(out.caveats) ? out.caveats : []).slice(0, 6).map((c) => String(c).slice(0, 240)),
+      caveats: (Array.isArray(out.caveats) ? out.caveats : []).slice(0, 8).map((c) => String(c).slice(0, 240)),
       notice: "AI pre-read for the doctor to confirm. Not a diagnosis and not medical advice.", source: "model",
     };
     cache.set(s.id, answer);
