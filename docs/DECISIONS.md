@@ -103,3 +103,8 @@ Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: CONTRACTS.md "MRI int
 Rationale: Gradium already runs on main (speech to text and read aloud in live mode, b84789b), and Amina takes Tavily sources and a patient voice assistant (user, 2026-11-28). The Open Innovation judging gives a bonus for partner technology (docs/JUDGING.md).
 Rejected: keeping D-020's four (it left out a partner the code already uses)
 Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: LANES.md section 2
+
+## D-024 — Gemini hears the live transcript; Gradium stays for read aloud and the voice assistant
+Rationale: "let's built with gemini straight out of the box for the live transcript" (Vitor, 2026-11-28). On the same 6.8 s spoken sentence Gemini returned the exact words in 2.6 to 3.8 s; Gradium took 4.5 s and wrote "tier" for "tear" and "the menace I" for "the menisci", and a structure that is misheard is never marked. Gradium's `/api/transcribe` also returns no words today (LANES.md section 5). One clip of a synthetic voice, not a real room: the browser's recognition and Gradium stay selectable on `/live/` as fallbacks.
+Rejected: Gradium for the transcript (misheard the anatomy in the one test); the browser's recognition as the default (Chrome only, no control over medical spelling)
+Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: CONTRACTS.md "Hear the doctor" · Settles: Q-010

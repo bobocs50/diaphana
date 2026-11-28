@@ -163,6 +163,15 @@ The phone number and the patient's name are not stored in ClickHouse.
 - The latest call for a `visitId` is what `/api/live/answer` and `/api/live/summary` read.
 - Errors: 400 `bad_request`; 502 `llm_error`, 504 `timeout`, 503 `no_model` when Gemini fails. All as `{ "error": { "code": "", "message": "" } }`.
 
+## Hear the doctor (Gemini, D-024)
+
+`POST /api/live/transcribe`. The body is one spoken phrase as raw audio, not JSON: 16-bit mono PCM at 24 kHz, `Content-Type: audio/pcm`, at most 15 seconds. The answer is `{ "text": "the front cruciate ligament is partly torn." }`.
+
+- The page cuts the microphone at pauses and sends the phrases in order; the texts joined are the transcript that goes to `/api/live/prompt`.
+- `text` is empty when nobody speaks. Silence, a faint hum and steady noise never reach Gemini, and Gemini also says whether it heard speech: given silence or noise alone, it wrote words nobody said.
+- Measured on 28 Nov with `gemini-3.8-flash`: a 6.8 s phrase comes back in 2.6 to 3.8 s.
+- Errors: 413 `too_large`, 503 `no_key`, 502 `llm_error`, 504 `timeout` (15 s).
+
 ## Translate a transcript sentence (LLM)
 
 `POST /api/live/translate`
