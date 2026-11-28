@@ -151,7 +151,7 @@ Part names come from the picture itself: F13 names each part in the SVG, and tha
 | Vonage | Sends the phone code that opens the patient's link | Connected in `server/server.mjs` (send and check); not yet tried on a real phone |
 | ClickHouse | Stores visits and every patient tap and question, so the doctor sees what the patient explored | Connected in `server/routes/events.mjs` over ClickHouse's HTTP interface, tested against the live service; the doctor's screen that shows it is not built yet |
 | Tavily | Finds trusted patient pages for a diagnosis, only from an agreed list of medical sites | Connected in `server/routes/sources.mjs` (`GET /api/sources?diagnosis=`), checked against the live service for both demo cases; the two demo cases are looked up at server start and cached, so the stage never waits on a search |
-| Gradium | Turns the doctor's speech into text and reads the facts aloud | Connected in `server/routes/voice.mjs` and the live mode page (`/live/`). Needs `GRADIUM_API_KEY`, otherwise the browser's own speech is used; transcription is set to English |
+| Gradium | Turns the doctor's speech into the live transcript and reads explanations aloud | Connected in `server/routes/voice.mjs` (`/api/transcribe`, `/api/speak`), used by live mode |
 | Aikido | Security scan of this repository | Not connected |
 
 ### What ClickHouse stores (D-020)

@@ -84,6 +84,8 @@ The visit is never returned before the code is checked.
 
 `POST /api/events` answers `202 { "ok": true }` at once and writes in the background, so a sleeping ClickHouse never holds up the patient.
 
+Only a visit whose phone code has passed can take events, plus the app's sample visit (`visitId` `sample`), which has no code; any other `visitId` gets `403 { "error": { "code": "locked" } }` and nothing is written.
+
 `GET /api/events?visitId=` returns `[{ "type": "", "detail": "", "at": "2026-11-28T16:06:34.710Z" }]` in time order for the doctor. (The server matches exact paths only, so the visit id goes in the query, not the path.)
 
 The phone number and the patient's name are not stored in ClickHouse.
@@ -132,7 +134,7 @@ The phone number and the patient's name are not stored in ClickHouse.
 
 ## Transcript to the structures to point at (LLM, D-022)
 
-`POST /api/live/prompt`. PROPOSED: this replaces the F13 shape below once the frontend lane confirms it; until then the route on main still answers with the F13 shape.
+`POST /api/live/prompt`. While the doctor speaks, the transcript so far goes in and the structures the 3D model should point at come out.
 
 ```json
 { "visitId": "", "transcript": "…the front cruciate ligament in your left knee is partly torn…", "region": "left-knee", "level": "adult" }
@@ -145,38 +147,21 @@ The phone number and the patient's name are not stored in ClickHouse.
   "marks": [{ "id": "anterior_cruciate_ligament", "label": "Anterior cruciate ligament", "kind": "damaged", "note": "partly torn" }],
   "segments": [{ "text": "the front cruciate ligament in your left knee is partly torn", "ids": ["anterior_cruciate_ligament"] }],
   "facts": [{ "head": "", "body": "" }],
+  "context": ["femur", "tibia", "fibula", "patella"],
   "source": "gemini"
 }
 ```
 
-- `marks` are the structures to show; `kind` is `damaged` for the problem itself and `important` for a part worth pointing at. Ids follow the same manifest rule as the MRI intake.
-- `segments` are the sentences of the transcript that point at a structure, in order, for the take-home report.
-- `region` in the request is what the MRI intake returned; without it the route works it out from the transcript.
-
-### The F13 shape still on main (D-010)
-
-```json
-{ "visitId": "", "transcript": "…the front cruciate ligament in your left knee is partly torn…", "level": "adult", "language": "en" }
-```
-
-```json
-{
-  "f13Prompt": "Labelled side view of a left knee: femur, tibia, patella, ACL (id acl), PCL (id pcl), medial meniscus (id meniscus-medial). Clean medical illustration.",
-  "marks": [{ "partId": "acl", "kind": "damaged", "note": "partial tear" }],
-  "facts": [{ "head": "", "body": "" }],
-  "atlasNames": { "acl": "Anterior cruciate ligament" }
-}
-```
-
-### The MRI report as a second way in (D-017)
-
-Same route, same response. One extra request field says where the text came from; the report text goes in `transcript`.
-
-```json
-{ "visitId": "", "source": "report", "transcript": "MRI left knee: partial tear of the anterior cruciate ligament…", "level": "adult", "language": "en" }
-```
-
-`source` is `transcript` (default, the doctor's words) or `report` (text the patient pasted from their MRI report). Pasted text only for the demo; a photographed report (image field + text recognition) is not in scope.
+- `marks` are the structures to show; `kind` is `damaged` for the problem itself and `important` for a part worth pointing at. A structure the doctor calls healthy is never a mark. One mark per structure.
+- Every `id`, in `marks`, `segments` and `context`, is an id from the manifest `pack` names, as in the MRI intake. The model is offered only those ids and the server drops anything else, so no structure name is ever made up. `label` is the manifest's label; for the lumbar spine it names the level (`L4-L5 disc`, `L4 vertebra`).
+- `segments` are the sentences of the transcript that name a structure, in order, for the take-home report. `text` is the doctor's own words: a sentence that is not in the transcript is dropped. `ids` also lists structures the sentence calls healthy, so a segment can point at more than the marks.
+- `facts` are zero to four plain-language points at the reading level, each restating something the doctor said.
+- `context` lists the structures to keep visible, faded, around the marks: the same list the MRI intake returns for that region.
+- `region` in the request is what the MRI intake returned: `left-knee`, `right-knee` or `lumbar-spine`. Without it the route reads it from the transcript's own words (a knee with no side named is `right-knee`, as in the MRI intake). When the words name no region yet, the answer has `region: null`, `pack: null` and empty lists, and no model is called.
+- `source` is `gemini`, or `sample` when no Gemini key is set: then the word rules of the MRI intake pick the structures and `facts` is empty.
+- Optional in the request: `language` (default `en`) for `note` and `facts`; `segments: [{ "t": 12.5, "text": "" }]`, the transcript as timed pieces (`t` in seconds from the start of the visit), which lets the summary say when each topic was spoken.
+- The latest call for a `visitId` is what `/api/live/answer` and `/api/live/summary` read.
+- Errors: 400 `bad_request`; 502 `llm_error`, 504 `timeout`, 503 `no_model` when Gemini fails. All as `{ "error": { "code": "", "message": "" } }`.
 
 ## Translate a transcript sentence (LLM)
 
@@ -205,11 +190,11 @@ One finished sentence at a time, so the transcript can stream. Medical terms kee
   "have":  [""],
   "next":  [""],
   "watch": [""],
-  "sections": [{ "from": 0, "to": 42, "title": "What the ACL is", "said": "", "partIds": ["anterior-cruciate-ligament"] }]
+  "sections": [{ "from": 0, "to": 42, "title": "What the ACL is", "said": "", "partIds": ["anterior_cruciate_ligament"] }]
 }
 ```
 
-- Built only from that visit's transcript (or report) and the doctor's marks; no sentence that the doctor did not say or imply. `from` / `to` are seconds into the visit.
+- Built only from that visit's transcript and marks; no sentence that the doctor did not say or imply. `from` / `to` are seconds into the visit, taken from the timed `segments` sent to `/api/live/prompt`; `null` when none were sent. `partIds` are manifest ids of the visit's pack.
 - `have` / `next` / `watch` are short plain sentences for the three summary blocks; empty lists are fine.
 - 404 `{ "error": { "code": "no_visit" } }` when no `/api/live/prompt` call exists for that visit, like `/api/live/answer`.
 
@@ -218,7 +203,7 @@ One finished sentence at a time, so the transcript can stream. Medical terms kee
 `POST /api/live/answer`
 
 ```json
-{ "visitId": "", "question": "Will it heal by itself?", "partId": "anterior-cruciate-ligament", "level": "adult", "language": "en" }
+{ "visitId": "", "question": "Will it heal by itself?", "partId": "anterior_cruciate_ligament", "level": "adult", "language": "en" }
 ```
 
 `partId` is the part the camera is on when the patient asks, or `null`.
@@ -227,14 +212,14 @@ One finished sentence at a time, so the transcript can stream. Medical terms kee
 {
   "head": "",
   "body": "",
-  "partId": "anterior-cruciate-ligament",
+  "partId": "anterior_cruciate_ligament",
   "askDoctor": false,
   "sources": [{ "title": "", "url": "" }]
 }
 ```
 
-- The answer is grounded in this visit only: its transcript or report and the doctor's marks. It never contradicts the doctor and is labelled as not medical advice.
-- `partId` tells the frontend where to fly the camera; it is a `data-part` name of the visit's F13 drawing.
+- The answer is grounded in this visit only: its transcript and marks. It never contradicts the doctor and is labelled as not medical advice.
+- `partId` tells the frontend where to fly the camera; it is a manifest id of the visit's pack (the `pack` that `/api/live/prompt` returned), or `null`.
 - `askDoctor: true` when the visit cannot settle it; the frontend then shows "Ask your doctor at the next visit" and logs it as still unclear.
 - `sources` may be empty until Tavily has an owner (LANES.md section 6).
 

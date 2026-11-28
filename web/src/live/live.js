@@ -1,24 +1,40 @@
-// Live mode: microphone or typed transcript -> /api/live/prompt (Gemini) -> /api/diagram (F13) -> marked SVG.
+// Live mode: microphone or typed transcript -> /api/live/prompt (Gemini) -> the 3D body points at the structures (D-022).
 (function () {
   "use strict";
   var $ = function (s) { return document.querySelector(s); };
-  var ta = $("#transcript"), interim = $("#interim"), lastSent = "", lastPrompt = "", busy = false, again = false;
+  var ta = $("#transcript"), interim = $("#interim"), lastSent = "", busy = false, again = false;
+  // One visit per page load, so /api/live/answer and /api/live/summary can be tried on what was said here.
+  var VISIT = "live-" + Date.now().toString(36);
+  var REGION_NAMES = { "left-knee": "Left knee", "right-knee": "Right knee", "lumbar-spine": "Lumbar spine" };
+  // ?region=left-knee carries over what the MRI intake found.
+  var want = new URLSearchParams(location.search).get("region");
+  if (REGION_NAMES[want]) $("#region").value = want;
 
+  // Sample scripts written for this page, not a real visit.
   var SCRIPTS = {
     knee: "Hello, thanks for coming in. So I have looked at your MRI. Your left knee has a partial tear of the anterior cruciate ligament, the ACL. That is the band inside the knee that keeps the shin bone from sliding forward. The menisci look fine.",
-    mi: "Good morning. The tests show you had a small heart attack. One of the coronary arteries, the left one, was blocked by a clot. Part of the heart muscle did not get enough oxygen for a while. We opened the artery with a stent.",
-    af: "Your ECG shows atrial fibrillation. The two upper chambers of your heart, the atria, are quivering instead of beating in a steady rhythm. That is why your pulse feels irregular and you feel tired.",
+    spine: "Hello, I have looked at the MRI of your lower back. The bones themselves are fine. The disc between L4 and L5 is herniated, it has slipped out a little and presses on a nerve. The disc below it, L5-S1, looks normal.",
   };
 
   // ---- speech to text: Gradium when the server has its key, otherwise the browser's own recognition (Chrome)
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition, rec = null, listening = false, useGradium = false;
   var health = fetch("/api/health").then(function (r) { return r.json(); }).catch(function () { return {}; });
+  // Both engines stay selectable until the team picks one (Q-010): ?stt=browser or ?stt=gradium starts on that one.
+  var sttPick = $("#stt"), wantStt = new URLSearchParams(location.search).get("stt");
+  function sttNote() {
+    useGradium = sttPick.value === "gradium";
+    $("#micBtn").disabled = !sttPick.value;
+    $("#micNote").textContent = useGradium ? "Speech recognition: Gradium, a phrase at a time."
+      : sttPick.value ? "Speech recognition: the browser's own (Chrome sends the audio to Google)."
+      : "No speech recognition here: open the page in Chrome, add a Gradium key, or type.";
+  }
   health.then(function (h) {
-    useGradium = !!h.gradium && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
-    if (useGradium) { $("#micNote").textContent = "Speech recognition: Gradium."; return; }
-    if (!SR) { $("#micBtn").disabled = true; $("#micNote").textContent = "No speech recognition here: open the page in Chrome, add a Gradium key, or type."; }
-    else $("#micNote").textContent = "Speech recognition: the browser's own (Chrome sends the audio to Google).";
+    var can = { gradium: !!h.gradium && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia), browser: !!SR };
+    Array.prototype.forEach.call(sttPick.options, function (o) { o.disabled = !can[o.value]; });
+    sttPick.value = can[wantStt] ? wantStt : can.gradium ? "gradium" : can.browser ? "browser" : "";
+    sttNote();
   });
+  sttPick.addEventListener("change", function () { if (listening) stopMic(); sttNote(); });
   function setListening(on) {
     listening = on; $("#micBtn").textContent = on ? "Stop listening" : "Start listening"; $("#micBtn").className = on ? "rec" : "primary";
     if (!on) interim.textContent = "";
@@ -61,7 +77,7 @@
         interim.textContent = "Transcribing";
         queue = queue.then(function () {
           return fetch("/api/transcribe", { method: "POST", headers: { "Content-Type": "audio/pcm" }, body: body })
-            .then(function (r) { return r.json(); }).then(function (j) { if (j.text) addFinal(j.text); else if (j.error) showErr(j.error.message); })
+            .then(function (r) { return r.json(); }).then(function (j) { if (j.text) { showErr(""); addFinal(j.text); } else showErr(j.error ? j.error.message : "Gradium heard that phrase but returned no words."); })
             .catch(function () { showErr("Gradium could not be reached."); })
             .then(function () { if (listening) interim.textContent = "Listening"; });
         });
@@ -104,17 +120,20 @@
     });
   }
 
-  // ---- when to draw: every two new sentences, or on demand
+  // ---- when to point: every two new sentences, or on demand
   function sentences(s) { return (s.match(/[.!?](\s|$)/g) || []).length; }
   function maybeDraw() { if (sentences(ta.value) - sentences(lastSent) >= 2) draw(); }
   ta.addEventListener("input", function () { clearTimeout(ta._t); ta._t = setTimeout(maybeDraw, 900); });
-  $("#drawBtn").addEventListener("click", function () { draw(true); });
-  $("#clearBtn").addEventListener("click", function () { ta.value = ""; lastSent = ""; lastPrompt = ""; show(null); });
+  $("#drawBtn").addEventListener("click", function () { draw(); });
+  $("#clearBtn").addEventListener("click", function () { ta.value = ""; lastSent = ""; clearAll(); });
   document.querySelectorAll("[data-script]").forEach(function (b) {
     b.addEventListener("click", function () { playScript(SCRIPTS[b.dataset.script]); });
   });
+  // ?script=knee plays that sample straight away, for a rehearsed demo
+  var auto = new URLSearchParams(location.search).get("script");
+  if (Object.prototype.hasOwnProperty.call(SCRIPTS, auto)) setTimeout(function () { playScript(SCRIPTS[auto]); }, 0);
   function playScript(text) {
-    ta.value = ""; lastSent = ""; lastPrompt = "";
+    ta.value = ""; lastSent = ""; $("#region").value = "";
     var words = text.split(" "), i = 0;
     (function tick() {
       if (i >= words.length) { draw(); return; }
@@ -123,68 +142,53 @@
     })();
   }
 
-  // ---- transcript -> prompt -> drawing
+  // ---- transcript -> the structures to point at
   function post(url, body) {
     return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error((j.error && j.error.message) || ("HTTP " + r.status)); return j; }); });
   }
-  function draw(force) {
+  function draw() {
     var text = ta.value.trim(); if (!text) return;
     if (busy) { again = true; return; }
     busy = true; lastSent = text; showErr("");
     var t0 = performance.now();
-    post("/api/live/prompt", { transcript: text, level: $("#level").value }).then(function (plan) {
-      var src = $("#source"); src.hidden = false; src.textContent = plan.source === "gemini" ? "Gemini" : "Sample answer, no Gemini key";
-      if (!plan.f13Prompt) { $("#timing").textContent = "No body part named yet"; return null; }
-      var t1 = performance.now();
-      if (plan.f13Prompt === lastPrompt && !force) { mark(plan); facts(plan); return null; }
-      lastPrompt = plan.f13Prompt; $("#prompt").textContent = plan.f13Prompt;
-      $("#timing").textContent = "Drawing";
-      return post("/api/diagram", { request: plan.f13Prompt }).then(function (d) {
-        $("#timing").textContent = "Transcript to request " + ((t1 - t0) / 1000).toFixed(1) + " s, drawing " + d.seconds + " s";
-        show(d.svg); mark(plan); facts(plan);
-      });
+    post("/api/live/prompt", { visitId: VISIT, transcript: text, region: $("#region").value || undefined, level: $("#level").value }).then(function (a) {
+      var src = $("#source"); src.hidden = false; src.textContent = a.source === "gemini" ? "Gemini" : "Sample: word rules, no Gemini key";
+      if (!a.region) { $("#timing").textContent = "No body region named yet"; return; }
+      $("#timing").textContent = REGION_NAMES[a.region] + ", " + ((performance.now() - t0) / 1000).toFixed(1) + " s";
+      window.liveScene.focus(a); marks(a); facts(a); said(a);
     }).catch(function (e) { showErr(e.message); }).then(function () {
       busy = false; if (again) { again = false; draw(); }
     });
   }
 
   // ---- render
-  function show(svgText) {
-    var box = $("#diagram"); box.innerHTML = "";
-    if (!svgText) { box.innerHTML = '<span class="muted">Waiting for the doctor to name a body part.</span>'; $("#marks").innerHTML = ""; $("#facts").innerHTML = ""; return; }
-    var doc = new DOMParser().parseFromString(svgText, "image/svg+xml"), svg = doc.documentElement;
-    if (!svg || svg.nodeName.toLowerCase() !== "svg") { showErr("F13 returned something that is not a drawing."); return; }
-    // F13 output is untrusted: animate/set can rewrite an href to javascript: after this pass, and style or iframe can load other sites
-    svg.querySelectorAll("script,foreignObject,style,iframe,a,animate,animateMotion,animateTransform,set").forEach(function (n) { n.remove(); });
-    svg.querySelectorAll("*").forEach(function (n) { Array.prototype.slice.call(n.attributes).forEach(function (a) { if (/^on/i.test(a.name) || /^(href|xlink:href|src)$/i.test(a.name) && !/^#/.test(a.value.trim()) || /javascript:|url\(\s*(?!['"]?#)/i.test(a.value)) n.removeAttribute(a.name); }); });
-    svg.removeAttribute("width"); svg.removeAttribute("height");
-    box.appendChild(document.importNode(svg, true));
-  }
-  function words(s) { return String(s).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean); }
-  function sameOrClose(a, b) { if (a === b) return true; var x = words(a), y = words(b); return x.length && x.every(function (w) { return y.indexOf(w) >= 0; }); }
-  function mark(plan) {
-    var svg = $("#diagram svg"), chips = $("#marks");
-    chips.replaceChildren();
-    (plan.marks || []).forEach(function (m) {
-      var hit = false;
-      if (svg) svg.querySelectorAll("g[data-part]").forEach(function (g) {
-        if (!sameOrClose(m.partId, g.getAttribute("data-part"))) return;
-        hit = true; g.classList.add("mk");
-        g.querySelectorAll("*").forEach(function (el) { var f = el.getAttribute("fill"); if (f && f !== "none" && f !== "#000000") el.setAttribute("fill", m.kind === "damaged" ? "#e5484d" : "#f5a623"); });
-      });
+  function clearAll() { ["#marks", "#facts", "#said"].forEach(function (s) { $(s).replaceChildren(); }); $("#saidHead").hidden = true; $("#speakBtn").hidden = true; $("#timing").textContent = ""; window.liveScene.reset(); }
+  function marks(a) {
+    $("#marks").replaceChildren.apply($("#marks"), a.marks.map(function (m) {
       var chip = document.createElement("span");
-      chip.className = "pill " + (m.kind === "damaged" ? "red" : "");
-      chip.textContent = String(m.partId).replace(/-/g, " ") + (m.note ? ": " + m.note : "") + (hit ? "" : " (not found in the drawing)");
-      chips.appendChild(chip);
-    });
+      chip.className = "pill " + (m.kind === "damaged" ? "red" : "amber");
+      chip.textContent = m.label + (m.note ? ": " + m.note : "");
+      return chip;
+    }));
   }
-  function facts(plan) {
-    $("#facts").replaceChildren.apply($("#facts"), (plan.facts || []).map(function (f) {
+  function facts(a) {
+    $("#facts").replaceChildren.apply($("#facts"), (a.facts || []).map(function (f) {
       var li = document.createElement("li"), b = document.createElement("b");
       b.textContent = f.head; li.append(b, " " + f.body); return li;
     }));
-    $("#speakBtn").hidden = !(plan.facts || []).length;
+    $("#speakBtn").hidden = !(a.facts || []).length;
+  }
+  // The doctor's own sentences with the structures each one names: what the take-home report is built from.
+  function said(a) {
+    var label = {}; a.marks.forEach(function (m) { label[m.id] = m.label; });
+    $("#said").replaceChildren.apply($("#said"), a.segments.map(function (s) {
+      var li = document.createElement("li"), q = document.createElement("q");
+      q.textContent = s.text;
+      li.append(q, " " + s.ids.map(function (id) { return label[id] || id.replace(/_/g, " "); }).join(", "));
+      return li;
+    }));
+    $("#saidHead").hidden = !a.segments.length;
   }
   $("#speakBtn").addEventListener("click", readAloud);
   function showErr(m) { var e = $("#err"); e.textContent = m || ""; e.hidden = !m; }
