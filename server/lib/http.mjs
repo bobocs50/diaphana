@@ -1,6 +1,10 @@
 // Small helpers every route uses.
 export function send(res, status, body, type = "application/json") {
-  res.writeHead(status, { "Content-Type": type, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+  // The Vite dev server (frontend/, :5173) and the phone on the venue wifi call this API from other origins
+  res.writeHead(status, {
+    "Content-Type": type, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+    "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "*",
+  });
   res.end(typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body));
 }
 export function readJson(req, limit = 20_000) {

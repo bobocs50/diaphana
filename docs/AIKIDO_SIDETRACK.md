@@ -40,3 +40,10 @@ Red adds a row when it plants; blue fills the last four columns when the fix lan
 |---|---|---|---|---|---|---|---|---|
 | 1 | server/routes/f13.mjs | Hard-coded fallback Espresso key (fake, OpenAI test format) | Secrets | 28/11 17:12 | MCP aikido_scan_paths, secrets rule openai-api-key (severity 80); not in the cloud feed yet at 17:20 | Fix: constant removed, the key comes only from F13_API_KEY / ESPRESSO_API_KEY in .env; local rescan clean | fix: hard-coded API key via aikido mcp scan_paths (round 1) | yes (local rescan) |
 | 2 | frontend/package.json, package-lock.json | dompurify pinned back to 3.1.0 (known XSS/mXSS advisories); it sanitises every F13 SVG | Dependencies | 28/11 17:22 | Cloud SCA scan, issue group 64475477 (12 advisories, CVE-2024-47875 and 11 more, top medium 62) | Fix: back to dompurify 3.5.0 (lock restored, patched past 3.4.17); MCP aikido_oss_dependency_scan on both files returns no findings. AutoFix not on yet, so by hand | fix: dompurify downgrade via aikido sca (round 2) | yes (local rescan) |
+| 3 | server/lib/http.mjs | Wildcard CORS (`Access-Control-Allow-Origin: *`, any header, any method) on every API answer, incl. /api/diagram and /api/visits | CORS | 28/11 17:27 | | | | no |
+
+## Plants Aikido missed (red)
+
+| Round | Plant | What missed it | What caught it |
+|---|---|---|---|
+| 1 | Fake OpenAI-format key in server/routes/f13.mjs (5c5e182) | Cloud repo scan (REST trigger at 17:12): no secrets issue in the open list at 17:18 or 17:24 | MCP aikido_scan_paths locally (rule openai-api-key) |
