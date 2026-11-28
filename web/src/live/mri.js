@@ -19,6 +19,7 @@ async function pickSample(id, btn) {
   images = await Promise.all(c.images.map((f) => fetch(base + f).then((r) => r.blob()).then(asDataUrl)));
   $("#report").value = c.report; $("#reportNote").textContent = c.reportNote || ""; $("#credit").textContent = c.credit || "";
   document.querySelectorAll("#samples button").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+  current = id; $("#preread").innerHTML = "";
   showSlices();
 }
 SAMPLES.forEach((id) => {
@@ -28,7 +29,7 @@ SAMPLES.forEach((id) => {
 });
 $("#files").addEventListener("change", async (e) => {
   images = await Promise.all([...e.target.files].slice(0, 6).map(asDataUrl));
-  $("#reportNote").textContent = ""; $("#credit").textContent = "";
+  $("#reportNote").textContent = ""; $("#credit").textContent = ""; current = null; $("#preread").innerHTML = "";
   document.querySelectorAll("#samples button").forEach((b) => b.setAttribute("aria-pressed", "false"));
   showSlices();
 });
@@ -47,10 +48,46 @@ $("#go").addEventListener("click", async () => {
           : '<p class="muted">No report findings to mark. Showing the region.</p>')
       : '<p class="muted">This scan shows neither a knee nor a lumbar spine, the two regions this page knows.</p>';
     if (a.region) focus(a); else reset();
+    await localReady; // a deep link can press the button before the list of local scans is in
+    if (a.region && current && local.get(current)?.ready) preRead(current, a);
   } catch (e) { $("#result").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
   $("#go").disabled = false;
 });
 $("#back").addEventListener("click", () => reset());
+
+// The pre-read comes from a reader built for that region, run on the whole volume kept on this machine (POST /api/mri/read).
+let current = null, local = new Map(); // sample id -> { region, title, ready }
+function showPreRead(r, findings) {
+  if (!r.preRead.length) { $("#preread").innerHTML = `<h2>AI pre-read <span class="pill">${esc(r.reader)}</span></h2><p class="muted">The reader marked nothing on this scan.</p><p class="muted">${esc(r.notice)}</p>`; return; }
+  const inReport = new Set(findings.map((f) => f.id));
+  $("#preread").innerHTML = `<h2>AI pre-read <span class="pill">${esc(r.reader)}</span></h2>` +
+    r.preRead.map((p) => `<span class="chip suggested"><i></i>${p.rank}. ${esc(p.label)}: ${esc(p.note)}${inReport.has(p.id) ? " (also in the report)" : ""}</span>`).join("") +
+    `<p class="muted">${esc(r.notice)}${r.maskSource === "expert" ? " The outline of the discs came with the dataset." : ""}</p>`;
+}
+async function preRead(sample, a) {
+  $("#preread").innerHTML = '<p class="muted">The reader is looking at the whole scan</p>';
+  try {
+    const res = await fetch("/api/mri/read", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sample }) });
+    const r = await res.json();
+    if (!res.ok) throw new Error(r?.error?.message || "The reader failed.");
+    if (current !== sample) return; // another scan was picked meanwhile
+    const merged = { ...(a || { region: r.region, pack: r.pack, findings: [], context: r.context }), preRead: r.preRead };
+    showPreRead(r, merged.findings); focus(merged);
+  } catch (e) { $("#preread").innerHTML = `<p class="muted">No AI pre-read: ${esc(e.message)}</p>`; }
+}
+const localReady = fetch("/api/mri/samples").then((r) => r.json()).then((j) => {
+  for (const s of j.samples) {
+    local.set(s.id, s);
+    if (SAMPLES.includes(s.id)) continue;
+    // a scan that exists only on this machine: no slices to show, so the reader alone opens the dashboard
+    const b = document.createElement("button"); b.type = "button"; b.textContent = `Local: ${s.title}`; b.disabled = !s.ready;
+    b.addEventListener("click", () => {
+      current = s.id; images = []; $("#report").value = ""; $("#reportNote").textContent = ""; $("#credit").textContent = "Kept on this machine only; its licence does not allow showing the pictures here."; showSlices();
+      $("#result").innerHTML = `<h2>${esc(s.title)}</h2><p class="muted">No report for this scan.</p>`; preRead(s.id, null);
+    });
+    $("#samples").append(b);
+  }
+}).catch(() => {});
 
 // ---- the 3D body ----
 const canvas = $("#gl"), renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -63,7 +100,8 @@ controls.enableDamping = true; controls.dampingFactor = 0.08; controls.enablePan
 const HOME = { target: new T.Vector3(-0.25, 0.88, 0), pos: new T.Vector3(0.4, 1.1, 3.4) }; // body right of the panel
 camera.position.copy(HOME.pos); controls.target.copy(HOME.target);
 
-const RED = new T.Color("#ff4d52"), AMBER = new T.Color("#f5a623"), BLACK = new T.Color(0);
+const RED = new T.Color("#ff4d52"), AMBER = new T.Color("#f5a623"), BLUE = new T.Color("#5b7cfa"), BLACK = new T.Color(0);
+const COLOUR = { damaged: RED, noted: AMBER, suggested: BLUE }; // suggested = the reader's pre-read, never the report (D-027)
 let ready = false, body, knee, regions, info = { body: {}, knee: {} }, marked = new Map(), active = null, fly = null;
 const fades = [];
 const load = (url) => new Promise((ok, no) => new T.GLTFLoader().load(url, ok, undefined, no));
@@ -91,15 +129,16 @@ Promise.all([load(ANATOMY + "body.glb"), load(ANATOMY + "knee.glb"), json(ANATOM
 function paint(root, context) {
   eachMesh(root, (m) => {
     const kind = marked.get(m.name), mat = m.material;
-    mat.color.copy(kind ? (kind === "damaged" ? RED : AMBER) : mat.userData.baseColor);
+    mat.color.copy(kind ? COLOUR[kind] : mat.userData.baseColor);
     fadeTo(mat, kind ? 1 : context.has(m.name) ? (marked.size ? 0.4 : 0.95) : Math.min(mat.userData.base, 0.04)); // see past the bones to what is marked
   });
 }
 
 function focus(a) {
-  marked = new Map(a.findings.map((f) => [f.id, f.kind]));
+  const pre = a.preRead || [];
+  marked = new Map([...pre.slice(0, 1).map((p) => [p.id, "suggested"]), ...a.findings.map((f) => [f.id, f.kind])]); // the report wins where both name a structure
   const context = new Set(a.context);
-  active = { pack: a.pack, labels: Object.fromEntries(a.findings.map((f) => [f.id, f.label])) };
+  active = { pack: a.pack, labels: Object.fromEntries([...pre, ...a.findings].map((f) => [f.id, f.label])) };
   let target, radius, dir;
   if (a.pack === "knee") {
     const region = regions[a.region];
@@ -118,7 +157,7 @@ function focus(a) {
   const offset = new T.Vector3(-radius * 0.9, 0, 0); // keep the region clear of the panel on the left
   flyTo(target.clone().add(dir.normalize().multiplyScalar(radius * 3.6)).add(offset), target.clone().add(offset));
   $("#back").disabled = false;
-  $("#status").textContent = marked.size ? "Red: the main finding. Amber: also named in the report. Drag to turn." : "Drag to turn.";
+  $("#status").textContent = marked.size ? "Red: the report's main finding. Amber: also in the report. Blue: the AI pre-read's first place to look. Drag to turn." : "Drag to turn.";
 }
 
 function reset() {
@@ -143,7 +182,7 @@ function frame(now) {
   const root = active ? (active.pack === "knee" ? knee : body) : null;
   for (const r of [body, knee]) if (r) eachMesh(r, (m) => {
     const kind = r === root ? marked.get(m.name) : null;
-    m.material.emissive.copy(kind ? (kind === "damaged" ? RED : AMBER) : BLACK); m.material.emissiveIntensity = kind ? 0.25 + 0.5 * pulse : 0;
+    m.material.emissive.copy(kind ? COLOUR[kind] : BLACK); m.material.emissiveIntensity = kind ? 0.25 + 0.5 * pulse : 0;
     if (!kind || m.material.opacity < 0.5) return;
     box.setFromObject(m); box.getCenter(v); v.project(camera); if (v.z > 1) return;
     html += `<span class="tag ${kind}" style="left:${((v.x + 1) / 2 * w).toFixed(0)}px;top:${((1 - v.y) / 2 * h).toFixed(0)}px">${esc(active.labels[m.name] || m.name)}</span>`;

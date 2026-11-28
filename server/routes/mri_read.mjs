@@ -8,6 +8,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { ROOT } from "../lib/env.mjs";
 import { send, readJson } from "../lib/http.mjs";
+import { LUMBAR_IDS } from "./mri_spine.mjs";
 
 const MRI = path.join(ROOT, "mri");
 const DATA = () => process.env.MRI_DATA_DIR || path.join(MRI, "data");
@@ -21,6 +22,7 @@ export function discId(level) {
   const m = /^L([1-5])-(?:L[2-5]|S1)$/.exec(level);
   return m ? `intervertebral_disk_of_${ORD[m[1]]}_lumbar_vertebra` : level === "T12-L1" ? "intervertebral_disk" : null;
 }
+const CONTEXT = { body: LUMBAR_IDS, knee: ["femur", "tibia", "fibula", "patella"] }; // kept visible, faded, around what is marked
 const round = (v, n = 2) => (Number.isFinite(v) ? Number(v.toFixed(n)) : null);
 
 // Reader output -> what the dashboard shows. Kept apart from the Python so the wording and the ids are checked in one place.
@@ -86,7 +88,7 @@ async function read(req, res) {
     const out = await run(s.reader, args, s.reader === "spine" && !s.mask ? 300_000 : 120_000);
     const spine = s.reader === "spine";
     const answer = {
-      sample: s.id, region: s.region, pack: spine ? "body" : "knee", preRead: spine ? spinePreRead(out) : kneePreRead(out),
+      sample: s.id, region: s.region, pack: spine ? "body" : "knee", preRead: spine ? spinePreRead(out) : kneePreRead(out), context: CONTEXT[spine ? "body" : "knee"],
       reader: String(out.reader || s.reader), maskSource: out.mask_source || null, seconds: round(out.seconds, 1),
       caveats: (Array.isArray(out.caveats) ? out.caveats : []).slice(0, 6).map((c) => String(c).slice(0, 240)),
       notice: "AI pre-read for the doctor to confirm. Not a diagnosis and not medical advice.", source: "model",

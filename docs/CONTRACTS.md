@@ -147,6 +147,7 @@ The phone number and the patient's name are not stored in ClickHouse.
     { "id": "intervertebral_disk_of_third_lumbar_vertebra", "label": "L3-L4 disc", "kind": "suggested", "rank": 1, "score": 0.83,
       "note": "look here first: disc reaches 3.9 mm behind the vertebral line", "flagged": true, "measurements": { "protrusion_mm": 3.9 } }
   ],
+  "context": ["first_lumbar_vertebra", "…"],
   "reader": "spine-geometry-v1",
   "maskSource": "expert",
   "seconds": 4.2,
@@ -156,6 +157,7 @@ The phone number and the patient's name are not stored in ClickHouse.
 }
 ```
 
+- `context` is the same list the MRI intake returns for that region.
 - `preRead` is separate from the report's `findings` of the MRI intake and is drawn in its own colour. `kind` is always `suggested`. Ids follow the manifest rule of the MRI intake.
 - Lumbar spine: up to three disc levels, ranked. The reader ranks where to look first; it cannot say that nothing is wrong, so there is always a first level and never a clean result. `flagged` says the score also passed the reader's own threshold.
 - Knee: the anterior cruciate ligament only, and only when the reader's score is in its `possible` or `likely` band; otherwise the list is empty. The model's other scores are not returned.
