@@ -71,7 +71,7 @@ export function Stage() {
   // What a phase can ask of the body directly (stageApi.ts): movements, pulling apart, taps on a structure.
   const bodyRef = useRef<StageBodyHandle>(null);
   const [taps] = useState(createTapHub);
-  const api = useMemo<StageApi>(() => ({ playMotion: (name) => bodyRef.current?.playMotion(name), setExplode: setApart, setCompare: (id, look) => bodyRef.current?.setCompare(id, look), onPartTap: taps.listen }), [taps]);
+  const api = useMemo<StageApi>(() => ({ playMotion: (name) => bodyRef.current?.playMotion(name), setExplode: setApart, setCompare: (id, look) => bodyRef.current?.setCompare(id, look), isolate: (ids, options) => bodyRef.current?.isolate(ids, options?.fadeOthers ?? true), setCameraView: (ids, angle) => bodyRef.current?.setCameraView(ids, angle), onPartTap: taps.listen }), [taps]);
   // The take-home chat: what was asked and tapped, the question on its way, and what stands in the ask box.
   const [turns, setTurns] = useState<Turn[]>([]);
   const [pending, setPending] = useState<string | null>(null);

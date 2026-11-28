@@ -26,6 +26,18 @@
 //       the knee closes. "healthy" is the pack's intact mesh: the scene has no torn mesh, so "yours"
 //       differs in colour, not in shape.
 //
+//   stage.isolate(partIds)                 Shows ONLY these structures of the open knee: the rest of the knee
+//   stage.isolate(partIds, { fadeOthers: false })   and the body round it fade out in 0.4 s. With fadeOthers
+//   stage.isolate(null)                    false the rest of the knee stays as a faint trace instead of
+//                                          going. null brings everything back, in 0.4 s. Unknown ids are
+//                                          ignored. The stage ends it when the knee closes.
+//
+//   stage.setCameraView(partIds)           Flies the camera onto these structures, from the side they lie on.
+//   stage.setCameraView(partIds, "outer")  Or from a named side: "front", "back", "outer" (away from the
+//                                          other leg), "inner", "above". An empty list goes back to the
+//                                          whole knee. After it the picture is the caller's: the stage
+//                                          does not pull the camera back by itself.
+//
 //   const off = stage.onPartTap((id, label) => ...)
 //                                          Called when someone taps a structure: its id in its pack's
 //                                          manifest and the manifest's label. Returns the function that
@@ -33,18 +45,21 @@
 //
 // Outside a stage every call does nothing, so a component using it can still be shown on its own.
 import { createContext, useContext } from "react";
+import type { ViewAngle } from "../body3d/cameraView";
 import type { MotionName } from "../body3d/motions";
 
-export type { MotionName };
+export type { MotionName, ViewAngle };
 
 export interface StageApi {
   playMotion(name: MotionName): void;
   setExplode(amount: number): void;
   setCompare(partId: string, look: "healthy" | "yours" | null): void;
+  isolate(partIds: readonly string[] | null, options?: { fadeOthers?: boolean }): void;
+  setCameraView(partIds: readonly string[], angle?: ViewAngle): void;
   onPartTap(listener: (id: string, label: string) => void): () => void;
 }
 
-const NOTHING: StageApi = { playMotion: () => undefined, setExplode: () => undefined, setCompare: () => undefined, onPartTap: () => () => undefined };
+const NOTHING: StageApi = { playMotion: () => undefined, setExplode: () => undefined, setCompare: () => undefined, isolate: () => undefined, setCameraView: () => undefined, onPartTap: () => () => undefined };
 
 export const StageApiContext = createContext<StageApi>(NOTHING);
 

@@ -14,6 +14,7 @@ import { SYSTEM_LOOK, type PackId, type Region } from "./atlas";
 import type { BodyPack } from "./bodyPack";
 import type { FullBody } from "./fullBody";
 import { pullApart, type ApartPiece } from "./apart";
+import { viewDirection, type ViewAngle } from "./cameraView";
 import { besidePose, focusPose, type FocusInput, type Stand } from "./focusPose";
 import { MOTIONS, jointSide, motionFrame, motionSeconds, type JointSide, type MotionFrame, type MotionName } from "./motions";
 import { bodyOpacity, frameMarks, glide, isInner, kneeOpacity, swapShares } from "./visibility";
@@ -168,9 +169,11 @@ function pointsMaterial(dustLayer: boolean, u: { size: number; opacity: number; 
 interface Layer { points: Points; material: ShaderMaterial; size: number; opacity: number; dust: boolean }
 interface Pose { at: Vector3; look: Vector3 }
 /** One mesh of a pack with what it looks like at rest. */
-interface Piece { mesh: Mesh; material: MeshStandardMaterial; base: number; baseColor: Color; group: string; want: number; level: number; glow?: number; old?: Outgoing; home?: Vector3 }
+interface Piece { mesh: Mesh; material: MeshStandardMaterial; base: number; baseColor: Color; group: string; want: number; level: number; glow?: number; old?: Outgoing; home?: Vector3; fade?: Fade }
 /** A whole system of the body drawn as one mesh: 2,126 structures would be 2,126 draw calls otherwise. */
-interface SystemPiece { mesh: Mesh; material: MeshStandardMaterial; base: number; want: number; level: number; old?: Outgoing }
+interface SystemPiece { mesh: Mesh; material: MeshStandardMaterial; base: number; want: number; level: number; old?: Outgoing; fade?: Fade }
+/** A piece on its way from one opacity to another: where it started, where it is going, and how far it has got (0 to 1). */
+interface Fade { from: number; to: number; t: number }
 /** The light mesh of a piece while the full-detail one takes its place. Both are drawn from the piece's one `level`. */
 interface Outgoing { mesh: Mesh; material: MeshStandardMaterial }
 /** The full-detail body on its way in: built, but not yet standing where the light one stands. */
@@ -196,6 +199,8 @@ export class StageScene {
   private detailed = false;
   /** Geometry of the light body, to let go of once the full one stands. */
   private outgoing: BufferGeometry[] = [];
+  /** The only structures of the open region to show, and whether the rest goes altogether or stays as a trace. */
+  private isolated: { ids: Set<string>; trace: boolean } | null = null;
   /** Structures shown as "healthy" or "yours" for a comparison: the red copy that fades over the intact one. */
   private readonly compare = new Map<string, { look: "healthy" | "yours"; fade: number; overlay: Mesh; material: MeshStandardMaterial; leaving: boolean }>();
   /** A movement of the open region being played (motions.ts), and where the camera stood before it. */
@@ -358,7 +363,7 @@ export class StageScene {
       material.side = DoubleSide;
       material.opacity = 0;
       mesh.visible = false;
-      this.pieces[pack].set(mesh.name, { mesh, material, base, baseColor: material.color.clone(), group: groups.get(mesh.name) ?? "", want: 0, level: 0, home: mesh.position.clone() });
+      this.pieces[pack].set(mesh.name, { mesh, material, base, baseColor: material.color.clone(), group: groups.get(mesh.name) ?? "", want: 0, level: 0, fade: { from: 0, to: 0, t: 1 }, home: mesh.position.clone() });
     };
     if (pack === "knee") {
       meshes.forEach(own);
@@ -389,7 +394,7 @@ export class StageScene {
       const mesh = new Mesh(mergeMeshes(list), material);
       mesh.visible = false;
       this.scene.add(mesh);
-      this.systems.set(group, { mesh, material, base: src.opacity, want: 0, level: 0 });
+      this.systems.set(group, { mesh, material, base: src.opacity, want: 0, level: 0, fade: { from: 0, to: 0, t: 1 } });
     }
     this.applyRegion();
   }
@@ -465,6 +470,41 @@ export class StageScene {
   setExplode(amount: number): void {
     this.apartGoal = Math.min(1, Math.max(0, amount));
     if (this.apartGoal > 0) this.endMotion(false);
+  }
+
+  /**
+   * Shows only the given structures of the open region; everything else, the body round it included, fades
+   * out over the scene's usual 0.4 s. With `fadeOthers` false the rest of the region stays as a faint trace,
+   * so the joint can still be made out. null (or an empty list) brings everything back the same way. Ids
+   * the pack does not have are ignored; if none is known nothing is isolated.
+   */
+  isolate(ids: readonly string[] | null, fadeOthers = true): void {
+    const known = (ids ?? []).filter((id) => this.pieces.knee.has(id));
+    this.isolated = known.length ? { ids: new Set(known), trace: !fadeOthers } : null;
+    this.applyRegion();
+  }
+
+  /**
+   * Flies the camera to show the given structures of the open region. Without an angle it picks the side
+   * they lie on, as `focusOn` does; with one ("front", "back", "outer", "inner", "above": cameraView.ts) it
+   * looks from there, near enough that they are the picture. An empty list goes back to the open region.
+   */
+  setCameraView(ids: readonly string[], angle?: ViewAngle, seconds = FLIGHT_SECONDS): void {
+    const picked = ids.filter((id) => this.pieces.knee.has(id)).map((id): Picked => ({ pack: "knee", id }));
+    const region = this.region && this.zoomed ? this.region : null;
+    if (!angle || !region || picked.length === 0) return this.focusOn(picked, seconds);
+    if (this.apartGoal > 0 || this.apart > 0) return;
+    this.roots.knee?.updateMatrixWorld(true);
+    const box = new Box3();
+    for (const p of picked) box.expandByObject(this.pieces.knee.get(p.id)!.mesh);
+    const pose = focusPose({
+      box: [...box.min.toArray(), ...box.max.toArray()], region: null, from: viewDirection(angle, Math.sign(region.focus[0]) || 1),
+      farthest: this.regionDepth(region), tan: Math.tan((FOV * Math.PI) / 360), aspect: this.camera.aspect, free: this.free,
+    });
+    this.standing = null;
+    // The picture is now the caller's, as after focusOn.
+    this.framed = false;
+    this.fly({ at: new Vector3().fromArray(pose.at), look: new Vector3().fromArray(pose.look) }, false, seconds);
   }
 
   /**
@@ -631,6 +671,7 @@ export class StageScene {
     const was = this.region && this.zoomed ? JSON.stringify(this.region) : "";
     if (JSON.stringify(region) !== JSON.stringify(this.region) || !zoomed) {
       for (const id of [...this.compare.keys()]) this.dropCompare(id);
+      this.isolated = null;
     }
     if (JSON.stringify(region) !== JSON.stringify(this.region)) {
       this.endMotion(false);
@@ -901,6 +942,8 @@ export class StageScene {
         group: p.group, base: p.base, region: !!region, marked: shown.has(id), focused, inner,
         hidden: this.hiddenGroups.has(p.group), kept: this.keep.has(id), alone: this.only ? this.only.has(id) : null,
       });
+      // Isolated: the named structures whole, the rest gone or a faint trace, whatever the other rules say.
+      if (this.isolated && region) p.want = this.isolated.ids.has(id) ? 1 : this.isolated.trace ? 0.04 : 0;
     }
     // The body: whole and solid when no region matters; a soft x-ray around the region when one does. It
     // stays when the camera is in on the region, fainter, so the joint is seen inside a leg and not afloat:
@@ -908,9 +951,11 @@ export class StageScene {
     const onBody = !region && this.bodyMarks.size > 0;
     if (!region && !onBody && this.zoomed) this.zoomed = false;
     const near = !!region && this.zoomed;
+    // While structures of the region are isolated the body round it is not part of the picture.
+    const alone = !!region && !!this.isolated;
     const xray = (base: number, group: string) => Math.min(base, near ? (group === "skeletal" ? 0.12 : 0.04) : base > 0.5 ? XRAY : XRAY / 2);
     for (const [group, p] of this.systems) {
-      p.want = this.hiddenGroups.has(group) ? 0 : onBody ? bodyOpacity({ base: p.base, marked: false, context: false, anyMarked: true }) : region ? xray(p.base, group) : p.base;
+      p.want = this.hiddenGroups.has(group) || alone ? 0 : onBody ? bodyOpacity({ base: p.base, marked: false, context: false, anyMarked: true }) : region ? xray(p.base, group) : p.base;
     }
     // The marked structures and the bones around them come out of their merged system as meshes of their own.
     const wanted = new Set(onBody ? [...this.bodyMarks.keys(), ...this.bodyContext] : []);
@@ -933,7 +978,7 @@ export class StageScene {
     const replaced = new Set(region?.bodyParts ?? []);
     for (const [id, p] of this.pieces.body) {
       const mark = onBody && (this.bodyMarks.has(id) || this.bodyContext.has(id));
-      p.want = this.hiddenGroups.has(p.group) || replaced.has(id) ? 0 : mark ? bodyOpacity({ base: 1, marked: this.bodyMarks.has(id), context: this.bodyContext.has(id), anyMarked: true }) : onBody ? 0.04 : region ? xray(p.base, p.group) : p.base;
+      p.want = this.hiddenGroups.has(p.group) || replaced.has(id) || alone ? 0 : mark ? bodyOpacity({ base: 1, marked: this.bodyMarks.has(id), context: this.bodyContext.has(id), anyMarked: true }) : onBody ? 0.04 : region ? xray(p.base, p.group) : p.base;
     }
   }
 
@@ -960,7 +1005,7 @@ export class StageScene {
       for (const [group, mesh] of inc.systems) {
         const light = this.systems.get(group);
         if (light) take(light, mesh);
-        else this.systems.set(group, { mesh, material: mesh.material as MeshStandardMaterial, base: 1, want: 0, level: 0 });
+        else this.systems.set(group, { mesh, material: mesh.material as MeshStandardMaterial, base: 1, want: 0, level: 0, fade: { from: 0, to: 0, t: 1 } });
       }
       for (const [id, mesh] of inc.pieces) take(this.pieces.body.get(id)!, mesh);
       for (const [id, part] of inc.parts) {
@@ -1011,6 +1056,22 @@ export class StageScene {
     m.depthTest = true;
     m.envMapIntensity = 1;
     m.needsUpdate = true;
+  }
+
+  // What a piece's rules ask of it, eased: when they change (a switch, a mark, the x-ray, isolating), it
+  // goes from where it is to where it should be in FADE seconds, whatever the distance. A fixed speed
+  // instead made the faint layers of the x-ray vanish in a frame or two while solid ones took the full time.
+  private shown(p: Piece | SystemPiece, dt: number): number {
+    // A piece comes into being unseen, so the first thing its rules ask of it is faded to as well.
+    const f = (p.fade ??= { from: 0, to: 0, t: 1 });
+    const now = f.from + (f.to - f.from) * f.t * f.t * (3 - 2 * f.t);
+    if (p.want !== f.to) {
+      f.from = now;
+      f.to = p.want;
+      f.t = 0;
+    }
+    f.t = this.reduced ? 1 : Math.min(1, f.t + dt / FADE);
+    return f.from + (f.to - f.from) * f.t * f.t * (3 - 2 * f.t);
   }
 
   // How see-through a piece is drawn. While the full body takes over, its two meshes share the piece's
@@ -1212,8 +1273,9 @@ export class StageScene {
     for (const pack of ["body", "knee"] as const) {
       for (const [id, p] of this.pieces[pack]) {
         const across = pack === "knee" && hush > 0 && jointSide(id, p.group) === "across" ? 1 - hush : 1;
-        const want = pack === "knee" ? (p.want === 0 ? 0 : p.want + (1 - p.want) * this.apart) * across : p.want * aside;
-        p.level = approach(p.level, want * this.solid * this.opacity, step);
+        const shown = this.shown(p, dt);
+        const want = pack === "knee" ? (p.want === 0 ? shown : shown + (1 - shown) * this.apart) * across : shown * aside;
+        p.level = want * this.solid * this.opacity;
         const hovered = this.hover?.pack === pack && this.hover.id === id;
         // While a structure is compared, the piece itself is the healthy one; its red copy is drawn below.
         const compared = pack === "knee" ? this.compare.get(id) : undefined;
@@ -1261,7 +1323,7 @@ export class StageScene {
       }
     }
     for (const p of this.systems.values()) {
-      p.level = approach(p.level, p.want * aside * this.solid * this.opacity, step);
+      p.level = this.shown(p, dt) * aside * this.solid * this.opacity;
       this.draw(p);
     }
     for (const [id, single] of this.singles) {

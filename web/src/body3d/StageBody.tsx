@@ -8,6 +8,7 @@ import { FULL_BODY, ATLAS, partOf, type PackId, type Part, type Region } from ".
 import { loadBodyPack } from "./bodyPack";
 import { loadFullBody } from "./fullBody";
 import { leaderTo, spreadLabels } from "./labels";
+import type { ViewAngle } from "./cameraView";
 import type { MotionName } from "./motions";
 import { SceneStand } from "./SceneStand";
 import { StageScene, type MarkKind, type Picked } from "./stageScene";
@@ -21,6 +22,8 @@ export interface Anchor extends Picked { key: string; content: ReactNode }
 export interface StageBodyHandle {
   playMotion(name: MotionName): void;
   setCompare(id: string, look: "healthy" | "yours" | null): void;
+  isolate(ids: readonly string[] | null, fadeOthers?: boolean): void;
+  setCameraView(ids: readonly string[], angle?: ViewAngle): void;
 }
 
 export interface StageBodyProps {
@@ -116,7 +119,7 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const anchorsRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<StageScene | null>(null);
-  useImperativeHandle(ref, () => ({ playMotion: (name) => sceneRef.current?.playMotion(name), setCompare: (id, look) => sceneRef.current?.setCompare(id, look) }), []);
+  useImperativeHandle(ref, () => ({ playMotion: (name) => sceneRef.current?.playMotion(name), setCompare: (id, look) => sceneRef.current?.setCompare(id, look), isolate: (ids, fadeOthers) => sceneRef.current?.isolate(ids, fadeOthers), setCameraView: (ids, angle) => sceneRef.current?.setCameraView(ids, angle) }), []);
   const pickRef = useRef(onPick);
   const hoverRef = useRef(onHover);
   useEffect(() => {
