@@ -246,7 +246,7 @@ The patient holds one button on the stage, next to the body, and asks a question
 ```
 
 - The route asks `POST /api/live/answer` and `GET /api/sources?diagnosis=` at the same time and does not answer by itself. `head`, `body`, `partId` and `askDoctor` are the answer's own.
-- `sources` holds two or three pages: the answer's sources first, then `/api/sources`, one per URL. Without a `diagnosis`, or when `/api/sources` fails, only the answer's sources are given.
+- `sources` holds two or three pages: the answer's sources first, then `/api/sources`, one per URL. Without a `diagnosis`, or when `/api/sources` fails, only the answer's sources are given. A fixture source keeps its `sample: true`, and the page shows it as a sample.
 - `speech` is what gets read aloud: `head` and `body` cut at a sentence end to at most 400 characters (Gradium's free plan bills one credit a character and caps one reading at 1,500), plus "Please ask your doctor at your next visit." when `askDoctor` is true.
 - The visit must have been through `POST /api/live/prompt` in the same server process first: `/api/live/answer` keeps visits in memory and answers 404 `no_visit` otherwise.
 - Errors: `400 bad_request` for an empty or too long question; `502 no_answer` when `/api/live/answer` fails (also `no_visit` and `no_key`) or does not answer in 20 s.

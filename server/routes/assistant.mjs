@@ -19,7 +19,7 @@ async function getJson(url, init, ms) {
 function clean(list) {
   return (Array.isArray(list) ? list : [])
     .filter((s) => s && typeof s.url === "string" && /^https:\/\//.test(s.url))
-    .map((s) => ({ title: String(s.title || s.url), url: s.url }));
+    .map((s) => ({ title: String(s.title || s.url), url: s.url, ...(s.sample ? { sample: true } : {}) }));
 }
 
 export function mergeSources(...lists) {

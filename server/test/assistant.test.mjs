@@ -91,6 +91,13 @@ test("a failing sources call still gives the answer", async () => {
   assert.equal((await r.json()).sources.length, 1);
 });
 
+test("fixture sources keep their sample label", async () => {
+  fake.answer.sources = [];
+  fake.sources = [{ title: "Fixture page", url: "https://example.org/acl", sample: true }];
+  const j = await (await ask({ question: "Can I run?", diagnosis: "partial ACL tear" })).json();
+  assert.deepEqual(j.sources, [{ title: "Fixture page", url: "https://example.org/acl", sample: true }]);
+});
+
 test("non-https or broken sources are dropped", async () => {
   fake.answer.sources = [{ title: "x", url: "javascript:alert(1)" }, null, { url: "http://plain.example" }];
   fake.sources = [];

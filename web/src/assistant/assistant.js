@@ -122,7 +122,7 @@ export function mountAssistant(el, opts = {}) {
 
   function show(a) {
     const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
-    const links = (a.sources || []).map((s) => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)}</a></li>`).join("");
+    const links = (a.sources || []).map((s) => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)}</a>${s.sample ? " (sample)" : ""}</li>`).join("");
     out.innerHTML = `<p class="asst-q">"${esc(a.question)}"</p>
       ${a.head ? `<p class="asst-head">${esc(a.head)}</p>` : ""}${a.body ? `<p class="asst-body">${esc(a.body)}</p>` : ""}
       ${a.askDoctor ? `<p class="asst-doc">Ask your doctor at the next visit.</p>` : ""}
