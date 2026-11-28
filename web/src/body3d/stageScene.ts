@@ -2,8 +2,8 @@
 // column and settle on the skin (frontend_references/17-19), status-coloured rings around the knee, and a
 // faint dust behind. One shader runs assemble, dissolve (the same move backwards) and morph (a new target).
 import {
-  BufferAttribute, BufferGeometry, Color, CustomBlending, Group, NormalBlending, OneFactor,
-  PerspectiveCamera, Points, Scene, ShaderMaterial, SrcAlphaFactor, Vector3, WebGLRenderer, ZeroFactor,
+  AdditiveBlending, BufferAttribute, BufferGeometry, Color, Group, NormalBlending,
+  PerspectiveCamera, Points, Scene, ShaderMaterial, Vector3, WebGLRenderer,
 } from "three";
 import type { BodyPack } from "./bodyPack";
 import {
@@ -159,10 +159,10 @@ function material(variant: Variant, uniforms: { size: number; opacity: number; s
     transparent: true,
     depthTest: false,
     depthWrite: false,
-    // Additive light on the violet field, and the canvas alpha left alone so the page shows through unchanged.
-    ...(additive
-      ? { blending: CustomBlending, blendSrc: SrcAlphaFactor, blendDst: OneFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor }
-      : { blending: NormalBlending }),
+    // Additive light on the violet field. The points must add to the canvas alpha as well: colour without
+    // alpha is not a valid premultiplied pixel, and some compositors (an embedded browser pane, a canvas
+    // read back as an image) drop it, which left only the ring area of the body visible.
+    blending: additive ? AdditiveBlending : NormalBlending,
   });
 }
 
