@@ -55,8 +55,9 @@ describe("the visit", () => {
 
   it("reads the route's answer defensively", () => {
     const r = parseRouteFindings({ marks: [{ id: "patella", kind: "nonsense", note: 3 }, { label: "no id" }], facts: [{ head: "", body: "x" }, { head: "A", body: "b" }], context: ["femur", 4], source: "sample" });
-    expect(r).toEqual({ marks: [{ id: "patella", kind: "damaged", note: "" }], facts: [{ head: "A", body: "b" }], context: ["femur"], source: "sample" });
-    expect(parseRouteFindings(null)).toEqual({ marks: [], facts: [], context: [], source: "" });
+    expect(r).toEqual({ region: "", pack: "", marks: [{ id: "patella", kind: "damaged", note: "" }], facts: [{ head: "A", body: "b" }], context: ["femur"], source: "sample" });
+    expect(parseRouteFindings(null)).toEqual({ region: "", pack: "", marks: [], facts: [], context: [], source: "" });
+    expect(parseRouteFindings({ region: "body", pack: "body", marks: [{ id: "left_scapula", kind: "important" }] })).toMatchObject({ region: "body", pack: "body", marks: [{ id: "left_scapula", kind: "important", note: "" }] });
   });
 
   it("plays the sample visit through once: every sentence one time, in order, then an end", () => {

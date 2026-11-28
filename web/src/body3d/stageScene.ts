@@ -11,7 +11,7 @@ import {
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { PackId, Region } from "./atlas";
 import type { BodyPack } from "./bodyPack";
-import { glide, isInner, kneeOpacity } from "./visibility";
+import { bodyOpacity, frameMarks, glide, isInner, kneeOpacity } from "./visibility";
 import { ASSEMBLE_SECONDS, DELAY_SHARE, bodyFlight, columnOf, dust, mulberry32, type Column } from "./particles";
 
 /** How the doctor marked a structure: the problem itself, or a part worth pointing at (docs/CONTRACTS.md). */
@@ -178,6 +178,11 @@ export class StageScene {
   private readonly bodyParts = new Map<string, { mesh: Mesh; group: string }>();
   private zoomed = false;
   private glow: Mesh | null = null;
+  /** Marks on the whole body, and the bones to keep around them (D-026). */
+  private bodyMarks = new Map<string, MarkKind>();
+  private bodyContext = new Set<string>();
+  /** Single structures of the body drawn on their own while marks stand on it. */
+  private readonly singles = new Map<string, { mesh: Mesh; material: MeshStandardMaterial; base: Color; want: number }>();
   private roots: Partial<Record<PackId, Object3D>> = {};
   private column: Column | null = null;
   private region: Region | null = null;
@@ -354,6 +359,28 @@ export class StageScene {
     this.fly({ at: look.clone().add(dir.multiplyScalar(region.radius * 3.4)), look }, false);
   }
 
+  /**
+   * Marks anywhere on the whole body, with the bones the route names around them (D-026). The body turns
+   * into a ghost, the marked structures stand solid in their mark colour, and the camera frames them.
+   * An empty map goes back to the whole person.
+   */
+  setBodyMarks(marks: ReadonlyMap<string, MarkKind>, context: readonly string[]): void {
+    const was = [...this.bodyMarks.keys()].sort().join(",");
+    this.bodyMarks = new Map([...marks].filter(([id]) => this.bodyParts.has(id) || this.bodyParts.size === 0));
+    this.bodyContext = new Set(context);
+    this.applyRegion();
+    const now = [...this.bodyMarks.keys()].sort().join(",");
+    if (was === now || this.region) return;
+    const boxes = [...this.bodyMarks.keys()].map((id) => this.bodyParts.get(id)).filter((p) => !!p).map((p) => {
+      const b = new Box3().setFromObject(p.mesh);
+      return [...b.min.toArray(), ...b.max.toArray()];
+    });
+    const frame = frameMarks(boxes);
+    if (!frame) return this.fly(this.home, true);
+    this.zoomed = true;
+    this.fly({ at: new Vector3().fromArray(frame.at), look: new Vector3().fromArray(frame.look) }, false);
+  }
+
   /** The doctor's marks on the detailed pack, by mesh name. */
   setMarks(marks: ReadonlyMap<string, MarkKind>): void {
     this.marks = new Map(marks);
@@ -400,7 +427,7 @@ export class StageScene {
 
   /** Where a structure is on the canvas in CSS pixels, or null while it is not shown. */
   project(picked: Picked): { x: number; y: number } | null {
-    const piece = this.pieces[picked.pack].get(picked.id);
+    const piece = this.pieces[picked.pack].get(picked.id) ?? (picked.pack === "body" ? this.singles.get(picked.id) : undefined);
     if (!piece || piece.material.opacity < 0.5) return null;
     const p = new Box3().setFromObject(piece.mesh).getCenter(new Vector3()).project(this.camera);
     if (p.z > 1) return null;
@@ -438,6 +465,7 @@ export class StageScene {
     }
     for (const p of this.bodyParts.values()) p.mesh.geometry.dispose();
     (this.glow?.material as MeshStandardMaterial | undefined)?.dispose();
+    for (const single of this.singles.values()) single.material.dispose();
     this.ground.geometry.dispose();
     (this.ground.material as MeshBasicMaterial).map?.dispose();
     (this.ground.material as MeshBasicMaterial).dispose();
@@ -491,14 +519,35 @@ export class StageScene {
     }
     // The body: whole and solid when no region matters; a soft x-ray around the region when one does; gone
     // when the camera is in on a marked structure, where it would only sit in front of it.
-    const buried = this.zoomed && this.marks.size > 0;
+    const onBody = !region && this.bodyMarks.size > 0;
+    if (!region && !onBody && this.zoomed) this.zoomed = false;
+    const buried = !!region && this.zoomed && this.marks.size > 0;
     const xray = (base: number) => Math.min(base, base > 0.5 ? XRAY : XRAY / 2);
     for (const [group, p] of this.systems) {
-      p.want = this.hiddenGroups.has(group) || buried ? 0 : region ? xray(p.base) : p.base;
+      p.want = this.hiddenGroups.has(group) || buried ? 0 : onBody ? bodyOpacity({ base: p.base, marked: false, context: false, anyMarked: true }) : region ? xray(p.base) : p.base;
+    }
+    // The marked structures and the bones around them come out of their merged system as meshes of their own.
+    const wanted = new Set(onBody ? [...this.bodyMarks.keys(), ...this.bodyContext] : []);
+    for (const id of wanted) {
+      const part = this.bodyParts.get(id);
+      if (!part || this.singles.has(id) || this.pieces.body.has(id)) continue;
+      const base = (this.systems.get(part.group)?.material.color ?? BLACK).clone();
+      const material = new MeshStandardMaterial({ color: base.clone(), roughness: 0.7, transparent: true, opacity: 0, side: DoubleSide });
+      const mesh = new Mesh(part.mesh.geometry, material);
+      mesh.matrixAutoUpdate = false;
+      mesh.matrix.copy(part.mesh.matrixWorld);
+      mesh.matrixWorldNeedsUpdate = true;
+      mesh.renderOrder = 2;
+      this.scene.add(mesh);
+      this.singles.set(id, { mesh, material, base, want: 0 });
+    }
+    for (const [id, single] of this.singles) {
+      single.want = wanted.has(id) ? bodyOpacity({ base: 1, marked: this.bodyMarks.has(id), context: this.bodyContext.has(id), anyMarked: true }) : 0;
     }
     const replaced = new Set(region?.bodyParts ?? []);
     for (const [id, p] of this.pieces.body) {
-      p.want = this.hiddenGroups.has(p.group) || buried || replaced.has(id) ? 0 : region ? xray(p.base) : p.base;
+      const mark = onBody && (this.bodyMarks.has(id) || this.bodyContext.has(id));
+      p.want = this.hiddenGroups.has(p.group) || buried || replaced.has(id) ? 0 : mark ? bodyOpacity({ base: 1, marked: this.bodyMarks.has(id), context: this.bodyContext.has(id), anyMarked: true }) : onBody ? 0.04 : region ? xray(p.base) : p.base;
     }
   }
 
@@ -692,6 +741,21 @@ export class StageScene {
       p.material.opacity = approach(p.material.opacity, p.want * this.solid * this.opacity, step);
       p.mesh.visible = p.material.opacity > 0.004;
       p.material.depthWrite = p.material.opacity >= 0.99;
+    }
+    for (const [id, single] of this.singles) {
+      const mark = this.bodyMarks.get(id), m = single.material;
+      m.opacity = approach(m.opacity, single.want * this.solid * this.opacity, step);
+      single.mesh.visible = m.opacity > 0.004;
+      m.depthWrite = m.opacity >= 0.99;
+      m.color.lerp(mark ? this.colors[mark] : single.base, Math.min(1, step * 2.5));
+      m.emissive.lerp(mark ? this.colors[mark] : BLACK, Math.min(1, step * 2.5));
+      m.emissiveIntensity = mark ? 0.25 + 0.5 * pulse : 0;
+      // A single that has faded out and is no longer wanted goes away; its geometry belongs to the body.
+      if (single.want === 0 && m.opacity === 0) {
+        this.scene.remove(single.mesh);
+        m.dispose();
+        this.singles.delete(id);
+      }
     }
     this.showGlow();
     this.renderer.render(this.scene, this.camera);

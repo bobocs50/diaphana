@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
 import { AnimatePresence } from "motion/react";
 import { Glass } from "../kit";
-import { ATLAS, KNEE_IDS, kneeGroups, regionFor } from "../body3d/atlas";
+import { ATLAS, KNEE_IDS, kneeGroups, partOf, regionFor } from "../body3d/atlas";
 import { StageBody, type Anchor, type MarkKind, type Part, type Picked } from "../body3d/StageBody";
 import { useSpeech } from "../live/useSpeech";
 import { useMicLevel } from "./useMicLevel";
@@ -16,7 +16,7 @@ import { ReportPhase } from "./ReportPhase";
 import { SAMPLE_PATIENT, SAMPLE_SCRIPT } from "./sample";
 import { EMPTY_SKETCH, linkMarks, sketchReduce, withSketch, type Sketch, type SketchAction } from "./sketch";
 import { VisitMenu } from "./VisitMenu";
-import { EMPTY_VISIT, findingsOf, mergeFindings, sampleAnswer, samplePlan, transcriptOf, type Visit } from "./visit";
+import { EMPTY_VISIT, findingsOf, mergeFindings, sampleAnswer, samplePlan, transcriptOf, type Finding, type Visit } from "./visit";
 import home from "./Home.module.css";
 import styles from "./Stage.module.css";
 // The F13 knee drawing the team drew on 28 Nov, read from samples/ so there is one copy (vite.config.ts allows '..').
@@ -160,8 +160,19 @@ export function Stage() {
 
   // From the profile on, the case's region matters: the body turns into an x-ray around the knee. The live
   // visit also flies the camera in at once; what the doctor names is then marked inside the knee.
-  const region = phase === "menu" ? null : regionFor(patient.side, patient.region);
+  // The transcript route may answer for the whole body instead of the case's region, when the doctor's words
+  // point somewhere else (D-026): its marks are then on the body pack and there is no region to open.
+  const elsewhere = useMemo<Finding[]>(() => {
+    if (route?.pack !== "body" || (phase !== "live" && phase !== "report")) return [];
+    return route.marks.flatMap((m) => {
+      const part = partOf("body", m.id);
+      return part ? [{ id: m.id, label: part.label, kind: m.kind, note: m.note }] : [];
+    });
+  }, [route, phase]);
+  const onBody = elsewhere.length > 0;
+  const region = phase === "menu" || onBody ? null : regionFor(patient.side, patient.region);
   const zoomed = !!region && regionOpen(phase, zoomedOut);
+  const bodyMarks = useMemo(() => Object.fromEntries(elsewhere.map((f) => [f.id, f.kind] as [string, MarkKind])), [elsewhere]);
   // The 3D starts from what the MRI report names; from the live visit on, what the doctor says is added to
   // it and has the last word on a structure both name.
   const onProfile = phase === "profile";
@@ -173,9 +184,9 @@ export function Stage() {
   const caseAnchor: Anchor[] = caseBone
     ? [{ key: "case", pack: "body", id: caseBone, content: <i className={home.kneeRing} aria-hidden="true" /> }]
     : [];
-  const anchors: Anchor[] = zoomed
-    ? shownFindings.map((f) => ({
-        key: f.id, pack: "knee", id: f.id,
+  const anchors: Anchor[] = zoomed || onBody
+    ? (onBody ? elsewhere : shownFindings).map((f) => ({
+        key: f.id, pack: onBody ? "body" : "knee", id: f.id,
         content: (
           <div className={styles.markerLabel} data-kind={f.kind}>
             <strong>{f.label}</strong>
@@ -279,6 +290,8 @@ export function Stage() {
         region={region}
         zoomed={zoomed}
         marks={marks}
+        bodyMarks={bodyMarks}
+        bodyContext={onBody ? route?.context : undefined}
         hiddenGroups={hiddenGroups}
         keep={keep}
         only={alone && picked?.pack === "knee" ? [picked.id] : null}
@@ -342,7 +355,8 @@ export function Stage() {
           <LivePhase
             key="live"
             patient={patient}
-            visit={shownVisit}
+            visit={onBody ? { ...shownVisit, findings: elsewhere } : shownVisit}
+            shownIn={zoomed ? "knee" : "body"}
             tags={tags}
             groups={groups}
             onGroup={toggleGroup}

@@ -13,7 +13,8 @@ export type LivePhaseProps = {
   visit: Visit;
   /** Transcript line id -> the knee ids marked on the drawing while it was spoken. */
   tags: ReadonlyMap<number, string[]>;
-  /** The groups of the knee pack, each to be shown or hidden in 3D. */
+  /** What the switches act on: the knee pack's groups while the knee is open, the body's systems otherwise. */
+  shownIn: "knee" | "body";
   groups: { group: string; count: number; shown: boolean }[];
   onGroup: (group: string) => void;
   seconds: number;
@@ -63,7 +64,7 @@ export function LivePhase(p: LivePhaseProps) {
         ))}
         <Enter from="left" order={2}>
           <DataCard>
-            <p className={styles.cardLabel}>Shown in the knee</p>
+            <p className={styles.cardLabel}>Shown in the {p.shownIn}</p>
             <div className={styles.switches}>
               {p.groups.map((g) => (
                 <button key={g.group} type="button" role="switch" aria-checked={g.shown} className={styles.switchRow} onClick={() => p.onGroup(g.group)}>
