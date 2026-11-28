@@ -1,7 +1,7 @@
 // The patient's own scan on the Profile phase: the sample case's slices and report, and what POST /api/mri
 // makes of them (docs/CONTRACTS.md "MRI intake", D-022). Findings come only from the report's words, never
 // from the pixels (Q-014); every id is checked against the knee pack before it reaches the 3D.
-import { KNEE_IDS, partOf } from "../body3d/atlas";
+import { KNEE_IDS, partOf, type PackId } from "../body3d/atlas";
 import { findingsFromText } from "../body3d/findings.js";
 import type { Finding } from "./visit";
 
@@ -20,6 +20,8 @@ export interface MriCase {
   licence: string;
   licenceUrl: string;
   sample: boolean;
+  /** The id POST /api/mri/read knows this scan's whole volume by, or "" when only the pictures exist. */
+  readerSample: string;
 }
 
 /** What the intake made of the scan. */
@@ -58,20 +60,62 @@ export function parseMriCase(json: unknown, base: string): MriCase {
     licence: str(j.licence),
     licenceUrl: str(j.licenceUrl),
     sample: j.sample !== false,
+    readerSample: /^[\w-]+$/.test(str(j.readerSample)) ? str(j.readerSample) : "",
   };
 }
 
-/** The route's answer, knee only: an id outside the knee pack's manifest is dropped, labels are the manifest's. */
+/**
+ * The route's answer for a knee or for the lumbar spine: an id outside that pack's manifest is dropped, and
+ * every label is the manifest's own. Any other region is not ours to draw.
+ */
 export function parseMriRead(json: unknown): MriRead | null {
   const j = (json ?? {}) as Record<string, unknown>;
   const region = str(j.region);
-  if (j.pack !== "knee" || !/^(left|right)-knee$/.test(region)) return null;
+  const pack: PackId | null = j.pack === "knee" && /^(left|right)-knee$/.test(region) ? "knee" : j.pack === "body" && region === "lumbar-spine" ? "body" : null;
+  if (!pack) return null;
   const findings = list(j.findings)
     .map((f) => ({ id: str(f?.id), kind: f?.kind === "damaged" ? ("damaged" as const) : ("important" as const), note: str(f?.note) }))
-    .filter((f) => KNEE_IDS.has(f.id))
-    .map((f) => ({ ...f, pack: "knee" as const, label: partOf("knee", f.id)?.label ?? f.id }));
-  const context = (Array.isArray(j.context) ? j.context : []).filter((id): id is string => typeof id === "string" && KNEE_IDS.has(id));
+    .flatMap((f) => {
+      const part = partOf(pack, f.id);
+      return part ? [{ ...f, pack, label: part.label }] : [];
+    });
+  const context = (Array.isArray(j.context) ? j.context : []).filter((id): id is string => typeof id === "string" && !!partOf(pack, id));
   return { region, findings, context, source: j.source === "gemini" ? "gemini" : "sample" };
+}
+
+/** What a reader built for the job made of the whole scan (docs/CONTRACTS.md "AI pre-read of a scan", D-027). */
+export interface MriPreRead {
+  /** Where to look, first place first. Each is a Finding marked preRead: a suggestion, never the report's word. */
+  items: (Finding & { rank: number; flagged: boolean })[];
+  context: string[];
+  reader: string;
+  /** The line that must stand beside it: it is for the doctor to confirm. */
+  notice: string;
+}
+
+/** Reads the pre-read defensively: unknown ids are dropped, labels are the manifest's, and nothing is kept without the notice. */
+export function parsePreRead(json: unknown): MriPreRead | null {
+  const j = (json ?? {}) as Record<string, unknown>;
+  const pack: PackId | null = j.pack === "knee" ? "knee" : j.pack === "body" ? "body" : null;
+  const notice = str(j.notice);
+  if (!pack || j.source !== "model" || !notice) return null;
+  const items = list(j.preRead).flatMap((p, i) => {
+    const part = partOf(pack, str(p?.id));
+    return part ? [{ id: part.id, pack, label: part.label, kind: "important" as const, note: str(p.note), preRead: true, rank: typeof p.rank === "number" ? p.rank : i + 1, flagged: p.flagged === true }] : [];
+  });
+  const context = (Array.isArray(j.context) ? j.context : []).filter((id): id is string => typeof id === "string" && !!partOf(pack, id));
+  return { items, context, reader: str(j.reader), notice };
+}
+
+/** null when the scan has no volume on the server, the reader is not installed, or it fails: the stage then shows no pre-read. */
+export async function preReadMri(sample: string, signal?: AbortSignal): Promise<MriPreRead | null> {
+  if (!sample) return null;
+  try {
+    const res = await fetch("/api/mri/read", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sample }), signal });
+    return res.ok ? parsePreRead(await res.json()) : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -110,9 +154,9 @@ async function dataUrl(src: string, signal?: AbortSignal): Promise<string> {
 
 /**
  * The slices and the report go to POST /api/mri. When the route is not there, fails, or cannot place the
- * scan on a knee, the report's own words are read here instead and the answer says "sample".
+ * scan, the report's own words are read here instead (knee only) and the answer says "sample".
  */
-export async function readMri(mri: MriCase, side: "left" | "right", signal?: AbortSignal): Promise<MriRead> {
+export async function readMri(mri: MriCase, side: "left" | "right", knee: boolean, signal?: AbortSignal): Promise<MriRead> {
   try {
     const images = await Promise.all(mri.slices.slice(0, 6).map((s) => dataUrl(s.src, signal)));
     const res = await fetch("/api/mri", {
@@ -126,5 +170,6 @@ export async function readMri(mri: MriCase, side: "left" | "right", signal?: Abo
   } catch (e) {
     if (signal?.aborted) throw e;
   }
-  return sampleRead(mri.report, side);
+  // The word rules here only know the knee: for any other region there is nothing to fall back on.
+  return knee ? sampleRead(mri.report, side) : { region: null, findings: [], context: [], source: "sample" };
 }

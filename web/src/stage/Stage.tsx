@@ -10,12 +10,12 @@ import { actionFor, boardOfAnswer, boardOfSample, boardOfTopic, boardOfVisit, st
 import type { Deck } from "./ReportPhase";
 import { HomeLight } from "./HomeLight";
 import { LivePhase } from "./LivePhase";
-import { loadMriCase, readMri, type MriCase, type MriRead } from "./mri";
+import { loadMriCase, preReadMri, readMri, type MriCase, type MriPreRead, type MriRead } from "./mri";
 import { INITIAL, reduce, regionOpen } from "./machine";
 import { OpenPhase } from "./OpenPhase";
 import { ProfilePhase } from "./ProfilePhase";
 import { ReportPhase } from "./ReportPhase";
-import { SAMPLE_PATIENT, SAMPLE_QUESTIONS, SAMPLE_SCRIPT, SAMPLE_VISIT, SAMPLE_VISIT_CODE, isSampleVisit, sampleExplanation } from "./sample";
+import { SAMPLES, SAMPLE_QUESTIONS, SAMPLE_SCRIPT, SAMPLE_VISIT, SAMPLE_VISIT_CODE, isSampleVisit, sampleExplanation } from "./sample";
 import { StageApiContext, createTapHub, type StageApi } from "./stageApi";
 import { digestOf, segmentsOf, wordsOf, type Topic } from "./summary";
 import { STEP_SECONDS, pictureOf, treatmentFor, treatmentFromText, type Choice, type GraftId, type Played, type TreatmentId } from "./treatment";
@@ -102,8 +102,18 @@ export function Stage() {
   const [played, setPlayed] = useState<{ of: Choice; steps: Played | null } | null>(null);
   const [stepAt, setStepAt] = useState(0);
   const [auto, setAuto] = useState(false);
+  const [preRead, setPreRead] = useState<MriPreRead | null>(null);
+  const [sampleAt, setSampleAt] = useState(0);
   const [date] = useState(() => new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }));
-  const patient = SAMPLE_PATIENT;
+  const { patient, script } = SAMPLES[sampleAt];
+  // The knee has a detailed pack, a drawing to mark and word rules of its own; any other region is shown on the whole body.
+  const onKnee = patient.region === "knee";
+  const switchPatient = () => {
+    setMri(null);
+    setMriRead(null);
+    setPreRead(null);
+    setSampleAt((i) => (i + 1) % SAMPLES.length);
+  };
   const speech = useSpeech("en-US");
   const level = useMicLevel(speech.listening);
   const { phase } = state;
@@ -178,7 +188,7 @@ export function Stage() {
     pick(null);
     setPlayed(null);
     setPlaying(true);
-    const plan = samplePlan(SAMPLE_SCRIPT, SAMPLE_PACE);
+    const plan = samplePlan(script, SAMPLE_PACE);
     timers.current = [
       ...plan.lines.map((line) => window.setTimeout(() => say(line.text, line.at), line.afterMs)),
       window.setTimeout(() => setPlaying(false), plan.endMs),
@@ -189,38 +199,49 @@ export function Stage() {
   // The patient's scan is a static sample file: loaded once, shown on the profile as soon as it is there.
   useEffect(() => {
     const ctrl = new AbortController();
-    void loadMriCase(undefined, ctrl.signal).then((c) => {
+    void loadMriCase(patient.mriBase, ctrl.signal).then((c) => {
       if (!ctrl.signal.aborted) setMri(c && c.slices.length ? c : null);
     });
     return () => ctrl.abort();
-  }, []);
+  }, [patient.mriBase]);
   // The scan is read in the background as soon as it is there: no button. By the time the visit starts the
   // 3D already knows what the report names.
   useEffect(() => {
     if (!mri) return;
     const ctrl = new AbortController();
-    void readMri(mri, patient.side, ctrl.signal)
+    void readMri(mri, patient.side, onKnee, ctrl.signal)
       .then((r) => {
         if (!ctrl.signal.aborted) setMriRead(r);
       })
       .catch(() => undefined);
     return () => ctrl.abort();
-  }, [mri, patient.side]);
+  }, [mri, patient.side, onKnee]);
+  // Where the whole volume is on the server, a reader built for that region looks at it too (D-027). Its
+  // answer is a place to look first, for the doctor to confirm: it never counts as a finding of the visit.
+  useEffect(() => {
+    if (!mri?.readerSample) return;
+    const ctrl = new AbortController();
+    void preReadMri(mri.readerSample, ctrl.signal).then((r) => {
+      if (!ctrl.signal.aborted) setPreRead(r);
+    });
+    return () => ctrl.abort();
+  }, [mri]);
 
   // What the doctor has said so far is read by the plain rules at once; the transcript route, when it
   // answers (a few seconds later), has the last word on the marks and adds the plain-word facts.
   // The sample visit is a whole take-home on its own (sample.ts): played to the end, stopped on the way or
   // not played at all, the take-home tells all of it, so a demo never opens on an empty page.
-  const sampleOn = useMemo(() => isSampleVisit(visit.bubbles), [visit.bubbles]);
+  // Maria's knee visit only: the second sample patient has no ready-made take-home.
+  const sampleOn = useMemo(() => onKnee && isSampleVisit(visit.bubbles), [onKnee, visit.bubbles]);
   const said = useMemo(() => (phase === "report" && sampleOn ? SAMPLE_BUBBLES : visit.bubbles), [phase, sampleOn, visit.bubbles]);
   const transcript = transcriptOf(said);
   // A whole-body answer of the route comes back as findings of the body pack (D-026).
-  const findings = useMemo(() => findingsOf(transcript, route?.marks, route?.pack === "body" ? "body" : "knee"), [transcript, route]);
+  const findings = useMemo(() => findingsOf(transcript, route?.marks, route?.pack === "body" || !onKnee ? "body" : "knee"), [transcript, route, onKnee]);
   useEffect(() => {
     if (!transcript || phase !== "live") return;
     const ctrl = new AbortController();
     const id = window.setTimeout(() => {
-      void routeFindings(visitId, transcript, `${patient.side}-${patient.region}`, ctrl.signal).then((r) => {
+      void routeFindings(visitId, transcript, patient.regionId, ctrl.signal).then((r) => {
         if (!r || ctrl.signal.aborted) return;
         setRoute(r);
         setVisit((v) => ({ ...v, facts: r.facts }));
@@ -230,10 +251,10 @@ export function Stage() {
       window.clearTimeout(id);
       ctrl.abort();
     };
-  }, [transcript, phase, visitId, patient.side, patient.region]);
+  }, [transcript, phase, visitId, patient.regionId]);
   // The report's first message is the server's summary of the visit, asked for when the report opens.
   const segments = useMemo(() => segmentsOf(said), [said]);
-  const { loading: summaryLoading, summary } = useSummary(phase === "report", { visitId, transcript, region: `${patient.side}-${patient.region}`, segments });
+  const { loading: summaryLoading, summary } = useSummary(phase === "report", { visitId, transcript, region: patient.regionId, segments });
   useEffect(() => {
     const on = () => setWidth(window.innerWidth);
     window.addEventListener("resize", on);
@@ -256,7 +277,14 @@ export function Stage() {
   // visit also flies the camera in at once; what the doctor names is then marked inside the knee.
   // The transcript route may answer for the whole body instead of the case's region, when the doctor's words
   // point somewhere else (D-026): its marks are then on the body pack and there is no region to open.
-  const elsewhere = useMemo<Finding[]>(() => (phase === "live" || phase === "open" || phase === "report" ? findings.filter((f) => f.pack === "body") : []), [findings, phase]);
+  // What the scan gave before anyone spoke: what its report names, and under that the AI pre-read's places to
+  // look. A word of the report, and later of the doctor, on the same structure replaces the pre-read (D-027).
+  const fromScan = useMemo(() => mergeFindings((preRead?.items ?? []).filter((p) => p.rank === 1 || p.flagged), mriRead?.findings ?? []), [preRead, mriRead]);
+  const elsewhere = useMemo<Finding[]>(() => {
+    if (phase === "menu") return [];
+    const said = phase === "live" || phase === "open" || phase === "report" ? findings.filter((f) => f.pack === "body") : [];
+    return mergeFindings(fromScan.filter((f) => f.pack === "body"), said);
+  }, [findings, fromScan, phase]);
   const onBody = elsewhere.length > 0;
   // Only the menu shows the whole solid person. From the profile on the region is what matters: the body is
   // a see-through x-ray round it and the detailed pack stands solid in its place.
@@ -265,7 +293,9 @@ export function Stage() {
   // The 3D starts from what the MRI report names; from the live visit on, what the doctor says is added to
   // it and has the last word on a structure both name. Marks elsewhere on the body stand alone.
   const onProfile = phase === "profile";
-  const shownFindings = useMemo(() => (phase === "menu" ? [] : onProfile ? (mriRead?.findings ?? []) : onBody ? elsewhere : mergeFindings(mriRead?.findings ?? [], findings)), [phase, onProfile, onBody, elsewhere, mriRead, findings]);
+  const shownFindings = useMemo(() => (phase === "menu" ? [] : onBody ? elsewhere : onProfile ? fromScan : mergeFindings(fromScan, findings)), [phase, onProfile, onBody, elsewhere, fromScan, findings]);
+  // Around marks on the whole body: the structures the transcript route asked to keep, else the scan's own region.
+  const bodyContext = route?.pack === "body" && route.context.length ? route.context : mriRead?.context.length ? mriRead.context : preRead?.context;
   // The treatment's steps, once they are the ones of the choice that is up, and the picture of the step shown.
   const treating = phase === "live" && !!region && !onBody && choice !== null;
   const steps = treating && played?.of === choice ? played.steps : null;
@@ -290,7 +320,7 @@ export function Stage() {
           <div className={styles.markerLabel} data-kind={f.kind}>
             <strong>{f.label}</strong>
             {/* Without a model the route's note is only the name the doctor used, which the label already says. */}
-            <span>{onProfile ? (f.kind === "damaged" ? "From your MRI report" : "Named in your MRI report") : (f.note.toLowerCase() !== f.label.toLowerCase() && f.note) || (f.kind === "damaged" ? "The problem" : "Named in the visit")}</span>
+            <span>{f.preRead ? "AI pre-read · for the doctor to confirm" : onProfile ? (f.kind === "damaged" ? "From your MRI report" : "Named in your MRI report") : (f.note.toLowerCase() !== f.label.toLowerCase() && f.note) || (f.kind === "damaged" ? "The problem" : "Named in the visit")}</span>
             <i className={styles.leader} aria-hidden="true" />
           </div>
         ),
@@ -579,7 +609,7 @@ export function Stage() {
         zoomed={zoomed}
         marks={marks}
         bodyMarks={onBody ? bodyMarks : undefined}
-        bodyContext={onBody && route?.pack === "body" ? route.context : undefined}
+        bodyContext={onBody ? bodyContext : undefined}
         hiddenGroups={hiddenGroups}
         keep={keep}
         look={autoLook}
@@ -628,10 +658,14 @@ export function Stage() {
           <VisitMenu
             key="menu"
             patient={patient}
+            other={SAMPLES[(sampleAt + 1) % SAMPLES.length].patient}
             focused={state.menuRow}
             quick={returned}
             onFocus={(row) => dispatch({ type: "menu.focus", row })}
-            onTake={(row) => dispatch({ type: "menu.take", row })}
+            onTake={(row) => {
+              if (row === "other") switchPatient();
+              dispatch({ type: "menu.take", row });
+            }}
           />
         )}
         {phase === "profile" && (
@@ -639,6 +673,7 @@ export function Stage() {
             key="profile"
             patient={patient}
             mri={mri}
+            preRead={preRead}
             onProblem={setNudge}
             onPrev={() => step("prev")}
             onNext={() => step("next")}
@@ -648,7 +683,7 @@ export function Stage() {
           <LivePhase
             key="live"
             patient={patient}
-            visit={onBody ? { ...shownVisit, findings: elsewhere } : shownVisit}
+            visit={onBody ? { ...shownVisit, findings: elsewhere.filter((f) => !f.preRead) } : shownVisit}
             shownIn={zoomed ? "knee" : "body"}
             groups={groups}
             onGroup={toggleGroup}

@@ -202,3 +202,6 @@
   .blobLight, .blobDeep, .blobTop { animation: none; }
   .markerLabel { animation-name: appear; }
 }
+
+/* The line that stands under an AI pre-read: quiet, but always there (D-027). */
+.preReadNotice { margin: 0; padding: 10px 16px 14px; font-size: 12px; line-height: 1.45; opacity: 0.72; }
