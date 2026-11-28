@@ -10,6 +10,7 @@ Every note has one owner topic. VERIFIED = read on a page or in a repo; ASSERTED
 
 | Document | Owns | Does not own | Update when |
 |---|---|---|---|
+| [DESIGN_SURVEY.md](DESIGN_SURVEY.md) | Per-repo design evidence from glendonC repos | Our chosen look (docs/DESIGN.md) | A repo is re-read |
 | [HUMAN_ATLAS.md](HUMAN_ATLAS.md) | The 3D viewer we fork: stack, files, how we use it | Our architecture (docs/ARCHITECTURE.md) | We read more of its code |
 | [F13.md](F13.md) | F13 company, API, model options, limits | Our use of it (docs/F13_TRACK.md) | The API changes |
 | [AIKIDO_BODY_EXPLAINED.md](AIKIDO_BODY_EXPLAINED.md) | Aikido research applied to this app | The loop (docs/AIKIDO_STRATEGY.md) | A feature is tried |
