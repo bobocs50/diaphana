@@ -85,6 +85,16 @@ svg.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;strok
 .gpill[aria-pressed="true"]{background:var(--stage-fg);color:#0B1A1E;border-color:transparent;font-weight:600}
 .gpill[disabled],.stage .seg button[disabled]{opacity:.4;cursor:not-allowed}
 .credit{color:var(--stage-muted);font-size:.72rem}
+.f13{position:absolute;inset:0}
+.f13 svg{width:100%;height:100%;display:block;overflow:visible}
+.f13 [data-part],.f13 [data-label]{cursor:pointer}
+.f13 g.mk{animation:pulse 1.6s ease-in-out infinite}
+.f13 g.sg{animation:sgl 1.2s ease-in-out infinite}
+@keyframes sgl{0%,100%{filter:drop-shadow(0 0 0 rgba(229,72,77,0))}50%{filter:drop-shadow(0 0 7px rgba(229,72,77,.95))}}
+.f13.draw svg > *{animation:fadein .45s both;animation-delay:calc(var(--n,0) * 14ms)}
+.viewport.both .f13,.viewport.both #flatWrap{inset:0 50% 0 0}
+.viewport.both .three{inset:0 0 0 50%}
+@media (prefers-reduced-motion:reduce){.f13 g.mk,.f13 g.sg,.f13.draw svg > *{animation:none}}
 
 .detail{position:absolute;inset:0}
 .detail svg{width:100%;height:100%;display:block}
@@ -164,7 +174,7 @@ svg.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;strok
     <div class="brand">
       <span class="logo"><svg class="ic" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span>
       Body Explained
-      <span class="tag">Prototype, sample data</span>
+      <span class="tag" id="modeTag">Prototype, sample data</span>
     </div>
     <div class="seg" id="roleSeg" aria-label="View as">
       <button type="button" data-role="doctor" aria-pressed="true">Doctor</button>
@@ -184,6 +194,7 @@ svg.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;strok
       <div class="status" id="status" hidden><i></i><span>Drawing the diagram</span></div>
       <div class="viewport" id="viewport">
         <div class="sway" id="flatWrap"><div class="scene" id="scene"></div></div>
+        <div class="f13" id="f13" hidden></div>
         <div class="three" id="three" hidden><canvas id="gl" aria-label="3D heart. Drag to rotate, tap a part."></canvas><div class="tags" id="tags"></div></div>
         <div class="detail" id="detail" hidden></div>
       </div>
@@ -191,8 +202,8 @@ svg.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;strok
       <div class="stage-controls" id="stageControls">
         <div class="seg" id="dimSeg" aria-label="View">
           <button type="button" data-dim="2" aria-pressed="false">Diagram</button>
-          <button type="button" data-dim="4" aria-pressed="true">Inflated</button>
           <button type="button" data-dim="3" aria-pressed="false" disabled title="Loading the 3D body">3D body</button>
+          <button type="button" data-dim="5" aria-pressed="false" disabled title="Loading the 3D body">Both</button>
         </div>
         <div class="ctl">
           <button type="button" class="gpill" id="xrayBtn" aria-pressed="false">X-ray</button>
@@ -202,7 +213,7 @@ svg.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;strok
           <button type="button" class="gpill" id="resetView"><svg class="ic" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Reset</button>
         </div>
       </div>
-      <div class="credit" id="credit">3D anatomy: BodyParts3D, © The Database Center for Life Science, CC BY 4.0, geometry as prepared by the human-atlas project.</div>
+      <div class="credit" id="credit">Diagrams: drawn by F13's Espresso model. 3D anatomy: BodyParts3D, © The Database Center for Life Science, CC BY 4.0, geometry as prepared by the human-atlas project.</div>
       <div class="lock" id="lock" hidden><div><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span>Locked until the code is entered</span></div></div>
     </section>
 
@@ -339,8 +350,11 @@ var DX={
   senior:{head:"One of your heart valves does not close properly",body:"Valves are like doors that let blood go one way. One of yours leaves a small gap, so a little blood slips backwards. Your heart has to work harder, which can make you tired or breathless.",next:"We will check the valve with a scan from time to time. If needed, it can be repaired.",why:"The valve has two flaps that should meet in the middle. Yours have loosened a little and leave a gap."},
   kid:{head:"One of the heart's doors does not shut all the way",body:"The heart has doors that let blood go forward but not back. One door leaves a little gap, so some blood sneaks back the wrong way.",next:"Doctors keep an eye on the door. If it gets too leaky, they can fix it.",why:"The door has two flaps. They got a bit floppy, so they do not meet in the middle."}}
 };
+DX.af.f13="f13-heart.svg"; DX.af.ask="the human heart, labelled"; DX.af.whyF="f13-why-conduction.svg";
+DX.mr.f13="f13-heart.svg"; DX.mr.ask="the human heart, labelled";
+DX.mi.f13="f13-coronary.svg"; DX.mi.ask="the coronary arteries of the human heart, labelled"; DX.mi.whyF="f13-why-blocked-artery.svg";
 var ORDER=["adult","senior","kid"]; // from most detailed to simplest
-var state={role:"doctor",dx:"af",docLevel:"senior",patLevel:"senior",marked:{},sent:false,unlocked:false,view:"heart",dim:4,depth:1,rx:-10,ry:-24,zoom:1,events:[],selected:null,speaking:false};
+var state={role:"doctor",dx:"af",docLevel:"senior",patLevel:"senior",marked:{},sent:false,unlocked:false,view:"heart",dim:(window.innerWidth>=900?5:3),depth:1,rx:-10,ry:-24,zoom:1,events:[],selected:null,speaking:false};
 
 var scene=$("#scene"), viewport=$("#viewport"), detail=$("#detail");
 function level(){return state.role==="doctor"?state.docLevel:state.patLevel}
@@ -356,10 +370,6 @@ function buildScene(){
   });
   h+='<div class="layer labels" style="--z:42;--j:0;--i:60"><svg viewBox="0 0 700 470" id="labelSvg" aria-hidden="true"></svg></div>';
   scene.innerHTML=h;
-  /* The same drawing as one SVG, the form a generated diagram arrives in. Inflation reads this. */
-  var s='<svg id="srcSvg" viewBox="0 0 700 470" width="700" height="470" style="position:absolute;left:-9999px;top:0;visibility:hidden" aria-hidden="true"><g transform="translate('+OX+' '+OY+')">';
-  PARTS.forEach(function(p){s+='<g data-part="'+p.id+'" data-color="'+p.c+'">'+p.svg.replace(/ pathLength="1"/g,"")+'</g>'});
-  var holder=document.createElement("div"); holder.innerHTML=s+"</g></svg>"; document.body.appendChild(holder.firstChild);
 }
 function renderLabels(){
   var lv=level(), h="";
@@ -382,18 +392,86 @@ function applyMarks(){
     el.classList.toggle("marked",m);
     el.classList.toggle("suggest",!m && state.role==="doctor" && !state.sent && sug.indexOf(id)>=0);
   });
-  renderLabels();
+  renderLabels(); paintF13();
   if(G3.ready) G3.update();
 }
-/* ---------- 3D views: "Inflated" puffs the vector drawing itself into 3D; "3D body" is real anatomy ---------- */
-var G3={ready:false,hasBody:false,groups:{},mode:"infl",xray:false,explode:0};
+/* ---------- real F13 diagrams: bundled samples, or drawn live through server/server.mjs ---------- */
+var F13={svg:{},live:false,cur:null};
+var F13MAP={"left-atrium":"la","right-atrium":"ra","left-ventricle":"lv","right-ventricle":"rv","aorta":"aorta","pulmonary-artery":"pa","pulmonary-vein":"pv","superior-vena-cava":"svc","bicuspid-valve":"mv","mitral-valve":"mv","tricuspid-valve":"tv","aortic-valve":"av","pulmonary-valve":"pvalve","heart-muscle":"muscle","myocardium":"muscle","septum":"muscle"};
+function f13Id(name){
+  if(F13MAP[name]) return F13MAP[name];
+  if(/circumflex/.test(name)) return "cx";
+  if(/right-coronary|posterior-descending|marginal/.test(name)) return "rca";
+  if(/coronary|anterior-descending|interventricular/.test(name)) return "cor";
+  return "f13:"+name;
+}
+function nm(id,lv){
+  if(NAMES[lv] && NAMES[lv][id]) return NAMES[lv][id];
+  var s=String(id).replace(/^f13:/,"").replace(/-/g," ");
+  return s.charAt(0).toUpperCase()+s.slice(1);
+}
+function cleanSvg(text){
+  var doc=new DOMParser().parseFromString(text,"image/svg+xml"), svg=doc.documentElement;
+  if(!svg || String(svg.nodeName).toLowerCase()!=="svg") return null;
+  $$("script,foreignObject",svg).forEach(function(n){n.parentNode.removeChild(n)});
+  $$("*",svg).forEach(function(n){Array.prototype.slice.call(n.attributes).forEach(function(a){if(/^on/i.test(a.name)) n.removeAttribute(a.name)})});
+  svg.removeAttribute("width"); svg.removeAttribute("height");
+  return document.importNode(svg,true);
+}
+function loadF13(file){
+  if(!file) return Promise.resolve(null);
+  if(F13.svg[file]!==undefined) return Promise.resolve(F13.svg[file]);
+  if(!window.fetch) return Promise.resolve(null);
+  return fetch(file).then(function(r){if(!r.ok) throw new Error(file);return r.text()}).then(function(x){F13.svg[file]=x;return x}).catch(function(){F13.svg[file]=null;return null});
+}
+function showF13(text,animate){
+  var box=$("#f13"), node=text?cleanSvg(text):null;
+  box.innerHTML=""; F13.cur=null;
+  if(node){
+    box.appendChild(node); F13.cur=node;
+    Array.prototype.slice.call(node.children).forEach(function(c,i){c.style.setProperty("--n",i)});
+    if(animate){box.classList.remove("draw"); void box.offsetWidth; box.classList.add("draw"); setTimeout(function(){box.classList.remove("draw")},2800)}
+    paintF13();
+  }
+  showStage();
+}
+function paintF13(){
+  var svg=F13.cur; if(!svg) return;
+  var lv=level(), sug=DX[state.dx].mark;
+  $$("g[data-part]",svg).forEach(function(g){
+    var name=g.getAttribute("data-part"); if(name==="flow") return;
+    var id=f13Id(name), m=!!state.marked[id];
+    $$("*",g).forEach(function(el){
+      var f0=el.getAttribute("data-fill0"); if(f0===null){f0=el.getAttribute("fill")||""; el.setAttribute("data-fill0",f0)}
+      if(f0 && f0!=="none" && f0!=="#000000") el.setAttribute("fill",m?"#E5484D":f0);
+    });
+    g.classList.toggle("mk",m);
+    g.classList.toggle("sg",!m && state.role==="doctor" && !state.sent && sug.indexOf(id)>=0);
+  });
+  $$("g[data-label]",svg).forEach(function(g){
+    var id=f13Id(g.getAttribute("data-label")), m=!!state.marked[id];
+    $$("text",g).forEach(function(x,i,all){
+      if(x.getAttribute("data-text0")===null) x.setAttribute("data-text0",x.textContent);
+      // F13's own words for adults; plainer words for the other levels when the label is a single line
+      if(all.length===1) x.textContent=(lv!=="adult" && NAMES[lv] && NAMES[lv][id])?NAMES[lv][id]:x.getAttribute("data-text0");
+      x.setAttribute("fill",m?"#E5484D":"#000000"); x.setAttribute("font-weight",m?"700":"400");
+    });
+  });
+}
+function refreshDiagram(animate){
+  return loadF13(DX[state.dx].f13).then(function(text){showF13(text,animate)});
+}
+function drawLive(request){
+  return fetch("api/diagram",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({request:request})}).then(function(r){
+    return r.json().then(function(j){if(!r.ok) throw new Error((j.error && j.error.message)||"F13 could not draw this"); return j});
+  });
+}
+/* ---------- 3D body: real anatomy from heart.json ---------- */
+var G3={ready:false,hasBody:false,groups:{},mode:"body",xray:false,explode:0};
 var COL3={muscle:"#DDAE9B",ra:"#7FB0E6",la:"#F2A48C",rv:"#6FA3DE",lv:"#EE8E78",mv:"#F7E7C6",tv:"#F7E7C6",av:"#F3DDB0",pvalve:"#F3DDB0",cor:"#E3A63D",cx:"#D9952B",rca:"#EDBB5A",veins:"#6C8FC4",aorta:"#E97F68",pa:"#5589CC",pv:"#F4B7A4",svc:"#5E96D6"};
 var SHELL={muscle:1,ra:1,la:1}, INNER={mv:1,tv:1,av:1,pvalve:1,lv:1,rv:1};
-/* inflation settings: world scale, drawing centre, raster step, and per-part depth, thickness cap and puffiness */
-var INF={S:190,CX:345,CY:246,RES:2};
-var ZB={svc:-6,pv:-2,muscle:0,ra:10,la:10,rv:10,lv:10,tv:23,mv:23,aorta:30,pa:40,cor:28};
-var CAP={muscle:30,svc:16}, PUFF={muscle:0.6};
-function use3(){return (state.dim===3 || state.dim===4) && G3.ready}
+var INF={S:190};
+function use3(){return (state.dim===3 || state.dim===5) && G3.ready && G3.hasBody}
 function init3d(){
   if(!window.THREE || !THREE.OrbitControls) return Promise.resolve(false);
   try{setup3d()}catch(e){return Promise.resolve(false)}
@@ -402,8 +480,10 @@ function init3d(){
     fetch("heart.json").then(function(r){if(!r.ok) throw new Error("heart.json");return r.json()}).then(function(meta){
       var bin=atob(meta.b64), n=bin.length, bytes=new Uint8Array(n), i;
       for(i=0;i<n;i++) bytes[i]=bin.charCodeAt(i);
-      G3.addBody(meta,bytes.buffer); G3.hasBody=true; bodyBtn.disabled=false; bodyBtn.title="";
-    }).catch(function(){bodyBtn.title="The 3D body loads when this page is served by a web server, not opened as a file."});
+      G3.addBody(meta,bytes.buffer); G3.hasBody=true;
+      $$('#dimSeg button[data-dim="3"],#dimSeg button[data-dim="5"]').forEach(function(b){b.disabled=false;b.title=""});
+      applyView(); render(); G3.appear();
+    }).catch(function(){$$('#dimSeg button[data-dim="3"],#dimSeg button[data-dim="5"]').forEach(function(b){b.title="The 3D body loads when this page is served by a web server, not opened as a file."})});
   }
   return Promise.resolve(true);
 }
@@ -415,14 +495,14 @@ function setup3d(){
   var sc=new THREE.Scene();
   var cam=new THREE.PerspectiveCamera(32,700/470,0.1,60);
   var HOME={body:new THREE.Vector3(1.0,0.45,5.6),infl:new THREE.Vector3(0,0.55,5.2)};
-  cam.position.copy(HOME.infl);
+  cam.position.copy(HOME.body);
   sc.add(new THREE.HemisphereLight(0xffffff,0x26343a,0.62));
   var key=new THREE.DirectionalLight(0xffffff,0.62); key.position.set(2.5,3,4); sc.add(key);
   var rim=new THREE.DirectionalLight(0x9fd8ff,0.3); rim.position.set(-3,1.5,-3); sc.add(rim);
   var RED=new THREE.Color("#E5484D"), WHITE=new THREE.Color("#ffffff"), BLACK=new THREE.Color("#000000");
   var sets={body:{root:new THREE.Group(),groups:{}},infl:{root:new THREE.Group(),groups:{}}};
-  sc.add(sets.body.root); sc.add(sets.infl.root); sets.body.root.visible=false;
-  G3.groups=sets.infl.groups;
+  sc.add(sets.body.root); sc.add(sets.infl.root); sets.infl.root.visible=false;
+  G3.groups=sets.body.groups;
   function addGroup(set,id,index,color,zb){
     var grp=new THREE.Group(), base=new THREE.Color(color);
     var mat=new THREE.MeshStandardMaterial({color:base.clone(),roughness:set===sets.infl?0.34:0.55,metalness:0.04,side:THREE.DoubleSide});
@@ -431,69 +511,6 @@ function setup3d(){
   }
   function addMesh(grp,geo){var mesh=new THREE.Mesh(geo,grp.userData.mat); mesh.userData.part=grp.userData.id; grp.add(mesh)}
   function finish(grp){var box=new THREE.Box3().setFromObject(grp); if(!box.isEmpty()) box.getCenter(grp.userData.centre)}
-
-  /* --- inflation: works on any SVG whose shapes are separate paths --- */
-  function ctmOf(el,svg){
-    var m=svg.createSVGMatrix(), chain=[], n=el;
-    while(n && n!==svg){chain.unshift(n); n=n.parentNode}
-    chain.forEach(function(x){var t=x.transform && x.transform.baseVal && x.transform.baseVal.consolidate(); if(t) m=m.multiply(t.matrix)});
-    return m;
-  }
-  // A filled shape becomes a pillow: thickness follows the distance to the outline.
-  function pillowGeo(el,m,zb,cap,puff){
-    var RES=INF.RES, W=Math.ceil(700/RES), H=Math.ceil(470/RES), x, y, i, v;
-    var cv=document.createElement("canvas"); cv.width=W; cv.height=H;
-    var ctx=cv.getContext("2d");
-    ctx.setTransform(m.a/RES,m.b/RES,m.c/RES,m.d/RES,m.e/RES,m.f/RES);
-    ctx.fill(new Path2D(el.getAttribute("d")));
-    var a=ctx.getImageData(0,0,W,H).data, d=new Float32Array(W*H), BIG=1e6;
-    for(i=0;i<W*H;i++) d[i]=a[i*4+3]>127?BIG:0;
-    function at(xx,yy){return (xx<0||yy<0||xx>=W||yy>=H)?0:d[yy*W+xx]}
-    for(y=0;y<H;y++) for(x=0;x<W;x++){ i=y*W+x; if(!d[i]) continue;
-      v=Math.min(at(x-1,y)+1,at(x,y-1)+1,at(x-1,y-1)+1.4142,at(x+1,y-1)+1.4142); if(v<d[i]) d[i]=v; }
-    for(y=H-1;y>=0;y--) for(x=W-1;x>=0;x--){ i=y*W+x; if(!d[i]) continue;
-      v=Math.min(at(x+1,y)+1,at(x,y+1)+1,at(x+1,y+1)+1.4142,at(x-1,y+1)+1.4142); if(v<d[i]) d[i]=v; }
-    var dmax=0; for(i=0;i<W*H;i++) if(d[i]>dmax) dmax=d[i];
-    var R=Math.min(cap,(dmax-1)*RES); if(!(R>0)) return null;
-    var idx=new Int32Array(W*H), pos=[], n=0, dd, h, X, Y;
-    for(i=0;i<W*H;i++) idx[i]=-1;
-    for(y=0;y<H;y++) for(x=0;x<W;x++){ i=y*W+x; if(!d[i]) continue;
-      dd=(d[i]-1)*RES; h=(dd>=R?R:Math.sqrt(dd*(2*R-dd)))*puff;
-      X=((x+0.5)*RES-INF.CX)/INF.S; Y=-((y+0.5)*RES-INF.CY)/INF.S;
-      pos.push(X,Y,(zb+h)/INF.S, X,Y,(zb-h)/INF.S); idx[i]=n; n+=2; }
-    var tri=[], p,q,r,s;
-    for(y=0;y<H-1;y++) for(x=0;x<W-1;x++){
-      p=idx[y*W+x]; q=idx[y*W+x+1]; r=idx[(y+1)*W+x]; s=idx[(y+1)*W+x+1];
-      if(p<0||q<0||r<0||s<0) continue;
-      tri.push(p,r,q, q,r,s, p+1,q+1,r+1, q+1,s+1,r+1); }
-    if(!tri.length) return null;
-    var geo=new THREE.BufferGeometry();
-    geo.setAttribute("position",new THREE.BufferAttribute(new Float32Array(pos),3));
-    geo.setIndex(new THREE.BufferAttribute(new Uint32Array(tri),1));
-    geo.computeVertexNormals(); return geo;
-  }
-  // A stroked line becomes a round tube with rounded ends.
-  function tubeGeos(el,m,zb){
-    var L=el.getTotalLength(); if(!(L>0)) return [];
-    var n=Math.max(6,Math.ceil(L/5)), pts=[], i, p;
-    for(i=0;i<=n;i++){ p=el.getPointAtLength(L*i/n);
-      pts.push(new THREE.Vector3((m.a*p.x+m.c*p.y+m.e-INF.CX)/INF.S,-(m.b*p.x+m.d*p.y+m.f-INF.CY)/INF.S,zb/INF.S)); }
-    var r=(parseFloat(el.getAttribute("stroke-width"))||4)/2/INF.S;
-    var out=[new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),n*2,r,12,false)];
-    [pts[0],pts[pts.length-1]].forEach(function(c){var sph=new THREE.SphereGeometry(r,12,8); sph.translate(c.x,c.y,c.z); out.push(sph)});
-    return out;
-  }
-  var src=$("#srcSvg");
-  $$("g[data-part]",src).forEach(function(g,gi){
-    var id=g.getAttribute("data-part"), zb=(id in ZB)?ZB[id]:gi*6;
-    var grp=addGroup(sets.infl,id,gi,g.getAttribute("data-color")||"#cccccc",zb);
-    $$("path",g).forEach(function(el){
-      var m=ctmOf(el,src), geo;
-      if(el.getAttribute("class")==="s") tubeGeos(el,m,zb).forEach(function(t){addMesh(grp,t)});
-      else { geo=pillowGeo(el,m,zb,CAP[id]||22,PUFF[id]||0.75); if(geo) addMesh(grp,geo); }
-    });
-    finish(grp);
-  });
 
   /* --- real anatomy, added when heart.json has loaded --- */
   G3.addBody=function(meta,buf){
@@ -546,7 +563,6 @@ function setup3d(){
   G3.zoom=function(f){dolly(f)};
   G3.reset=function(){cam.position.copy(HOME[G3.mode]);ctl.target.set(0,0,0);G3.xray=false;G3.explode=0;auto=!still;G3.update()};
   G3.setMode=function(mode){
-    if(mode==="body" && !G3.hasBody) mode="infl";
     if(G3.mode!==mode){G3.mode=mode;cam.position.copy(HOME[mode]);ctl.target.set(0,0,0);auto=!still}
     sets.body.root.visible=mode==="body"; sets.infl.root.visible=mode==="infl";
     G3.groups=sets[mode].groups; G3.update();
@@ -600,7 +616,7 @@ function setup3d(){
       var g=G3.groups[id]; if(!g||!g.visible) return;
       v.copy(g.userData.centre).add(g.position); if(!body) v.z*=sets.infl.root.scale.z;
       v.project(cam); if(v.z>1) return;
-      html+='<span class="tag3d" style="left:'+((v.x+1)/2*w).toFixed(1)+'px;top:'+((1-v.y)/2*h).toFixed(1)+'px">'+esc(NAMES[level()][id]||id)+'</span>';
+      html+='<span class="tag3d" style="left:'+((v.x+1)/2*w).toFixed(1)+'px;top:'+((1-v.y)/2*h).toFixed(1)+'px">'+esc(nm(id,level()))+'</span>';
     });
     if(html!==lastTags){tags.innerHTML=html;lastTags=html}
   }
@@ -614,13 +630,16 @@ function applyView(){
   scene.style.setProperty("--ry","0deg");
   scene.style.setProperty("--zoom",state.zoom);
   $$("#dimSeg button").forEach(function(b){b.setAttribute("aria-pressed",String(+b.dataset.dim===(three?state.dim:2)))});
-  if(G3.ready) G3.setMode(state.dim===3?"body":"infl");
+  if(G3.ready) G3.setMode("body");
   $("#depth").disabled=!three; $("#xrayBtn").disabled=!three;
   showStage();
 }
 function showStage(){
-  var why=state.view==="why" && state.role!=="doctor", three=use3();
-  $("#flatWrap").hidden=why || three;
+  var why=state.view==="why" && state.role!=="doctor", three=use3(), both=three && state.dim===5, hasF=!!F13.cur;
+  var diagram=!why && (!three || both);
+  viewport.classList.toggle("both",both && !why);
+  $("#f13").hidden=!(diagram && hasF);
+  $("#flatWrap").hidden=!(diagram && !hasF);
   $("#three").hidden=why || !three;
   detail.hidden=!why;
 }
@@ -696,15 +715,18 @@ function render(){
   var why=state.view==="why" && !isDoc;
   showStage();
   $("#stageControls").hidden=why;
-  if(why){detail.innerHTML=whySvg(d.why,lv)}
+  if(why){
+    var wf=d.whyF && F13.svg[d.whyF], wn=wf?cleanSvg(wf):null;
+    if(wn){detail.innerHTML=""; detail.appendChild(wn)} else detail.innerHTML=whySvg(d.why,lv);
+  }
   $("#stageTitle").textContent=why?"Why this happens":(isDoc?"Heart, front view":"Your heart");
   $("#stageSub").textContent=why?"":(isDoc?(state.sent?"This is what "+name+" sees.":"Drag to rotate. Tap a part to mark it."):"Drag to rotate. Tap any part to learn what it does.");
   $("#backBtn").hidden=isDoc || showGate || !(why || state.patLevel!==state.docLevel);
   // doctor
   $$("#docLevel button").forEach(function(b){b.setAttribute("aria-pressed",String(b.dataset.level===state.docLevel))});
   var ids=markedIds(), chips="";
-  ids.forEach(function(id){chips+='<button type="button" class="chip red" data-unmark="'+id+'">'+esc(NAMES.adult[id])+(state.sent?"":'<svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>')+'</button>'});
-  if(!state.sent){d.mark.forEach(function(id){if(!state.marked[id]) chips+='<button type="button" class="chip" data-mark="'+id+'">Mark '+esc(NAMES.adult[id]).toLowerCase()+'</button>'})}
+  ids.forEach(function(id){chips+='<button type="button" class="chip red" data-unmark="'+id+'">'+esc(nm(id,"adult"))+(state.sent?"":'<svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>')+'</button>'});
+  if(!state.sent){d.mark.forEach(function(id){if(!state.marked[id]) chips+='<button type="button" class="chip" data-mark="'+id+'">Mark '+esc(nm(id,"adult")).toLowerCase()+'</button>'})}
   $("#markChips").innerHTML=chips;
   $("#markHint").hidden=state.sent;
   $("#previewLabel").textContent="What "+name+" will read";
@@ -730,7 +752,7 @@ function renderCard(){
   var c=$("#partCard"), id=state.selected;
   if(!id || state.view==="why" || (state.role==="patient" && !state.unlocked)){c.hidden=true;return}
   var lv=level(), m=!!state.marked[id];
-  c.innerHTML="<b>"+esc(NAMES[lv][id])+"</b><span>"+esc(INFO[lv==="kid"?"kid":"plain"][id])+"</span>"+(m?'<span class="st">'+(state.role==="doctor"?"Marked as affected. Tap again to remove.":"Your doctor marked this part.")+"</span>":"");
+  c.innerHTML="<b>"+esc(nm(id,lv))+"</b><span>"+esc(INFO[lv==="kid"?"kid":"plain"][id]||"")+"</span>"+(m?'<span class="st">'+(state.role==="doctor"?"Marked as affected. Tap again to remove.":"Your doctor marked this part.")+"</span>":"");
   c.hidden=false;
 }
 function setAnswer(head,body){$("#ansHead").textContent=head;$("#ansBody").textContent=body;$("#answer").hidden=false}
@@ -741,7 +763,7 @@ function tapPart(id){
   state.selected=id;
   if(state.role==="doctor"){
     if(!state.sent){ if(state.marked[id]) delete state.marked[id]; else state.marked[id]=1; }
-  } else { logEvent("Tapped "+NAMES.adult[id].toLowerCase()); }
+  } else { logEvent("Tapped "+nm(id,"adult").toLowerCase()); }
   render();
 }
 var drag=null;
@@ -767,6 +789,12 @@ viewport.addEventListener("pointerup",endDrag);
 viewport.addEventListener("pointercancel",function(){drag=null;viewport.classList.remove("dragging")});
 viewport.addEventListener("wheel",function(e){ if(!e.ctrlKey) return; e.preventDefault(); state.zoom=Math.max(.7,Math.min(1.8,state.zoom-e.deltaY*0.01)); applyView(); },{passive:false});
 
+$("#f13").addEventListener("click",function(e){
+  var g=e.target.closest?e.target.closest("[data-part],[data-label]"):null;
+  if(!g){state.selected=null;renderCard();return}
+  var name=g.getAttribute("data-part")||g.getAttribute("data-label"); if(name==="flow") return;
+  tapPart(f13Id(name));
+});
 $("#dimSeg").addEventListener("click",function(e){var b=e.target.closest("button");if(!b||b.disabled)return;state.dim=+b.dataset.dim;state.selected=null;applyView();renderCard();if(use3())G3.appear()});
 $("#depth").addEventListener("input",function(e){G3.explode=+e.target.value});
 $("#xrayBtn").addEventListener("click",function(){if(!G3.ready)return;G3.xray=!G3.xray;G3.xrayOff=!G3.xray;G3.update()});
@@ -783,9 +811,16 @@ function setRole(r){
 $("#roleSeg").addEventListener("click",function(e){var b=e.target.closest("button");if(b)setRole(b.dataset.role)});
 $("#toDoctor").addEventListener("click",function(){setRole("doctor")});
 $("#docLevel").addEventListener("click",function(e){var b=e.target.closest("button");if(!b||state.sent)return;state.docLevel=b.dataset.level;state.patLevel=state.docLevel;render()});
-$("#dx").addEventListener("change",function(e){state.dx=e.target.value;state.marked={};state.selected=null;render();drawAnim()});
+$("#dx").addEventListener("change",function(e){state.dx=e.target.value;state.marked={};state.selected=null;render();drawAnim();refreshDiagram(true)});
 $("#patientName").addEventListener("input",render);
-$("#genBtn").addEventListener("click",function(){state.marked={};state.selected=null;render();drawAnim()});
+$("#genBtn").addEventListener("click",function(){
+  state.marked={};state.selected=null;render();drawAnim();
+  if(!F13.live){refreshDiagram(true);return}
+  var d=DX[state.dx], btn=$("#genBtn"); btn.disabled=true; btn.textContent="Drawing";
+  drawLive(d.ask).then(function(j){F13.svg[d.f13]=j.svg;showF13(j.svg,true);btn.textContent="Generate diagram ("+j.seconds+" s)"})
+    .catch(function(){refreshDiagram(true);btn.textContent="Generate diagram"})
+    .then(function(){btn.disabled=state.sent});
+});
 $("#markChips").addEventListener("click",function(e){
   var b=e.target.closest("button"); if(!b||state.sent) return;
   if(b.dataset.mark) state.marked[b.dataset.mark]=1;
@@ -806,7 +841,7 @@ $("#demoCode").addEventListener("click",function(){
   var digits="417296".split("");
   digits.forEach(function(dg,i){setTimeout(function(){codeInputs[i].value=dg;if(i===5)$("#unlockBtn").disabled=false},i*110)});
 });
-function unlock(){state.unlocked=true;logEvent("Opened the link");render();drawAnim()}
+function unlock(){state.unlocked=true;logEvent("Opened the link");render();drawAnim();refreshDiagram(true)}
 $("#unlockBtn").addEventListener("click",unlock);
 
 // patient actions
@@ -831,14 +866,18 @@ $("#speakBtn").addEventListener("click",function(){
 });
 
 buildScene(); applyView(); render();
+refreshDiagram(false);
+["af","mi","mr"].forEach(function(k){loadF13(DX[k].whyF)});
+if(window.fetch) fetch("api/health").then(function(r){return r.ok?r.json():null}).then(function(j){
+  if(j && j.f13){F13.live=true;$("#modeTag").textContent="Live F13 drawings"}
+}).catch(function(){});
 init3d().then(function(ok){
   G3.ready=ok;
   if(!ok){
     state.dim=2;
-    $$('#dimSeg button[data-dim="3"],#dimSeg button[data-dim="4"]').forEach(function(b){b.disabled=true;b.title="3D is not available in this browser."});
+    $$('#dimSeg button[data-dim="3"],#dimSeg button[data-dim="5"]').forEach(function(b){b.disabled=true;b.title="3D is not available in this browser."});
   }
   applyView(); render();
-  if(ok) G3.appear();
 });
 })();
 </script>
