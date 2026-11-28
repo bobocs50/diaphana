@@ -1,6 +1,6 @@
 // The patient's take-home record: everything from the visit, saved when the doctor ends it, opened by the
 // patient only after the phone code passes. Shapes: docs/CONTRACTS.md ("Take-home record").
-// POST /api/record          { visitId, doctor?, diagnosis, region, marks, facts?, summary?, diagrams?, sources?, cause? }  ->  { saved: true }
+// POST /api/record          { visitId, doctor?, diagnosis, region, marks, facts?, summary?, diagrams?, sources?, cause?, discussedTreatments? }  ->  { saved: true }
 // GET  /api/record?visitId= ->  the record plus happened, once isUnlocked(visitId); the sample visit opens without a code.
 // Stored in memory with a JSON copy under data/records/ (git-ignored), so a server restart keeps the demo.
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
@@ -8,7 +8,7 @@ import path from "node:path";
 import { ROOT } from "../lib/env.mjs";
 import { send, readJson } from "../lib/http.mjs";
 import { isUnlocked } from "./visits.mjs";
-import { chapter, library } from "./treatments.mjs";
+import { chapter, library, play } from "./treatments.mjs";
 
 const DIR = path.join(ROOT, "data", "records");
 const VISIT_ID = /^[\w-]{1,64}$/;
@@ -32,13 +32,46 @@ function cleanCause(c) {
   return { trigger: TRIGGERS.includes(c.trigger) ? c.trigger : null, text };
 }
 
-// Looked up on every read rather than saved, so a corrected quote in the library reaches records saved before it.
-// Only what the library returns, so the patient page has no words of its own here (D-032).
-function withHappened(r) {
+// Only the doctor's choices are stored. A corrected script or citation then reaches an older visit (D-029).
+function treatmentLibrary(region) {
+  if (KNEE_REGIONS.has(region)) return library("knee");
+  return region === "lumbar-spine" ? library("lumbar-spine") : null;
+}
+
+function discussedChoices(items, lib) {
+  if (items === undefined) return [];
+  if (!Array.isArray(items)) return null;
+  const choices = [];
+  for (const item of items) {
+    const treatment = lib?.treatments.find((t) => t.id === item?.treatment);
+    if (!treatment) return null;
+    const variant = item.variant ?? null;
+    if (variant !== null && !treatment.variants.some((v) => v.id === variant)) return null;
+    if (!choices.some((c) => c.treatment === treatment.id && c.variant === variant)) {
+      choices.push({ treatment: treatment.id, variant });
+    }
+  }
+  return choices;
+}
+
+function withScripts(r) {
   if (!r) return r;
   const cause = cleanCause(r.cause);
   const lib = cause && KNEE_REGIONS.has(r.region) ? library("knee") : null;
-  return { ...r, cause, happened: (lib && chapter(lib, "how-it-happened", cause.trigger)?.steps) || [] };
+  const pack = treatmentLibrary(r.region);
+  const discussedTreatments = [];
+  for (const choice of Array.isArray(r.discussedTreatments) ? r.discussedTreatments : []) {
+    const script = pack && choice && play(pack, choice.treatment, choice.variant);
+    if (!script) continue;
+    // play() defaults to the first graft. The take-home may identify one only when the doctor did (D-028).
+    if (!choice.variant) {
+      script.variant = null;
+      script.steps = script.steps.filter((s) => !s.variant);
+      script.tradeoffs = script.tradeoffs.filter((s) => !s.variant);
+    }
+    discussedTreatments.push(script);
+  }
+  return { ...r, cause, happened: (lib && chapter(lib, "how-it-happened", cause.trigger)?.steps) || [], discussedTreatments };
 }
 
 function clean(b) {
@@ -80,6 +113,8 @@ async function saveRecord(req, res) {
   if (b.visitId === "sample") return send(res, 403, { error: { code: "read_only", message: "The sample visit cannot be changed." } });
   const record = clean(b);
   if (!record.diagnosis) return send(res, 400, { error: { code: "bad_request", message: "diagnosis is missing." } });
+  record.discussedTreatments = discussedChoices(b.discussedTreatments, treatmentLibrary(record.region));
+  if (!record.discussedTreatments) return send(res, 400, { error: { code: "bad_request", message: "Invalid treatment or variant for this visit region." } });
   records.set(record.visitId, record);
   try { mkdirSync(DIR, { recursive: true }); writeFileSync(path.join(DIR, `${record.visitId}.json`), JSON.stringify(record)); } catch { /* memory copy still serves */ }
   send(res, 200, { saved: true });
@@ -92,14 +127,14 @@ async function getRecord(req, res) {
   if (visitId !== "sample" && !isUnlocked(visitId)) return send(res, 403, { error: { code: "locked", message: "Enter the code from the text message first." } });
   const record = visitId === "sample" ? sampleRecord() : load(visitId);
   if (!record) return send(res, 404, { error: { code: "no_record", message: "Your doctor has not finished this visit yet." } });
-  send(res, 200, withHappened(record));
+  send(res, 200, withScripts(record));
 }
 
 // For /api/live/answer (server/routes/live.mjs), which answers the patient's questions from this record: the same
 // gate as GET /api/record, so a guessed visitId never has a locked patient's record read out.
 export function recordFor(visitId) {
-  if (visitId === "sample") return withHappened(sampleRecord());
-  return VISIT_ID.test(String(visitId)) && isUnlocked(visitId) ? withHappened(load(visitId)) : null;
+  if (visitId === "sample") return withScripts(sampleRecord());
+  return VISIT_ID.test(String(visitId)) && isUnlocked(visitId) ? withScripts(load(visitId)) : null;
 }
 
 // The sample visit: a knee case built from real assets in the repo (an F13 drawing in samples/). Its texts are
