@@ -3,14 +3,20 @@ import { safeUrl } from "./api/client";
 import type { Layout, Part } from "./api/types";
 import { AnatomyViewer, type ViewerSource } from "./viewer/AnatomyViewer";
 
+// The URLs come from the address bar, so a shared link must not make this page load files from another site.
+function sameOriginUrl(url: string | null | undefined): string | null {
+  const safe = safeUrl(url);
+  return safe && new URL(safe).origin === location.origin ? safe : null;
+}
+
 // `/?glb=<url>&manifest=<url>[&layout=<url>]`: checks a fixture model with no backend running.
 export function BareViewer({ glb, manifest, layout }: { glb: string; manifest: string | null; layout?: string | null }) {
   const [parts, setParts] = useState<Part[] | null>(manifest ? null : []);
   const [depth, setDepth] = useState<Layout | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const glbUrl = safeUrl(glb);
-  const manifestUrl = safeUrl(manifest);
-  const layoutUrl = safeUrl(layout);
+  const glbUrl = sameOriginUrl(glb);
+  const manifestUrl = sameOriginUrl(manifest);
+  const layoutUrl = sameOriginUrl(layout);
 
   useEffect(() => {
     if (!layoutUrl) return;
@@ -46,7 +52,7 @@ export function BareViewer({ glb, manifest, layout }: { glb: string; manifest: s
         </div>
         <span className="muted small mono">{glb}</span>
       </header>
-      {!glbUrl && <div className="notice">The glb parameter is not a usable URL.</div>}
+      {!glbUrl && <div className="notice">The glb parameter is not a usable URL on this site.</div>}
       {error && <div className="notice">{error}</div>}
       {source && <AnatomyViewer source={source} />}
     </div>

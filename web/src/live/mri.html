@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MRI intake</title>
+<style>
+/* MRI intake for the transcript lane: a working page, not the product UI (that is the frontend lane's). */
+:root{--bg:#0d1014;--panel:rgba(20,24,30,.88);--fg:#e8ecf1;--muted:#94a0ad;--line:#2a313b;--accent:#8b7cf6;--mark:#ff5a5f;--noted:#f5a623}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:radial-gradient(120% 90% at 60% 30%,#1b2230,var(--bg) 70%);color:var(--fg);font:15px/1.5 system-ui,-apple-system,sans-serif;overflow:hidden}
+#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
+.panel{position:fixed;top:16px;left:16px;bottom:16px;width:min(400px,calc(100% - 32px));overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px;backdrop-filter:blur(10px)}
+h1{font-size:1.05rem;margin:0}
+h2{font-size:.9rem;margin:6px 0 0}
+.muted{color:var(--muted);font-size:.84rem;margin:0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button,.file{font:inherit;color:var(--fg);background:#1d232c;border:1px solid var(--line);border-radius:999px;padding:7px 13px;cursor:pointer}
+button.primary{background:var(--accent);border-color:transparent;color:#fff;font-weight:600}
+button[aria-pressed=true]{border-color:var(--accent)}
+button:disabled{opacity:.45;cursor:not-allowed}
+.file input{display:none}
+.slices{display:flex;gap:6px;overflow-x:auto;min-height:20px}
+.slices img{height:150px;border-radius:8px;border:1px solid var(--line);background:#000}
+textarea{width:100%;min-height:92px;background:#0f1318;color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit;font-size:.88rem;resize:vertical}
+.chip{display:flex;align-items:center;gap:6px;font-size:.88rem}
+.chip i{width:9px;height:9px;border-radius:50%;background:var(--mark);flex:none}
+.chip.noted i{background:var(--noted)}
+.pill{display:inline-block;border-radius:999px;padding:1px 9px;font-size:.78rem;border:1px solid var(--line);color:var(--muted)}
+.err{color:var(--mark)}
+.tags{position:fixed;inset:0;pointer-events:none}
+.tag{position:fixed;transform:translate(-50%,-150%);background:var(--mark);color:#fff;font-size:.8rem;font-weight:600;padding:3px 10px;border-radius:999px;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+.tag.noted{background:var(--noted);color:#1b1300}
+.status{position:fixed;bottom:16px;right:16px;color:var(--muted);font-size:.85rem;text-align:right;max-width:50%}
+@media (max-width:760px){.panel{bottom:auto;max-height:58%}.status{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div class="tags" id="tags"></div>
+<section class="panel">
+  <h1>Send your MRI</h1>
+  <p class="muted">Pick a sample scan or add your own slices (PNG or JPEG, up to six). The dashboard opens on the part of the body the scan shows.</p>
+  <div class="row" id="samples"></div>
+  <div class="row"><label class="file">Add slices<input type="file" id="files" accept="image/png,image/jpeg" multiple></label><span class="muted" id="count"></span></div>
+  <div class="slices" id="slices"></div>
+  <h2>Report that came with the scan</h2>
+  <textarea id="report" placeholder="Paste the written findings. Without them the region is shown, with nothing marked."></textarea>
+  <p class="muted" id="reportNote"></p>
+  <div class="row">
+    <button type="button" class="primary" id="go" disabled>Open my dashboard</button>
+    <button type="button" id="back" disabled>Whole body</button>
+  </div>
+  <div id="result"></div>
+  <p class="muted" id="credit"></p>
+  <p class="muted">This shows where the report points on a reference body. It is not your own anatomy and not medical advice.</p>
+</section>
+<div class="status" id="status">Loading the body</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script type="module" src="mri.js"></script>
+</body>
+</html>

@@ -92,6 +92,12 @@ The phone number and the patient's name are not stored in ClickHouse.
 
 `GET /api/sources?diagnosis=` returns `[{ "title": "", "url": "" }]`, limited to an agreed list of medical sites.
 
+- At most 5 pages, one per site, in Tavily's ranking order. Only `https` pages on exactly these hosts, no PDFs, only `/health/` pages on `my.clevelandclinic.org` and only `/diseases-conditions/` and `/tests-procedures/` on `www.mayoclinic.org` (their other sections are booking pages or written for doctors): `medlineplus.gov`, `www.nhs.uk`, `www.mayoclinic.org`, `my.clevelandclinic.org`, `orthoinfo.aaos.org`, `www.niams.nih.gov`, `www.healthdirect.gov.au`. Subdomains such as NHS trust leaflets or Mayo's news site are left out, though Tavily returns them.
+- `diagnosis` is plain words, matched without regard to case or spacing. The two demo cases are `partial ACL tear` and `lumbar disc herniation`: the server looks both up at start, so the stage never waits on a search.
+- Each answer is kept in memory per diagnosis for as long as the server runs; a second ask never calls Tavily.
+- If Tavily fails or times out (8 s) before the first answer, the demo cases get a fixed list with `"sample": true` on every item; other diagnoses get `502 { "error": { "code": "tavily_error" } }`. Without a key the demo cases get the same sample list and others `503 no_key`. A missing or overlong (over 200 characters) diagnosis is `400 bad_diagnosis`.
+- An empty list is a real answer: none of the agreed sites matched.
+
 ## Read aloud (Gradium)
 
 `POST /api/speak` with `{ "text": "", "level": "senior" }` returns audio.

@@ -8,6 +8,7 @@ Checked against: cef12ea
 Settled choices. A decision without a recorded reason says so.
 
 ## D-001 — Enter the F13 track
+Replaced 2026-11-28 by D-021 (Open Innovation track).
 Source: user, 2026-11-28 · Decided: 2026-11-28
 
 ## D-002 — Also enter the Aikido side track, with constant usage all weekend
@@ -87,13 +88,13 @@ Rationale: R4 asks for at least 4 partner technologies; the team picked these fo
 Rejected: Tavily (trusted sources) and Gradium (read aloud); reason not recorded
 Source: user, 2026-11-28 · Decided: 2026-11-28
 
-## D-021 — The team moves from the F13 track to the Open Innovation track (the Wildcard slot in the final): the F13 drawing step is removed and the 3D comes from the atlas models
-Rationale: "we are out of F13 and in the open track - note this down" (Philipp, 2026-11-28). D-001 (enter the F13 track) no longer holds. Open Innovation is judged on creativity and technical complexity, with a bonus for partner technology (docs/JUDGING.md); R4 is unchanged (Sunday 14:00, 2-minute video, public repo, at least 4 partner technologies). The product no longer draws a diagram first: the doctor talks, and the atlas body flies to the region, shows only the structures that matter and marks the problem on real meshes (the whole body from Human Atlas / BodyParts3D, the knee from the SPL Knee Atlas, with ligaments and menisci). The visit then becomes a take-home report the patient can ask about and explore. The profile holds the patient's intake data only; live translation is dropped for now.
-Rejected: keeping the F13 drawing and marking canvas as a step before the 3D (two pictures of the same knee, for a track we no longer enter); a location marker for structures the body model lacks (the knee pack has them as meshes)
-Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: FRONTEND.md "Redirect"
+## D-021 — Leave the F13 track for the Open Innovation track (the wildcard slot in the final)
+Rationale: team decision, relayed by Amina's agent and confirmed by Philipp, 2026-11-28. Open Innovation is judged on creativity and technical complexity, with a bonus for partner tech (JUDGING.md), and competes against every team not in a partner track; its winner takes the eighth slot in the final. The product, the knee focus (D-017, D-019) and F13 as the drawing engine stay; only the track and the judging change. R4 still holds: Sun 14:00, 2-minute video, public repo, at least 4 partner technologies.
+Replaces: D-001 (enter the F13 track); R2 (70 % creativity, 30 % real problem) no longer applies
+Frontend: the F13 drawing step is removed; the doctor talks, the atlas body flies to the region, shows only the structures that matter and marks the problem on real meshes; the visit becomes a take-home report; the profile holds intake data only; live translation is dropped for now (FRONTEND.md "Redirect")
+Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: JUDGING.md
 
 ## D-022 — The MRI step covers two demo cases, knee and lumbar spine: a scan opens the dashboard on the region it shows
 Rationale: "both seems like the way to go" (Vitor, 2026-11-28). Two scans opening two different regions shows the step is not hard-wired to one joint. The knee has the SPL Knee Atlas pack with ligaments and menisci; the whole-body model has L1 to L5 and a disc per level as separate meshes; SPIDER gives open lumbar scans graded per disc level (docs/PLATFORM_CONSTRAINTS.md). The knee stays the demo case for the visit itself (D-017).
 Rejected: knee only (the region would never change); lumbar spine only (the visit demo is built on the knee)
 Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: CONTRACTS.md "MRI intake"
-(The id before this one is left for the frontend lane's entry on leaving the F13 track.)

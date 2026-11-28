@@ -14,6 +14,7 @@ import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 
+from defusedxml.ElementTree import DefusedXMLParser
 import numpy as np
 import svgelements as se
 from shapely import make_valid
@@ -107,8 +108,10 @@ def _floats(s: str | None) -> list[float]:
 
 def _annotate(svg_text: str):
     """Inject the join index and collect semantics; returns (new text, metas, root attrs)."""
-    parser = ET.XMLParser(target=ET.TreeBuilder(insert_comments=True))
-    root = ET.fromstring(svg_text, parser=parser)
+    # F13 output is untrusted: the defused parser refuses entity and external declarations
+    parser = DefusedXMLParser(target=ET.TreeBuilder(insert_comments=True))
+    parser.feed(svg_text)
+    root = parser.close()
     metas: dict[int, _Meta] = {}
     counter = [0]
     group_ids = [0]

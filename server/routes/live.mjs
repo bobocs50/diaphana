@@ -75,6 +75,8 @@ async function livePrompt(req, res) {
       const raw = await generateJson({ system: SYSTEM, user: `Patient level: ${level}\nTranscript so far:\n${transcript}`, schema: SCHEMA });
       return send(res, 200, { ...clean(raw), source: "gemini" });
     } catch (e) {
+      // The reason goes to the server log only: a Gemini error message can echo the request URL or key, and the stack maps our files
+      console.error("live prompt: Gemini failed:", e.message);
       return send(res, 502, { error: { code: "gemini_error", message: "Gemini could not read the transcript." } });
     }
   }
