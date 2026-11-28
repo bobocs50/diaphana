@@ -18,6 +18,8 @@ import { viewDirection, type ViewAngle } from "./cameraView";
 import { focusPose } from "./focusPose";
 import { MOTIONS, jointSide, motionFrame, motionSeconds, type JointSide, type MotionFrame, type MotionName } from "./motions";
 import { bodyOpacity, frameMarks, glide, isInner, kneeOpacity, swapShares } from "./visibility";
+import { Implants } from "./implantMeshes";
+import type { ImplantAsk } from "./implants";
 import { ASSEMBLE_SECONDS, DELAY_SHARE, bodyFlight, columnOf, dust, mulberry32, type Column } from "./particles";
 
 /** How the doctor marked a structure: the problem itself, or a part worth pointing at (docs/CONTRACTS.md). */
@@ -180,6 +182,8 @@ interface Outgoing { mesh: Mesh; material: MeshStandardMaterial }
 interface Incoming { systems: Map<string, Mesh>; pieces: Map<string, Mesh>; parts: Map<string, { mesh: Mesh; group: string }>; warm: Mesh[]; warmed: Mesh | null }
 /** How much of a system stays when a region matters: the body turns into a soft x-ray around it. */
 const XRAY = 0.11;
+/** How solid a bone stays while a treatment's shapes are drawn in it: enough to read as bone, see-through enough for what is inside. */
+const IMPLANT_BONE = 0.5;
 
 export class StageScene {
   private readonly renderer: WebGLRenderer;
@@ -203,6 +207,11 @@ export class StageScene {
   private isolated: { ids: Set<string>; trace: boolean } | null = null;
   /** Structures shown as "healthy" or "yours" for a comparison: the red copy that fades over the intact one. */
   private readonly compare = new Map<string, { look: "healthy" | "yours"; fade: number; overlay: Mesh; material: MeshStandardMaterial; leaving: boolean }>();
+  /** The shapes of a treatment in the open knee (implantMeshes.ts): built when first asked for, with the knee at rest. */
+  private implants: Implants | null = null;
+  private implantAsks: ImplantAsk[] = [];
+  /** Structures of the open region a treatment has taken away: gone whatever their mark says. */
+  private gone = new Set<string>();
   /** A movement of the open region being played (motions.ts), and where the camera stood before it. */
   private motion: { name: MotionName; t: number; started: boolean; from: Pose | null } | null = null;
   private motionNow: MotionFrame | null = null;
@@ -480,6 +489,30 @@ export class StageScene {
     const known = (ids ?? []).filter((id) => this.pieces.knee.has(id));
     this.isolated = known.length ? { ids: new Set(known), trace: !fadeOthers } : null;
     this.applyRegion();
+  }
+
+  /**
+   * What a treatment adds to the open knee and takes from it (docs/CONTRACTS.md "Treatment scripts"): the
+   * tunnels, graft, screws and button to draw, and the structures that are gone, such as the torn ligament
+   * once it is cleared away. Each shape fades and grows into place; one no longer asked for fades out. Two
+   * empty lists end the treatment. Ids the pack does not have are ignored.
+   */
+  setTreatment(implants: readonly ImplantAsk[], gone: readonly string[]): void {
+    this.implantAsks = [...implants];
+    this.gone = new Set(gone.filter((id) => this.pieces.knee.has(id)));
+    this.implants?.set(this.implantAsks);
+    this.applyRegion();
+  }
+
+  // The shapes are placed from the ligament and hung on the bones as they stand, so they are built only
+  // while the knee is open and at rest: not mid-movement and not pulled apart.
+  private advanceImplants(dt: number, hush: number): void {
+    const open = !!this.region && this.zoomed;
+    if (!this.implants && this.implantAsks.length && open && this.roots.knee && !this.motion && this.apart === 0) {
+      this.implants = Implants.forKnee(this.roots.knee, (id) => this.pieces.knee.get(id)?.mesh);
+      this.implants?.set(this.implantAsks);
+    }
+    this.implants?.advance(dt, { reduced: this.reduced, level: (open ? 1 - this.apart : 0) * this.solid * this.opacity, hush });
   }
 
   /**
@@ -875,6 +908,7 @@ export class StageScene {
     }
     (this.glow?.material as MeshStandardMaterial | undefined)?.dispose();
     for (const single of this.singles.values()) single.material.dispose();
+    this.implants?.dispose();
     this.ground.geometry.dispose();
     (this.ground.material as MeshBasicMaterial).map?.dispose();
     (this.ground.material as MeshBasicMaterial).dispose();
@@ -929,6 +963,9 @@ export class StageScene {
       });
       // Isolated: the named structures whole, the rest gone or a faint trace, whatever the other rules say.
       if (this.isolated && region) p.want = this.isolated.ids.has(id) ? 1 : this.isolated.trace ? 0.04 : 0;
+      if (this.gone.has(id)) p.want = 0;
+      // Tunnels and screws sit in bone: the bones stay clearly there, so the shapes do not float in an empty joint.
+      if (this.implantAsks.length && p.group === "bone" && region && !this.isolated && !this.hiddenGroups.has(p.group)) p.want = Math.max(p.want, IMPLANT_BONE);
     }
     // The body: whole and solid when no region matters; a soft x-ray around the region when one does. It
     // stays when the camera is in on the region, fainter, so the joint is seen inside a leg and not afloat:
@@ -1253,6 +1290,7 @@ export class StageScene {
     // What cannot bend with a movement steps back while it plays: the body round the region, and in the
     // region whatever runs across the joint.
     const hush = this.motionNow?.hush ?? 0, load = this.motionNow?.glow ?? 0;
+    this.advanceImplants(dt, hush);
     // Pulled apart, every piece of the region shows itself whole, and the body round it is gone.
     const aside = this.region ? (1 - this.apart) * (1 - hush) : 1;
     for (const pack of ["body", "knee"] as const) {

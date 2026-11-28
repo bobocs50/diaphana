@@ -1,0 +1,32 @@
+/* The treatment panel of the live visit (TreatmentPanel.tsx). It sits on a DataCard and uses the stage's own
+   card type, chips and outlined buttons; only what those do not have is here. */
+.panel { display: flex; flex-direction: column; }
+.panel p { margin: 0; }
+.close {
+  padding: 0; border: 0; background: none; cursor: pointer;
+  font-family: var(--font-mono); font-size: var(--text-mono); font-weight: var(--weight-medium);
+  letter-spacing: var(--eyebrow-tracking); text-transform: uppercase; color: var(--muted);
+}
+.close:hover { color: var(--ink); }
+.close:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.hint, .heard { margin-top: var(--space-2) !important; font-size: 12.5px; line-height: 1.4; color: var(--muted); }
+.heard { font-style: italic; }
+.progress { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-3); }
+.progress > :first-child { flex: 1; }
+.progress span { font-family: var(--font-mono); font-size: var(--text-mono); color: var(--muted); white-space: nowrap; }
+/* A new step comes up the way a card enters the stage: a short rise, no bounce. */
+.step { margin-top: var(--space-3); animation: rise var(--duration-slow) var(--ease-enter); }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .step { animation: none; } }
+.text { font-size: var(--text-body); line-height: 1.45; }
+.sources { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-top: var(--space-2) !important; font-family: var(--font-mono); font-size: var(--text-mono); color: var(--muted); }
+.sources span { letter-spacing: var(--eyebrow-tracking); text-transform: uppercase; }
+.sources a { color: var(--ink-80); text-decoration: underline; text-decoration-color: rgba(255, 255, 255, .4); text-underline-offset: 2px; }
+.sources a:hover { color: var(--ink); }
+.sources a:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.varies { margin-top: var(--space-3); padding-left: var(--space-3); border-left: 2px solid var(--mark-unclear); font-size: var(--text-label); line-height: 1.45; color: var(--ink-80); }
+.weighTitle { font-size: var(--text-label); color: var(--ink-80); }
+.weigh { display: flex; flex-direction: column; gap: var(--space-3); max-height: 38vh; margin: var(--space-2) 0 0; padding: 0; overflow-y: auto; list-style: none; font-size: var(--text-label); line-height: 1.45; scrollbar-width: thin; }
+.controls { display: flex; gap: var(--space-2); margin-top: var(--space-4); }
+.controls button { flex: 1; }
+.unreviewed { margin-top: var(--space-1) !important; font-family: var(--font-mono); font-size: var(--text-mono); font-weight: var(--weight-medium); letter-spacing: var(--eyebrow-tracking); text-transform: uppercase; color: var(--mark-unclear); }
