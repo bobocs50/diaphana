@@ -91,6 +91,11 @@ export class Screw {
     return this;
   }
 
+  /** The screw itself, for a vertex shader that takes each point's share on the graphics card (bodyLeg.ts). Read only. */
+  parts(): { axis: Vector3; centre: Vector3; along: Vector3; angle: number } {
+    return { axis: this.axis, centre: this.centre, along: this.along, angle: this.angle };
+  }
+
   at(share: number, out: Matrix4): Matrix4 {
     if (this.angle === 0) return out.makeTranslation(this.along.x * share, this.along.y * share, this.along.z * share);
     out.makeRotationFromQuaternion(_turn.setFromAxisAngle(this.axis, this.angle * share));
@@ -125,7 +130,7 @@ interface Lump { mesh: Mesh; rest: Matrix4; auto: boolean; share: number }
 const REST = -1;
 const _m = new Matrix4();
 
-function isIdentity(m: Matrix4, eps = 1e-9): boolean {
+export function isIdentity(m: Matrix4, eps = 1e-9): boolean {
   const e = m.elements;
   for (let i = 0; i < 16; i++) if (Math.abs(e[i] - (i % 5 === 0 ? 1 : 0)) > eps) return false;
   return true;
