@@ -1,59 +1,258 @@
-import { useMemo, useReducer, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { AnimatePresence } from "motion/react";
-import { StageBody, type RingSpec } from "../body3d/StageBody";
+import { Glass } from "../kit";
+import { CREDITS, kneeGroups, regionFor } from "../body3d/atlas";
+import { StageBody, type Anchor, type MarkKind, type Part, type Picked } from "../body3d/StageBody";
+import { useSpeech } from "../live/useSpeech";
+import { answerFor, routeFindings } from "./api";
+import { LivePhase } from "./LivePhase";
 import { INITIAL, reduce } from "./machine";
-import { STATUS_COLOR } from "./profile";
 import { ProfilePhase } from "./ProfilePhase";
-import { SAMPLE_PATIENT, SAMPLE_TOPICS } from "./sample";
+import { ReportPhase } from "./ReportPhase";
+import { SAMPLE_PATIENT, SAMPLE_SCRIPT } from "./sample";
+import { useMicLevel } from "./useMicLevel";
 import { VisitMenu } from "./VisitMenu";
+import { EMPTY_VISIT, findingsOf, regionSpoken, sampleAnswer, transcriptOf, type Visit } from "./visit";
 import styles from "./Stage.module.css";
+
+/** The sample visit plays a little faster than it was spoken, so a demo does not wait. */
+const SAMPLE_PACE = 0.55;
+const GROUPS = kneeGroups();
 
 // The whole product is this one stage (docs/FRONTEND.md 2): the field and the body stay, the phase changes
 // what stands around them. No routes, no links.
 export function Stage() {
   const [state, dispatch] = useReducer(reduce, INITIAL);
-  const [pointed, setPointed] = useState<string | null>(null);
-  const [credit, setCredit] = useState<string | null>(null);
+  const [visit, setVisit] = useState<Visit>(EMPTY_VISIT);
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [seconds, setSeconds] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [zoomedOut, setZoomedOut] = useState(false);
+  const [hiddenGroups, setHiddenGroups] = useState<string[]>([]);
+  const [picked, setPicked] = useState<Part | null>(null);
+  const [hover, setHover] = useState<Part | null>(null);
+  const [alone, setAlone] = useState(false);
+  const [look, setLook] = useState<Picked | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [credits, setCredits] = useState(false);
+  const [date] = useState(() => new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }));
   const patient = SAMPLE_PATIENT;
-  const topics = SAMPLE_TOPICS;
-  const rings = useMemo<RingSpec[]>(() => topics.map((t) => ({ id: t.id, color: STATUS_COLOR[t.status] })), [topics]);
-  const inProfile = state.phase === "profile";
+  const speech = useSpeech("en-US");
+  const level = useMicLevel(speech.listening);
+  const { phase } = state;
+  const running = speech.listening || playing;
+
+  // The visit clock runs while someone is talking; every sentence is stamped with it.
+  const clockRef = useRef(0);
+  useEffect(() => {
+    if (!running) return;
+    const id = window.setInterval(() => {
+      clockRef.current += 0.25;
+      setSeconds(clockRef.current);
+    }, 250);
+    return () => window.clearInterval(id);
+  }, [running]);
+
+  const say = useCallback((text: string, at?: number) => {
+    setVisit((v) => ({ ...v, bubbles: [...v.bubbles, { id: v.bubbles.length, at: at ?? clockRef.current, text }] }));
+  }, []);
+
+  // Finished phrases from the microphone become transcript sentences.
+  const heard = useRef(0);
+  useEffect(() => {
+    for (; heard.current < speech.segments.length; heard.current++) say(speech.segments[heard.current]);
+  }, [speech.segments, say]);
+
+  // The sample visit: the script's sentences, one after another (docs/FRONTEND.md "Stage demo" fallback).
+  const timers = useRef<number[]>([]);
+  const stopSample = useCallback(() => {
+    timers.current.forEach((t) => window.clearTimeout(t));
+    timers.current = [];
+    setPlaying(false);
+  }, []);
+  const playSample = () => {
+    stopSample();
+    clockRef.current = 0;
+    setSeconds(0);
+    setVisit(EMPTY_VISIT);
+    setNotes({});
+    setPlaying(true);
+    const end = SAMPLE_SCRIPT[SAMPLE_SCRIPT.length - 1].at + 3;
+    timers.current = [
+      ...SAMPLE_SCRIPT.map((line) => window.setTimeout(() => say(line.text, line.at), line.at * 1000 * SAMPLE_PACE)),
+      window.setTimeout(() => setPlaying(false), end * 1000 * SAMPLE_PACE),
+    ];
+  };
+  useEffect(() => stopSample, [stopSample]);
+
+  // What the doctor has said so far is read by the plain rules at once; the transcript route, when it is
+  // there, adds the doctor's short note per structure and the plain-word facts.
+  const transcript = transcriptOf(visit.bubbles);
+  const findings = useMemo(() => findingsOf(transcript, notes), [transcript, notes]);
+  useEffect(() => {
+    if (!transcript || phase !== "live") return;
+    const ctrl = new AbortController();
+    const id = window.setTimeout(() => {
+      void routeFindings(transcript, ctrl.signal).then((r) => {
+        if (!r || ctrl.signal.aborted) return;
+        setNotes(r.notes);
+        setVisit((v) => ({ ...v, facts: r.facts }));
+      });
+    }, 600);
+    return () => {
+      window.clearTimeout(id);
+      ctrl.abort();
+    };
+  }, [transcript, phase]);
+  const shownVisit = useMemo<Visit>(() => ({ ...visit, findings }), [visit, findings]);
+
+  // The body follows the talk: once the region is named or a structure of it, the camera flies in.
+  const opened = findings.length > 0 || regionSpoken(visit.bubbles, patient.region);
+  const zoomIn = (phase === "live" && opened) || (phase === "report" && opened && !zoomedOut);
+  const region = zoomIn ? regionFor(patient.side, patient.region) : null;
+  const marks = useMemo(() => Object.fromEntries(findings.map((f) => [f.id, f.kind] as [string, MarkKind])), [findings]);
+  const anchors: Anchor[] = region
+    ? findings.map((f) => ({
+        key: f.id, pack: "knee", id: f.id,
+        content: (
+          <div className={styles.markerLabel} data-kind={f.kind}>
+            <strong>{f.label}</strong>
+            <span>{f.note || (f.kind === "damaged" ? "The problem" : "Named in the visit")}</span>
+          </div>
+        ),
+      }))
+    : [];
+  const groups = useMemo(() => GROUPS.map((g) => ({ group: g.group, count: g.parts.length, shown: !hiddenGroups.includes(g.group) })), [hiddenGroups]);
+  const toggleGroup = (group: string) => setHiddenGroups((h) => (h.includes(group) ? h.filter((g) => g !== group) : [...h, group]));
+
+  const ask = (question: string) => {
+    setAsking(true);
+    void answerFor(question, transcript).then((live) => {
+      const fallback = sampleAnswer(question, shownVisit);
+      const asked = live ? { ...fallback, ...live, sample: false } : fallback;
+      setVisit((v) => ({ ...v, asked: [...v.asked, asked] }));
+      // The camera goes to what the question is about, when the knee is open and names it.
+      if (asked.lookAt[0]) {
+        setZoomedOut(false);
+        setLook({ pack: "knee", id: asked.lookAt[0] });
+      }
+      setAsking(false);
+    });
+  };
+
+  const leave = () => {
+    speech.stop();
+    stopSample();
+    setLook(null);
+    setPicked(null);
+    setAlone(false);
+  };
+  const close = () => {
+    leave();
+    setVisit(EMPTY_VISIT);
+    setNotes({});
+    setZoomedOut(false);
+    setHiddenGroups([]);
+    clockRef.current = 0;
+    setSeconds(0);
+    dispatch({ type: "close" });
+  };
+  const step = (type: "next" | "prev") => {
+    leave();
+    dispatch({ type });
+  };
+  const named = picked ?? hover;
 
   return (
-    <main className={styles.stage} data-phase={state.phase}>
+    <main className={styles.stage} data-phase={phase}>
       <div className={styles.field} aria-hidden="true">
         <span className={styles.blobLight} />
         <span className={styles.blobDeep} />
         <span className={styles.blobTop} />
       </div>
-      <StageBody className={styles.body} formed={inProfile} rings={rings} focus={inProfile ? (pointed ?? state.topic) : null} onCredit={setCredit} />
+      <StageBody
+        className={styles.body}
+        formed
+        region={region}
+        marks={marks}
+        hiddenGroups={hiddenGroups}
+        only={alone && picked?.pack === "knee" ? [picked.id] : null}
+        look={look}
+        shift={phase === "menu" ? -0.16 : phase === "report" ? -0.1 : 0}
+        anchors={anchors}
+        onPick={(p) => {
+          setPicked(p);
+          setAlone(false);
+        }}
+        onHover={setHover}
+      />
       <AnimatePresence mode="wait">
-        {inProfile ? (
-          <ProfilePhase
-            key="profile"
+        {phase === "menu" && (
+          <VisitMenu key="menu" patient={patient} focused={state.menuRow} onFocus={(row) => dispatch({ type: "menu.focus", row })} onTake={(row) => dispatch({ type: "menu.take", row })} />
+        )}
+        {phase === "profile" && <ProfilePhase key="profile" patient={patient} onPrev={() => step("prev")} onNext={() => step("next")} onClose={close} />}
+        {phase === "live" && (
+          <LivePhase
+            key="live"
             patient={patient}
-            topics={topics}
-            topic={state.topic}
-            onTopic={(id) => dispatch({ type: "topic", id })}
-            onPoint={setPointed}
-            onBack={() => {
-              setPointed(null);
-              dispatch({ type: "back" });
+            visit={shownVisit}
+            opened={!!region}
+            groups={groups}
+            onGroup={toggleGroup}
+            seconds={seconds}
+            level={playing ? 0.55 : level}
+            listening={speech.listening}
+            micSupported={speech.supported}
+            micError={speech.error}
+            playing={playing}
+            onListen={speech.start}
+            onStop={() => {
+              speech.stop();
+              stopSample();
             }}
+            onSample={playSample}
+            onPrev={() => step("prev")}
+            onNext={() => step("next")}
+            onClose={close}
           />
-        ) : (
-          <VisitMenu
-            key="menu"
+        )}
+        {phase === "report" && (
+          <ReportPhase
+            key="report"
             patient={patient}
-            doctorSpeaks={state.doctorSpeaks}
-            patientReads={state.patientReads}
-            focused={state.menuRow}
-            onFocus={(row) => dispatch({ type: "menu.focus", row })}
-            onTake={(row) => dispatch({ type: "menu.take", row })}
+            visit={shownVisit}
+            date={date}
+            canZoom={opened}
+            zoomedOut={zoomedOut || !opened}
+            busy={asking}
+            onAsk={ask}
+            onZoom={(out) => {
+              setLook(null);
+              setAlone(false);
+              setZoomedOut(out);
+            }}
+            onPrev={() => step("prev")}
+            onClose={close}
           />
         )}
       </AnimatePresence>
-      {credit && <p className={styles.credit}>Anatomy: {credit}</p>}
+      {named && phase !== "menu" && (
+        <Glass className={styles.picked} role="status">
+          <span className={styles.pickedSystem}>{named.group}</span>
+          <strong>{named.label}</strong>
+          {picked && (
+            <span className={styles.cardActions}>
+              <button type="button" className={styles.outlined} onClick={() => setLook({ pack: picked.pack, id: picked.id })}>Zoom to</button>
+              {picked.pack === "knee" && <button type="button" className={styles.outlined} aria-pressed={alone} onClick={() => setAlone((v) => !v)}>Isolate</button>}
+              <button type="button" className={styles.outlined} onClick={() => { setPicked(null); setAlone(false); }}>Clear</button>
+            </span>
+          )}
+        </Glass>
+      )}
+      <div className={styles.credits}>
+        <button type="button" className={styles.creditsButton} aria-expanded={credits} onClick={() => setCredits((v) => !v)}>Credits</button>
+        {credits && <div className={styles.creditsText}>{CREDITS.map((c) => <p key={c}>{c}</p>)}</div>}
+      </div>
     </main>
   );
 }

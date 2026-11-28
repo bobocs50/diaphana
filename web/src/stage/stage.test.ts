@@ -1,0 +1,96 @@
+import { describe, expect, it } from "vitest";
+import { ATLAS, CREDITS, KNEE_IDS, kneeGroups, partOf, regionFor } from "../body3d/atlas";
+import { INITIAL, menuCounter, reduce, type StageAction } from "./machine";
+import { SAMPLE_PATIENT, SAMPLE_SCRIPT } from "./sample";
+import { EMPTY_VISIT, clock, findingsOf, regionSpoken, reportText, sampleAnswer, transcriptOf, type Visit } from "./visit";
+
+const said: Visit = { ...EMPTY_VISIT, bubbles: SAMPLE_SCRIPT.map((l, id) => ({ id, ...l })) };
+const transcript = transcriptOf(said.bubbles);
+
+describe("the atlas packs", () => {
+  it("name the knee's ligaments and menisci, which the whole-body pack lacks", () => {
+    expect(KNEE_IDS.has("anterior_cruciate_ligament")).toBe(true);
+    expect(partOf("knee", "anterior_cruciate_ligament")?.label).toBe("Anterior cruciate ligament");
+    expect(partOf("knee", "medial_meniscus")?.group).toBe("meniscus");
+    expect(ATLAS.body.some((p) => p.id === "left_femur")).toBe(true);
+    expect(partOf("body", "nothing_like_this")).toBeNull();
+  });
+
+  it("say where the patient's knee sits in the body, and which body bones it replaces", () => {
+    const region = regionFor(SAMPLE_PATIENT.side, SAMPLE_PATIENT.region)!;
+    expect(region.focus[0]).toBeGreaterThan(0);
+    expect(region.bodyParts).toEqual(["left_femur", "left_tibia", "left_fibula", "left_patella"]);
+    expect(regionFor("left", "elbow")).toBeNull();
+  });
+
+  it("group the knee for the show and hide buttons, bones first", () => {
+    const groups = kneeGroups();
+    expect(groups[0].group).toBe("bone");
+    expect(groups.reduce((n, g) => n + g.parts.length, 0)).toBe(ATLAS.knee.length);
+  });
+
+  it("credit both sources (R5)", () => {
+    expect(CREDITS.join(" ")).toMatch(/BodyParts3D.*CC BY 4\.0/);
+    expect(CREDITS.join(" ")).toMatch(/SPL Knee Atlas/);
+  });
+});
+
+describe("the visit", () => {
+  it("marks the torn ligament as the problem and leaves alone what looks fine", () => {
+    const findings = findingsOf(transcript);
+    expect(findings).toEqual([{ id: "anterior_cruciate_ligament", label: "Anterior cruciate ligament", kind: "damaged", note: "" }]);
+  });
+
+  it("adds the doctor's own note when the transcript route gave one", () => {
+    expect(findingsOf(transcript, { anterior_cruciate_ligament: "partial tear" })[0].note).toBe("partial tear");
+  });
+
+  it("opens the knee once the doctor says the region word", () => {
+    expect(regionSpoken(said.bubbles.slice(0, 2), SAMPLE_PATIENT.region)).toBe(false);
+    expect(regionSpoken(said.bubbles, SAMPLE_PATIENT.region)).toBe(true);
+  });
+
+  it("answers only with the doctor's own sentences, and sends the rest to the next visit", () => {
+    const acl = sampleAnswer("What is the ACL?", said);
+    expect(acl).toMatchObject({ askDoctor: false, sample: true, lookAt: ["anterior_cruciate_ligament"] });
+    expect(acl.body).toContain("anterior cruciate ligament");
+    const kneecap = sampleAnswer("What is the kneecap?", said);
+    expect(kneecap).toMatchObject({ askDoctor: true, sample: true, lookAt: ["patella"] });
+  });
+
+  it("writes a report from what was said, with the open questions at the end", () => {
+    const visit: Visit = { ...said, findings: findingsOf(transcript, { anterior_cruciate_ligament: "partial tear" }), asked: [sampleAnswer("Do I need surgery?", said)] };
+    const text = reportText(SAMPLE_PATIENT, visit, "28 Nov 2026");
+    expect(text).toContain("SAMPLE DATA");
+    expect(text).toContain("- Anterior cruciate ligament (the problem): partial tear");
+    expect(text).toContain("0:08  Your left knee has a partial tear");
+    expect(text).toContain("Questions for your next visit\n- Do I need surgery?");
+    expect(text).toContain("not medical advice");
+    expect(clock(75)).toBe("1:15");
+  });
+});
+
+describe("the stage", () => {
+  const run = (actions: StageAction[]) => actions.reduce(reduce, INITIAL);
+
+  it("walks menu, profile, live visit, report, and back", () => {
+    expect(run([{ type: "menu.take", row: "patient" }])).toMatchObject({ phase: "menu", menuRow: "case" });
+    const profile = run([{ type: "menu.take", row: "demo" }]);
+    expect(profile.phase).toBe("profile");
+    expect(reduce(profile, { type: "next" }).phase).toBe("live");
+    const report = run([{ type: "menu.take", row: "demo" }, { type: "next" }, { type: "next" }]);
+    expect(report.phase).toBe("report");
+    expect(reduce(report, { type: "next" })).toEqual(report);
+    expect(reduce(report, { type: "prev" }).phase).toBe("live");
+    expect(reduce(report, { type: "close" })).toEqual(INITIAL);
+    expect(reduce(INITIAL, { type: "next" })).toEqual(INITIAL);
+  });
+
+  it("counts the steps of a new visit", () => {
+    expect((["patient", "case", "demo"] as const).map(menuCounter)).toEqual(["1 / 2", "2 / 2", "2 / 2"]);
+  });
+
+  it("labels its patient as sample", () => {
+    expect(SAMPLE_PATIENT.sample).toBe(true);
+  });
+});

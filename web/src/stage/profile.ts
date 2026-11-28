@@ -1,62 +1,20 @@
-// What the Profile phase shows and how its numbers are counted (docs/FRONTEND.md 3.1).
+// What the doctor starts the visit with: who the patient is and what they came for. No scores, no counts:
+// the profile is intake data only (product redirect of 2026-11-28, docs/FRONTEND.md "Redirect").
 
-export type TopicStatus = "understood" | "unclear" | "not-opened";
-
-export interface Topic {
-  id: string;
-  title: string;
-  status: TopicStatus;
-  /** Explained points the patient has marked as understood, out of `points`. */
-  understood: number;
-  points: number;
-  /** Questions the patient asked about this topic. */
-  questions: number;
-}
+export interface Problem { id: string; title: string; detail: string }
 
 export interface Patient {
   name: string;
+  age: number;
+  /** What the visit is about, as the doctor would file it: "Left knee". */
   caseLabel: string;
-  /** true while the numbers are stand-ins; the stage says so in its mono label. */
+  /** The body region word of the case, as a doctor says it; the stage zooms when it is spoken. */
+  region: string;
+  side: "left" | "right";
+  /** true while the data is a stand-in; the stage labels it. */
   sample: boolean;
-  profile: { label: string; value: string }[];
-}
-
-export const STATUS_LABEL: Record<TopicStatus, string> = {
-  understood: "Understood",
-  unclear: "Unclear",
-  "not-opened": "Not opened",
-};
-
-// The status colours of docs/FRONTEND.md 4, for the rings; the cards read the same values from tokens.css
-// (profile.test.ts holds the two together). White is "not opened": no mark yet.
-export const STATUS_COLOR: Record<TopicStatus, string> = {
-  understood: "#3ddc97",
-  unclear: "#f5b82e",
-  "not-opened": "#ffffff",
-};
-
-export interface ProfileStats {
-  understood: number;
-  points: number;
-  questions: number;
-  unclear: Topic[];
-}
-
-export function profileStats(topics: readonly Topic[]): ProfileStats {
-  return {
-    understood: topics.reduce((n, t) => n + t.understood, 0),
-    points: topics.reduce((n, t) => n + t.points, 0),
-    questions: topics.reduce((n, t) => n + t.questions, 0),
-    unclear: topics.filter((t) => t.status === "unclear"),
-  };
-}
-
-export function questionsLine(n: number): string {
-  if (n === 0) return "No questions yet";
-  return n === 1 ? "Asked 1 question" : `Asked ${n} questions`;
-}
-
-export function unclearLine(n: number): string {
-  if (n === 0) return "Nothing to explain again";
-  return n === 1 ? "1 topic to explain again" : `${n} topics to explain again`;
+  /** Presenting problems, in the patient's own words. */
+  problems: Problem[];
+  intake: { label: string; value: string }[];
+  visit: { label: string; value: string }[];
 }

@@ -2,7 +2,7 @@
 .stage {
   position: relative;
   isolation: isolate;
-  height: max(100dvh, 700px);
+  height: max(100dvh, 680px);
   overflow: hidden;
   background: var(--mesh);
   color: var(--ink);
@@ -10,12 +10,7 @@
 
 /* Field: soft blurred blobs drifting very slowly (FRONTEND.md 4) */
 .field { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
-.blobLight, .blobDeep, .blobTop {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(60px);
-  will-change: transform;
-}
+.blobLight, .blobDeep, .blobTop { position: absolute; border-radius: 50%; filter: blur(60px); will-change: transform; }
 .blobLight {
   left: -10vw; top: 18vh; width: 52vw; height: 52vw;
   background: radial-gradient(circle, rgba(169, 156, 245, .6) 0%, rgba(169, 156, 245, 0) 68%);
@@ -35,156 +30,155 @@
 @keyframes driftB { to { transform: translate3d(-8vw, -6vh, 0) scale(.94); } }
 @keyframes driftC { to { transform: translate3d(-10vw, 8vh, 0) scale(1.1); } }
 
-.body { position: absolute; inset: 0; z-index: 1; --body-fill: .7; }
+.body { position: absolute; inset: 0; z-index: 1; --body-fill: .74; }
 
-/* Menu phase (frontend_references/20): the glass list floats right of centre */
+/* Menu phase (frontend_references/20): the body stands left, the glass list floats right */
 .menuPhase {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
+  position: absolute; inset: 0; z-index: 2;
+  display: flex; align-items: center; justify-content: flex-end;
   padding: 0 max(var(--page-pad), 9vw);
   pointer-events: none;
 }
 .menuPhase > * { pointer-events: auto; }
-.wordmark {
-  position: absolute;
-  left: var(--page-pad);
-  top: 34px;
-  font-size: 1.25rem;
-  font-weight: var(--weight-regular);
-  letter-spacing: -.01em;
-}
-.menu { width: min(460px, 100%); }
+.wordmark { position: absolute; left: var(--page-pad); top: 34px; font-size: 1.25rem; letter-spacing: -.01em; }
+.menu { width: min(360px, 100%); }
 
-/* Profile phase (frontend_references/16) */
-.profile {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
+/* Every phase after the menu: pills and name on top, a column each side, the body between, a bar below */
+.phase {
+  position: absolute; inset: 0; z-index: 2;
   display: grid;
-  grid-template-columns: minmax(250px, 310px) minmax(0, 1fr) minmax(250px, 310px);
+  grid-template-columns: minmax(240px, 300px) minmax(0, 1fr) minmax(240px, 300px);
   grid-template-rows: auto minmax(0, 1fr) auto;
   column-gap: var(--space-5);
-  padding: 28px var(--page-pad) 34px;
+  padding: 28px var(--page-pad) 30px;
   pointer-events: none;
 }
-.profile :is(h1, h2, p, dl, dd) { margin: 0; }
-.top, .left, .right, .bottom { pointer-events: auto; }
+.phase :is(h1, h2, h3, p, dl, dd, ul) { margin: 0; }
+.left, .right, .bottom, .report, .liveBar { pointer-events: auto; }
 
-.top {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: start;
-  gap: var(--space-4);
-  pointer-events: none;
-}
+.top { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; gap: var(--space-4); }
 .top > * { pointer-events: auto; }
 .topLeft { display: flex; gap: var(--space-3); justify-self: start; }
 .topRight { justify-self: end; }
 .heading { padding-top: 4px; text-align: center; }
-.title { font-size: clamp(1.5rem, 2.3vw, 2rem); font-weight: var(--weight-light); line-height: 1.1; letter-spacing: -.01em; }
+.title { font-size: clamp(1.5rem, 2.2vw, 1.9rem); font-weight: var(--weight-light); line-height: 1.1; letter-spacing: -.01em; }
 .titleCase { color: var(--muted); }
-.sampleLabel {
-  margin-top: 10px !important;
+.phaseLabel, .tag, .tagLine, .time, .timer, .bubbleLabel, .pickedSystem, .creditsButton, .markerLabel span {
   font-family: var(--font-mono);
-  font-size: 10px;
   font-weight: var(--weight-medium);
   letter-spacing: var(--eyebrow-tracking);
   text-transform: uppercase;
-  color: var(--muted);
 }
+.phaseLabel { margin-top: 10px !important; font-size: 10px; color: var(--muted); }
 
-.left, .right { grid-row: 2; align-self: center; display: flex; flex-direction: column; gap: 10px; }
+.left, .right { grid-row: 2; align-self: center; display: flex; flex-direction: column; gap: 10px; max-height: 100%; overflow-y: auto; scrollbar-width: none; }
 .left { grid-column: 1; }
 .right { grid-column: 3; }
-.columnTitle { padding: 0 2px 4px; font-size: 1.12rem; font-weight: var(--weight-regular); }
+.columnTitle { padding: 0 2px 4px; font-size: 1.05rem; font-weight: var(--weight-regular); }
 
-.topic { display: flex; flex-direction: column; gap: 8px; padding: 14px var(--card-pad) 16px; }
-.topicTitle { font-size: .98rem; font-weight: var(--weight-medium); }
-.topicRow { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); font-size: .8rem; color: var(--ink-80); }
-.status { display: inline-flex; align-items: center; gap: 7px; }
-.count { font-variant-numeric: tabular-nums; }
-.topicFoot { margin-bottom: 4px; font-size: .78rem; color: var(--muted); }
-.markUnderstood { width: 7px; height: 7px; border-radius: 50%; background: var(--mark-understood); }
-.markNotOpened { width: 7px; height: 7px; border-radius: 50%; box-shadow: inset 0 0 0 1.2px var(--muted); }
-.markUnclear { color: var(--mark-unclear); }
+.cardLabel { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); font-size: .8rem; color: var(--ink-80); }
+.cardName { margin-top: 6px !important; font-size: 2.6rem; font-weight: var(--weight-light); line-height: 1.05; letter-spacing: -.02em; }
+.cardTitle { display: flex; align-items: center; gap: 8px; font-size: .98rem; font-weight: var(--weight-medium); }
+.cardNote { margin-top: 6px !important; font-size: .84rem; line-height: 1.45; color: var(--ink-80); }
+.cardActions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.tag { font-size: 10px; color: var(--muted); }
+.tagLine { margin-top: 10px !important; font-size: 9px; color: var(--muted); }
+.dot { flex: none; width: 8px; height: 8px; border-radius: 50%; }
+.legend { display: flex; flex-direction: column; gap: 7px; margin-top: 10px !important; padding: 0; list-style: none; font-size: .86rem; }
+.legend li { display: flex; align-items: center; gap: 9px; }
+.facts { display: flex; flex-direction: column; gap: 7px; margin-top: 12px !important; }
+.fact { display: flex; justify-content: space-between; gap: var(--space-3); font-size: .9rem; }
+.fact dt { color: var(--muted); }
 
-.statLabel { display: flex; align-items: center; justify-content: space-between; font-size: .82rem; color: var(--ink-80); }
-.big { margin: 6px 0 14px !important; font-size: clamp(3rem, 4.4vw, 3.75rem); font-weight: var(--weight-light); line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.big:last-child { margin-bottom: 0 !important; }
-.statNote { margin-top: 4px !important; font-size: .8rem; color: var(--muted); }
-.unclearRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--hairline);
-  font-size: .9rem;
-}
 .outlined {
-  min-height: 30px;
-  padding: 0 14px;
-  border: 1px solid rgba(255, 255, 255, .6);
-  border-radius: 6px;
+  min-height: 30px; padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, .5); border-radius: 8px;
   background: transparent;
-  font-family: var(--font-sans);
-  font-size: .8rem;
-  color: var(--ink);
+  font-family: var(--font-sans); font-size: .8rem; color: var(--ink);
   cursor: pointer;
   transition: background-color var(--duration-fast) var(--ease), color var(--duration-fast) var(--ease), transform var(--duration-fast) var(--ease);
 }
 .outlined:hover, .outlined[aria-pressed="true"] { background: var(--ink); color: var(--on-solid); }
 .outlined:active { transform: scale(var(--press-scale)); }
 .outlined:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-.tag, .credit {
-  font-family: var(--font-mono);
-  font-weight: var(--weight-medium);
-  letter-spacing: var(--eyebrow-tracking);
-  text-transform: uppercase;
-}
-.tag { font-size: 10px; color: var(--muted); }
-.facts { display: flex; flex-direction: column; gap: 6px; margin-top: 10px !important; }
-.fact { display: flex; justify-content: space-between; gap: var(--space-3); font-size: .9rem; }
-.fact dt { color: var(--muted); }
 
 .bottom { grid-column: 1 / -1; grid-row: 3; display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); padding-top: var(--space-4); }
 
-/* The anatomy credit stays on screen (R5) */
-.credit {
-  position: absolute;
-  left: var(--page-pad);
-  right: var(--page-pad);
-  bottom: 10px;
-  z-index: 2;
-  margin: 0;
-  font-size: 9px;
-  color: var(--faint);
-  pointer-events: none;
+/* Live: the voice ribbon across the stage, the last sentences under it (FRONTEND.md 7) */
+.liveBar { grid-column: 1 / -1; grid-row: 3; padding-top: var(--space-3); }
+.ribbon { position: relative; height: 48px; margin: 0 calc(-1 * var(--page-pad)); overflow: hidden; }
+.ribbonLine, .ribbonEcho { position: absolute; left: 0; top: 0; width: 200%; height: 100%; fill: none; }
+.ribbonLine path, .ribbonEcho path { stroke-width: 1; vector-effect: non-scaling-stroke; transition: d var(--duration-base) var(--ease); }
+.ribbonLine { stroke: rgba(255, 255, 255, .95); filter: drop-shadow(0 0 6px rgba(255, 255, 255, .35)); animation: ribbon 8s linear infinite; }
+.ribbonEcho { stroke: rgba(220, 210, 255, .6); animation: ribbon 11s linear infinite reverse; }
+@keyframes ribbon { to { transform: translateX(-50%); } }
+.liveRow { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-5); min-height: 76px; }
+.bubbles { display: flex; align-items: flex-end; gap: 10px; min-width: 0; }
+.bubble {
+  max-width: 340px; padding: 10px 14px;
+  border-radius: 14px 14px 14px 4px;
+  background: rgba(255, 255, 255, .16);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .22);
+  font-size: 13px; line-height: 1.55;
 }
+.bubble:not(:last-child) { opacity: .62; }
+.bubbleLabel { display: block; margin-bottom: 3px; font-size: 9px; color: var(--muted); }
+.bubbleHint { font-size: .86rem; color: var(--muted); }
+.liveControls { display: flex; align-items: center; gap: var(--space-3); flex: none; }
+.timer { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-80); font-variant-numeric: tabular-nums; }
+.liveDot { width: 8px; height: 8px; border-radius: 50%; background: var(--mark-understood); animation: pulse 1.4s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+
+/* Report: the patient's copy as one glass panel on the right */
+.report { grid-column: 3; grid-row: 2; align-self: center; max-height: 100%; min-height: 0; display: flex; }
+.reportCard { display: flex; flex-direction: column; width: 100%; max-height: 100%; padding: 20px; color: var(--ink); }
+.reportScroll { flex: 1; min-height: 0; overflow-y: auto; margin-top: 4px; padding-right: 4px; scrollbar-width: thin; }
+.reportHead { margin: 16px 0 6px !important; font-size: .8rem; font-weight: var(--weight-medium); color: var(--muted); }
+.reportLine { display: flex; align-items: baseline; gap: 9px; margin-bottom: 6px !important; font-size: .88rem; line-height: 1.5; }
+.time { flex: none; font-size: 10px; color: var(--muted); }
+.ask { display: flex; align-items: center; gap: 10px; width: min(560px, 100%); padding: 8px 8px 8px 20px; border-radius: 14px; background: rgba(20, 18, 40, .72); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14), 0 20px 50px rgba(40, 30, 110, .25); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); }
+.askInput { flex: 1; min-width: 0; height: 44px; border: 0; background: transparent; font-family: var(--font-sans); font-size: 1rem; color: var(--ink); outline: none; }
+.askInput::placeholder { color: var(--faint); }
+
+/* Labels that follow a place on the body */
+.markerLabel { position: absolute; left: 18px; top: -14px; display: flex; flex-direction: column; gap: 3px; width: max-content; max-width: 240px; padding: 8px 12px; border-radius: 10px; background: rgba(20, 18, 40, .6); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); font-size: .82rem; pointer-events: none; }
+.markerLabel strong { font-weight: var(--weight-medium); }
+.markerLabel span { font-size: 9px; color: var(--muted); }
+
+/* A tapped structure: its atlas name, and the way to see it alone */
+.picked { position: absolute; left: 50%; bottom: 112px; z-index: 3; display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 18px; border-radius: var(--radius); transform: translateX(-50%); font-size: .9rem; white-space: nowrap; }
+.picked strong { font-weight: var(--weight-medium); }
+.picked .cardActions { margin-top: 0; flex-wrap: nowrap; }
+.pickedSystem { font-size: 9px; color: var(--muted); }
+
+/* The anatomy credit stays one tap away (R5), not a line across the stage */
+.credits { position: absolute; left: var(--page-pad); bottom: 8px; z-index: 4; display: flex; align-items: flex-end; gap: 12px; }
+.creditsButton { padding: 4px 0; border: 0; background: none; font-size: 9px; color: var(--faint); cursor: pointer; transition: color var(--duration-fast) var(--ease); }
+.creditsButton:hover, .creditsButton[aria-expanded="true"] { color: var(--ink); }
+.creditsButton:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.creditsText { max-width: 70ch; padding: 10px 14px; border-radius: 10px; background: rgba(20, 18, 40, .6); font-size: .72rem; line-height: 1.5; color: var(--ink-80); }
+.creditsText p { margin: 0; }
+.creditsText p + p { margin-top: 4px; }
+.outlined:disabled { opacity: .4; cursor: default; }
 
 /* Narrow screens: the body on top, the cards in one column under it, the page scrolls */
 @media (max-width: 900px) {
   .stage { height: auto; min-height: 100dvh; overflow: visible; padding-bottom: 56px; }
   .field { position: fixed; }
-  /* The body starts under the title, so the head never sits behind the sample label */
   .body { inset: 132px 0 auto 0; height: 58vh; --body-fill: .9; }
-  .menuPhase { position: relative; min-height: 100dvh; justify-content: center; padding: 0 var(--page-pad); }
-  .profile { position: relative; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; row-gap: var(--space-4); }
+  .menuPhase { position: relative; min-height: 100dvh; align-items: flex-end; justify-content: center; padding: 0 var(--page-pad) 8vh; }
+  .phase { position: relative; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; row-gap: var(--space-4); }
   .top { grid-template-columns: 1fr auto; }
   .heading { grid-column: 1 / -1; grid-row: 2; }
-  .left { grid-column: 1; grid-row: auto; margin-top: 56vh; }
-  .right { grid-column: 1; grid-row: auto; }
-  .bottom { grid-row: auto; }
-  .credit { position: relative; bottom: auto; margin-top: var(--space-5); padding: 0 var(--page-pad); left: 0; right: 0; }
+  .left { grid-column: 1; grid-row: auto; margin-top: 56vh; overflow: visible; }
+  .right, .report { grid-column: 1; grid-row: auto; }
+  .bottom, .liveBar { grid-row: auto; }
+  .liveRow { flex-direction: column; align-items: stretch; }
+  .bubbles { flex-direction: column; align-items: stretch; }
+  .picked { position: fixed; bottom: 16px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  /* A near-zero duration would strobe an alternating animation, so the drift is off altogether */
-  .blobLight, .blobDeep, .blobTop { animation: none; }
+  /* A near-zero duration would strobe a looping animation, so these are off altogether */
+  .blobLight, .blobDeep, .blobTop, .ribbonLine, .ribbonEcho, .liveDot { animation: none; }
 }
