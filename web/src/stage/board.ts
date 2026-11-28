@@ -138,7 +138,10 @@ export function stepParts(explainer: Explainer, at: number): string[] {
 export function boardOfVisit(digest: Digest, key: string): Explainer | null {
   // A summary restates the visit; without one the boxes are the doctor's own sentences, in quotes.
   const source = digest.source === "summary" ? "summary" : digest.source === "demo" ? "demo" : "doctor";
-  const steps = digest.topics.slice(0, MAX_STEPS).map((t) => ({ text: source === "doctor" ? `"${t.said}"` : t.said, partIds: knee(t.partIds) }));
+  // What was mentioned outside the visit's region is the deck's last slide, so a long visit cannot push it out (D-038).
+  const also = digest.topics.filter((t) => t.key === "elsewhere");
+  const shown = [...digest.topics.filter((t) => t.key !== "elsewhere").slice(0, MAX_STEPS - also.length), ...also];
+  const steps = shown.map((t) => ({ text: source === "doctor" ? `"${t.said}"` : t.said, partIds: knee(t.partIds) }));
   if (steps.length === 0) return null;
   return { key, title: "Your doctor, in the visit", headline: "Your visit", steps, partIds: knee(steps.flatMap((s) => s.partIds)), source, askDoctor: false };
 }

@@ -8,7 +8,9 @@ import { clock, type Bubble, type Visit } from "./visit";
 
 /** One topic of the visit, as POST /api/live/summary returns it (docs/CONTRACTS.md "Summarise a visit"). */
 export interface Section { from: number | null; to: number | null; title: string; said: string; partIds: string[] }
-export interface Summary { have: string[]; next: string[]; watch: string[]; sections: Section[] }
+/** A part of the body outside the visit's region that came up in the visit: the manifest's label and what was said about it (D-038). */
+export interface Elsewhere { label: string; note: string }
+export interface Summary { have: string[]; next: string[]; watch: string[]; sections: Section[]; elsewhere?: Elsewhere[] }
 
 /** A part of the visit the patient can tap: the chip's name, what was said, and the structures it is about. */
 export interface Topic {
@@ -53,7 +55,9 @@ export function summaryFrom(json: unknown): Summary | null {
   const sections = (Array.isArray(j.sections) ? (j.sections as Record<string, unknown>[]) : [])
     .map((s) => ({ from: seconds(s?.from), to: seconds(s?.to), title: text(s?.title, 60), said: text(s?.said, 300), partIds: kneeIds(s?.partIds) }))
     .filter((s) => s.title || s.said);
-  const summary = { have: texts(j.have), next: texts(j.next), watch: texts(j.watch), sections };
+  const elsewhere = (Array.isArray(j.elsewhere) ? (j.elsewhere as Record<string, unknown>[]) : [])
+    .map((m) => ({ label: text(m?.label, 80), note: text(m?.note, 80) })).filter((m) => m.label).slice(0, 6);
+  const summary = { have: texts(j.have), next: texts(j.next), watch: texts(j.watch), sections, elsewhere };
   return summary.have.length || summary.next.length || summary.watch.length || sections.length ? summary : null;
 }
 
@@ -72,6 +76,18 @@ export function segmentsOf(bubbles: readonly Bubble[]): { t: number; text: strin
     out.push({ t: last, text: piece });
   }
   return out.length === 0 || out.length > 400 || total > 8000 ? undefined : out;
+}
+
+const ALSO = "Also mentioned in your visit";
+/** Only the manifest's label and the note taken from the doctor's words: no sentence of our own about them (R3). */
+function alsoSaid(list: Elsewhere[]): string {
+  // A joint named as a whole comes back as its bones with one note between them: said once, after their names.
+  const byNote = new Map<string, string[]>();
+  for (const m of list) {
+    const note = m.note.toLowerCase() === m.label.toLowerCase() ? "" : m.note.replace(/[.\s]+$/, "");
+    byNote.set(note, [...(byNote.get(note) ?? []), m.label]);
+  }
+  return `${ALSO}: ${[...byNote].map(([note, labels]) => (note ? `${labels.join(", ")} (${note})` : labels.join(", "))).join("; ")}.`;
 }
 
 const block = (key: string, kicker: string, lines: string[]) => (lines.length ? [{ key, kicker, lines }] : []);
@@ -110,7 +126,9 @@ export function digestOf(summary: Summary | null, visit: Visit, demo: { summary:
   // The sample visit comes with the questions it left open; they stand before the patient's own.
   const forDoctor = [...new Set([...(summary ? [] : demo?.forDoctor ?? []), ...visit.asked.filter((a) => a.askDoctor).map((a) => a.question)])];
   if (told) {
-    const topics = told.sections.slice(0, MAX_TOPICS).map((s, i) => ({ key: `section-${i}`, title: s.title || s.said, said: s.said || s.title, partIds: s.partIds, from: s.from, to: s.to }));
+    // The visit never left its region for them (D-038), so they close the deck: one slide, no structure to fly to.
+    const also = told.elsewhere?.length ? [{ key: "elsewhere", title: ALSO, said: alsoSaid(told.elsewhere), partIds: [], from: null, to: null }] : [];
+    const topics = [...told.sections.slice(0, MAX_TOPICS - also.length).map((s, i) => ({ key: `section-${i}`, title: s.title || s.said, said: s.said || s.title, partIds: s.partIds, from: s.from, to: s.to })), ...also];
     return {
       source: summary ? "summary" : "demo",
       blocks: [...block("have", "What you have", told.have), ...block("next", "What happens next", told.next), ...block("watch", "What to watch for", told.watch)],

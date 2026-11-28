@@ -171,3 +171,13 @@ describe("the treatment as sheets of the deck", () => {
     expect(chaptersOfTreatment(played([]), "k")).toEqual([]);
   });
 });
+
+describe("the visit's own deck", () => {
+  it("keeps what was mentioned outside the visit's region as its last slide, however long the visit (D-038)", async () => {
+    const { boardOfVisit, MAX_STEPS } = await import("./board");
+    const topic = (key: string) => ({ key, title: key, said: `Said ${key}.`, partIds: [], from: null, to: null });
+    const board = boardOfVisit({ source: "summary", blocks: [], forDoctor: [], topics: [topic("section-0"), topic("section-1"), topic("section-2"), topic("section-3"), topic("elsewhere")] }, "visit");
+    expect(board?.steps).toHaveLength(MAX_STEPS);
+    expect(board?.steps[MAX_STEPS - 1].text).toBe("Said elsewhere.");
+  });
+});

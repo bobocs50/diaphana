@@ -1,13 +1,13 @@
 // Live mode: what the doctor says becomes the structures the 3D model points at, and the facts for the patient
 // (D-022). Lane: Vitor (docs/LANES.md). Shapes: docs/CONTRACTS.md.
 // POST /api/live/prompt  { visitId, transcript, region?, level, language?, segments? }
-//   ->  { region, pack, marks: [{ id, label, kind, note }], segments: [{ text, ids }], facts: [{ head, body }], context: [id], source }
+//   ->  { region, pack, marks: [{ id, label, kind, note }], segments: [{ text, ids }], facts: [{ head, body }], context: [id], elsewhere: [{ id, label, kind, note }], source }
 //   source is "gemini", or "sample" when no Gemini key is set: then plain word rules pick the structures.
 // POST /api/live/answer  { visitId, question, partId, level, language }  ->  { head, body, partId, askDoctor, sources, board? }
 //   A visit this process never saw live is answered from its saved take-home record, behind GET /api/record's gate.
 // POST /api/live/transcribe  body: raw 16-bit mono PCM at 24 kHz, one phrase  ->  { text }
 // POST /api/live/translate  { visitId, text, from, to }  ->  { text, machine: true }
-// POST /api/live/summary  { visitId, level, language }  ->  { have, next, watch, sections: [{ from, to, title, said, partIds }] }
+// POST /api/live/summary  { visitId, level, language }  ->  { have, next, watch, sections: [{ from, to, title, said, partIds }], elsewhere }
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { ROOT } from "../lib/env.mjs";
@@ -66,6 +66,8 @@ const LANGUAGE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/;
 // 8000 characters of UTF-8 even when every one is JSON-escaped, plus the same again as timed segments.
 const BODY_LIMIT = 128_000;
 const MAX_SEGMENTS = 400;
+// Parts of the body outside the visit's region that came up in passing: a short list for the take-home (D-038).
+const MAX_ELSEWHERE = 6;
 
 const bad = (res, message) => send(res, 400, { error: { code: "bad_request", message } });
 const fail = (res, e) => {
@@ -259,7 +261,7 @@ async function livePrompt(req, res) {
     return { region: "body", pack: "body", answer, context, parts: BODY_PARTS.filter((x) => about.has(x.id)) };
   };
   try {
-    let out;
+    let out, elsewhere = [];
     if (region === "body") out = await wholeBody();
     else {
       const info = REGIONS[region];
@@ -269,17 +271,19 @@ async function livePrompt(req, res) {
         : sampleAnswer(info, text);
       out = { region, pack: info.pack, answer, context: info.context, parts: info.parts };
       // The visit is filed under one region, but a doctor also talks about the rest of the patient. When nothing
-      // said points into that region, the same words are looked up on the whole body.
-      if (hasGemini() && !answer.marks.length && !answer.segments.length) {
-        const wider = await wholeBody();
-        if (wider.answer.marks.length) out = wider;
-      }
+      // said points into that region, the same words are looked up on the whole body. What that finds never
+      // moves the visit off its region: it is kept apart, for the patient to read at home (D-038).
+      if (hasGemini() && !answer.marks.length && !answer.segments.length) elsewhere = (await wholeBody()).answer.marks.slice(0, MAX_ELSEWHERE);
     }
+    // The whole body is asked only until the region itself is talked about, so what it found is carried over the
+    // later calls of the same visit. A transcript that starts differently is another visit under the same id.
+    const before = visits.get(visitId);
+    if (!elsewhere.length && before?.elsewhere?.length && flat(text).startsWith(flat(before.text).slice(0, 80))) elsewhere = before.elsewhere;
     // A later call that hears no cause keeps the one told earlier: a model can miss it on one call, and the visit
     // still happened that way; a new telling replaces it (D-032).
-    const cause = out.answer.cause ?? visits.get(visitId)?.cause ?? null;
-    remember(visitId, { region: out.region, text, segments, level, language, parts: out.parts, marks: out.answer.marks, facts: out.answer.facts, cause });
-    return send(res, 200, { region: out.region, pack: out.pack, ...out.answer, context: out.context, source });
+    const cause = out.answer.cause ?? before?.cause ?? null;
+    remember(visitId, { region: out.region, text, segments, level, language, parts: out.parts, marks: out.answer.marks, facts: out.answer.facts, cause, elsewhere });
+    return send(res, 200, { region: out.region, pack: out.pack, ...out.answer, context: out.context, elsewhere, source });
   } catch (e) { return fail(res, e); }
 }
 
@@ -476,7 +480,9 @@ Rules: use only what the visit says or clearly implies. Never add a diagnosis, p
   Short plain sentences. An empty list when the visit says nothing on it; never fill a list to have something in it.
 - sections: the visit split into its topics, in order. title at most 60 characters; said: a faithful short restatement, at most 300 characters;
   partIds: only ids from the given part ids that the section is about.
-  first and last: the numbers of the first and last segment the section covers; -1 for both when there are no segments.`;
+  first and last: the numbers of the first and last segment the section covers; -1 for both when there are no segments.
+- "elsewhere", when given, lists structures outside the visit's region that were mentioned in passing. They are not what the visit is about:
+  never put them in have, next or watch.`;
 const summaryMs = () => Number(process.env.LIVE_SUMMARY_TIMEOUT_MS) || 20_000;
 const lines = (v) => (Array.isArray(v) ? v : []).slice(0, 6).map((x) => str(x, 200)).filter(Boolean);
 
@@ -495,6 +501,7 @@ async function liveSummary(req, res) {
       system: SUMMARY_SYSTEM + `\nLanguage: ${language}. Reading level: ${LEVEL_STYLE[level]}.`,
       // The model sees segment numbers, never their times: times come only from the stored segments.
       user: JSON.stringify({ visit: { region: ctx.region, text: ctx.text, marks: ctx.marks, partIds: ids,
+        ...(ctx.elsewhere?.length ? { elsewhere: ctx.elsewhere.map((m) => ({ label: m.label, note: m.note })) } : {}),
         segments: segs.length ? segs.map((x, i) => ({ n: i, text: x.text })) : null } }),
       schema: { type: "object", properties: {
         have: { type: "array", items: { type: "string" } }, next: { type: "array", items: { type: "string" } }, watch: { type: "array", items: { type: "string" } },
@@ -515,7 +522,7 @@ async function liveSummary(req, res) {
       const partIds = [...new Set((Array.isArray(x.partIds) ? x.partIds : []).filter((id) => typeof id === "string" && known.has(id)))];
       return { from: ok ? segs[x.first].t : null, to: ok ? segs[x.last].t : null, title, said, partIds };
     }).filter(Boolean);
-    return send(res, 200, { have: lines(out.have), next: lines(out.next), watch: lines(out.watch), sections });
+    return send(res, 200, { have: lines(out.have), next: lines(out.next), watch: lines(out.watch), sections, elsewhere: ctx.elsewhere || [] });
   } catch (e) { return fail(res, e); }
 }
 

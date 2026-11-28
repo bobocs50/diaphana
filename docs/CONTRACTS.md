@@ -187,6 +187,7 @@ The phone number and the patient's name are not stored in ClickHouse.
   "facts": [{ "head": "", "body": "" }],
   "cause": { "chapter": "how-it-happened", "trigger": "turning", "text": "you planted your left foot to change direction and the knee gave out" },
   "context": ["femur", "tibia", "fibula", "patella"],
+  "elsewhere": [],
   "source": "gemini"
 }
 ```
@@ -204,7 +205,7 @@ The phone number and the patient's name are not stored in ClickHouse.
   - When no side is said, the right one is marked, as for the knee.
   - A structure the model does not have (tendons such as the Achilles, the knee's ligaments and menisci) is not marked at all. The knee pack is the only place with ligaments, menisci and cartilage.
   - With no marks the answer is `region: "body"` with empty lists: stay on the whole person.
-- **A visit filed under one region.** When `region` is a knee or the lumbar spine and nothing said so far points into it, the same words are looked up on the whole body, and the answer comes back as `region: "body"` if that finds something. So the answer's `region` and `pack` can differ from the request's: read them from the answer. A transcript that is about the region stays in it, even if it also mentions another part of the body.
+- **A visit filed under one region stays in it (D-038).** When `region` in the request is a knee or the lumbar spine, the answer's `region` and `pack` are always that region's: the view never leaves the injury the scan found, whatever else the doctor mentions. While nothing said so far points into the region, the same words are looked up on the whole body, and what that finds comes back apart, in `elsewhere`: up to 6 marks `{ id, label, kind, note }` with ids and labels of `/anatomy/body.manifest.json`, by the whole-body rules above. They are for the take-home, not for the live view: do not fly to them. Once the transcript is about the region the whole body is not asked again, and `elsewhere` keeps what was found earlier in the same visit (the same `visitId` and a transcript that starts the same way). So a part of the body mentioned only after the region is being discussed is not in the list. `elsewhere` is `[]` when `region` is `body` or left out (those marks are the answer itself), and when `source` is `sample`.
 - `source` is `gemini`, or `sample` when no Gemini key is set: then the word rules of the MRI intake pick the structures and `facts` is empty; the whole body has no word rules, so there it marks nothing.
 - Optional in the request: `language` (default `en`) for `note` and `facts`; `segments: [{ "t": 12.5, "text": "" }]`, the transcript as timed pieces (`t` in seconds from the start of the visit), which lets the summary say when each topic was spoken.
 - The latest call for a `visitId` is what `/api/live/answer` and `/api/live/summary` read.
@@ -246,12 +247,14 @@ One finished sentence at a time, so the transcript can stream. Medical terms kee
   "have":  [""],
   "next":  [""],
   "watch": [""],
-  "sections": [{ "from": 0, "to": 42, "title": "What the ACL is", "said": "", "partIds": ["anterior_cruciate_ligament"] }]
+  "sections": [{ "from": 0, "to": 42, "title": "What the ACL is", "said": "", "partIds": ["anterior_cruciate_ligament"] }],
+  "elsewhere": [{ "id": "right_scapula", "label": "Right scapula", "kind": "important", "note": "" }]
 }
 ```
 
 - Built only from that visit's transcript and marks; no sentence that the doctor did not say or imply. `from` / `to` are seconds into the visit, taken from the timed `segments` sent to `/api/live/prompt`; `null` when none were sent. `partIds` are manifest ids of the visit's pack.
 - `have` / `next` / `watch` are short plain sentences for the three summary blocks; empty lists are fine.
+- `elsewhere` is the list of the same name from the visit's latest `/api/live/prompt` call (D-038): parts of the body outside the visit's region that were mentioned, for an "also mentioned in your visit" line on the take-home. Body pack ids, not the visit's pack; `[]` when there are none. The model is told they are not the patient's problem, so they stay out of `have`, `next` and `watch`.
 - 404 `{ "error": { "code": "no_visit" } }` when no `/api/live/prompt` call exists for that visit, like `/api/live/answer`.
 
 ## Answer a patient's question (LLM)
