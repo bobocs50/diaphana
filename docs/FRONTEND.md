@@ -18,13 +18,13 @@ The doctor does three things: **click** (what the talk is about), **talk** (the 
 | 1 | The problem | Opens the visit: patient data, the MRI and its AI pre-read (D-027) | Their data and scan beside a healthy 3D knee |
 | 2 | What is broken | Clicks the ACL and says what is wrong | The ACL turns red with the tear; the sentence is pinned to it |
 | 3 | What no longer works | Drags the shin: Healthy, then Torn | Healthy: the ligament pulls tight, the shin stops. Torn: the shin slides forward and twists |
-| 4 | The fix | Picks the treatment (D-029); drags again | The new ligament with its fixation; the shin holds again |
+| 4 | The fix | Picks the treatment (the treatment library on main); drags again | The new ligament with its fixation; the shin holds again |
 | 5 | Home | Presses Next | The same knee to explore: tap a part for the doctor's sentences in their language, replay the drags, ask more, see the whole visit |
 
-- Built: the drag (`web/src/body3d/kneeDrag/`, prototype branch `philipp_knee_drag`, carried to main by the 3D lane) and the treatment steps (branch `treatment-stage`, D-029).
+- Built: the drag (`web/src/body3d/kneeDrag/`, prototype branch `philipp_knee_drag`, carried to main by the 3D lane) and the treatment steps (branch `treatment-stage`).
 - Rules: a permanent label "Illustration, movement exaggerated"; no numbers; hand-written motion, never "AI-simulated" (D-028).
 - Dropped: the 2D marking stage, pen strokes, the `Show in 3D` handoff. The F13 drawing may stay as a take-home extra.
-- Open: an orthopaedist checks the three drags and the treatment steps (Q-018).
+- Open: an orthopaedist checks the three drags and the treatment steps (an open question on main).
 
 ## Redirect (2026-11-28, Philipp): what is built now
 
