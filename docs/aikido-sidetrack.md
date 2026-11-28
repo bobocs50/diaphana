@@ -1,0 +1,26 @@
+# Aikido side track
+
+Site: https://www.aikido.dev/ (security scanning: code, dependencies, secrets, with AI autofix).
+
+## What to show (our notes)
+
+- Clean Aikido usage, and **constant** usage through the whole hackathon, not a one-off scan at the end.
+- Many fixes: visible history of issue → fix.
+- Use the scan reasons: read why an issue was raised, not just close it.
+- Issue found, then autofix applied.
+- Create PRs, then fix them (Aikido findings on pull requests, fixed before merge).
+- Triaging plus autofix: decide what is real, ignore false positives with a reason, autofix the rest.
+- Small LLM features count too (e.g. prompt handling, keys, unbounded input), including types and similar hygiene fixes.
+- Use a swarm of agents to work through findings in parallel.
+
+## Practical checklist
+
+- Connect this repo to Aikido early (day 1).
+- Keep keys only in `.env` (already gitignored); let the secret scan prove it.
+- Scan on every PR; screenshot or log each finding → fix pair for the pitch.
+- Keep a short list here of findings and how they were fixed.
+
+## Findings log
+
+| Date | Finding | Severity | Fix | PR |
+|---|---|---|---|---|
