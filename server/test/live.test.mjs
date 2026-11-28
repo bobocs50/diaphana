@@ -61,6 +61,7 @@ const reply = async (res, out) => {
   res.end(out.raw ?? JSON.stringify(out.json));
 };
 
+const STEP_MODELS = { LIVE_PROMPT_MODEL: "sample-model", LIVE_PROMPT_THINKING: "LOW", LIVE_TRANSCRIBE_MODEL: "sample-model", LIVE_TRANSCRIBE_THINKING: "LOW" };
 before(async () => {
   gemini = http.createServer((req, res) => {
     let raw = "";
@@ -95,9 +96,8 @@ before(async () => {
   Object.assign(process.env, { TAVILY_BASE_URL: `http://localhost:${tavily.address().port}`, GEMINI_BASE_URL: `http://localhost:${gemini.address().port}/v1beta`, GEMINI_API_KEY: GEMINI_KEY, GEMINI_MODEL: "sample-model",
     VONAGE_BASE_URL: `http://localhost:${vonage.address().port}`, VONAGE_API_KEY: "sample-key", VONAGE_API_SECRET: "sample-secret" });
   delete process.env.LIVE_LLM_TIMEOUT_MS;
-  // A .env that picks a model of its own for the prompt step must not change what these tests send.
-  delete process.env.LIVE_PROMPT_MODEL;
-  delete process.env.LIVE_PROMPT_THINKING;
+  // The live steps have models of their own; here they are pinned so every call in these tests looks the same.
+  Object.assign(process.env, STEP_MODELS);
   for (const k of ["log", "warn", "error"]) { const orig = console[k]; console[k] = (...a) => { logs.push(a.join(" ")); if (k === "error") orig(...a); }; }
   const all = { ...routes, ...visitRoutes, ...recordRoutes };
   app = http.createServer((req, res) => {
@@ -375,14 +375,16 @@ test("the prompt step can run on a model and thinking level of its own; the othe
     assert.equal(answerCall.step, "answer");
     assert.match(answerCall.url, /\/models\/sample-model:generateContent$/);
     assert.equal(answerCall.body.generationConfig.thinkingConfig.thinkingLevel, "LOW");
-  } finally { delete process.env.LIVE_PROMPT_MODEL; delete process.env.LIVE_PROMPT_THINKING; }
+  } finally { Object.assign(process.env, STEP_MODELS); }
 });
 
 test("missing GEMINI_MODEL: a clear error naming the variable", async () => {
+  // Asked of the answer step: the prompt step has a model of its own and no longer needs GEMINI_MODEL.
+  assert.equal((await prompt()).status, 200);
   const model = process.env.GEMINI_MODEL;
   delete process.env.GEMINI_MODEL;
   try {
-    const r = await prompt();
+    const r = await api("/api/live/answer", { visitId: "sample-visit", question: "Sample question?", partId: null, level: "adult", language: "en" });
     assert.equal(r.status, 503);
     assert.match(r.body.error.message, /GEMINI_MODEL/);
   } finally { process.env.GEMINI_MODEL = model; }

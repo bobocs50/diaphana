@@ -21,10 +21,12 @@ import { search as tavilySearch, hasKey as hasTavilyKey } from "../lib/tavily.mj
 import { SITES } from "./sources.mjs";
 
 const llmMs = () => Number(process.env.LIVE_LLM_TIMEOUT_MS) || 30_000;
-// The prompt step runs while the doctor talks, so it can have a faster model of its own. Measured on 28 Nov
-// (live_cases.json and the sample visit): gemini-3.1-flash-lite with MINIMAL thinking passed every case
-// gemini-3.8-flash passed, in under a third of the time. Unset, the step runs on GEMINI_MODEL at LOW as before.
-const promptModel = () => ({ model: process.env.LIVE_PROMPT_MODEL || undefined, thinkingLevel: process.env.LIVE_PROMPT_THINKING || "LOW" });
+// The two steps that run while the doctor talks have faster models of their own; the answer and the summary stay on
+// GEMINI_MODEL. Measured on 28 Nov on sample audio and live_cases.json: gemini-3.1-flash-lite marked every case
+// gemini-3.8-flash marked in under a third of the time (gemini-3.5-flash-lite missed 4 of 48), and
+// gemini-3.5-flash-lite wrote all 20 sample phrases exactly in 0.9 s instead of 2.6 s. Not yet tried on a real voice.
+const promptModel = () => ({ model: process.env.LIVE_PROMPT_MODEL || "gemini-3.1-flash-lite", thinkingLevel: process.env.LIVE_PROMPT_THINKING || "MINIMAL" });
+const transcribeModel = () => ({ model: process.env.LIVE_TRANSCRIBE_MODEL || "gemini-3.5-flash-lite", thinkingLevel: process.env.LIVE_TRANSCRIBE_THINKING || "MINIMAL" });
 
 // Every id this route returns is an id of an anatomy pack manifest; nothing else leaves the server (R3, D-022).
 const ANATOMY = path.join(ROOT, "frontend", "public", "anatomy");
@@ -529,7 +531,7 @@ async function liveTranscribe(req, res) {
   if (!hasGemini()) return send(res, 503, { error: { code: "no_key", message: "GEMINI_API_KEY is not set on the server." } });
   try {
     const out = await generateJson({ system: TRANSCRIBE_SYSTEM, user: "Transcribe this audio.", images: [{ mime: "audio/wav", data: wav(pcm).toString("base64") }],
-      schema: { type: "object", properties: { speech: { type: "boolean" }, text: { type: "string" } }, required: ["speech", "text"] }, timeoutMs: transcribeMs() });
+      schema: { type: "object", properties: { speech: { type: "boolean" }, text: { type: "string" } }, required: ["speech", "text"] }, timeoutMs: transcribeMs(), ...transcribeModel() });
     return send(res, 200, { text: out.speech === true ? str(out.text, 2000) : "" });
   } catch (e) { return fail(res, e); }
 }

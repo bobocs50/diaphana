@@ -217,7 +217,7 @@ The phone number and the patient's name are not stored in ClickHouse.
 
 - The page cuts the microphone at pauses and sends the phrases in order; the texts joined are the transcript that goes to `/api/live/prompt`.
 - `text` is empty when nobody speaks. Silence, a faint hum and steady noise never reach Gemini, and Gemini also says whether it heard speech: given silence or noise alone, it wrote words nobody said.
-- Measured on 28 Nov with `gemini-3.8-flash`: a 6.8 s phrase comes back in 2.6 to 3.8 s.
+- Runs on `gemini-3.5-flash-lite` unless `LIVE_TRANSCRIBE_MODEL` names another model. Measured on 28 Nov on sample audio (synthetic voices): a phrase of 1.3 to 11.6 s comes back in about 1 s, where `gemini-3.8-flash` took 2.6 s at the median. Not yet tried on a real voice.
 - Errors: 413 `too_large`, 503 `no_key`, 502 `llm_error`, 504 `timeout` (15 s).
 
 ## Translate a transcript sentence (LLM)
