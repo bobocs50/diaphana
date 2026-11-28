@@ -10,8 +10,8 @@ export type VoiceBandProps = {
   bubbles: readonly Bubble[];
   /** Line id -> the knee structures the doctor marked on the drawing while saying it. */
   tags?: ReadonlyMap<number, string[]>;
-  /** What stands above the line before the first sentence. */
-  hint: string;
+  /** A real failure to say above the line (the microphone is blocked), or "". Never a hint of what to do (D-031). */
+  error: string;
   seconds: number;
   /** 0-1 loudness of the doctor's voice, for the ribbon. */
   level: number;
@@ -37,8 +37,8 @@ export function VoiceBand(p: VoiceBandProps) {
     <div className={styles.band}>
       <div className={styles.captions} role="log" aria-live="polite" aria-label="Transcript">
         <AnimatePresence initial={false} mode="popLayout">
-          {lines.length === 0 && p.hint && (
-            <motion.p key="hint" className={styles.hint} exit={{ opacity: 0 }} transition={{ duration: still ? 0 : 0.3 }}>{p.hint}</motion.p>
+          {lines.length === 0 && p.error && (
+            <motion.p key="error" className={styles.hint} exit={{ opacity: 0 }} transition={{ duration: still ? 0 : 0.3 }}>{p.error}</motion.p>
           )}
           {lines.map(({ bubble, age }) => (
             <motion.p

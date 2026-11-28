@@ -26,8 +26,6 @@
    left; whichever does not fit is cut with an ellipsis and has the whole text as its title. */
 .row:not(.tall) .label { flex: 0 1 auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .value { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: right; }
-/* The card before it has anything to list */
-.empty { margin: 0; padding: 2px var(--space-3) var(--space-3); font-size: 13px; line-height: 1.4; color: var(--muted); }
 /* What the card is about: a title line, bigger than a row and not filled like something to press */
 .lead { margin: 0; padding: 2px var(--space-3) var(--space-2); font-size: 22px; font-weight: var(--weight-regular); line-height: 1.2; letter-spacing: -.01em; color: var(--ink); }
 /* A row with a second line: the label over a quieter note */
