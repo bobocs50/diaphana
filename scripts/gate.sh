@@ -11,3 +11,4 @@ fi
 if [ -d frontend/node_modules ] && git ls-files --error-unmatch frontend/package.json >/dev/null 2>&1; then
   (cd frontend && npm run --silent build)
 fi
+node --test 'server/test/*.test.mjs'
