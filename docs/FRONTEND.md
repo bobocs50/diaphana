@@ -124,6 +124,20 @@ A mark = **which part** (geometry) + **what kind** (pen colour) + **what is wron
   `{ id: "anterior_cruciate_ligament", partId: "anterior-cruciate-ligament", kind: "damaged" | "important", severity: "partial" | "complete" | null, note: "partly torn", said: [{ t: 42, text: "This band here is partly torn" }] }`
   `severity` drives the tear effect (6.5): partial = the gap goes halfway, complete = through, null = glow only. It comes from the note's words (Gemini in `/api/live/prompt`, or the chip), never invented.
 
+### 3.2b The four chapters of the live visit (D-028)
+The middle of the visit follows the patient's questions. Each chapter keeps the doctor's sentences pinned to its parts (D-025) and is reachable again at home.
+
+| # | Patient question | What the stage shows | Doctor's input |
+|---|---|---|---|
+| 0 | How did it happen? | Slow motion: foot planted, knee slightly bent, it buckles inward and twists; the ACL tightens, glows red, tears | One tap: `turning` · `landing` · `contact` · `not known` |
+| 1 | What is broken? | 2D drawing marked while talking (3.2a), then 3D: the ACL glows with the tear | Marks and words |
+| 2 | Why does my knee give way? | Healthy vs torn knee bending; on load the torn knee's shin slides forward and twists, the knee buckles. Slider healthy ↔ torn | `Show movement` |
+| 3 | What happens next? | Reconstruction: the torn ACL fades, a tunnel appears in femur and tibia, the graft slides in, screws or a button fix it, the knee bends stable. Or physio: the thigh and hamstring muscles glow, with a simple timeline | Picks `physio` or `reconstruction` (graft type if known) |
+
+How: the GLBs are fixed meshes with no joints, so three.js moves the lower leg (tibia, fibula, lower meniscus parts) as one group: a hinge rotation to bend, plus a small forward shift and inward twist when torn. The ACL is stretched between its two attachments, or shown as two frayed ends. Tunnels, graft and screws are simple shapes.
+Rules: a visible label "Illustration, movement exaggerated"; no millimetres or degrees on screen; nothing about this patient the doctor did not say; an orthopaedist checks the animations before the demo.
+Build order: chapters 1 and 2 fully, 3 as a simple version without movement, 0 if time is left. The 3D knee belongs to the 3D lane (request in LANES.md).
+
 ### 3.3 Home (after Next)
 - Same stage, no reload: the camera eases to the doctor's view of the knee, the doctor's red marks keep glowing. Left: the topic cards with "Not opened". Right: a "From your visit" card with the doctor's 2-3 key sentences (from the transcript) and the visit date.
 - At the bottom the ask box (3.4).

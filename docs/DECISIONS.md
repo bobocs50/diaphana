@@ -120,3 +120,9 @@ Rationale: "can't we map the whole body? I don't see why we would do only knee a
 Rejected: one more hand-built region per joint (a shoulder today, a wrist tomorrow); a schema enum of all ids (Gemini refuses it)
 Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: CONTRACTS.md "Transcript to the structures to point at"
 
+## D-028 — The live visit tells the injury as four chapters, each an illustrated 3D animation
+Rationale: "patients dont know what happened to them, what is happening right now, what would the treatment look like"; "if we can show why the knee gives away through biomechanical movement that would be crazy"; "showing the screws ... which movement caused the injury" (Philipp, 2026-11-28). The middle of the visit had tools (2D, 3D, marking) but no story; the patient's own questions give it one.
+Chapters: 0 How did it happen (the injury movement, the ACL tears) · 1 What is broken (2D marks, 3D glow and tear) · 2 Why does the knee give way (healthy vs torn knee moving: the shin slides forward and twists) · 3 What happens next (reconstruction: tunnels, graft, screws; or the physio path). Build order: 1 and 2 fully, 3 simple, 0 if time is left.
+Rules: every animation is labelled "Illustration, movement exaggerated"; no numbers and no claims about this patient; the doctor picks the trigger (turning, landing, contact, not known) and the planned treatment, the app never guesses; an orthopaedist checks the animations before the demo.
+Rejected: a real biomechanics simulation (claims we cannot back, not buildable in a day); a rigged whole-body model (the GLBs have no skins or animations)
+Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: FRONTEND.md 3.2b

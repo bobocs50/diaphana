@@ -63,6 +63,13 @@ This is the product we are building, shown here on the knee demo case. In `web/`
 4. **Show in 3D.** The Human Atlas body flies to the knee and peels down to it; the marked part glows red and carries the doctor's sentences as labels.
 5. **Next.** The same stage moves on to the patient. A link and phone code come later.
 
+**The four questions the visit answers (D-028)**, each shown in 3D as an illustration:
+
+- **How did it happen?** The injury movement in slow motion: the foot planted, the knee buckles and twists, the ACL tears.
+- **What is broken?** The doctor marks it on the drawing; in 3D the ACL glows with the tear.
+- **Why does my knee give way?** A healthy and a torn knee moving: without the ACL the shin slides forward and the knee buckles.
+- **What happens next?** The treatment inside the knee: tunnels, the new ligament, the screws. Or the physio path.
+
 **For the patient (exploration mode)**
 
 6. **Open.** The knee is exactly as the doctor left it. Tap a part to read what the doctor said about it; a visit summary and the full transcript are there to take home.
