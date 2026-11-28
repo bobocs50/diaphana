@@ -1,0 +1,16 @@
+name: gate
+# Runs the free gate (scripts/gate.sh) on demand from the Actions tab
+on:
+  workflow_dispatch:
+permissions: write-all
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@main
+        with:
+          persist-credentials: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: scripts/gate.sh
