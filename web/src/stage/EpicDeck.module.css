@@ -24,13 +24,24 @@
 }
 .scaler { position: absolute; left: 0; top: 0; width: 760px; height: 540px; transform: scale(var(--k)); transform-origin: 0 0; transform-style: preserve-3d; }
 
+/* A topic's paper stands still while its slides come and go on it; only a new topic turns the page
+   (captain, 2026-11-28). A small picture of a slide in the overview has no paper under it, so it is its own. */
+.paper, .thumbScale .sheet { background: radial-gradient(circle, var(--board-dot) 1px, transparent 1.4px) 0 0 / 20px 20px, var(--board-paper); }
+.paper {
+  position: absolute; left: 0; top: 0; border-radius: 22px; transform-origin: 50% 50%;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 16%, transparent), 0 2px 0 rgba(255, 255, 255, .9) inset, 0 40px 90px rgba(50, 36, 130, .34);
+  pointer-events: auto;
+}
+.sheet { background: radial-gradient(circle, var(--board-dot) 1px, transparent 1.4px) 0 0 / 20px 20px, var(--board-paper); }
+.paper {
+  position: absolute; left: 0; top: 0; border-radius: 22px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 16%, transparent), 0 2px 0 rgba(255, 255, 255, .9) inset, 0 40px 90px rgba(50, 36, 130, .34);
+  pointer-events: auto;
+}
 .sheet {
-  transform-origin: 50% 50%;
   position: absolute; left: 0; top: 0; box-sizing: border-box;
   padding: 24px 30px 20px;
   border-radius: 22px;
-  background: radial-gradient(circle, var(--board-dot) 1px, transparent 1.4px) 0 0 / 20px 20px, var(--board-paper);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 16%, transparent), 0 2px 0 rgba(255, 255, 255, .9) inset, 0 40px 90px rgba(50, 36, 130, .34);
   color: var(--board-ink);
   font-family: "Patrick Hand", var(--font-sans);
   pointer-events: auto;
@@ -150,7 +161,7 @@
 .slip { position: relative; pointer-events: auto; }
 .thumb { position: relative; flex: none; width: 228px; height: 162px; border-radius: 8px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 16%, transparent), 0 16px 36px rgba(50, 36, 130, .24); overflow: hidden; }
 .thumbScale { position: absolute; left: 0; top: 0; width: 760px; height: 540px; transform: scale(.3); transform-origin: 0 0; }
-.thumbScale .sheet { box-shadow: none; pointer-events: none; }
+.thumbScale .sheet { pointer-events: none; }
 .slipLabel { max-width: 100%; padding: 7px 12px 8px; border-radius: 9px; background: color-mix(in srgb, var(--on-solid) 90%, var(--accent)); font-family: var(--font-sans); font-size: 14px; line-height: 1.2; color: var(--live-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .slipHit { position: absolute; inset: 0; padding: 0; border: 0; border-radius: 9px; background: transparent; cursor: pointer; }
 .slipHit:focus-visible { outline: var(--focus-ring); outline-offset: 4px; }
