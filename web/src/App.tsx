@@ -3,6 +3,7 @@ import { KitPreview } from './kit/KitPreview'
 import { Body3dDemo } from './body3d/Body3dDemo'
 import { PatientApp } from './patient/PatientApp'
 import { patientRoute } from './patient/route'
+import { DoctorDashboard } from './doctor/DoctorDashboard'
 
 // Placeholder only: screens are out of scope for the scaffold. /kit previews the glass kit (docs/DESIGN.md).
 export default function App() {
@@ -11,6 +12,7 @@ export default function App() {
   if (path === '/body3d') return <Body3dDemo />
   const patient = patientRoute(window.location.pathname)
   if (patient) return <PatientApp visitId={patient.visitId} />
+  if (path === '/doctor') return <DoctorDashboard />
   return (
     <main className={styles.page}>
       <p className={styles.eyebrow}>Body Explained</p>
@@ -18,6 +20,7 @@ export default function App() {
       <p className={styles.eyebrow}><a href="/kit">UI kit preview</a></p>
       <p className={styles.eyebrow}><a href="/body3d">3D heart test page</a></p>
       <p className={styles.eyebrow}><a href="/patient">Patient board (sample)</a></p>
+      <p className={styles.eyebrow}><a href="/doctor">Doctor live dashboard</a></p>
     </main>
   )
 }
