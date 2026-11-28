@@ -108,6 +108,41 @@ The visit is never returned before the code is checked.
   "atlasNames": { "acl": "Anterior cruciate ligament" }
 }
 
+### The MRI report as a second way in (D-017)
+
+Same route, same response. One extra request field says where the text came from; the report text goes in `transcript`.
+
+```json
+{ "visitId": "", "source": "report", "transcript": "MRI left knee: partial tear of the anterior cruciate ligament…", "level": "adult", "language": "en" }
+```
+
+`source` is `transcript` (default, the doctor's words) or `report` (text the patient pasted from their MRI report). Pasted text only for the demo; a photographed report (image field + text recognition) is not in scope.
+
+## Answer a patient's question (LLM)
+
+`POST /api/live/answer`
+
+```json
+{ "visitId": "", "question": "Will it heal by itself?", "partId": "anterior-cruciate-ligament", "level": "adult", "language": "en" }
+```
+
+`partId` is the part the camera is on when the patient asks, or `null`.
+
+```json
+{
+  "head": "",
+  "body": "",
+  "partId": "anterior-cruciate-ligament",
+  "askDoctor": false,
+  "sources": [{ "title": "", "url": "" }]
+}
+```
+
+- The answer is grounded in this visit only: its transcript or report and the doctor's marks. It never contradicts the doctor and is labelled as not medical advice.
+- `partId` tells the frontend where to fly the camera; it is a `data-part` name of the visit's F13 drawing.
+- `askDoctor: true` when the visit cannot settle it; the frontend then shows "Ask your doctor at the next visit" and logs it as still unclear.
+- `sources` may be empty until Tavily has an owner (LANES.md section 6).
+
 ## Pictures and 3D pipeline (D-014)
 
 The Python service in `backend/`. Text in, a plan of pictures out, each picture drawn by F13 Espresso and, for anatomy, inflated into a 3D model. Vendor shapes: docs/F13_ESPRESSO_API.md.
