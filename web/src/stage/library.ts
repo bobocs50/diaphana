@@ -4,6 +4,7 @@
 // what the doctor says; it never makes one up (D-033). Other lanes add an entry here: a region, what points
 // to it, and two players that hand back the steps of a script (D-029) and how each step is shown.
 import { tibiaEntry } from "../body3d/tibia/entry";
+import { spineEntry } from "../body3d/spine/entry";
 import { ACL, problemShots, problemSteps, treatmentShots, treatmentToPlay, type Shot, type Trigger } from "./liveAnimation";
 import { treatmentFor, type Choice, type Step } from "./treatment";
 
@@ -44,7 +45,7 @@ const ACL_TEAR: LibraryEntry = {
   },
 };
 
-export const LIBRARY: readonly LibraryEntry[] = [ACL_TEAR, tibiaEntry];
+export const LIBRARY: readonly LibraryEntry[] = [ACL_TEAR, tibiaEntry, spineEntry];
 
 /**
  * The entry this visit is about: of the entries for the patient's region, the one their findings and the

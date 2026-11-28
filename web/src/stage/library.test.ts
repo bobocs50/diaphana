@@ -27,4 +27,18 @@ describe("the library of explanations", () => {
   it("picks nothing when nothing points to an entry, so the stage shows its own movement", () => {
     expect(entryFor({ region: "knee", said: "Hello, thanks for coming in.", findings: ["medial_meniscus"] })).toBeNull();
   });
+
+  it("plays the sample lumbar findings and a sourced non-surgical example on the stage", async () => {
+    const disc = "intervertebral_disk_of_third_lumbar_vertebra";
+    const entry = entryFor({ region: "lumbar spine", said: "", findings: [disc] })!;
+    expect(entry.id).toBe("lumbar-disc-herniation");
+    expect(entryFor({ region: "knee", said: "disc herniation", findings: [disc] })).toBeNull();
+    const problem = await entry.problem({ trigger: null });
+    expect(problem.steps[0].partIds).toEqual([disc]);
+    expect(problem.shots).toHaveLength(2);
+    const { choice, script } = await entry.treatment(null);
+    expect(choice.treatment).toBe("lumbar-exercise");
+    expect(script.shots.every((shot) => shot.view === "stage")).toBe(true);
+    expect(script.steps.every((step) => step.claims[0]?.publisher === "NICE")).toBe(true);
+  });
 });

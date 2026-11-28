@@ -14,10 +14,10 @@ import { SYSTEM_LOOK, type PackId, type Region } from "./atlas";
 import type { BodyPack } from "./bodyPack";
 import type { FullBody } from "./fullBody";
 import { pullApart, type ApartPiece } from "./apart";
-import { viewDirection, type ViewAngle } from "./cameraView";
+import { floorView, viewDirection, type ViewAngle } from "./cameraView";
 import { focusPose } from "./focusPose";
 import { MOTIONS, acrossShare, jointSide, motionFrame, motionSeconds, type JointSide, type MotionFrame, type MotionName } from "./motions";
-import { bodyOpacity, frameMarks, glide, isInner, kneeOpacity, swapShares } from "./visibility";
+import { bodyOpacity, frameMarks, glide, isInner, isLumbarPart, kneeOpacity, swapShares } from "./visibility";
 import { AtlasShin } from "./kneeDrag/AtlasShin";
 import { SoftTissue } from "./kneeDrag/softTissue";
 import { BodyLeg, pieceShare } from "./kneeDrag/bodyLeg";
@@ -221,7 +221,7 @@ export class StageScene {
   /** Geometry of the light body, to let go of once the full one stands. */
   private outgoing: BufferGeometry[] = [];
   /** The only structures of the open region to show, and whether the rest goes altogether or stays as a trace. */
-  private isolated: { ids: Set<string>; trace: boolean } | null = null;
+  private isolated: { ids: Set<string>; trace: boolean; body: boolean } | null = null;
   /** Structures shown as "healthy" or "yours" for a comparison: the red copy that fades over the intact one. */
   private readonly compare = new Map<string, { look: "healthy" | "yours"; fade: number; overlay: Mesh; material: MeshStandardMaterial; leaving: boolean }>();
   /** The shapes of a treatment in the open knee (implantMeshes.ts): built when first asked for, with the knee at rest. */
@@ -346,6 +346,7 @@ export class StageScene {
   /** Marks on the whole body, and the bones to keep around them (D-026). */
   private bodyMarks = new Map<string, MarkKind>();
   private bodyContext = new Set<string>();
+  private bodyFrameKey = "";
   /** Single structures of the body drawn on their own while marks stand on it. */
   private readonly singles = new Map<string, { mesh: Mesh; material: MeshStandardMaterial; base: Color; want: number }>();
   private roots: Partial<Record<PackId, Object3D>> = {};
@@ -375,6 +376,9 @@ export class StageScene {
   private refDepth = 5;
   private shift = 0;
   private shiftGoal = 0;
+  /** Pixels at the bottom of the canvas that something else stands on, while the whole body is shown (setFloor). */
+  private floor = 0;
+  private floorGoal = 0;
   private down: { x: number; y: number; at: number } | null = null;
   private lastHover = 0;
   private held = false;
@@ -633,12 +637,14 @@ export class StageScene {
   /**
    * Shows only the given structures of the open region; everything else, the body round it included, fades
    * out over the scene's usual 0.4 s. With `fadeOthers` false the rest of the region stays as a faint trace,
-   * so the joint can still be made out. null (or an empty list) brings everything back the same way. Ids
-   * the pack does not have are ignored; if none is known nothing is isolated.
+   * so the joint can still be made out. With `withBody` the see-through body stays round the region, as it
+   * is without an isolate: the take-home shows the knee inside its person (captain, 2026-11-28). null (or an
+   * empty list) brings everything back the same way. Ids the pack does not have are ignored; if none is
+   * known nothing is isolated.
    */
-  isolate(ids: readonly string[] | null, fadeOthers = true): void {
+  isolate(ids: readonly string[] | null, fadeOthers = true, withBody = false): void {
     const known = (ids ?? []).filter((id) => this.pieces.knee.has(id));
-    this.isolated = known.length ? { ids: new Set(known), trace: !fadeOthers } : null;
+    this.isolated = known.length ? { ids: new Set(known), trace: !fadeOthers, body: withBody } : null;
     this.applyRegion();
   }
 
@@ -933,17 +939,29 @@ export class StageScene {
    * An empty map goes back to the whole person.
    */
   setBodyFocus(marks: ReadonlyMap<string, MarkKind>, context: readonly string[]): void {
-    const was = [...this.bodyMarks.keys()].sort().join(",");
     this.bodyMarks = new Map([...marks].filter(([id]) => this.bodyParts.has(id) || this.bodyParts.size === 0));
     this.bodyContext = new Set(context);
     this.applyRegion();
-    const now = [...this.bodyMarks.keys()].sort().join(",");
-    if (was === now || this.region) return;
-    const boxes = [...this.bodyMarks.keys()].map((id) => this.bodyParts.get(id)).filter((p) => !!p).map((p) => {
-      const b = new Box3().setFromObject(p.mesh);
+    if (this.region) {
+      this.bodyFrameKey = "";
+      return;
+    }
+    const marked = [...this.bodyMarks.keys()];
+    const lumbar = marked.length > 0 && marked.every(isLumbarPart);
+    const ids = lumbar ? new Set([...marked, ...context.filter(isLumbarPart)]) : new Set(marked);
+    const parts = [...ids].sort().flatMap((id) => {
+      const part = this.bodyParts.get(id);
+      return part ? [{ id, mesh: part.mesh }] : [];
+    });
+    if (marked.length && !parts.length) return;
+    const key = parts.length ? JSON.stringify([marked.sort(), lumbar, parts.map((part) => part.id)]) : "";
+    if (key === this.bodyFrameKey) return;
+    this.bodyFrameKey = key;
+    const boxes = parts.map(({ mesh }) => {
+      const b = new Box3().setFromObject(mesh);
       return [...b.min.toArray(), ...b.max.toArray()];
     });
-    const frame = frameMarks(boxes);
+    const frame = frameMarks(boxes, lumbar ? [0.8, 0.1, -0.6] : undefined);
     if (!frame) return this.fly(this.home, true);
     this.zoomed = true;
     this.fly({ at: new Vector3().fromArray(frame.at), look: new Vector3().fromArray(frame.look) }, false);
@@ -1048,6 +1066,15 @@ export class StageScene {
   /** Moves the picture sideways by a share of the canvas width, so a panel can stand beside the body. */
   setShift(share: number): void {
     this.shiftGoal = share;
+  }
+
+  /**
+   * Says that something stands on the bottom `pixels` of the canvas: the whole body is then drawn a little
+   * smaller, so its feet end above that. Only the whole body gives way; a region shown close up keeps its
+   * framing.
+   */
+  setFloor(pixels: number): void {
+    this.floorGoal = Math.max(0, pixels);
   }
 
   /** Where a structure is on the canvas in CSS pixels, or null while it is not shown. */
@@ -1180,8 +1207,8 @@ export class StageScene {
     const onBody = !region && this.bodyMarks.size > 0;
     if (!region && !onBody && this.zoomed) this.zoomed = false;
     const near = !!region && this.zoomed;
-    // While structures of the region are isolated the body round it is not part of the picture.
-    const alone = !!region && !!this.isolated;
+    // While structures of the region are isolated the body round it is not part of the picture, unless the isolate keeps it.
+    const alone = !!region && !!this.isolated && !this.isolated.body;
     const xray = (base: number, group: string) => Math.min(base, this.wholeBody ? (group === "skeletal" ? .75 : .22) : near ? (group === "skeletal" ? 0.12 : 0.04) : base > 0.5 ? XRAY : XRAY / 2);
     for (const [group, p] of this.systems) {
       p.want = this.hiddenGroups.has(group) || alone ? 0 : onBody ? bodyOpacity({ base: p.base, marked: false, context: false, anyMarked: true }) : region ? xray(p.base, group) : p.base;
@@ -1481,7 +1508,10 @@ export class StageScene {
     this.ground.visible = ground.opacity > 0.01;
     this.shift = this.reduced ? this.shiftGoal : this.shift + (this.shiftGoal - this.shift) * Math.min(1, dt * 4);
     const w = this.host.clientWidth, h = this.host.clientHeight;
-    if (Math.abs(this.shift) > 0.0005) this.camera.setViewOffset(w, h, -this.shift * w, 0, w, h);
+    const floorGoal = this.zoomed ? 0 : this.floorGoal;
+    this.floor = this.reduced ? floorGoal : this.floor + (floorGoal - this.floor) * Math.min(1, dt * 4);
+    const view = floorView(w, h, this.floor, this.shift);
+    if (view) this.camera.setViewOffset(...view);
     else if (this.camera.view) this.camera.clearViewOffset();
 
     const skin = this.systems.get("integumentary")?.mesh;

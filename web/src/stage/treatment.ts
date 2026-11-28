@@ -6,7 +6,7 @@ import { KNEE_IDS, partOf } from "../body3d/atlas";
 import type { ImplantAsk } from "../body3d/implants";
 import type { MotionName } from "../body3d/motions";
 
-export type TreatmentId = "acl-reconstruction" | "acl-rehabilitation" | "tibial-nail";
+export type TreatmentId = "acl-reconstruction" | "acl-rehabilitation" | "tibial-nail" | "lumbar-exercise";
 export type GraftId = "hamstring" | "patellar-tendon";
 
 /** What the doctor chose, by button or by saying it. `heard` is the sentence that said it, when one did. */
