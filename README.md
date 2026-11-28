@@ -1,6 +1,9 @@
 <div align="center">
 
-<img src="assets/diaphana.svg" width="120" alt="diaphana">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/lockup-on-dark.svg">
+  <img src="docs/brand/lockup-on-light.svg" width="320" alt="diaphana">
+</picture>
 
 # diaphana
 
@@ -51,9 +54,38 @@ Our demo and test case is the knee MRI result talk at the orthopaedist or sports
 The doctor explains it once, on a live diagram of exactly this problem; the patient then explores the same stage and keeps asking.
 Every diagram is real vector graphics with named parts, so it can be tapped, marked and lit up in 3D. This is not medical advice and it does not diagnose.
 
+## The app today
+
+One page, one stage: the 3D body stays in the middle and the steps move around it. No routes, no links. It runs on a labelled sample patient (Maria, left knee).
+
+1. **Home.** The body builds itself out of points and becomes the solid anatomy model. A small menu picks the patient and the case, or starts the demo.
+2. **Profile.** Who the patient is, what this visit is for, their problems, and the MRI pictures. The body turns into an x-ray with the knee solid in it.
+3. **Mark in 2D.** The doctor talks and marks a drawing of the knee with a pen. Each mark keeps the moment it was made, so it belongs to the sentence said then.
+4. **Live in 3D.** The knee opens in 3D inside the see-through leg. What the doctor named is listed and labelled on the structure itself, the damaged one in red. Groups of structures can be switched off, and the knee can be pulled apart into its pieces.
+5. **Voice band.** Through steps 3 and 4 the foot of the stage shows the voice as a line and, just above it, what is being said as subtitles: the current sentence and the one before it.
+6. **Visit code.** After the visit the doctor gets a code to hand to the patient.
+7. **Take home.** *Your visit*: the summary, the doctor's own words and the patient's questions as a chat beside the 3D knee, each answer sketched on a board next to it. From there the patient goes on in the Explore deck (`web/src/patient/`), board by board, with the body in 3D.
+
+Everything shown as an answer is either what was said in the visit or what the server returned for it; sample answers say that they are samples.
+
+### Run it
+
+```sh
+node server/server.mjs              # the API, http://localhost:8787
+cd web && npm ci && npm run dev     # the app, http://127.0.0.1:5173 (it sends /api to the server on 8787)
+```
+
+Keys are optional for a first look: copy `.env.example` to `.env` to use the partner services; without keys the transcript route and the summary answer from labelled samples. `cd web && npm run build` builds the app into `web/dist`, which the server then serves at http://localhost:8787. Checks: `scripts/gate.sh` at the top, `npm test` and `npm run lint` in `web/`.
+
+### Branches
+
+- `main`: what everything is merged into.
+- `philipp_ui`: the frontend, the stage in `web/`. New stage work lands there first and is merged into `main`.
+- Other lanes work on branches of their own; who owns what is in [docs/LANES.md](docs/LANES.md).
+
 ## What we do, step by step
 
-This is the product we are building, shown here on the knee demo case. In `web/` the first phase, the profile, is on sample data; [docs/FRONTEND.md](docs/FRONTEND.md) has the full walkthrough and the build steps. There is one stage with no page changes.
+This is the whole product we are building, shown on the knee demo case; the section above is the part that runs today. [docs/FRONTEND.md](docs/FRONTEND.md) has the full walkthrough and the build steps.
 
 **At the visit (live mode)**
 
@@ -207,6 +239,7 @@ Copy `.env.example` to `.env` and fill in your own keys. `.env` is ignored by gi
 - **Knee anatomy:** SPL Knee Atlas, Surgical Planning Laboratory, Brigham and Women's Hospital (Harvard), via Open Anatomy, under the 3D Slicer License (research use). `tools/knee_atlas_pack.py` turns its 48 MRI-derived structures into `frontend/public/anatomy/knee.glb`. Details: `frontend/public/anatomy/ATTRIBUTION.md`.
 - **Sample knee MRI:** Shahare P, Dwidmuthe S, Das D, Reddy H. "A Unique Presentation of Bilateral Posterolateral Corner Injury With Right Posterior Cruciate Ligament and Left Anterior Cruciate Ligament Tears", Cureus 2026, https://doi.org/10.7759/cureus.106046, Figure 3, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Cropped into four panels; the red marks are the authors'. In `web/public/samples/mri/knee-acl-left/`; its one-line report is sample text we shortened from the article, not a radiologist's report.
 - **3D rendering:** three.js r128 (MIT), loaded from a CDN.
+- **Brand:** the diaphana mark (the "one-line knee") was drawn for this project; files in `docs/brand/`. The word in the lockup is set in Figtree Medium (SIL Open Font License 1.1) and turned into outlines, so the files need no font.
 
 More organs can be packed the same way by extending the group list in the tool.
 
