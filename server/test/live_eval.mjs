@@ -31,7 +31,7 @@ async function post(path, body) {
 
 function promptShape(j, c) {
   if (!isObj(j)) return "body is not an object";
-  if (j.region !== c.region) return `region ${JSON.stringify(j.region)}, sent ${c.region}`;
+  if (j.region !== c.region && !(j.region === "body" && !c.expect.marked.length)) return `region ${JSON.stringify(j.region)}, sent ${c.region}`;
   const ids = PACK_IDS[j.pack];
   if (!ids) return `pack ${JSON.stringify(j.pack)}`;
   if (!Array.isArray(j.marks) || !Array.isArray(j.segments) || !Array.isArray(j.facts) || !Array.isArray(j.context)) return "marks, segments, facts or context is not an array";

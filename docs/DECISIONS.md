@@ -114,3 +114,9 @@ Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: CONTRACTS.md "Hear th
 Rationale: "every sentence the doctor said is remembered, so you can take it home, understand it as in the room and explore more" (Philipp, 2026-11-28). In 2D the doctor talks and marks at once; each transcript sentence is anchored to the parts marked or tapped while it was said, plus the parts it names. The 3D shows those sentences on their parts; at home the patient taps a part and reads what was said about it, then asks more. Speech suggests marks, the doctor's marking confirms them; only confirmed marks are red.
 Pitch: "Nothing your doctor says gets lost: every sentence is pinned to the part of your body it was about."
 Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: FRONTEND.md "0a"
+
+## D-026 — The live transcript can point anywhere on the body, not only at the knee and the lumbar spine
+Rationale: "can't we map the whole body? I don't see why we would do only knee and back" (Vitor, 2026-11-28), after "my rotator cuff is cooked" marked nothing. The body pack already has 2,126 structures; given all their ids as text, Gemini marked a rotator cuff, a scaphoid, a kidney and a mitral valve correctly in 2 to 4 s, and every id is still checked against the manifest. The knee and the lumbar spine keep their own paths (D-022): only the knee pack has ligaments and menisci.
+Rejected: one more hand-built region per joint (a shoulder today, a wrist tomorrow); a schema enum of all ids (Gemini refuses it)
+Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: CONTRACTS.md "Transcript to the structures to point at"
+
