@@ -3,7 +3,8 @@ export function send(res, status, body, type = "application/json") {
   res.writeHead(status, { "Content-Type": type, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
   res.end(typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body));
 }
-export function readJson(req, limit = 20_000) {
+// No default cap: long consultations sent whole were cut off at 20 KB; routes that need a ceiling pass one
+export function readJson(req, limit = Infinity) {
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
     req.on("data", (c) => { size += c.length; if (size > limit) { reject(new Error("too large")); req.destroy(); } else chunks.push(c); });
