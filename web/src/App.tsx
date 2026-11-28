@@ -1,4 +1,5 @@
-import styles from './App.module.css'
+import type { ReactNode } from 'react'
+import { Stage } from './stage/Stage'
 import { KitPreview } from './kit/KitPreview'
 import { Body3dDemo } from './body3d/Body3dDemo'
 import { PatientApp } from './patient/PatientApp'
@@ -7,24 +8,21 @@ import { DoctorDashboard } from './doctor/DoctorDashboard'
 import { LiveScreen } from './live'
 import { DoctorTranscriptSlot } from './live/DoctorTranscriptSlot'
 
-// Placeholder only: screens are out of scope for the scaffold. /kit previews the glass kit (docs/DESIGN.md).
-export default function App() {
-  const path = window.location.pathname.replace(/\/$/, '')
-  if (path === '/kit') return <KitPreview />
+// The lanes' own test pages from before the stage. Nothing links to them; they keep the light look they
+// were built in until build steps 3-4 of docs/FRONTEND.md fold their parts into the stage.
+function lanePage(pathname: string): ReactNode {
+  const path = pathname.replace(/\/$/, '')
   if (path === '/body3d') return <Body3dDemo />
-  const patient = patientRoute(window.location.pathname)
+  const patient = patientRoute(pathname)
   if (patient) return <PatientApp visitId={patient.visitId} />
   if (path === '/doctor') return <DoctorDashboard transcriptSlot={(api) => <DoctorTranscriptSlot api={api} />} />
   if (path === '/live') return <LiveScreen />
-  return (
-    <main className={styles.page}>
-      <p className={styles.eyebrow}>Body Explained</p>
-      <h1 className={styles.title}>Frontend scaffold</h1>
-      <p className={styles.eyebrow}><a href="/kit">UI kit preview</a></p>
-      <p className={styles.eyebrow}><a href="/body3d">3D heart test page</a></p>
-      <p className={styles.eyebrow}><a href="/patient">Patient board (sample)</a></p>
-      <p className={styles.eyebrow}><a href="/doctor">Doctor live dashboard</a></p>
-      <p className={styles.eyebrow}><a href="/live">Live transcript</a></p>
-    </main>
-  )
+  return null
+}
+
+// The product is one stage: no pages, no links (docs/FRONTEND.md 2).
+export default function App() {
+  if (window.location.pathname.replace(/\/$/, '') === '/kit') return <KitPreview />
+  const page = lanePage(window.location.pathname)
+  return page ? <div data-theme="light">{page}</div> : <Stage />
 }
