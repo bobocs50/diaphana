@@ -191,7 +191,8 @@ svg.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;strok
       <div class="stage-controls" id="stageControls">
         <div class="seg" id="dimSeg" aria-label="View">
           <button type="button" data-dim="2" aria-pressed="false">Diagram</button>
-          <button type="button" data-dim="3" aria-pressed="true">3D body</button>
+          <button type="button" data-dim="4" aria-pressed="true">Inflated</button>
+          <button type="button" data-dim="3" aria-pressed="false" disabled title="Loading the 3D body">3D body</button>
         </div>
         <div class="ctl">
           <button type="button" class="gpill" id="xrayBtn" aria-pressed="false">X-ray</button>
@@ -339,7 +340,7 @@ var DX={
   kid:{head:"One of the heart's doors does not shut all the way",body:"The heart has doors that let blood go forward but not back. One door leaves a little gap, so some blood sneaks back the wrong way.",next:"Doctors keep an eye on the door. If it gets too leaky, they can fix it.",why:"The door has two flaps. They got a bit floppy, so they do not meet in the middle."}}
 };
 var ORDER=["adult","senior","kid"]; // from most detailed to simplest
-var state={role:"doctor",dx:"af",docLevel:"senior",patLevel:"senior",marked:{},sent:false,unlocked:false,view:"heart",dim:3,depth:1,rx:-10,ry:-24,zoom:1,events:[],selected:null,speaking:false};
+var state={role:"doctor",dx:"af",docLevel:"senior",patLevel:"senior",marked:{},sent:false,unlocked:false,view:"heart",dim:4,depth:1,rx:-10,ry:-24,zoom:1,events:[],selected:null,speaking:false};
 
 var scene=$("#scene"), viewport=$("#viewport"), detail=$("#detail");
 function level(){return state.role==="doctor"?state.docLevel:state.patLevel}
@@ -355,6 +356,10 @@ function buildScene(){
   });
   h+='<div class="layer labels" style="--z:42;--j:0;--i:60"><svg viewBox="0 0 700 470" id="labelSvg" aria-hidden="true"></svg></div>';
   scene.innerHTML=h;
+  /* The same drawing as one SVG, the form a generated diagram arrives in. Inflation reads this. */
+  var s='<svg id="srcSvg" viewBox="0 0 700 470" width="700" height="470" style="position:absolute;left:-9999px;top:0;visibility:hidden" aria-hidden="true"><g transform="translate('+OX+' '+OY+')">';
+  PARTS.forEach(function(p){s+='<g data-part="'+p.id+'" data-color="'+p.c+'">'+p.svg.replace(/ pathLength="1"/g,"")+'</g>'});
+  var holder=document.createElement("div"); holder.innerHTML=s+"</g></svg>"; document.body.appendChild(holder.firstChild);
 }
 function renderLabels(){
   var lv=level(), h="";
@@ -380,63 +385,146 @@ function applyMarks(){
   renderLabels();
   if(G3.ready) G3.update();
 }
-/* ---------- real 3D heart (BodyParts3D geometry, packed into heart.json) ---------- */
-var G3={ready:false,failed:false,groups:{},xray:false,explode:0};
+/* ---------- 3D views: "Inflated" puffs the vector drawing itself into 3D; "3D body" is real anatomy ---------- */
+var G3={ready:false,hasBody:false,groups:{},mode:"infl",xray:false,explode:0};
 var COL3={muscle:"#DDAE9B",ra:"#7FB0E6",la:"#F2A48C",rv:"#6FA3DE",lv:"#EE8E78",mv:"#F7E7C6",tv:"#F7E7C6",av:"#F3DDB0",pvalve:"#F3DDB0",cor:"#E3A63D",cx:"#D9952B",rca:"#EDBB5A",veins:"#6C8FC4",aorta:"#E97F68",pa:"#5589CC",pv:"#F4B7A4",svc:"#5E96D6"};
 var SHELL={muscle:1,ra:1,la:1}, INNER={mv:1,tv:1,av:1,pvalve:1,lv:1,rv:1};
-function use3(){return state.dim===3 && G3.ready}
+/* inflation settings: world scale, drawing centre, raster step, and per-part depth, thickness cap and puffiness */
+var INF={S:190,CX:345,CY:246,RES:2};
+var ZB={svc:-6,pv:-2,muscle:0,ra:10,la:10,rv:10,lv:10,tv:23,mv:23,aorta:30,pa:40,cor:28};
+var CAP={muscle:30,svc:16}, PUFF={muscle:0.6};
+function use3(){return (state.dim===3 || state.dim===4) && G3.ready}
 function init3d(){
-  if(!window.THREE || !THREE.OrbitControls || !window.fetch) return Promise.resolve(false);
-  return fetch("heart.json").then(function(r){if(!r.ok) throw new Error("heart.json");return r.json()}).then(function(meta){
-    var bin=atob(meta.b64), n=bin.length, bytes=new Uint8Array(n), i;
-    for(i=0;i<n;i++) bytes[i]=bin.charCodeAt(i);
-    build3d(meta,bytes.buffer); return true;
-  }).catch(function(){return false});
+  if(!window.THREE || !THREE.OrbitControls) return Promise.resolve(false);
+  try{setup3d()}catch(e){return Promise.resolve(false)}
+  var bodyBtn=$('#dimSeg button[data-dim="3"]');
+  if(window.fetch){
+    fetch("heart.json").then(function(r){if(!r.ok) throw new Error("heart.json");return r.json()}).then(function(meta){
+      var bin=atob(meta.b64), n=bin.length, bytes=new Uint8Array(n), i;
+      for(i=0;i<n;i++) bytes[i]=bin.charCodeAt(i);
+      G3.addBody(meta,bytes.buffer); G3.hasBody=true; bodyBtn.disabled=false; bodyBtn.title="";
+    }).catch(function(){bodyBtn.title="The 3D body loads when this page is served by a web server, not opened as a file."});
+  }
+  return Promise.resolve(true);
 }
-function build3d(meta,buf){
+function setup3d(){
   var canvas=$("#gl"), wrap=$("#three"), tags=$("#tags");
   var renderer=new THREE.WebGLRenderer({canvas:canvas,antialias:true,alpha:true});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
   renderer.outputEncoding=THREE.sRGBEncoding;
   var sc=new THREE.Scene();
   var cam=new THREE.PerspectiveCamera(32,700/470,0.1,60);
-  var HOME=new THREE.Vector3(1.0,0.45,5.3); cam.position.copy(HOME);
-  sc.add(new THREE.HemisphereLight(0xffffff,0x2c3a40,0.95));
-  var key=new THREE.DirectionalLight(0xffffff,0.8); key.position.set(2.5,3,4); sc.add(key);
-  var rim=new THREE.DirectionalLight(0x9fd8ff,0.5); rim.position.set(-3,1.5,-3); sc.add(rim);
-  var root=new THREE.Group(); sc.add(root);
+  var HOME={body:new THREE.Vector3(1.0,0.45,5.6),infl:new THREE.Vector3(0,0.55,5.2)};
+  cam.position.copy(HOME.infl);
+  sc.add(new THREE.HemisphereLight(0xffffff,0x26343a,0.62));
+  var key=new THREE.DirectionalLight(0xffffff,0.62); key.position.set(2.5,3,4); sc.add(key);
+  var rim=new THREE.DirectionalLight(0x9fd8ff,0.3); rim.position.set(-3,1.5,-3); sc.add(rim);
   var RED=new THREE.Color("#E5484D"), WHITE=new THREE.Color("#ffffff"), BLACK=new THREE.Color("#000000");
-  meta.groups.forEach(function(g,gi){
-    var grp=new THREE.Group(), base=new THREE.Color(COL3[g.id]||"#cccccc"), box=new THREE.Box3();
-    var mat=new THREE.MeshStandardMaterial({color:base.clone(),roughness:0.55,metalness:0.05,side:THREE.DoubleSide});
-    g.meshes.forEach(function(m){
-      var q=new Int16Array(buf,m.p,m.v*3), pos=new Float32Array(m.v*3), i;
-      for(i=0;i<q.length;i++) pos[i]=q[i]/32767;
-      var geo=new THREE.BufferGeometry();
-      geo.setAttribute("position",new THREE.BufferAttribute(pos,3));
-      geo.setIndex(new THREE.BufferAttribute(new Uint16Array(buf,m.i,m.n),1));
-      geo.computeVertexNormals(); geo.computeBoundingBox(); box.union(geo.boundingBox);
-      var mesh=new THREE.Mesh(geo,mat); mesh.userData.part=g.id; grp.add(mesh);
+  var sets={body:{root:new THREE.Group(),groups:{}},infl:{root:new THREE.Group(),groups:{}}};
+  sc.add(sets.body.root); sc.add(sets.infl.root); sets.body.root.visible=false;
+  G3.groups=sets.infl.groups;
+  function addGroup(set,id,index,color,zb){
+    var grp=new THREE.Group(), base=new THREE.Color(color);
+    var mat=new THREE.MeshStandardMaterial({color:base.clone(),roughness:set===sets.infl?0.34:0.55,metalness:0.04,side:THREE.DoubleSide});
+    grp.userData={id:id,index:index,mat:mat,base:base,centre:new THREE.Vector3(),mode:"plain",zb:zb||0};
+    set.root.add(grp); set.groups[id]=grp; return grp;
+  }
+  function addMesh(grp,geo){var mesh=new THREE.Mesh(geo,grp.userData.mat); mesh.userData.part=grp.userData.id; grp.add(mesh)}
+  function finish(grp){var box=new THREE.Box3().setFromObject(grp); if(!box.isEmpty()) box.getCenter(grp.userData.centre)}
+
+  /* --- inflation: works on any SVG whose shapes are separate paths --- */
+  function ctmOf(el,svg){
+    var m=svg.createSVGMatrix(), chain=[], n=el;
+    while(n && n!==svg){chain.unshift(n); n=n.parentNode}
+    chain.forEach(function(x){var t=x.transform && x.transform.baseVal && x.transform.baseVal.consolidate(); if(t) m=m.multiply(t.matrix)});
+    return m;
+  }
+  // A filled shape becomes a pillow: thickness follows the distance to the outline.
+  function pillowGeo(el,m,zb,cap,puff){
+    var RES=INF.RES, W=Math.ceil(700/RES), H=Math.ceil(470/RES), x, y, i, v;
+    var cv=document.createElement("canvas"); cv.width=W; cv.height=H;
+    var ctx=cv.getContext("2d");
+    ctx.setTransform(m.a/RES,m.b/RES,m.c/RES,m.d/RES,m.e/RES,m.f/RES);
+    ctx.fill(new Path2D(el.getAttribute("d")));
+    var a=ctx.getImageData(0,0,W,H).data, d=new Float32Array(W*H), BIG=1e6;
+    for(i=0;i<W*H;i++) d[i]=a[i*4+3]>127?BIG:0;
+    function at(xx,yy){return (xx<0||yy<0||xx>=W||yy>=H)?0:d[yy*W+xx]}
+    for(y=0;y<H;y++) for(x=0;x<W;x++){ i=y*W+x; if(!d[i]) continue;
+      v=Math.min(at(x-1,y)+1,at(x,y-1)+1,at(x-1,y-1)+1.4142,at(x+1,y-1)+1.4142); if(v<d[i]) d[i]=v; }
+    for(y=H-1;y>=0;y--) for(x=W-1;x>=0;x--){ i=y*W+x; if(!d[i]) continue;
+      v=Math.min(at(x+1,y)+1,at(x,y+1)+1,at(x+1,y+1)+1.4142,at(x-1,y+1)+1.4142); if(v<d[i]) d[i]=v; }
+    var dmax=0; for(i=0;i<W*H;i++) if(d[i]>dmax) dmax=d[i];
+    var R=Math.min(cap,(dmax-1)*RES); if(!(R>0)) return null;
+    var idx=new Int32Array(W*H), pos=[], n=0, dd, h, X, Y;
+    for(i=0;i<W*H;i++) idx[i]=-1;
+    for(y=0;y<H;y++) for(x=0;x<W;x++){ i=y*W+x; if(!d[i]) continue;
+      dd=(d[i]-1)*RES; h=(dd>=R?R:Math.sqrt(dd*(2*R-dd)))*puff;
+      X=((x+0.5)*RES-INF.CX)/INF.S; Y=-((y+0.5)*RES-INF.CY)/INF.S;
+      pos.push(X,Y,(zb+h)/INF.S, X,Y,(zb-h)/INF.S); idx[i]=n; n+=2; }
+    var tri=[], p,q,r,s;
+    for(y=0;y<H-1;y++) for(x=0;x<W-1;x++){
+      p=idx[y*W+x]; q=idx[y*W+x+1]; r=idx[(y+1)*W+x]; s=idx[(y+1)*W+x+1];
+      if(p<0||q<0||r<0||s<0) continue;
+      tri.push(p,r,q, q,r,s, p+1,q+1,r+1, q+1,s+1,r+1); }
+    if(!tri.length) return null;
+    var geo=new THREE.BufferGeometry();
+    geo.setAttribute("position",new THREE.BufferAttribute(new Float32Array(pos),3));
+    geo.setIndex(new THREE.BufferAttribute(new Uint32Array(tri),1));
+    geo.computeVertexNormals(); return geo;
+  }
+  // A stroked line becomes a round tube with rounded ends.
+  function tubeGeos(el,m,zb){
+    var L=el.getTotalLength(); if(!(L>0)) return [];
+    var n=Math.max(6,Math.ceil(L/5)), pts=[], i, p;
+    for(i=0;i<=n;i++){ p=el.getPointAtLength(L*i/n);
+      pts.push(new THREE.Vector3((m.a*p.x+m.c*p.y+m.e-INF.CX)/INF.S,-(m.b*p.x+m.d*p.y+m.f-INF.CY)/INF.S,zb/INF.S)); }
+    var r=(parseFloat(el.getAttribute("stroke-width"))||4)/2/INF.S;
+    var out=[new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),n*2,r,12,false)];
+    [pts[0],pts[pts.length-1]].forEach(function(c){var sph=new THREE.SphereGeometry(r,12,8); sph.translate(c.x,c.y,c.z); out.push(sph)});
+    return out;
+  }
+  var src=$("#srcSvg");
+  $$("g[data-part]",src).forEach(function(g,gi){
+    var id=g.getAttribute("data-part"), zb=(id in ZB)?ZB[id]:gi*6;
+    var grp=addGroup(sets.infl,id,gi,g.getAttribute("data-color")||"#cccccc",zb);
+    $$("path",g).forEach(function(el){
+      var m=ctmOf(el,src), geo;
+      if(el.getAttribute("class")==="s") tubeGeos(el,m,zb).forEach(function(t){addMesh(grp,t)});
+      else { geo=pillowGeo(el,m,zb,CAP[id]||22,PUFF[id]||0.75); if(geo) addMesh(grp,geo); }
     });
-    grp.userData={id:g.id,index:gi,mat:mat,base:base,centre:box.getCenter(new THREE.Vector3()),mode:"plain"};
-    root.add(grp); G3.groups[g.id]=grp;
+    finish(grp);
   });
+
+  /* --- real anatomy, added when heart.json has loaded --- */
+  G3.addBody=function(meta,buf){
+    meta.groups.forEach(function(g,gi){
+      var grp=addGroup(sets.body,g.id,gi,COL3[g.id]||"#cccccc",0);
+      g.meshes.forEach(function(mm){
+        var q=new Int16Array(buf,mm.p,mm.v*3), pos=new Float32Array(mm.v*3), i;
+        for(i=0;i<q.length;i++) pos[i]=q[i]/32767;
+        var geo=new THREE.BufferGeometry();
+        geo.setAttribute("position",new THREE.BufferAttribute(pos,3));
+        geo.setIndex(new THREE.BufferAttribute(new Uint16Array(buf,mm.i,mm.n),1));
+        geo.computeVertexNormals(); addMesh(grp,geo);
+      });
+      finish(grp);
+    });
+  };
+
   var ctl=new THREE.OrbitControls(cam,canvas);
   ctl.enableDamping=true; ctl.dampingFactor=0.08; ctl.enablePan=false; ctl.enableZoom=false;
   var still=window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  ctl.autoRotate=!still; ctl.autoRotateSpeed=0.9;
-  var idle=null;
-  ctl.addEventListener("start",function(){clearTimeout(idle);ctl.autoRotate=false});
-  ctl.addEventListener("end",function(){clearTimeout(idle);if(!still) idle=setTimeout(function(){ctl.autoRotate=true},4000)});
-  function dolly(f){var d=cam.position.length()*f; d=Math.max(2.2,Math.min(9,d)); cam.position.setLength(d)}
+  var auto=!still, idle=null;
+  ctl.addEventListener("start",function(){clearTimeout(idle);auto=false});
+  ctl.addEventListener("end",function(){clearTimeout(idle);if(!still && G3.mode==="body") idle=setTimeout(function(){auto=true},4000)});
+  function dolly(f){var dist=Math.max(2.2,Math.min(9,cam.position.length()*f)); cam.position.setLength(dist)}
   canvas.addEventListener("wheel",function(e){if(!e.ctrlKey) return; e.preventDefault(); dolly(1+e.deltaY*0.01)},{passive:false});
-  // tap to pick a part
   var ray=new THREE.Raycaster(), ndc=new THREE.Vector2(), down=null;
   function pick(e){
     var r=canvas.getBoundingClientRect();
     ndc.set(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1);
     ray.setFromCamera(ndc,cam);
-    var hits=ray.intersectObjects(root.children,true), first=null, i, id;
+    var hits=ray.intersectObjects(sets[G3.mode].root.children,true), first=null, i, id;
     for(i=0;i<hits.length;i++){
       id=hits[i].object.userData.part; if(!id) continue;
       if(first===null) first=id;
@@ -453,48 +541,69 @@ function build3d(meta,buf){
   });
   function resize(){var w=wrap.clientWidth,h=wrap.clientHeight; if(!w||!h) return; renderer.setSize(w,h,false); cam.aspect=w/h; cam.updateProjectionMatrix()}
   if(window.ResizeObserver) new ResizeObserver(resize).observe(wrap); else window.addEventListener("resize",resize);
-  var appearAt=-1e9, lastTags="", v=new THREE.Vector3();
+  var appearAt=-1e9, lastTags="", v=new THREE.Vector3(), sized=false;
   G3.appear=function(){appearAt=performance.now()};
   G3.zoom=function(f){dolly(f)};
-  G3.reset=function(){cam.position.copy(HOME);ctl.target.set(0,0,0);G3.xray=false;G3.explode=0;G3.update()};
+  G3.reset=function(){cam.position.copy(HOME[G3.mode]);ctl.target.set(0,0,0);G3.xray=false;G3.explode=0;auto=!still;G3.update()};
+  G3.setMode=function(mode){
+    if(mode==="body" && !G3.hasBody) mode="infl";
+    if(G3.mode!==mode){G3.mode=mode;cam.position.copy(HOME[mode]);ctl.target.set(0,0,0);auto=!still}
+    sets.body.root.visible=mode==="body"; sets.infl.root.visible=mode==="infl";
+    G3.groups=sets[mode].groups; G3.update();
+  };
   G3.update=function(){
     var sug=DX[state.dx].mark, hasInner=false;
     markedIds().forEach(function(id){if(INNER[id]) hasInner=true});
-    if(hasInner && !G3.xrayOff) G3.xray=true;
+    if(hasInner && !G3.xrayOff && G3.mode==="body") G3.xray=true;
     Object.keys(G3.groups).forEach(function(id){
-      var g=G3.groups[id], m=g.userData.mat, marked=!!state.marked[id];
+      var g=G3.groups[id], mt=g.userData.mat, marked=!!state.marked[id];
       g.userData.mode=marked?"marked":((state.role==="doctor" && !state.sent && sug.indexOf(id)>=0)?"suggest":"plain");
-      m.color.copy(marked?RED:g.userData.base);
+      mt.color.copy(marked?RED:g.userData.base);
       var op=(G3.xray && SHELL[id])?(marked?0.5:0.14):1;
-      if(m.opacity!==op || m.transparent!==(op<1)){m.opacity=op;m.transparent=op<1;m.depthWrite=op===1;m.needsUpdate=true}
+      if(mt.opacity!==op || mt.transparent!==(op<1)){mt.opacity=op;mt.transparent=op<1;mt.depthWrite=op===1;mt.needsUpdate=true}
     });
     $("#xrayBtn").setAttribute("aria-pressed",String(G3.xray));
     $("#depth").value=G3.explode;
   };
   function frame(now){
     requestAnimationFrame(frame);
-    if($("#three").hidden) return;
-    resizeOnce();
-    var t=now/1000, pulse=0.5+0.5*Math.sin(t*4.2);
+    if(wrap.hidden) return;
+    if(!sized && wrap.clientWidth){resize();sized=true}
+    var t=now/1000, pulse=0.5+0.5*Math.sin(t*4.2), body=G3.mode==="body";
     Object.keys(G3.groups).forEach(function(id){
-      var g=G3.groups[id], m=g.userData.mat, mode=g.userData.mode;
-      if(mode==="marked"){m.emissive.copy(RED);m.emissiveIntensity=0.25+0.55*pulse}
-      else if(mode==="suggest"){m.emissive.copy(WHITE);m.emissiveIntensity=0.05+0.4*pulse}
-      else {m.emissive.copy(BLACK);m.emissiveIntensity=0}
-      var a=Math.max(0,Math.min(1,(now-appearAt-g.userData.index*70)/480)), e=1-Math.pow(1-a,3);
-      g.visible=a>0; g.scale.setScalar(0.55+0.45*e);
-      g.position.copy(g.userData.centre).multiplyScalar(G3.explode*0.9);
+      var g=G3.groups[id], mt=g.userData.mat, mode=g.userData.mode;
+      if(mode==="marked"){mt.emissive.copy(RED);mt.emissiveIntensity=0.25+0.55*pulse}
+      else if(mode==="suggest"){mt.emissive.copy(WHITE);mt.emissiveIntensity=0.04+0.3*pulse}
+      else {mt.emissive.copy(BLACK);mt.emissiveIntensity=0}
+      if(body){
+        var a=Math.max(0,Math.min(1,(now-appearAt-g.userData.index*70)/480)), e=1-Math.pow(1-a,3);
+        g.visible=a>0; g.scale.setScalar(0.55+0.45*e);
+        g.position.copy(g.userData.centre).multiplyScalar(G3.explode*0.9);
+      } else {
+        g.visible=true; g.scale.setScalar(1);
+        g.position.set(0,0,G3.explode*g.userData.zb/INF.S*1.8);
+      }
     });
+    if(!body){
+      // the flat drawing puffs up into 3D
+      var u=Math.max(0,Math.min(1,(now-appearAt-250)/950)), c1=1.70158, c3=c1+1, back=1+c3*Math.pow(u-1,3)+c1*Math.pow(u-1,2);
+      sets.infl.root.scale.z=0.03+0.97*back;
+      if(auto){
+        var dist=cam.position.length(), yy=cam.position.y, rr=Math.sqrt(Math.max(0.01,dist*dist-yy*yy)), ang=Math.sin(t*0.55)*0.6;
+        cam.position.set(Math.sin(ang)*rr,yy,Math.cos(ang)*rr);
+      }
+    }
+    ctl.autoRotate=body && auto; ctl.autoRotateSpeed=0.9;
     ctl.update(); renderer.render(sc,cam);
     var w=wrap.clientWidth,h=wrap.clientHeight, html="";
     markedIds().forEach(function(id){
       var g=G3.groups[id]; if(!g||!g.visible) return;
-      v.copy(g.userData.centre).add(g.position).project(cam); if(v.z>1) return;
+      v.copy(g.userData.centre).add(g.position); if(!body) v.z*=sets.infl.root.scale.z;
+      v.project(cam); if(v.z>1) return;
       html+='<span class="tag3d" style="left:'+((v.x+1)/2*w).toFixed(1)+'px;top:'+((1-v.y)/2*h).toFixed(1)+'px">'+esc(NAMES[level()][id]||id)+'</span>';
     });
     if(html!==lastTags){tags.innerHTML=html;lastTags=html}
   }
-  var sized=false; function resizeOnce(){if(!sized && wrap.clientWidth){resize();sized=true}}
   requestAnimationFrame(frame);
 }
 function applyView(){
@@ -504,7 +613,8 @@ function applyView(){
   scene.style.setProperty("--rx","0deg");
   scene.style.setProperty("--ry","0deg");
   scene.style.setProperty("--zoom",state.zoom);
-  $$("#dimSeg button").forEach(function(b){b.setAttribute("aria-pressed",String(+b.dataset.dim===(three?3:2)))});
+  $$("#dimSeg button").forEach(function(b){b.setAttribute("aria-pressed",String(+b.dataset.dim===(three?state.dim:2)))});
+  if(G3.ready) G3.setMode(state.dim===3?"body":"infl");
   $("#depth").disabled=!three; $("#xrayBtn").disabled=!three;
   showStage();
 }
@@ -722,10 +832,10 @@ $("#speakBtn").addEventListener("click",function(){
 
 buildScene(); applyView(); render();
 init3d().then(function(ok){
-  G3.ready=ok; G3.failed=!ok;
+  G3.ready=ok;
   if(!ok){
     state.dim=2;
-    var b=$('#dimSeg button[data-dim="3"]'); b.disabled=true; b.title="The 3D body loads when this page is served by a web server, not opened as a file.";
+    $$('#dimSeg button[data-dim="3"],#dimSeg button[data-dim="4"]').forEach(function(b){b.disabled=true;b.title="3D is not available in this browser."});
   }
   applyView(); render();
   if(ok) G3.appear();
