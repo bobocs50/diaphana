@@ -37,6 +37,9 @@ Vendor facts. VERIFIED has a source link; ASSERTED does not yet.
 | Aikido | Free plan: 2 users, 10 repos, 10 AutoFixes/month; PR Security Review from Basic plan up | VERIFIED | https://www.aikido.dev/pricing |
 | human-atlas | 2,234 meshes, 15 systems, 3,432 named concepts; code MIT | VERIFIED | https://github.com/ashemag/human-atlas |
 | BodyParts3D | Anatomy data CC BY 4.0, attribution required | VERIFIED | https://github.com/ashemag/human-atlas |
+| SPIDER | Lumbar spine MRI, 218 patients, CC BY 4.0, no login; `.mha` volumes, masks, and grades per disc level (herniation, bulging, narrowing, Pfirrmann) | VERIFIED | https://zenodo.org/records/10159290 |
+| SPIDER | Disc and vertebra numbers count upward from the sacrum: disc 1 is the lowest (L5-S1 in a spine with five lumbar vertebrae) | VERIFIED on patient 4's mask, 2026-11-28 | https://zenodo.org/records/10159290 |
+| KneeMRI (Rijeka) | 917 knee volumes with an ACL label (healthy, partial, ruptured); CC BY-NC-ND 4.0; Python pickle files | ASSERTED (read by a teammate's agent, not re-checked) | https://zenodo.org/records/14789903 |
 
 **Clash to resolve:** the rows about `api.f13.com` (`POST /v1/generations`, streaming, the `diagram` frame, `parentAssetId` edits) describe a different API from the one our hackathon key works on. Our key was issued for Espresso and every call we made went to Espresso. Build against the Espresso rows.
 

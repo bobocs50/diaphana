@@ -96,9 +96,56 @@ The phone number and the patient's name are not stored in ClickHouse.
 
 `POST /api/speak` with `{ "text": "", "level": "senior" }` returns audio.
 
-## Transcript to diagram prompt (LLM, D-010)
+## MRI intake (D-022)
 
-`POST /api/live/prompt`
+`POST /api/mri`. The patient's scan opens the dashboard on the part of the body it shows.
+
+```json
+{ "images": ["data:image/png;base64,…"], "report": "MRI left knee: partial tear of the anterior cruciate ligament…" }
+```
+
+`images` is one to six slices of the scan as PNG or JPEG. `report` is optional: the written findings that came with the scan.
+
+```json
+{
+  "region": "left-knee",
+  "pack": "knee",
+  "findings": [{ "id": "anterior_cruciate_ligament", "label": "Anterior cruciate ligament", "kind": "damaged", "note": "partial tear", "source": "report" }],
+  "source": "gemini"
+}
+```
+
+- `region` is `left-knee`, `right-knee`, `lumbar-spine`, or `null` when the scan shows neither. `pack` says which anatomy manifest the ids come from: `knee` (`/anatomy/knee.manifest.json`) or `body` (`/anatomy/body.manifest.json`).
+- `region` comes from Gemini looking at the images. A side the images cannot show (left or right knee) is taken from the report, else it is `right-knee`, as the focus view does.
+- `findings` come only from the report text; without a report the list is empty. Gemini does not decide what is wrong from the pixels (Q-014). `kind` is `damaged` or `noted`.
+- Every `id` is an id from that manifest. Anything else is dropped, so no structure name is ever made up.
+- `source` is `gemini`, or `sample` when no Gemini key is set: then the region is read from the report's own words.
+- Volume files (DICOM, `.mha`) are not read by this route. The sample scans are cut into slices beforehand by `tools/mri_slices.py`.
+
+## Transcript to the structures to point at (LLM, D-022)
+
+`POST /api/live/prompt`. PROPOSED: this replaces the F13 shape below once the frontend lane confirms it; until then the route on main still answers with the F13 shape.
+
+```json
+{ "visitId": "", "transcript": "…the front cruciate ligament in your left knee is partly torn…", "region": "left-knee", "level": "adult" }
+```
+
+```json
+{
+  "region": "left-knee",
+  "pack": "knee",
+  "marks": [{ "id": "anterior_cruciate_ligament", "label": "Anterior cruciate ligament", "kind": "damaged", "note": "partly torn" }],
+  "segments": [{ "text": "the front cruciate ligament in your left knee is partly torn", "ids": ["anterior_cruciate_ligament"] }],
+  "facts": [{ "head": "", "body": "" }],
+  "source": "gemini"
+}
+```
+
+- `marks` are the structures to show; `kind` is `damaged` for the problem itself and `important` for a part worth pointing at. Ids follow the same manifest rule as the MRI intake.
+- `segments` are the sentences of the transcript that point at a structure, in order, for the take-home report.
+- `region` in the request is what the MRI intake returned; without it the route works it out from the transcript.
+
+### The F13 shape still on main (D-010)
 
 ```json
 { "visitId": "", "transcript": "…the front cruciate ligament in your left knee is partly torn…", "level": "adult", "language": "en" }
@@ -111,6 +158,7 @@ The phone number and the patient's name are not stored in ClickHouse.
   "facts": [{ "head": "", "body": "" }],
   "atlasNames": { "acl": "Anterior cruciate ligament" }
 }
+```
 
 ### The MRI report as a second way in (D-017)
 
