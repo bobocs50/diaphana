@@ -132,6 +132,27 @@ Same route, same response. One extra request field says where the text came from
 
 One finished sentence at a time, so the transcript can stream. Medical terms keep their meaning; nothing is added or left out. `machine: true` marks it as a machine translation.
 
+## Summarise a visit for the patient (LLM)
+
+`POST /api/live/summary`
+
+```json
+{ "visitId": "", "level": "adult", "language": "en" }
+```
+
+```json
+{
+  "have":  [""],
+  "next":  [""],
+  "watch": [""],
+  "sections": [{ "from": 0, "to": 42, "title": "What the ACL is", "said": "", "partIds": ["anterior-cruciate-ligament"] }]
+}
+```
+
+- Built only from that visit's transcript (or report) and the doctor's marks; no sentence that the doctor did not say or imply. `from` / `to` are seconds into the visit.
+- `have` / `next` / `watch` are short plain sentences for the three summary blocks; empty lists are fine.
+- 404 `{ "error": { "code": "no_visit" } }` when no `/api/live/prompt` call exists for that visit, like `/api/live/answer`.
+
 ## Answer a patient's question (LLM)
 
 `POST /api/live/answer`

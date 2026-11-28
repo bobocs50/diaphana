@@ -27,7 +27,7 @@ One stage, no page changes. Section numbers point to the detail below.
 
 **Patient canvas (Home, 3.3)**
 11. The stage stays; the doctor's tools fade out and the ask box rises.
-12. Her knee exactly as the doctor left it: the red ACL glows, "From your visit" card right, topics "not opened" left.
+12. Her knee exactly as the doctor left it: the red ACL glows, topics "not opened" left. `YOUR VISIT` opens the take-home summary (*what you have, what happens next, what to watch for*) and the full transcript as time sections with mini drawings, each tappable to fly to its part (3.3a).
 
 **Her open questions (Ask, 3.4)**
 13. The ask box floats at the bottom with suggestions ([1] What is the ACL? [2] Will it heal by itself? [3] How long until I can run again?); she types or talks (same ribbon).
@@ -87,6 +87,14 @@ Two ways in (D-017): the doctor's live visit, or "I have my MRI report" in the P
 ### 3.3 Home (after Next)
 - Same stage, no reload: the camera eases to the doctor's view of the knee, the doctor's red marks keep glowing. Left: the topic cards with "Not opened". Right: a "From your visit" card with the doctor's 2-3 key sentences (from the transcript) and the visit date.
 - At the bottom the ask box (3.4).
+
+### 3.3a Take home: summary and transcript (ref 21, bottom-right frame)
+Everything the doctor said stays with the patient, on the same stage (a pill `YOUR VISIT` top right opens it as a glass panel on the right; the body stays visible).
+- **Summary first**: 3 blocks, plain words, in the patient's language and level: *What you have* (e.g. "a partial tear of the front cruciate ligament in your left knee"), *What happens next* (physio, check-up date, as the doctor said it), *What to watch for*. Every sentence comes from the visit (`/api/live/summary`), never invented; a mono tag `FROM YOUR VISIT · 28 NOV`.
+- **Transcript timeline below**: the visit split into time sections (`0:00-0:42 What the ACL is`, `0:42-1:30 Where it is torn`, ...). Each section: what the doctor said (translated bubble + faint original, 7a) and a mini thumbnail of the drawing with the marks as they were at that moment. Tapping a section flies the camera to its part (same as Ask).
+- **Open questions**: the `askDoctor` questions from Ask collected at the end as "Questions for your next visit", with a copy button.
+- **Keep it**: `Download summary` (PDF of the summary + marked drawing) and `Copy text`. Later: send by e-mail.
+- Without the route: show the full transcript only and the doctor's marks with their notes; no summary block.
 
 ### 3.4 Ask (ref 21 for the box, ref 22 for the rule)
 - **Ask box**: dark glass (rgba(20,18,40,.72), blur 24 px), radius 14, floating bottom centre, 560 px wide. Placeholder "Ask your own question". Below it numbered suggestions in mono brackets `[1] [2] [3]`, picked for where the camera is; footer hints `Choose ↑↓  Ask ↵  Close Esc`. A mic button uses the same ribbon while the patient talks.
@@ -201,6 +209,7 @@ Never invent anatomy labels or medical facts; every sample text is labelled samp
 | 3 | **Live phase on the knee.** Move `web/src/live` + `web/src/doctor` from heart to knee; audio ribbon + transcript (7); topic cards fill from the sample transcript; topic card → F13 drawing with draw-in (8); red circle marks 2D + 3D; NEXT pill | The knee visit runs end to end on sample data |
 | 3b | **Live translation** (7a): language pill, bilingual bubbles, edit tap, `language` passed on | German sample transcript reads live in Turkish; without the route it shows the original |
 | 4 | **Home + Ask in one space.** NEXT carries the stage on, the doctor's marks, ask box, camera to the answered part, caption, breadcrumb (3.3, 3.4) | One typed question flies to the kneecap and answers in place |
+| 4b | **Take home** (3.3a): YOUR VISIT panel, summary, transcript timeline with thumbnails, questions for next visit, download | Sample visit shows summary + 3 sections; tapping one flies to the part |
 | 5 | **MRI report way in.** "I have my MRI report" → paste → same flow (`source: report`) | A pasted sample report opens the marked knee |
 | 6 | **Real APIs** as Vitor's lane ships them (9) | Sample fallbacks still work with no keys |
 
