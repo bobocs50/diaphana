@@ -1,0 +1,11 @@
+{
+  "name": "body-explained-server",
+  "private": true,
+  "description": "The server itself has no dependencies; only npm start preloads the Aikido Zen firewall (D-002).",
+  "scripts": {
+    "start": "AIKIDO_BLOCK=true node --env-file-if-exists=../.env -r @aikidosec/firewall/instrument server.mjs"
+  },
+  "dependencies": {
+    "@aikidosec/firewall": "1.9.1"
+  }
+}

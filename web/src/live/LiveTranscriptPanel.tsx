@@ -98,7 +98,7 @@ export function LiveTranscriptPanel({
         </Button>
       </div>
       {speech.supported && !speech.listening && (
-        <p className={styles.note}>Chrome sends your voice to Google to turn it into text (Q-010).</p>
+        <p className={styles.note}>Your voice is sent to Google to turn it into text: to Gemini, or through Chrome's own speech service when Gemini is not set up (D-024).</p>
       )}
       {speech.error && <p className={styles.error} role="alert">{speech.error}</p>}
 
