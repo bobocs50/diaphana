@@ -40,6 +40,21 @@ const DEMO = {
 const normal = (d) => d.trim().toLowerCase().replace(/\s+/g, " ");
 const cache = new Map();
 const inflight = new Map();
+// Each uncached diagnosis is a paid Tavily search and a new cache entry, so one caller must not be able to loop through
+// made-up diagnoses (Aikido Deep Review, missing rate limiting).
+const CACHE_MAX = 500;
+const SEARCHES_PER_IP = 20, WINDOW_MS = 10 * 60_000;
+const searchesBy = new Map();
+function overBudget(ip, now = Date.now()) {
+  const recent = (searchesBy.get(ip) || []).filter((t) => now - t < WINDOW_MS);
+  if (recent.length >= SEARCHES_PER_IP) { searchesBy.set(ip, recent); return true; }
+  recent.push(now); searchesBy.set(ip, recent);
+  return false;
+}
+function remember(key, found) {
+  if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value);
+  cache.set(key, found);
+}
 
 // Tavily's include_domains also lets subdomains through (NHS trust leaflets, Mayo's news site),
 // so every result is checked against the exact host here.
@@ -63,7 +78,7 @@ function pick(results) {
 function lookup(key) {
   if (!inflight.has(key)) {
     inflight.set(key, search(key, { includeDomains: SITES })
-      .then((results) => { const found = pick(results); cache.set(key, found); return found; })
+      .then((results) => { const found = pick(results); remember(key, found); return found; })
       .finally(() => inflight.delete(key)));
   }
   return inflight.get(key);
@@ -77,6 +92,9 @@ async function sources(req, res) {
   if (cache.has(key)) return send(res, 200, cache.get(key));
   if (!hasKey()) {
     return sample(key) ? send(res, 200, sample(key)) : send(res, 503, { error: { code: "no_key", message: "TAVILY_API_KEY is not set on the server." } });
+  }
+  if (!inflight.has(key) && overBudget(req.socket?.remoteAddress || "unknown")) {
+    return sample(key) ? send(res, 200, sample(key)) : send(res, 429, { error: { code: "too_many_searches", message: "Too many new source searches; try again in a few minutes." } });
   }
   try {
     return send(res, 200, await lookup(key));
