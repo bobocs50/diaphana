@@ -7,6 +7,20 @@ Owner: frontend lane (Philipp). Decided with Philipp on 2026-11-28.
 
 The whole frontend in one place: the idea, the one stage and its phases, the look in detail, every reference, the 3D plan, the build steps, and the brief for firstmate (section 11).
 
+## Redirect (2026-11-28, Philipp): what is built now
+
+This section overrides the rest of the file where the two differ (D-021). The walkthrough and sections 3, 6.3-6.6, 7a and 8 below describe the earlier plan and are kept for reference until they are rewritten.
+
+1. **Open track, no F13.** No drawing step and no marking canvas. The 3D comes from the atlas models in `frontend/public/anatomy`: the whole body (BodyParts3D) and the detailed knee (SPL Knee Atlas, 48 named structures with ligaments, menisci and cartilage). Every name on screen comes from their manifests.
+2. **Flow, one stage, one URL:** menu → **Profile** → **Live visit** → **Take-home report**.
+   - **Body:** particles only for the opening (they assemble, then hand over to the solid atlas body). The body is on every phase and can always be turned (drag), zoomed (scroll or pinch), hovered and tapped for a structure's name.
+   - **Profile:** the patient's intake data for the visit only: name, age, presenting problems, basic facts, the reason for the visit. No "understood" scores, question counts or progress bars. All of it is labelled sample.
+   - **Live visit:** the doctor talks (microphone, or the sample visit as fallback); the transcript runs under the voice ribbon. When the region or one of its structures is named, the camera flies to the knee, the rest of the body steps back, the knee pack takes its place, and what the doctor called torn or damaged turns red with its label. Groups of the knee (bone, ligament, muscle...) can be shown and hidden.
+   - **Take-home report:** what the doctor pointed at, the doctor's words by time, questions for the next visit, copy and download; an ask box; the patient can zoom out to the whole body and back.
+3. **Dropped for now:** live translation and the language choice in the menu; the status rings; the MRI report way in on the Profile (the transcript lane is building an intake component to mount on the stage).
+4. **Look:** colours stay in `web/src/styles/tokens.css` as custom properties, so a new palette drops in there; the anatomy credit sits behind a small `Credits` control instead of a line across the stage.
+5. **Where structures are found:** `web/src/body3d/findings.js` (plain rules over the doctor's words) decides what is marked; `POST /api/live/prompt` adds the doctor's short note and the plain-word facts when it answers; `POST /api/live/answer` answers questions when it exists, otherwise the stage answers only with the doctor's own sentences and labels that as a sample.
+
 ## 0. Walkthrough: the product, step by step
 
 One stage, no page changes. Section numbers point to the detail below.

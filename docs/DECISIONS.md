@@ -87,6 +87,11 @@ Rationale: R4 asks for at least 4 partner technologies; the team picked these fo
 Rejected: Tavily (trusted sources) and Gradium (read aloud); reason not recorded
 Source: user, 2026-11-28 · Decided: 2026-11-28
 
+## D-021 — The team leaves the F13 track for the open track: the F13 drawing step is removed and the 3D comes from the atlas models
+Rationale: "we are out of F13 and in the open track - note this down" (Philipp, 2026-11-28). The product no longer draws a diagram first: the doctor talks, and the atlas body flies to the region, shows only the structures that matter and marks the problem on real meshes (the whole body from BodyParts3D, the knee from the SPL Knee Atlas, with ligaments and menisci). The visit then becomes a take-home report the patient can ask about and explore. The profile holds the patient's intake data only; live translation is dropped for now.
+Rejected: keeping the F13 drawing and marking canvas as a step before the 3D (two pictures of the same knee, and a track we no longer enter); a location marker for structures the body model lacks (the knee pack has them as meshes)
+Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: FRONTEND.md "Redirect"
+
 ## D-022 — The MRI step covers two demo cases, knee and lumbar spine: a scan opens the dashboard on the region it shows
 Rationale: "both seems like the way to go" (Vitor, 2026-11-28). Two scans opening two different regions shows the step is not hard-wired to one joint. The knee has the SPL Knee Atlas pack with ligaments and menisci; the whole-body model has L1 to L5 and a disc per level as separate meshes; SPIDER gives open lumbar scans graded per disc level (docs/PLATFORM_CONSTRAINTS.md). The knee stays the demo case for the visit itself (D-017).
 Rejected: knee only (the region would never change); lumbar spine only (the visit demo is built on the knee)
