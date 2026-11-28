@@ -75,7 +75,8 @@ async function livePrompt(req, res) {
       const raw = await generateJson({ system: SYSTEM, user: `Patient level: ${level}\nTranscript so far:\n${transcript}`, schema: SCHEMA });
       return send(res, 200, { ...clean(raw), source: "gemini" });
     } catch (e) {
-      return send(res, 502, { error: { code: "gemini_error", message: "Gemini could not read the transcript." } });
+      // Stage debugging: show on the phone why Gemini failed instead of a generic line
+      return send(res, 502, { error: { code: "gemini_error", message: e.message, stack: e.stack, model: geminiModel(), env: process.env.NODE_ENV } });
     }
   }
   const hit = SAMPLES.find((s) => s.when.test(transcript));
