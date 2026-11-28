@@ -6,7 +6,7 @@
 <title>MRI intake</title>
 <style>
 /* MRI intake for the transcript lane: a working page, not the product UI (that is the frontend lane's). */
-:root{--bg:#0d1014;--panel:rgba(20,24,30,.88);--fg:#e8ecf1;--muted:#94a0ad;--line:#2a313b;--accent:#8b7cf6;--mark:#ff5a5f;--noted:#f5a623}
+:root{--bg:#0d1014;--panel:rgba(20,24,30,.88);--fg:#e8ecf1;--muted:#94a0ad;--line:#2a313b;--accent:#8b7cf6;--mark:#ff5a5f;--noted:#f5a623;--suggested:#5b7cfa}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:radial-gradient(120% 90% at 60% 30%,#1b2230,var(--bg) 70%);color:var(--fg);font:15px/1.5 system-ui,-apple-system,sans-serif;overflow:hidden}
 #gl{position:fixed;inset:0;width:100%;height:100%;display:block}
@@ -26,11 +26,13 @@ textarea{width:100%;min-height:92px;background:#0f1318;color:var(--fg);border:1p
 .chip{display:flex;align-items:center;gap:6px;font-size:.88rem}
 .chip i{width:9px;height:9px;border-radius:50%;background:var(--mark);flex:none}
 .chip.noted i{background:var(--noted)}
+.chip.suggested i{background:var(--suggested)}
 .pill{display:inline-block;border-radius:999px;padding:1px 9px;font-size:.78rem;border:1px solid var(--line);color:var(--muted)}
 .err{color:var(--mark)}
 .tags{position:fixed;inset:0;pointer-events:none}
 .tag{position:fixed;transform:translate(-50%,-150%);background:var(--mark);color:#fff;font-size:.8rem;font-weight:600;padding:3px 10px;border-radius:999px;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.4)}
 .tag.noted{background:var(--noted);color:#1b1300}
+.tag.suggested{background:var(--suggested)}
 .status{position:fixed;bottom:16px;right:16px;color:var(--muted);font-size:.85rem;text-align:right;max-width:50%}
 @media (max-width:760px){.panel{bottom:auto;max-height:58%}.status{display:none}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -53,6 +55,7 @@ textarea{width:100%;min-height:92px;background:#0f1318;color:var(--fg);border:1p
     <button type="button" id="back" disabled>Whole body</button>
   </div>
   <div id="result"></div>
+  <div id="preread"></div>
   <p class="muted" id="credit"></p>
   <p class="muted">This shows where the report points on a reference body. It is not your own anatomy and not medical advice.</p>
 </section>

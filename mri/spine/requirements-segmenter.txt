@@ -1,0 +1,5 @@
+# Only for read.py without --mask: TotalSpineSeg draws the mask. Installed by `setup.sh --segmenter`.
+# torch is held at the knee reader's pin because both readers share mri/.venv; nnunetv2 2.8.1 accepts it (>=2.1.2, not 2.9.*).
+torch==2.8.0
+nnunetv2==2.8.1
+totalspineseg==20261119

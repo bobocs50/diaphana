@@ -4,7 +4,10 @@
 const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search);
 const visitId = params.get("visit") || "sample";
-const ATLAS = /^http:\/\/(localhost|127\.0\.0\.1):\d{2,5}$/.test(params.get("atlas") || "") ? params.get("atlas") : "http://localhost:3016";
+const atlasOverride = params.get("atlas") || "";
+const atlasUrl = new URL(/^http:\/\/(localhost|127\.0\.0\.1):\d{2,5}$/.test(atlasOverride) ? atlasOverride : "/atlas/", location.origin);
+atlasUrl.searchParams.set("embed", "1");
+if (atlasUrl.origin !== location.origin) atlasUrl.searchParams.set("parent", location.origin);
 
 let record = null, labels = new Map(), atlasReady = false, pending = null, focusedPart = null;
 
@@ -116,14 +119,20 @@ function linked(text, partIds = []) {
 // ---- the 3D body (atlas viewer in a frame) and the F13 drawing
 function loadAtlas() {
   const frame = $("#atlas");
-  frame.src = `${ATLAS}/?embed=1&parent=${encodeURIComponent(location.origin)}`;
-  frame.addEventListener("load", () => { atlasReady = true; setTimeout(() => sendCase(pending), 1800); });
-  setTimeout(() => { if (!atlasReady) $("#atlasNote").hidden = false; }, 8000);
+  const note = $("#atlasNote");
   pending = null;
+  frame.addEventListener("load", () => {
+    atlasReady = atlasUrl.origin !== location.origin || Boolean(frame.contentDocument?.getElementById("root"));
+    note.hidden = atlasReady;
+    if (atlasReady) setTimeout(() => sendCase(pending), 1800);
+  });
+  frame.src = atlasUrl.href;
+  setTimeout(() => { if (!atlasReady) note.hidden = false; }, 8000);
 }
 function sendCase(focus) {
-  if (!atlasReady || !record?.region) { pending = focus; return; }
-  $("#atlas").contentWindow.postMessage({ type: "body-focus", region: record.region, marks: record.marks.map((m) => ({ id: m.id, kind: m.kind })).concat(focus && !record.marks.some((m) => m.id === focus) ? [{ id: focus, kind: "damaged" }] : []), focus: focus || undefined }, ATLAS);
+  pending = focus;
+  if (!atlasReady || !record?.region) return;
+  $("#atlas").contentWindow.postMessage({ type: "body-focus", region: record.region, marks: record.marks.map((m) => ({ id: m.id, kind: m.kind })).concat(focus && !record.marks.some((m) => m.id === focus) ? [{ id: focus, kind: "damaged" }] : []), focus: focus || undefined }, atlasUrl.origin);
 }
 function tap(type, detail = "") {
   fetch("/api/events", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ visitId, type, detail }) }).catch(() => {});

@@ -1,0 +1,3 @@
+# Only for train.py. The reader itself needs neither: the model ships as plain numbers in model/spine_model.json.
+scikit-learn==1.9.1
+pandas==3.1.1

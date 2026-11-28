@@ -47,12 +47,14 @@ async function startApp() {
     res.writeHead(404); res.end("{}");
   });
   await new Promise((ok) => app.listen(0, ok));
-  const get = async (diagnosis) => {
+  const request = (path, options) => fetch(`http://localhost:${app.address().port}${path}`, options);
+  const get = async (diagnosis, accept = "application/json") => {
     const q = diagnosis === undefined ? "" : `?diagnosis=${encodeURIComponent(diagnosis)}`;
-    const res = await fetch(`http://localhost:${app.address().port}/api/sources${q}`);
-    return { status: res.status, body: await res.json() };
+    const res = await request(`/api/sources${q}`, { headers: { Accept: accept } });
+    const body = res.headers.get("content-type").startsWith("text/html") ? await res.text() : await res.json();
+    return { status: res.status, body };
   };
-  return { mod, get, close: () => app.close() };
+  return { mod, get, request, close: () => app.close() };
 }
 const settle = () => new Promise((ok) => setTimeout(ok, 300));
 
@@ -114,6 +116,47 @@ test("a second ask for the same diagnosis, in any case or spacing, comes from th
   close();
   assert.equal(calls.length, n);
   assert.deepEqual(second, first);
+});
+
+test("escapes diagnosis, source title and link in HTML while preserving their JSON values", async () => {
+  const diagnosis = `<ACL> & "rehab" 'plan'`;
+  const url = "https://medlineplus.gov/acl?view=overview&lang=en";
+  const title = `<ACL> & "rehab" 'guide'`;
+  const { get, close } = await startApp();
+  try {
+    await settle();
+    fakeTavily.results = [page(url, title)];
+
+    const html = await get(diagnosis, "text/html");
+    assert.equal(html.status, 200);
+    assert.ok(html.body.includes("<h1>Sources for &lt;acl&gt; &amp; &quot;rehab&quot; &#39;plan&#39;</h1>"));
+    assert.ok(html.body.includes('<a href="https://medlineplus.gov/acl?view=overview&amp;lang=en">&lt;ACL&gt; &amp; &quot;rehab&quot; &#39;guide&#39;</a>'));
+    assert.deepEqual(await get(diagnosis), { status: 200, body: [{ title, url }] });
+
+    const invalid = await get(diagnosis.repeat(12), "text/html");
+    assert.equal(invalid.status, 400);
+    assert.ok(invalid.body.includes("Sources for &lt;acl&gt;"));
+    assert.ok(!invalid.body.includes("<acl>"));
+  } finally {
+    close();
+  }
+});
+
+test("the retired sources click-through returns 404 and the source page links directly", async () => {
+  delete process.env.TAVILY_API_KEY;
+  const { get, request, close } = await startApp();
+  try {
+    const response = await request("/api/sources/open", { redirect: "manual" });
+    assert.equal(response.status, 404);
+    assert.equal(response.headers.get("location"), null);
+    await response.text();
+
+    const html = await get("partial ACL tear", "text/html");
+    assert.equal(html.status, 200);
+    assert.ok(html.body.includes('<a href="https://orthoinfo.aaos.org/en/diseases--conditions/anterior-cruciate-ligament-acl-injuries">'));
+  } finally {
+    close();
+  }
 });
 
 test("the warmed demo case is served from the cache while Tavily hangs", async () => {
