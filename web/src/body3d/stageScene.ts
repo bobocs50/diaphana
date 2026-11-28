@@ -1278,13 +1278,15 @@ export class StageScene {
     // stays when the camera is in on the region, fainter, so the joint is seen inside a leg and not afloat:
     // the atlas viewer's own values for a case (atlas/app/scene.tsx: skeleton 0.12, the rest 0.04).
     const onBody = !region && this.bodyMarks.size > 0;
+    const lumbarFocus = onBody && this.bodyContext.has("sacrum") && [...this.bodyMarks.keys()].every(isLumbarPart);
+    const backdrop = bodyOpacity({ base: 1, marked: false, context: false, anyMarked: true, lumbar: lumbarFocus });
     if (!region && !onBody && this.zoomed) this.zoomed = false;
     const near = !!region && this.zoomed;
     // While structures of the region are isolated the body round it is not part of the picture, unless the isolate keeps it.
     const alone = !!region && !!this.isolated && !this.isolated.body;
     const xray = (base: number, group: string) => Math.min(base, this.wholeBody ? (group === "skeletal" ? .75 : .22) : near ? (group === "skeletal" ? 0.12 : 0.04) : base > 0.5 ? XRAY : XRAY / 2);
     for (const [group, p] of this.systems) {
-      p.want = this.hiddenGroups.has(group) || alone ? 0 : onBody ? bodyOpacity({ base: p.base, marked: false, context: false, anyMarked: true }) : region ? xray(p.base, group) : p.base;
+      p.want = this.hiddenGroups.has(group) || alone ? 0 : onBody ? Math.min(p.base, backdrop) : region ? xray(p.base, group) : p.base;
     }
     // The marked structures and the bones around them come out of their merged system as meshes of their own.
     const wanted = new Set(onBody ? [...this.bodyMarks.keys(), ...this.bodyContext] : []);
@@ -1307,7 +1309,7 @@ export class StageScene {
     const replaced = new Set(region?.bodyParts ?? []);
     for (const [id, p] of this.pieces.body) {
       const mark = onBody && (this.bodyMarks.has(id) || this.bodyContext.has(id));
-      p.want = this.hiddenGroups.has(p.group) || (!this.wholeBody && replaced.has(id)) || alone ? 0 : mark ? bodyOpacity({ base: 1, marked: this.bodyMarks.has(id), context: this.bodyContext.has(id), anyMarked: true }) : onBody ? 0.04 : region ? xray(p.base, p.group) : p.base;
+      p.want = this.hiddenGroups.has(p.group) || (!this.wholeBody && replaced.has(id)) || alone ? 0 : mark ? bodyOpacity({ base: 1, marked: this.bodyMarks.has(id), context: this.bodyContext.has(id), anyMarked: true }) : onBody ? backdrop : region ? xray(p.base, p.group) : p.base;
     }
   }
 
@@ -1685,7 +1687,6 @@ export class StageScene {
     for (const [group, p] of this.systems) {
       p.level = this.shown(p, dt) * aside * veil(group) * this.solid * this.opacity * (1 - this.away);
       if (this.fracture) p.level *= .065;
-      if (this.lumbar) p.level *= .2;
       this.draw(p);
       this.uncull(p, bent);
     }

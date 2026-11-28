@@ -59,8 +59,8 @@
 .frame { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
 .top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .tag { position: relative; min-width: 0; padding: 4px 14px 5px; font-size: 20px; line-height: 1.25; color: var(--board-soft); }
-.meta { display: flex; align-items: center; gap: 8px; flex: none; max-width: 340px; padding-top: 4px; font-family: var(--font-mono); font-size: 9.5px; font-weight: var(--weight-medium); line-height: 1.4; letter-spacing: var(--eyebrow-tracking); text-transform: uppercase; text-align: right; color: var(--board-soft); }
-.count { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--board-ink); }
+.meta { display: flex; align-items: center; gap: 4px; flex: none; max-width: 340px; padding-top: 4px; font-family: var(--font-mono); font-size: 9.5px; font-weight: var(--weight-medium); line-height: 1.4; letter-spacing: var(--eyebrow-tracking); text-transform: uppercase; text-align: right; color: var(--board-soft); }
+.count { margin-right: 4px; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--board-ink); }
 /* The overview's button: a small quiet grid beside the count */
 .all { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 9px; background: none; color: var(--board-soft); cursor: pointer; transition: background-color var(--duration-fast) var(--ease), color var(--duration-fast) var(--ease); }
 .all:focus-visible { outline: 2px solid var(--board-ink); outline-offset: 2px; }
