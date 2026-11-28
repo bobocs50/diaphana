@@ -1,0 +1,32 @@
+/* Stub of the tokens in docs/DESIGN.md; fill in as screens need them. */
+:root {
+  --field: #fbfbfc;
+  --ink: #121317;
+  --muted: rgba(18, 19, 23, 0.58);
+  --faint: rgba(18, 19, 23, 0.4);
+  --hairline: rgba(18, 19, 23, 0.08);
+  --accent: #a896d4;
+
+  --mark-damaged: #e23d2d;
+  --mark-important: #f5b82e;
+  --mark-info: #3b5bdb;
+
+  --mesh:
+    radial-gradient(120% 78% at 50% -10%, rgba(168, 150, 212, 0.32) 0%, transparent 56%),
+    radial-gradient(72% 56% at 6% 0%, rgba(150, 182, 222, 0.3) 0%, transparent 52%),
+    radial-gradient(72% 56% at 94% -2%, rgba(228, 196, 214, 0.28) 0%, transparent 52%),
+    linear-gradient(180deg, #f5f2fa 0%, #fbfbfc 50%, #f6f3fb 100%);
+
+  --font-sans: "Figtree", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  --radius: 14px;
+  --radius-small: 10px;
+  --radius-pill: 999px;
+
+  --ease: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-fast: 140ms;
+  --duration-base: 220ms;
+  --duration-slow: 320ms;
+}

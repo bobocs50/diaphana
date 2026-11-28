@@ -1,0 +1,22 @@
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+
+export default defineConfig({
+  plugins: [react()],
+  // One copy of three, or a second import path builds a second renderer that cannot share scenes.
+  resolve: {
+    dedupe: ['three'],
+  },
+  server: {
+    host: '127.0.0.1',
+    port: 5173,
+    strictPort: true,
+    // The API lives in server/server.mjs on 8787; proxying keeps the browser same-origin in dev.
+    proxy: {
+      '/api': {
+        target: 'http://127.0.0.1:8787',
+        changeOrigin: true,
+      },
+    },
+  },
+})
