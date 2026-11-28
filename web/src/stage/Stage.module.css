@@ -103,6 +103,16 @@
 /* While the doctor explains (the drawing and the 3D knee) the foot of the stage belongs to the voice band:
    subtitles and the voice line. The phase keeps clear of it. */
 .stage[data-phase="mark"] .phase, .stage[data-phase="live"] .phase { padding-bottom: 164px; }
+/* A left column with more in it than fits scrolls; its last 18 px fade out, so what runs on below is seen
+   to run on and not to be cut. The same 18 px of empty room at its end keep the fade off the last card when
+   everything fits. */
+.stage[data-phase="mark"] .left, .stage[data-phase="live"] .left {
+  padding-bottom: 18px;
+  -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 18px), transparent 100%);
+  mask-image: linear-gradient(180deg, #000 calc(100% - 18px), transparent 100%);
+}
+/* With no column on the right, the left one can be wide enough for a structure's full name and its status on one row */
+.stage[data-phase="mark"] .phase, .stage[data-phase="live"] .phase { grid-template-columns: minmax(240px, 304px) minmax(0, 1fr) minmax(0, 200px); }
 /* Mark: the knee drawing as a sheet of paper between the two columns, the body dimmed behind it */
 .stage[data-phase="mark"] .body { opacity: .32; }
 .body { transition: opacity var(--duration-slow) var(--ease); }
