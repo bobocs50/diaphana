@@ -1,0 +1,578 @@
+<title>Body Explained</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: a clinical workspace in two panes. Left is a dark light-box (like an X-ray viewer) that holds the body diagram in both themes; right is a calm paper panel that changes with the role (doctor, code gate, patient). */
+@property --spread { syntax: "<number>"; inherits: true; initial-value: 1; }
+:root{
+  --bg:#EDF2F1; --surface:#FFFFFF; --fg:#10201F; --muted:#586A68; --line:#D3DDDB; --soft:#E4ECEA;
+  --accent:#0C776E; --accent-fg:#FFFFFF; --mark:#DC3D43; --mark-soft:#FBE4E5;
+  --stage:#0B1A1E; --stage-2:#12272C; --stage-fg:#DCE9E7; --stage-muted:#8FA9A6; --stage-line:#23393E;
+  --display:"Bricolage Grotesque","Inter",system-ui,sans-serif; --body:"Inter",system-ui,-apple-system,sans-serif;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#081215; --surface:#101D20; --fg:#E4EFED; --muted:#90A5A2; --line:#22353A; --soft:#172A2E;
+  --accent:#3CC2B4; --accent-fg:#04201D; --mark:#FF6369; --mark-soft:#3A1B1E;
+  --stage:#050D10; --stage-2:#0C1C20; --stage-fg:#DCE9E7; --stage-muted:#8FA9A6; --stage-line:#1D3136; color-scheme:dark } }
+:root[data-theme="dark"]{
+  --bg:#081215; --surface:#101D20; --fg:#E4EFED; --muted:#90A5A2; --line:#22353A; --soft:#172A2E;
+  --accent:#3CC2B4; --accent-fg:#04201D; --mark:#FF6369; --mark-soft:#3A1B1E;
+  --stage:#050D10; --stage-2:#0C1C20; --stage-fg:#DCE9E7; --stage-muted:#8FA9A6; --stage-line:#1D3136; color-scheme:dark }
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:15px;line-height:1.55}
+.app{max-width:1240px;margin:0 auto;padding-block:20px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:18px}
+button,input,select{font:inherit;color:inherit}
+h1,h2,h3{font-family:var(--display);margin:0;line-height:1.15;text-wrap:balance}
+p{margin:0}
+svg.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-family:var(--display);font-weight:700;font-size:1.25rem;letter-spacing:-0.01em}
+.brand .logo{width:34px;height:34px;border-radius:10px;background:var(--accent);color:var(--accent-fg);display:grid;place-items:center}
+.brand .logo svg{width:18px;height:18px}
+.tag{font-family:var(--body);font-weight:500;font-size:.72rem;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:3px 9px}
+
+.seg{display:inline-flex;background:var(--soft);border-radius:999px;padding:3px;gap:2px}
+.seg button{border:0;background:transparent;padding:7px 15px;border-radius:999px;cursor:pointer;font-weight:500;font-size:.9rem;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--surface);color:var(--fg);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.seg button:focus-visible,.pill:focus-visible,.field:focus-visible,.code input:focus-visible,.chip:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.work{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:18px;align-items:start}
+@media (max-width:900px){.work{grid-template-columns:minmax(0,1fr)}}
+
+/* ---------- stage (the light-box) ---------- */
+.stage{background:radial-gradient(120% 90% at 50% 35%,var(--stage-2),var(--stage) 70%);color:var(--stage-fg);border-radius:22px;padding:16px;display:flex;flex-direction:column;gap:10px;position:relative;overflow:hidden;min-width:0}
+.stage-top{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:36px;flex-wrap:wrap}
+.stage-title{font-family:var(--display);font-weight:600;font-size:1.02rem}
+.stage-sub{color:var(--stage-muted);font-size:.82rem}
+.viewport{position:relative;aspect-ratio:700/470;max-width:100%;perspective:1300px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.viewport.dragging{cursor:grabbing}
+.viewport.flat{cursor:default}
+.sway{position:absolute;inset:0;transform-style:preserve-3d;animation:sway 9s ease-in-out infinite alternate}
+.viewport.dragging .sway,.viewport.flat .sway,.viewport.busy .sway{animation-play-state:paused}
+@keyframes sway{from{transform:rotateY(-5deg)}to{transform:rotateY(5deg)}}
+.scene{position:absolute;inset:0;transform-style:preserve-3d;transform:rotateX(var(--rx,-10deg)) rotateY(var(--ry,-24deg)) scale(var(--zoom,1));transition:transform .6s cubic-bezier(.2,.8,.2,1),--spread .8s cubic-bezier(.2,.8,.2,1)}
+.viewport.dragging .scene{transition:none}
+.layer{position:absolute;inset:0;pointer-events:none;transform:translateZ(calc(var(--spread) * (var(--z) - var(--j) * 2.4) * 1px + var(--i) * 0.03px))}
+.layer svg{width:100%;height:100%;display:block;overflow:visible;pointer-events:none}
+.layer .f{fill:var(--c);stroke:rgba(6,18,22,.4);stroke-width:1.5;pointer-events:visiblePainted;cursor:pointer;transition:fill .25s}
+.layer .s{fill:none;stroke:var(--c);stroke-linecap:round;stroke-linejoin:round;pointer-events:visibleStroke;cursor:pointer;transition:stroke .25s}
+.layer.slab{filter:brightness(.68)}
+.layer.slab .f,.layer.slab .s{pointer-events:none}
+.layer.top:hover{filter:brightness(1.12)}
+.layer.marked{--c:var(--mark) !important}
+.layer.marked.top{animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{0%,100%{filter:drop-shadow(0 0 2px rgba(255,90,96,.2))}50%{filter:drop-shadow(0 0 14px rgba(255,90,96,.95))}}
+.layer.suggest.top{animation:hint 1.2s ease-in-out infinite}
+@keyframes hint{0%,100%{filter:drop-shadow(0 0 0 rgba(255,255,255,0))}50%{filter:drop-shadow(0 0 10px rgba(255,255,255,.95)) brightness(1.15)}}
+.scene.drawing .layer{animation:fadein .5s both;animation-delay:calc(var(--i) * 95ms)}
+.scene.drawing .layer.top .f{stroke:var(--stage-fg);stroke-dasharray:1;animation:drawf 1s both;animation-delay:calc(var(--i) * 95ms)}
+.scene.drawing .layer.top .s{stroke-dasharray:1;animation:draws .9s both;animation-delay:calc(var(--i) * 95ms)}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
+@keyframes drawf{0%{stroke-dashoffset:1;fill-opacity:0}60%{stroke-dashoffset:0;fill-opacity:0}100%{stroke-dashoffset:0;fill-opacity:1}}
+@keyframes draws{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+.labels text{font-family:var(--body);font-size:13px;fill:var(--stage-fg)}
+.labels text.m{fill:#FF7A80;font-weight:600}
+.labels line{stroke:rgba(220,233,231,.42);stroke-width:1}
+.labels circle{fill:var(--stage-fg)}
+.labels .m-line{stroke:#FF7A80}
+
+.detail{position:absolute;inset:0}
+.detail svg{width:100%;height:100%;display:block}
+.detail .cap{font-family:var(--display);font-size:19px;font-weight:600;fill:var(--stage-fg)}
+.detail .note{font-family:var(--body);font-size:13.5px;fill:var(--stage-muted)}
+.detail .ecg{fill:none;stroke-width:2.6;stroke-linejoin:round;stroke-linecap:round;stroke-dasharray:1;animation:draws 2.6s linear both}
+.detail .flow{animation:flow 4.2s linear infinite}
+@keyframes flow{from{transform:translateX(-40px)}to{transform:translateX(740px)}}
+.detail .pile{animation:pile 4.5s ease-out infinite}
+@keyframes pile{0%{transform:translateX(-40px);opacity:1}55%,88%{transform:translateX(var(--stop));opacity:1}100%{transform:translateX(var(--stop));opacity:0}}
+.detail .bounce{animation:bounce 1.3s ease-in-out infinite alternate}
+@keyframes bounce{from{transform:translateX(0)}to{transform:translateX(-70px)}}
+.detail .leak{animation:leak 3s linear infinite}
+@keyframes leak{from{transform:translateX(0);opacity:0}10%{opacity:1}90%{opacity:1}to{transform:translateX(-470px);opacity:0}}
+
+.lock{position:absolute;inset:0;display:grid;place-items:center;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);background:rgba(5,13,16,.55);z-index:5;border-radius:22px}
+.lock div{display:flex;flex-direction:column;align-items:center;gap:10px;color:var(--stage-fg);font-weight:500}
+.lock svg{width:30px;height:30px}
+.status{position:absolute;left:50%;top:64px;transform:translateX(-50%);background:rgba(220,233,231,.12);border:1px solid var(--stage-line);color:var(--stage-fg);border-radius:999px;padding:6px 14px;font-size:.85rem;z-index:4;display:flex;gap:8px;align-items:center}
+.status i{width:8px;height:8px;border-radius:50%;background:#3CC2B4;animation:blink .8s infinite alternate}
+@keyframes blink{from{opacity:.25}to{opacity:1}}
+
+.stage-controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between}
+.stage .seg{background:rgba(220,233,231,.1)}
+.stage .seg button{color:var(--stage-muted);padding:6px 13px}
+.stage .seg button[aria-pressed="true"]{background:var(--stage-fg);color:#0B1A1E}
+.ctl{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ctl label{font-size:.82rem;color:var(--stage-muted);display:flex;align-items:center;gap:8px}
+.ctl input[type=range]{width:110px;accent-color:#3CC2B4}
+.gpill{border:1px solid var(--stage-line);background:rgba(220,233,231,.08);color:var(--stage-fg);border-radius:999px;padding:6px 12px;cursor:pointer;display:inline-flex;align-items:center;gap:7px;font-size:.85rem}
+.gpill:hover{background:rgba(220,233,231,.16)}
+.gpill:focus-visible{outline:2px solid #3CC2B4;outline-offset:2px}
+.gpill.solid{background:var(--stage-fg);color:#0B1A1E;border-color:transparent;font-weight:600}
+.partcard{position:absolute;left:16px;bottom:64px;max-width:min(340px,calc(100% - 32px));background:rgba(11,26,30,.92);border:1px solid var(--stage-line);border-radius:14px;padding:12px 14px;z-index:3;display:flex;flex-direction:column;gap:4px}
+.partcard b{font-family:var(--display);font-size:1rem}
+.partcard span{color:var(--stage-muted);font-size:.88rem}
+.partcard .st{color:#FF7A80;font-size:.82rem;font-weight:600}
+
+/* ---------- panel ---------- */
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:22px;padding:22px;display:flex;flex-direction:column;gap:18px;min-width:0}
+.panel h2{font-size:1.45rem;letter-spacing:-0.01em}
+.eyebrow{font-size:.74rem;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.rows{display:flex;flex-direction:column;gap:12px}
+.row{display:grid;grid-template-columns:108px minmax(0,1fr);gap:12px;align-items:center}
+.row > label,.row > span.l{color:var(--muted);font-size:.9rem}
+.field{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:9px 11px;min-width:0}
+.pill{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:9px 16px;cursor:pointer;display:inline-flex;align-items:center;gap:8px;font-weight:500;text-decoration:none;color:var(--fg)}
+.pill:hover{background:var(--soft)}
+.pill.primary{background:var(--accent);color:var(--accent-fg);border-color:transparent;font-weight:600}
+.pill.primary:hover{filter:brightness(1.06)}
+.pill[disabled]{opacity:.45;cursor:not-allowed}
+.actions{display:flex;flex-wrap:wrap;gap:8px}
+.block{display:flex;flex-direction:column;gap:10px}
+.divider{height:1px;background:var(--line)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);border-radius:999px;padding:4px 11px;font-size:.85rem;background:var(--bg);display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:var(--fg);text-decoration:none}
+.chip.red{background:var(--mark-soft);border-color:transparent;color:var(--mark);font-weight:600}
+.chip svg{width:12px;height:12px}
+.hint{color:var(--muted);font-size:.9rem}
+.preview{background:var(--bg);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:6px}
+.preview b{font-family:var(--display);font-size:1.02rem;line-height:1.25}
+.read{font-size:1rem;max-width:62ch}
+.read.big{font-size:1.14rem;line-height:1.6}
+.answer{border-left:3px solid var(--accent);padding:2px 0 2px 14px;display:flex;flex-direction:column;gap:4px}
+.answer b{font-family:var(--display)}
+.log{display:flex;flex-direction:column;gap:6px;font-size:.9rem}
+.log div{display:grid;grid-template-columns:52px 1fr;gap:8px}
+.log time{color:var(--muted);font-variant-numeric:tabular-nums}
+.code{display:flex;gap:8px}
+.code input{width:44px;height:54px;text-align:center;font-family:var(--display);font-size:1.5rem;font-weight:600;border:1px solid var(--line);border-radius:12px;background:var(--bg);font-variant-numeric:tabular-nums}
+@media (max-width:420px){.code input{width:38px;height:48px}.row{grid-template-columns:1fr;gap:4px}}
+@media (prefers-reduced-motion:reduce){.sway,.layer.marked.top,.layer.suggest.top,.detail .flow,.detail .pile,.detail .bounce,.detail .leak,.status i{animation:none}.scene,.layer{transition:none}.scene.drawing .layer,.scene.drawing .layer.top .f,.scene.drawing .layer.top .s,.detail .ecg{animation:none;stroke-dasharray:none}}
+</style>
+
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <span class="logo"><svg class="ic" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span>
+      Body Explained
+      <span class="tag">Prototype, sample data</span>
+    </div>
+    <div class="seg" id="roleSeg" aria-label="View as">
+      <button type="button" data-role="doctor" aria-pressed="true">Doctor</button>
+      <button type="button" data-role="patient" aria-pressed="false">Patient</button>
+    </div>
+  </header>
+
+  <main class="work">
+    <section class="stage" id="stage" aria-label="Diagram">
+      <div class="stage-top">
+        <div>
+          <div class="stage-title" id="stageTitle">Heart, front view</div>
+          <div class="stage-sub" id="stageSub">Drag to rotate. Tap a part to mark it.</div>
+        </div>
+        <button type="button" class="gpill solid" id="backBtn" hidden><svg class="ic" viewBox="0 0 24 24"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>Back to Dr. Weber's diagram</button>
+      </div>
+      <div class="status" id="status" hidden><i></i><span>Drawing the diagram</span></div>
+      <div class="viewport" id="viewport">
+        <div class="sway"><div class="scene" id="scene"></div></div>
+        <div class="detail" id="detail" hidden></div>
+      </div>
+      <div class="partcard" id="partCard" hidden></div>
+      <div class="stage-controls" id="stageControls">
+        <div class="seg" id="dimSeg" aria-label="View">
+          <button type="button" data-dim="2" aria-pressed="false">2D</button>
+          <button type="button" data-dim="3" aria-pressed="true">3D</button>
+        </div>
+        <div class="ctl">
+          <label for="depth">Layers <input type="range" id="depth" min="0.3" max="2" step="0.05" value="1"></label>
+          <button type="button" class="gpill" id="zoomOut" aria-label="Zoom out"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+          <button type="button" class="gpill" id="zoomIn" aria-label="Zoom in"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+          <button type="button" class="gpill" id="resetView"><svg class="ic" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Reset</button>
+        </div>
+      </div>
+      <div class="lock" id="lock" hidden><div><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span>Locked until the code is entered</span></div></div>
+    </section>
+
+    <aside class="panel" id="panel">
+      <!-- doctor -->
+      <div class="block" id="doctorPanel" style="gap:18px">
+        <div class="block" style="gap:4px"><span class="eyebrow">Dr. Weber, cardiology</span><h2>New explanation</h2></div>
+        <div class="rows">
+          <div class="row"><label for="patientName">Patient</label><input class="field" id="patientName" value="Helga" autocomplete="off"></div>
+          <div class="row"><label for="dx">Diagnosis</label>
+            <select class="field" id="dx">
+              <option value="af">Atrial fibrillation</option>
+              <option value="mi">Heart attack (blocked coronary artery)</option>
+              <option value="mr">Leaky mitral valve</option>
+            </select></div>
+          <div class="row"><span class="l">Explain for</span>
+            <div class="seg" id="docLevel"><button type="button" data-level="kid" aria-pressed="false">Child</button><button type="button" data-level="adult" aria-pressed="false">Adult</button><button type="button" data-level="senior" aria-pressed="true">Senior</button></div></div>
+        </div>
+        <div class="actions"><button type="button" class="pill" id="genBtn">Generate diagram</button></div>
+        <div class="divider"></div>
+        <div class="block">
+          <span class="eyebrow">Affected parts</span>
+          <p class="hint" id="markHint">Tap a part on the diagram to mark it red. The glowing parts are suggested for this diagnosis.</p>
+          <div class="chips" id="markChips"></div>
+        </div>
+        <div class="block">
+          <span class="eyebrow" id="previewLabel">What Helga will read</span>
+          <div class="preview"><b id="prevHead"></b><span id="prevBody"></span></div>
+        </div>
+        <div class="actions"><button type="button" class="pill primary" id="sendBtn" disabled><svg class="ic" viewBox="0 0 24 24"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg><span id="sendLabel">Send to Helga</span></button></div>
+        <div class="block" id="sentBlock" hidden>
+          <div class="divider"></div>
+          <p><b>Link sent.</b> <span id="sentText"></span></p>
+          <div class="actions"><button type="button" class="pill" id="openAsBtn">Open as Helga</button></div>
+          <span class="eyebrow">What the patient explored</span>
+          <div class="log" id="log"><span class="hint">Nothing yet. Taps and questions appear here.</span></div>
+        </div>
+      </div>
+
+      <!-- gate -->
+      <div class="block" id="gatePanel" hidden style="gap:16px">
+        <div class="block" id="notSent" hidden>
+          <h2>Nothing has been sent yet</h2>
+          <p class="hint">Mark the affected part in the doctor view and send the explanation first.</p>
+          <div class="actions"><button type="button" class="pill" id="toDoctor">Go to the doctor view</button></div>
+        </div>
+        <div class="block" id="gate" style="gap:16px">
+          <div class="block" style="gap:4px"><span class="eyebrow">From Dr. Weber</span><h2 id="gateHello">Hello Helga</h2></div>
+          <p class="read">Your doctor sent you an explanation of your diagnosis. Enter the 6-digit code we sent to your phone to open it.</p>
+          <div class="code" id="code">
+            <input id="c1" inputmode="numeric" maxlength="1" aria-label="Digit 1"><input id="c2" inputmode="numeric" maxlength="1" aria-label="Digit 2"><input id="c3" inputmode="numeric" maxlength="1" aria-label="Digit 3"><input id="c4" inputmode="numeric" maxlength="1" aria-label="Digit 4"><input id="c5" inputmode="numeric" maxlength="1" aria-label="Digit 5"><input id="c6" inputmode="numeric" maxlength="1" aria-label="Digit 6">
+          </div>
+          <div class="actions"><button type="button" class="pill primary" id="unlockBtn" disabled>Open my explanation</button><button type="button" class="pill" id="demoCode">Use the demo code</button></div>
+        </div>
+      </div>
+
+      <!-- patient -->
+      <div class="block" id="patientPanel" hidden style="gap:16px">
+        <div class="block" style="gap:6px"><span class="eyebrow" id="patEyebrow">From Dr. Weber</span><h2 id="patHead"></h2></div>
+        <div class="row"><span class="l">Explain it for</span>
+          <div class="seg" id="patLevel"><button type="button" data-level="kid" aria-pressed="false">A child</button><button type="button" data-level="adult" aria-pressed="false">An adult</button><button type="button" data-level="senior" aria-pressed="false">A senior</button></div></div>
+        <p class="read" id="patBody"></p>
+        <div class="actions">
+          <button type="button" class="pill" id="whyBtn">Why?</button>
+          <button type="button" class="pill" id="simplerBtn">Simpler please</button>
+          <button type="button" class="pill" id="nextBtn">What happens next?</button>
+          <button type="button" class="pill" id="speakBtn"><svg class="ic" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg><span>Read aloud</span></button>
+        </div>
+        <div class="answer" id="answer" hidden><b id="ansHead"></b><span class="read" id="ansBody"></span></div>
+        <div class="divider"></div>
+        <div class="block" style="gap:6px"><span class="eyebrow">Trusted source</span><div class="chips"><a class="chip" id="srcLink" href="#" target="_blank" rel="noopener"></a></div></div>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<script>
+(function(){
+"use strict";
+var $=function(s,r){return (r||document).querySelector(s)};
+var $$=function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))};
+var OX=130, OY=6, SLABS=4;
+
+/* Stand-in for the generated vector diagram: every part is its own shape. */
+var PARTS=[
+ {id:"svc",z:6,c:"#5E96D6",label:{a:[134,112],side:"l",y:112},svg:'<path class="f" pathLength="1" d="M118 72L118 182Q134 192 150 182L150 72Q134 62 118 72Z"/>'},
+ {id:"pv",z:10,c:"#F4B7A4",svg:'<path class="s" pathLength="1" stroke-width="13" d="M374 196L332 206"/><path class="s" pathLength="1" stroke-width="13" d="M376 232L334 230"/>'},
+ {id:"muscle",z:14,c:"#E6C2AF",svg:'<path class="f" pathLength="1" d="M100 165C60 190 55 270 95 330C130 385 185 425 235 432C290 425 345 360 360 285C372 225 350 170 310 155C260 140 150 140 100 165Z"/>'},
+ {id:"ra",z:26,c:"#7FB0E6",label:{a:[138,222],side:"l",y:222},svg:'<path class="f" pathLength="1" d="M105 185C85 205 88 250 115 262C145 270 185 262 192 235C196 205 175 178 145 174C128 172 115 175 105 185Z"/>'},
+ {id:"la",z:26,c:"#F2A48C",label:{a:[300,212],side:"r",y:219},svg:'<path class="f" pathLength="1" d="M228 178C215 200 220 240 245 250C280 258 325 250 335 222C340 195 320 172 290 168C265 166 240 166 228 178Z"/>'},
+ {id:"rv",z:26,c:"#6FA3DE",label:{a:[150,338],side:"l",y:348},svg:'<path class="f" pathLength="1" d="M108 282C100 310 120 350 160 385C185 402 205 405 212 395C205 360 200 320 198 285C170 275 130 272 108 282Z"/>'},
+ {id:"lv",z:26,c:"#EE8E78",label:{a:[296,332],side:"r",y:338},svg:'<path class="f" pathLength="1" d="M232 280C232 320 238 370 240 405C275 395 320 350 332 300C336 280 320 268 300 266C275 264 245 268 232 280Z"/>'},
+ {id:"tv",z:33,c:"#F7E7C6",label:{a:[150,282],side:"l",y:286},svg:'<path class="s" pathLength="1" stroke-width="7" d="M122 268L150 283L180 268"/>'},
+ {id:"mv",z:33,c:"#F7E7C6",label:{a:[296,266],side:"r",y:276},svg:'<path class="s" pathLength="1" stroke-width="7" d="M250 256L281 272L312 256"/>'},
+ {id:"aorta",z:40,c:"#E97F68",label:{a:[306,92],side:"r",y:96},svg:'<path class="s" pathLength="1" stroke-width="30" d="M228 205C224 150 226 92 266 86C304 82 322 112 322 165"/><path class="s" pathLength="1" stroke-width="11" d="M246 84L242 48"/><path class="s" pathLength="1" stroke-width="11" d="M266 80L266 42"/><path class="s" pathLength="1" stroke-width="11" d="M286 84L292 50"/>'},
+ {id:"pa",z:48,c:"#5589CC",label:{a:[203,162],side:"t",x:300,y:22},svg:'<path class="s" pathLength="1" stroke-width="27" d="M196 284C190 240 186 205 196 175C204 152 224 140 250 138"/>'},
+ {id:"cor",z:56,c:"#E3A63D",label:{a:[229,374],side:"r",y:404},svg:'<path class="s" pathLength="1" stroke-width="5.5" d="M238 216C228 242 223 300 227 360C229 385 232 400 236 412"/><path class="s" pathLength="1" stroke-width="4" d="M225 300C241 310 256 330 263 350"/><path class="s" pathLength="1" stroke-width="4" d="M225 262C207 276 192 300 187 320"/>'}
+];
+var NAMES={
+ adult:{svc:"Superior vena cava",pv:"Pulmonary veins",muscle:"Heart muscle",ra:"Right atrium",la:"Left atrium",rv:"Right ventricle",lv:"Left ventricle",tv:"Tricuspid valve",mv:"Mitral valve",aorta:"Aorta",pa:"Pulmonary artery",cor:"Coronary artery"},
+ senior:{svc:"Main vein",pv:"Veins from the lungs",muscle:"Heart muscle",ra:"Upper right chamber",la:"Upper left chamber",rv:"Lower right chamber",lv:"Main pumping chamber",tv:"Right valve",mv:"Left valve (mitral)",aorta:"Main artery",pa:"Artery to the lungs",cor:"Heart artery"},
+ kid:{svc:"Pipe from the body",pv:"Pipes from the lungs",muscle:"Heart wall",ra:"Top room",la:"Top room",rv:"Bottom room",lv:"Strongest room",tv:"Door",mv:"Door",aorta:"Big pipe to the body",pa:"Pipe to the lungs",cor:"Fuel pipe for the heart"}
+};
+var KIDSHOW={ra:1,la:1,rv:1,lv:1,aorta:1};
+var INFO={
+ plain:{svc:"A large vein that returns blood from the upper body to the heart.",pv:"They bring oxygen-rich blood from the lungs back to the heart.",muscle:"The muscular wall that squeezes to pump blood.",ra:"Collects blood coming back from the body and passes it down to the lower chamber.",la:"Collects fresh, oxygen-rich blood from the lungs and passes it down to the main pumping chamber.",rv:"Pumps blood to the lungs to pick up oxygen.",lv:"The strongest chamber. It pumps oxygen-rich blood to the whole body.",tv:"A one-way valve between the two chambers on the right side.",mv:"A one-way valve between the two chambers on the left side.",aorta:"The body's main artery. It carries oxygen-rich blood from the heart to the body.",pa:"Carries blood from the heart to the lungs.",cor:"The heart's own blood supply. These arteries feed the heart muscle."},
+ kid:{svc:"A big pipe that brings tired blood back to the heart.",pv:"Pipes that bring fresh blood back from the lungs.",muscle:"The strong wall that squeezes to push blood.",ra:"This room collects tired blood coming back from the whole body.",la:"This room collects fresh blood coming back from the lungs.",rv:"This room pushes blood to the lungs to get fresh air.",lv:"The strongest room. It pushes fresh blood all the way to your toes.",tv:"A door that lets blood go one way only.",mv:"A door that lets blood go one way only.",aorta:"The biggest pipe. It carries fresh blood out to the whole body.",pa:"The pipe that takes blood to the lungs.",cor:"A small pipe that feeds the heart itself."}
+};
+/* Stand-in for the model's explanations at three reading levels. */
+var DX={
+ af:{name:"Atrial fibrillation",mark:["la","ra"],why:"ecg",src:["NHS: Atrial fibrillation","https://www.nhs.uk/conditions/atrial-fibrillation/"],
+  adult:{head:"Your heart's upper chambers are beating out of rhythm",body:"The two upper chambers, the atria, normally squeeze in a steady rhythm. In atrial fibrillation their electrical signals become chaotic, so they quiver instead of squeezing. Your heartbeat turns irregular and often fast.",next:"Treatment usually combines medicine to steady the heart rate with a blood thinner, because blood that pools in a quivering atrium can form clots. Some people have a short procedure to reset the rhythm.",why:"A small group of cells normally sends one clean electrical signal per beat. In atrial fibrillation many signals fire at once from different places, so the atria never get a clear instruction to squeeze."},
+  senior:{head:"The top of your heart is not keeping a steady beat",body:"The two upper chambers of your heart should squeeze in a steady rhythm. Yours are fluttering instead. That is why your pulse feels uneven and you may feel tired or short of breath.",next:"You will take one tablet to steady the heartbeat and one to prevent blood clots. Take them at the same time every day. Call us if you feel dizzy or your chest hurts.",why:"Your heart has a natural pacemaker that gives one clear signal for each beat. In your case many signals fire at once, so the top of the heart flutters."},
+  kid:{head:"The heart is beating out of step",body:"The heart has four rooms. The two top rooms should squeeze together like a drum: boom, boom, boom. Right now they are wiggling like jelly instead, so the beat is jumpy.",next:"Medicine helps the top rooms calm down and keep the beat steady again.",why:"Normally one tiny spark tells the heart when to squeeze. Now lots of sparks go off at once, like everyone clapping at different times."}},
+ mi:{name:"Heart attack",mark:["cor"],why:"artery",src:["NHS: Heart attack","https://www.nhs.uk/conditions/heart-attack/"],
+  adult:{head:"One of the arteries feeding your heart is blocked",body:"The coronary arteries supply the heart muscle with oxygen. A fatty deposit in one of them broke open and a blood clot formed on top, blocking the flow. The muscle beyond the blockage is not getting enough oxygen.",next:"The artery is opened with a thin tube and held open by a small mesh support called a stent. Afterwards you take medicines that keep the blood flowing and protect the heart.",why:"Over years, fatty deposits called plaque build up in the artery wall and narrow it. When a deposit cracks, blood clots on it, and the clot can close the artery completely."},
+  senior:{head:"A blood vessel that feeds your heart is blocked",body:"Your heart muscle needs its own blood supply. One of the vessels that feeds it is blocked by a clot, so part of the heart is short of oxygen.",next:"Doctors open the vessel and place a tiny support inside to keep it open. After that you take tablets every day to prevent another blockage.",why:"Fat can build up slowly inside a vessel and make it narrow. If the build-up cracks, a clot forms and closes the vessel."},
+  kid:{head:"A little pipe that feeds the heart is stuck",body:"The heart is a muscle, and muscles need food. A small pipe brings it food and air. That pipe got clogged, like a straw with something stuck in it.",next:"Doctors clear the pipe and put a tiny tube inside to hold it open.",why:"Sticky stuff slowly built up inside the pipe. Then a plug formed and nothing could get through."}},
+ mr:{name:"Leaky mitral valve",mark:["mv"],why:"valve",src:["NHS: Mitral valve problems","https://www.nhs.uk/conditions/mitral-valve-problems/"],
+  adult:{head:"The valve on the left side of your heart is leaking",body:"The mitral valve sits between the left atrium and the left ventricle and should close tightly with every beat. Yours does not close fully, so some blood flows backwards and the heart works harder to pump enough forward.",next:"Mild leaks are checked regularly with ultrasound scans. If the leak gets worse, the valve can be repaired or replaced.",why:"The valve's two flaps are held by thin cords. If the flaps or cords stretch or weaken, the edges no longer meet and blood leaks back with each beat."},
+  senior:{head:"One of your heart valves does not close properly",body:"Valves are like doors that let blood go one way. One of yours leaves a small gap, so a little blood slips backwards. Your heart has to work harder, which can make you tired or breathless.",next:"We will check the valve with a scan from time to time. If needed, it can be repaired.",why:"The valve has two flaps that should meet in the middle. Yours have loosened a little and leave a gap."},
+  kid:{head:"One of the heart's doors does not shut all the way",body:"The heart has doors that let blood go forward but not back. One door leaves a little gap, so some blood sneaks back the wrong way.",next:"Doctors keep an eye on the door. If it gets too leaky, they can fix it.",why:"The door has two flaps. They got a bit floppy, so they do not meet in the middle."}}
+};
+var ORDER=["adult","senior","kid"]; // from most detailed to simplest
+var state={role:"doctor",dx:"af",docLevel:"senior",patLevel:"senior",marked:{},sent:false,unlocked:false,view:"heart",dim:3,depth:1,rx:-10,ry:-24,zoom:1,events:[],selected:null,speaking:false};
+
+var scene=$("#scene"), viewport=$("#viewport"), detail=$("#detail");
+function level(){return state.role==="doctor"?state.docLevel:state.patLevel}
+function pname(){var v=($("#patientName").value||"").trim();return v||"the patient"}
+function markedIds(){return Object.keys(state.marked)}
+
+function buildScene(){
+  var h="";
+  PARTS.forEach(function(p,i){
+    for(var j=SLABS;j>=0;j--){
+      h+='<div class="layer '+(j===0?"top":"slab")+'" data-part="'+p.id+'" style="--z:'+(p.z-30)+';--j:'+j+';--i:'+i+';--c:'+p.c+'"><svg viewBox="0 0 700 470" aria-hidden="true"><g transform="translate('+OX+' '+OY+')">'+p.svg+'</g></svg></div>';
+    }
+  });
+  h+='<div class="layer labels" style="--z:42;--j:0;--i:60"><svg viewBox="0 0 700 470" id="labelSvg" aria-hidden="true"></svg></div>';
+  scene.innerHTML=h;
+}
+function renderLabels(){
+  var lv=level(), h="";
+  PARTS.forEach(function(p){
+    if(!p.label) return;
+    var m=!!state.marked[p.id];
+    if(lv==="kid" && !KIDSHOW[p.id] && !m) return;
+    var ax=p.label.a[0]+OX, ay=p.label.a[1]+OY, tx,ty,anchor,lx,ly;
+    if(p.label.side==="l"){tx=150;ty=p.label.y;anchor="end";lx=157;ly=ty-4}
+    else if(p.label.side==="r"){tx=524;ty=p.label.y;anchor="start";lx=517;ly=ty-4}
+    else{tx=p.label.x;ty=p.label.y;anchor="middle";lx=tx;ly=ty+7}
+    h+='<line class="'+(m?"m-line":"")+'" x1="'+lx+'" y1="'+ly+'" x2="'+ax+'" y2="'+ay+'"/><circle cx="'+ax+'" cy="'+ay+'" r="2.6"/><text class="'+(m?"m":"")+'" x="'+tx+'" y="'+ty+'" text-anchor="'+anchor+'">'+NAMES[lv][p.id]+'</text>';
+  });
+  $("#labelSvg").innerHTML=h;
+}
+function applyMarks(){
+  var sug=DX[state.dx].mark;
+  $$(".layer[data-part]",scene).forEach(function(el){
+    var id=el.dataset.part, m=!!state.marked[id];
+    el.classList.toggle("marked",m);
+    el.classList.toggle("suggest",!m && state.role==="doctor" && !state.sent && sug.indexOf(id)>=0);
+  });
+  renderLabels();
+}
+function applyView(){
+  var flat=state.dim===2;
+  viewport.classList.toggle("flat",flat);
+  scene.style.setProperty("--spread",flat?0:state.depth);
+  scene.style.setProperty("--rx",(flat?0:state.rx)+"deg");
+  scene.style.setProperty("--ry",(flat?0:state.ry)+"deg");
+  scene.style.setProperty("--zoom",state.zoom);
+  $$("#dimSeg button").forEach(function(b){b.setAttribute("aria-pressed",String(+b.dataset.dim===state.dim))});
+  $("#depth").disabled=flat;
+}
+var drawTimer=null;
+function drawAnim(){
+  clearTimeout(drawTimer);
+  scene.classList.remove("drawing"); void scene.offsetWidth;
+  scene.classList.add("drawing"); viewport.classList.add("busy");
+  $("#status").hidden=false;
+  drawTimer=setTimeout(function(){scene.classList.remove("drawing");viewport.classList.remove("busy");$("#status").hidden=true;applyMarks()},2300);
+}
+
+/* ---------- the "Why?" diagrams ---------- */
+function ecgPath(y0,beats,wiggle){
+  var d="M30 "+y0, x=30;
+  beats.forEach(function(gap){
+    var qrs=x+gap-52, xx;
+    if(wiggle){for(xx=x+6;xx<qrs-2;xx+=7){d+=" L"+xx+" "+(y0+((Math.round(xx/7)%2)?-3.5:3))} d+=" L"+qrs+" "+y0}
+    else{var px=qrs-26;d+=" L"+px+" "+y0+" Q"+(px+9)+" "+(y0-11)+" "+(px+18)+" "+y0+" L"+qrs+" "+y0}
+    d+=" L"+(qrs+4)+" "+(y0+6)+" L"+(qrs+10)+" "+(y0-48)+" L"+(qrs+16)+" "+(y0+13)+" L"+(qrs+21)+" "+y0+" L"+(qrs+30)+" "+y0+" Q"+(qrs+41)+" "+(y0-15)+" "+(qrs+52)+" "+y0;
+    x=qrs+52;
+  });
+  return d+" L670 "+y0;
+}
+var WHYTXT={
+ ecg:{adult:["A steady heart rhythm","Your rhythm right now","One clear signal per beat","Many signals at once, uneven beats"],senior:["A steady heartbeat","Your heartbeat right now","Even, regular beats","Uneven beats"],kid:["A steady heart","Your heart right now","Boom, boom, boom","Jumpy and wiggly"]},
+ artery:{adult:["A healthy coronary artery","Your artery","Blood flows freely","Plaque and clot","No oxygen beyond this point"],senior:["A healthy heart vessel","Your vessel","Blood flows freely","Build-up and clot","No blood gets past"],kid:["A clear pipe","The stuck pipe","Everything flows","The plug","Nothing gets through"]},
+ valve:{adult:["A healthy valve closes tight","Your mitral valve leaves a gap","Blood cannot flow back","Blood leaks backwards"],senior:["A healthy valve closes fully","Your valve leaves a gap","Nothing slips back","A little blood slips back"],kid:["A door that shuts","The door that stays open a bit","Nothing sneaks back","Some sneaks back"]}
+};
+function grid(id){return '<defs><pattern id="'+id+'" width="22" height="22" patternUnits="userSpaceOnUse"><path d="M22 0H0V22" fill="none" stroke="rgba(220,233,231,.07)" stroke-width="1"/></pattern></defs>'}
+function whySvg(type,lv){
+  var t=WHYTXT[type][lv], h='<svg viewBox="0 0 700 470" role="img" aria-label="'+t[1]+'">';
+  if(type==="ecg"){
+    h+=grid("g1")+'<text class="cap" x="24" y="64">'+t[0]+'</text><text class="note" x="676" y="64" text-anchor="end">'+t[2]+'</text><rect x="20" y="82" width="660" height="126" rx="14" fill="url(#g1)" stroke="rgba(220,233,231,.14)"/><path class="ecg" pathLength="1" stroke="#3CC2B4" d="'+ecgPath(160,[106,106,106,106,106,106],false)+'"/>';
+    h+='<text class="cap" x="24" y="274">'+t[1]+'</text><text class="note" x="676" y="274" text-anchor="end">'+t[3]+'</text><rect x="20" y="292" width="660" height="126" rx="14" fill="url(#g1)" stroke="rgba(220,233,231,.14)"/><path class="ecg" pathLength="1" stroke="#FF6369" d="'+ecgPath(370,[78,128,92,150,84,104],true)+'"/>';
+  } else if(type==="artery"){
+    var cells="", i, ys=[136,160,146,168,140,156,150,164,138];
+    for(i=0;i<9;i++){cells+='<circle class="flow" style="animation-delay:-'+(i*0.47).toFixed(2)+'s" cx="0" cy="'+ys[i]+'" r="9" fill="#F5BDB1"/>'}
+    var cells2="", stops=[262,244,226,208,270,250,232];
+    for(i=0;i<7;i++){cells2+='<circle class="pile" style="--stop:'+(stops[i]+40)+'px;animation-delay:'+(i*0.28).toFixed(2)+'s" cx="0" cy="'+(ys[i]+200)+'" r="9" fill="#F5BDB1"/>'}
+    h+='<defs><clipPath id="lum1"><rect x="20" y="118" width="660" height="64" rx="32"/></clipPath><clipPath id="lum2"><rect x="20" y="318" width="660" height="64" rx="32"/></clipPath></defs>';
+    h+='<text class="cap" x="24" y="64">'+t[0]+'</text><text class="note" x="676" y="64" text-anchor="end">'+t[2]+'</text><rect x="20" y="100" width="660" height="100" rx="50" fill="#D98572"/><rect x="20" y="118" width="660" height="64" rx="32" fill="#8E2330"/><g clip-path="url(#lum1)">'+cells+'</g>';
+    h+='<text class="cap" x="24" y="264">'+t[1]+'</text><rect x="20" y="300" width="660" height="100" rx="50" fill="#D98572"/><rect x="20" y="318" width="660" height="64" rx="32" fill="#8E2330"/><g clip-path="url(#lum2)"><rect x="392" y="318" width="300" height="64" fill="#5C4447"/>'+cells2+'<path d="M290 318Q360 356 430 318Z" fill="#E8C56B"/><path d="M284 382Q360 342 436 382Z" fill="#E8C56B"/><ellipse cx="360" cy="350" rx="30" ry="12" fill="#4A0E14"/></g>';
+    h+='<line x1="360" y1="388" x2="360" y2="420" stroke="rgba(220,233,231,.5)"/><text class="note" x="360" y="438" text-anchor="middle">'+t[3]+'</text><text class="note" x="560" y="438" text-anchor="middle">'+t[4]+'</text>';
+  } else {
+    var dots="", dots2="", k;
+    for(k=0;k<5;k++){dots+='<circle class="bounce" style="animation-delay:-'+(k*0.21).toFixed(2)+'s" cx="'+(470+k*34)+'" cy="'+(138+((k*13)%28))+'" r="8" fill="#F5BDB1"/>'}
+    for(k=0;k<6;k++){dots2+='<circle class="leak" style="animation-delay:-'+(k*0.5).toFixed(2)+'s" cx="590" cy="'+(346+((k*5)%9))+'" r="7" fill="#F5BDB1"/>'}
+    h+='<text class="cap" x="24" y="64">'+t[0]+'</text><text class="note" x="676" y="64" text-anchor="end">'+t[2]+'</text><rect x="20" y="100" width="660" height="100" rx="26" fill="#D98572"/><rect x="34" y="114" width="632" height="72" rx="16" fill="#8E2330"/>'+dots+'<path d="M322 114L378 114L352 151Z" fill="#F7E7C6"/><path d="M322 186L378 186L352 149Z" fill="#F7E7C6"/>';
+    h+='<text class="cap" x="24" y="264">'+t[1]+'</text><text class="note" x="676" y="264" text-anchor="end">'+t[3]+'</text><rect x="20" y="300" width="660" height="100" rx="26" fill="#D98572"/><rect x="34" y="314" width="632" height="72" rx="16" fill="#8E2330"/>'+dots2+'<path d="M322 314L378 314L356 338Z" fill="#F7E7C6"/><path d="M322 386L378 386L356 362Z" fill="#F7E7C6"/>';
+  }
+  return h+"</svg>";
+}
+
+/* ---------- rendering ---------- */
+function logEvent(text){
+  var d=new Date();
+  state.events.push({t:("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2),text:text});
+}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function render(){
+  var d=DX[state.dx], lv=level(), txt=d[lv], name=pname(), isDoc=state.role==="doctor";
+  $$("#roleSeg button").forEach(function(b){b.setAttribute("aria-pressed",String(b.dataset.role===state.role))});
+  $("#doctorPanel").hidden=!isDoc;
+  var showGate=!isDoc && !(state.sent && state.unlocked);
+  $("#gatePanel").hidden=!showGate;
+  $("#notSent").hidden=state.sent; $("#gate").hidden=!state.sent;
+  $("#patientPanel").hidden=isDoc || showGate;
+  $("#lock").hidden=!showGate;
+  $("#gateHello").textContent="Hello "+name;
+  // stage
+  var why=state.view==="why" && !isDoc;
+  $("#scene").parentNode.hidden=why; detail.hidden=!why;
+  $("#stageControls").hidden=why;
+  if(why){detail.innerHTML=whySvg(d.why,lv)}
+  $("#stageTitle").textContent=why?"Why this happens":(isDoc?"Heart, front view":"Your heart");
+  $("#stageSub").textContent=why?"":(isDoc?(state.sent?"This is what "+name+" sees.":"Drag to rotate. Tap a part to mark it."):"Drag to rotate. Tap any part to learn what it does.");
+  $("#backBtn").hidden=isDoc || showGate || !(why || state.patLevel!==state.docLevel);
+  // doctor
+  $$("#docLevel button").forEach(function(b){b.setAttribute("aria-pressed",String(b.dataset.level===state.docLevel))});
+  var ids=markedIds(), chips="";
+  ids.forEach(function(id){chips+='<button type="button" class="chip red" data-unmark="'+id+'">'+esc(NAMES.adult[id])+(state.sent?"":'<svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>')+'</button>'});
+  if(!state.sent){d.mark.forEach(function(id){if(!state.marked[id]) chips+='<button type="button" class="chip" data-mark="'+id+'">Mark '+esc(NAMES.adult[id]).toLowerCase()+'</button>'})}
+  $("#markChips").innerHTML=chips;
+  $("#markHint").hidden=state.sent;
+  $("#previewLabel").textContent="What "+name+" will read";
+  $("#prevHead").textContent=d[state.docLevel].head; $("#prevBody").textContent=d[state.docLevel].body;
+  $("#sendLabel").textContent=state.sent?"Sent":"Send to "+name;
+  $("#sendBtn").disabled=state.sent || ids.length===0;
+  $("#genBtn").disabled=state.sent; $("#dx").disabled=state.sent; $("#patientName").disabled=state.sent;
+  $("#sentBlock").hidden=!state.sent;
+  $("#sentText").textContent=name+" opens it with a 6-digit code sent to their phone.";
+  $("#openAsBtn").textContent="Open as "+name;
+  if(state.events.length){$("#log").innerHTML=state.events.map(function(e){return "<div><time>"+e.t+"</time><span>"+esc(e.text)+"</span></div>"}).join("")}
+  // patient
+  $$("#patLevel button").forEach(function(b){b.setAttribute("aria-pressed",String(b.dataset.level===state.patLevel))});
+  $("#patEyebrow").textContent="From Dr. Weber, for "+name;
+  $("#patHead").textContent=txt.head; $("#patBody").textContent=txt.body;
+  $("#patBody").classList.toggle("big",lv!=="adult");
+  $("#srcLink").textContent=d.src[0]; $("#srcLink").href=d.src[1];
+  $("#simplerBtn").disabled=state.patLevel==="kid";
+  applyMarks();
+  renderCard();
+}
+function renderCard(){
+  var c=$("#partCard"), id=state.selected;
+  if(!id || state.view==="why" || (state.role==="patient" && !state.unlocked)){c.hidden=true;return}
+  var lv=level(), m=!!state.marked[id];
+  c.innerHTML="<b>"+esc(NAMES[lv][id])+"</b><span>"+esc(INFO[lv==="kid"?"kid":"plain"][id])+"</span>"+(m?'<span class="st">'+(state.role==="doctor"?"Marked as affected. Tap again to remove.":"Your doctor marked this part.")+"</span>":"");
+  c.hidden=false;
+}
+function setAnswer(head,body){$("#ansHead").textContent=head;$("#ansBody").textContent=body;$("#answer").hidden=false}
+function clearAnswer(){$("#answer").hidden=true}
+
+/* ---------- interactions ---------- */
+function tapPart(id){
+  state.selected=id;
+  if(state.role==="doctor"){
+    if(!state.sent){ if(state.marked[id]) delete state.marked[id]; else state.marked[id]=1; }
+  } else { logEvent("Tapped "+NAMES.adult[id].toLowerCase()); }
+  render();
+}
+var drag=null;
+viewport.addEventListener("pointerdown",function(e){
+  if(state.view==="why" && state.role==="patient") return;
+  var layer=e.target.closest?e.target.closest(".layer"):null;
+  drag={x:e.clientX,y:e.clientY,rx:state.rx,ry:state.ry,part:layer?layer.dataset.part:null,moved:false};
+  try{viewport.setPointerCapture(e.pointerId)}catch(_){}
+});
+viewport.addEventListener("pointermove",function(e){
+  if(!drag) return;
+  var dx=e.clientX-drag.x, dy=e.clientY-drag.y;
+  if(!drag.moved && Math.abs(dx)+Math.abs(dy)<6) return;
+  drag.moved=true;
+  if(state.dim!==3) return;
+  viewport.classList.add("dragging");
+  state.ry=Math.max(-70,Math.min(70,drag.ry+dx*0.4));
+  state.rx=Math.max(-50,Math.min(50,drag.rx-dy*0.35));
+  scene.style.setProperty("--rx",state.rx+"deg"); scene.style.setProperty("--ry",state.ry+"deg");
+});
+function endDrag(){
+  if(!drag) return;
+  var d=drag; drag=null; viewport.classList.remove("dragging");
+  if(!d.moved){ if(d.part) tapPart(d.part); else {state.selected=null;renderCard()} }
+}
+viewport.addEventListener("pointerup",endDrag);
+viewport.addEventListener("pointercancel",function(){drag=null;viewport.classList.remove("dragging")});
+viewport.addEventListener("wheel",function(e){ if(!e.ctrlKey) return; e.preventDefault(); state.zoom=Math.max(.7,Math.min(1.8,state.zoom-e.deltaY*0.01)); applyView(); },{passive:false});
+
+$("#dimSeg").addEventListener("click",function(e){var b=e.target.closest("button");if(!b)return;state.dim=+b.dataset.dim;applyView()});
+$("#depth").addEventListener("input",function(e){state.depth=+e.target.value;applyView()});
+$("#zoomIn").addEventListener("click",function(){state.zoom=Math.min(1.8,state.zoom+.15);applyView()});
+$("#zoomOut").addEventListener("click",function(){state.zoom=Math.max(.7,state.zoom-.15);applyView()});
+$("#resetView").addEventListener("click",function(){state.rx=-10;state.ry=-24;state.zoom=1;state.depth=1;state.dim=3;$("#depth").value=1;applyView()});
+
+function setRole(r){
+  stopSpeak();
+  state.role=r; state.selected=null;
+  if(r==="doctor"){state.view="heart"}
+  render();
+}
+$("#roleSeg").addEventListener("click",function(e){var b=e.target.closest("button");if(b)setRole(b.dataset.role)});
+$("#toDoctor").addEventListener("click",function(){setRole("doctor")});
+$("#docLevel").addEventListener("click",function(e){var b=e.target.closest("button");if(!b||state.sent)return;state.docLevel=b.dataset.level;state.patLevel=state.docLevel;render()});
+$("#dx").addEventListener("change",function(e){state.dx=e.target.value;state.marked={};state.selected=null;render();drawAnim()});
+$("#patientName").addEventListener("input",render);
+$("#genBtn").addEventListener("click",function(){state.marked={};state.selected=null;render();drawAnim()});
+$("#markChips").addEventListener("click",function(e){
+  var b=e.target.closest("button"); if(!b||state.sent) return;
+  if(b.dataset.mark) state.marked[b.dataset.mark]=1;
+  if(b.dataset.unmark) delete state.marked[b.dataset.unmark];
+  render();
+});
+$("#sendBtn").addEventListener("click",function(){state.sent=true;state.patLevel=state.docLevel;state.selected=null;render()});
+$("#openAsBtn").addEventListener("click",function(){setRole("patient")});
+
+// code gate
+var codeInputs=$$("#code input");
+function codeFull(){return codeInputs.every(function(i){return /^\d$/.test(i.value)})}
+codeInputs.forEach(function(inp,idx){
+  inp.addEventListener("input",function(){inp.value=inp.value.replace(/\D/g,"").slice(0,1);if(inp.value&&codeInputs[idx+1])codeInputs[idx+1].focus();$("#unlockBtn").disabled=!codeFull()});
+  inp.addEventListener("keydown",function(e){if(e.key==="Backspace"&&!inp.value&&codeInputs[idx-1])codeInputs[idx-1].focus();if(e.key==="Enter"&&codeFull())unlock()});
+});
+$("#demoCode").addEventListener("click",function(){
+  var digits="417296".split("");
+  digits.forEach(function(dg,i){setTimeout(function(){codeInputs[i].value=dg;if(i===5)$("#unlockBtn").disabled=false},i*110)});
+});
+function unlock(){state.unlocked=true;logEvent("Opened the link");render();drawAnim()}
+$("#unlockBtn").addEventListener("click",unlock);
+
+// patient actions
+$("#patLevel").addEventListener("click",function(e){var b=e.target.closest("button");if(!b)return;if(b.dataset.level!==state.patLevel){state.patLevel=b.dataset.level;logEvent("Switched to the "+({kid:"child",adult:"adult",senior:"senior"})[state.patLevel]+" version");clearAnswer();render();if(state.view==="heart")drawAnim()}});
+$("#whyBtn").addEventListener("click",function(){state.view="why";state.selected=null;logEvent("Asked why");var t=DX[state.dx][state.patLevel];setAnswer("Why this happens",t.why);render()});
+$("#simplerBtn").addEventListener("click",function(){
+  var i=ORDER.indexOf(state.patLevel); if(i>=ORDER.length-1) return;
+  state.patLevel=ORDER[i+1]; state.view="heart"; logEvent("Asked for a simpler version"); clearAnswer(); render(); drawAnim();
+});
+$("#nextBtn").addEventListener("click",function(){logEvent("Asked what happens next");setAnswer("What happens next",DX[state.dx][state.patLevel].next)});
+$("#backBtn").addEventListener("click",function(){state.view="heart";state.patLevel=state.docLevel;clearAnswer();logEvent("Went back to the doctor's diagram");render()});
+
+// read aloud (browser voice as a stand-in)
+var synth=null; try{synth=window.speechSynthesis||null}catch(_){synth=null}
+if(!synth){$("#speakBtn").hidden=true}
+function stopSpeak(){try{if(synth)synth.cancel()}catch(_){ } state.speaking=false;var s=$("#speakBtn span");if(s)s.textContent="Read aloud"}
+$("#speakBtn").addEventListener("click",function(){
+  if(!synth) return;
+  if(state.speaking){stopSpeak();return}
+  var t=DX[state.dx][state.patLevel], text=t.head+". "+t.body+(!$("#answer").hidden?" "+$("#ansBody").textContent:"");
+  try{var u=new SpeechSynthesisUtterance(text);u.lang="en-GB";u.rate=state.patLevel==="adult"?1:0.9;u.onend=stopSpeak;u.onerror=stopSpeak;synth.cancel();synth.speak(u);state.speaking=true;$("#speakBtn span").textContent="Stop reading";logEvent("Listened to the explanation")}catch(_){stopSpeak()}
+});
+
+buildScene(); applyView(); render();
+})();
+</script>
