@@ -10,11 +10,11 @@ RUN cd atlas && npm ci --no-audit --no-fund
 # The app reads the anatomy packs and the reference heart from outside web/ at build time.
 COPY frontend/public/anatomy/ frontend/public/anatomy/
 COPY prototype/ prototype/
+COPY server/treatments/knee.json server/treatments/
 COPY samples/knee-labelled.svg samples/
-COPY atlas/public/models/atlas.json atlas/public/models/
+COPY atlas/ atlas/
 COPY web/ web/
 RUN cd web && npm run build
-COPY atlas/ atlas/
 RUN cd atlas && npm run build
 
 FROM node:24.22.3-alpine

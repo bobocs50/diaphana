@@ -11,7 +11,7 @@ html, body { color-scheme: light; }
 :root:root:root [class*="_shaft_"] { background: radial-gradient(50% 100% at 50% 0%, rgba(255, 255, 255, .75) 0%, rgba(255, 255, 255, .22) 48%, transparent 100%); }
 
 /* DataCard.module.css .card: PRIMARY = white card, ink text, soft shadow, no blur */
-:root:root:root [class*="_card_"]:not([class*="_deck_"] *) {
+:root:root:root [class*="_card_"] {
   background: var(--card-fill);
   box-shadow: inset 0 0 0 1px var(--card-edge), var(--shadow-card);
   backdrop-filter: none; -webkit-backdrop-filter: none;
@@ -20,15 +20,13 @@ html, body { color-scheme: light; }
 :root:root:root button[class*="_card_"]:hover { box-shadow: inset 0 0 0 1.5px var(--accent), var(--shadow-card); }
 
 /* SECONDARY = translucent violet glass. Which surfaces are secondary: the visit meta card, the MRI frame card,
-   the show/hide switches, empty (dashed) cards, older transcript lines, the home menu, the ask box. */
+   the show/hide switches, empty (dashed) cards, older transcript lines, the home menu. */
 :root:root:root section[aria-label="Patient"] > :nth-child(2) [class*="_card_"],
 :root:root:root section[aria-label="MRI"] [class*="_card_"],
 :root:root:root [class*="_card_"]:has([role="switch"]),
 :root:root:root [class*="_card_"][class*="_dashed_"],
-:root:root:root section[aria-label="Transcript"] [class*="_line_"],
 :root:root:root [class*="_menu_"][class*="_glass_"],
-:root:root:root [class*="_picked_"][class*="_glass_"],
-:root:root:root [class*="_ask_"] {
+:root:root:root [class*="_picked_"][class*="_glass_"] {
   --ink: var(--soft-ink); --ink-80: var(--soft-ink-80); --muted: var(--soft-muted);
   color: var(--ink);
   background: var(--soft-fill);
@@ -43,15 +41,6 @@ html, body { color-scheme: light; }
   :root:root:root [class*="_list_"][class*="_glass_"]:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 46%, transparent), 0 12px 30px rgba(50, 36, 130, .12); }
 }
 
-/* Transcript.module.css .line: older lines are glass at full opacity, the sentence being read is the white card */
-:root:root:root section[aria-label="Transcript"] [class*="_line_"] { opacity: 1; }
-:root:root:root section[aria-label="Transcript"] [class*="_line_"]:last-child {
-  --ink: var(--card-ink); --ink-80: var(--card-ink-80); --muted: var(--card-muted);
-  background: var(--card-fill);
-  box-shadow: inset 0 0 0 1px var(--card-edge), var(--shadow-card);
-  backdrop-filter: none; -webkit-backdrop-filter: none;
-}
-
 /* Stage.module.css .markerLabel, .leader: the callout on the body is a white card with an ink leader */
 :root:root:root [class*="_markerLabel_"] {
   background: rgba(255, 255, 255, .96);
@@ -60,10 +49,6 @@ html, body { color-scheme: light; }
 }
 :root:root:root [class*="_leader_"] { background: var(--card-ink); }
 :root:root:root [class*="_leader_"]::before { box-shadow: 0 0 0 2px #fff, 0 0 0 3px rgba(26, 22, 56, .25); }
-/* Report.module.css .pointer: same dot on the slide's pointer line */
-:root:root:root [class*="_pointer_"]::before { box-shadow: 0 0 0 2px #fff, 0 0 0 3px rgba(26, 22, 56, .25); }
-/* Report.module.css .next, .view[aria-pressed]: their text was var(--ink), which is no longer white */
-:root:root:root [class*="_next_"], :root:root:root [class*="_view_"][aria-pressed="true"] { color: #fff; }
 
 /* Pill.module.css: the one primary action, and the quiet glass pill */
 :root:root:root [class*="_pill_"][class*="_white_"] { background: var(--primary-fill); color: var(--primary-ink); box-shadow: var(--primary-shadow); }

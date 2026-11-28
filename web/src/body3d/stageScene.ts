@@ -14,7 +14,7 @@ import { SYSTEM_LOOK, type PackId, type Region } from "./atlas";
 import type { BodyPack } from "./bodyPack";
 import type { FullBody } from "./fullBody";
 import { pullApart, type ApartPiece } from "./apart";
-import { focusPose } from "./focusPose";
+import { besidePose, focusPose, type FocusInput, type Stand } from "./focusPose";
 import { MOTIONS, jointSide, motionFrame, motionSeconds, type JointSide, type MotionFrame, type MotionName } from "./motions";
 import { bodyOpacity, frameMarks, glide, isInner, kneeOpacity, swapShares } from "./visibility";
 import { ASSEMBLE_SECONDS, DELAY_SHARE, bodyFlight, columnOf, dust, mulberry32, type Column } from "./particles";
@@ -196,6 +196,8 @@ export class StageScene {
   private detailed = false;
   /** Geometry of the light body, to let go of once the full one stands. */
   private outgoing: BufferGeometry[] = [];
+  /** Structures shown as "healthy" or "yours" for a comparison: the red copy that fades over the intact one. */
+  private readonly compare = new Map<string, { look: "healthy" | "yours"; fade: number; overlay: Mesh; material: MeshStandardMaterial; leaving: boolean }>();
   /** A movement of the open region being played (motions.ts), and where the camera stood before it. */
   private motion: { name: MotionName; t: number; started: boolean; from: Pose | null } | null = null;
   private motionNow: MotionFrame | null = null;
@@ -238,6 +240,8 @@ export class StageScene {
   private solid = 0;
   private home: Pose = { at: new Vector3(0, 0.86, 5), look: new Vector3(0, 0.86, 0) };
   private flight: { from: Pose; to: Pose; t: number; seconds: number } | null = null;
+  /** Where a board stands beside what the camera last flew onto, when room was left for one. */
+  private standing: Stand | null = null;
   private atHome = true;
   private reduced: boolean;
   private time = 0;
@@ -464,6 +468,52 @@ export class StageScene {
   }
 
   /**
+   * Shows one structure of the open region as it is when healthy (intact, in its own colour) or as it is in
+   * this patient ("yours": the clear red of a damaged structure), cross-fading between the two. null ends
+   * the comparison and gives the structure back to its mark. The structure stays where it is and is seen
+   * either way, also inside the joint. An id the pack does not have is ignored.
+   */
+  setCompare(id: string, look: "healthy" | "yours" | null): void {
+    const piece = this.pieces.knee.get(id);
+    if (!piece) return;
+    const on = this.compare.get(id);
+    if (look === null) {
+      // It leaves as what its mark says it is, so nothing changes at the moment it is let go.
+      if (on) {
+        on.leaving = true;
+        on.look = this.marks.get(id) === "damaged" ? "yours" : "healthy";
+      }
+      return;
+    }
+    if (on) {
+      on.look = look;
+      on.leaving = false;
+      return;
+    }
+    // The red copy is the piece's own mesh again, a child of it, so it follows a movement or the pull-apart.
+    const material = piece.material.clone();
+    material.transparent = true;
+    material.opacity = 0;
+    material.depthWrite = false;
+    this.paintDamaged(material, 1, 1, 0);
+    const overlay = new Mesh(piece.mesh.geometry, material);
+    overlay.renderOrder = ON_TOP;
+    overlay.visible = false;
+    piece.mesh.add(overlay);
+    // A structure already marked damaged looks like the copy: the copy starts fully there and nothing jumps.
+    this.compare.set(id, { look, fade: this.marks.get(id) === "damaged" ? 1 : 0, overlay, material, leaving: false });
+    this.applyRegion();
+  }
+
+  private dropCompare(id: string): void {
+    const on = this.compare.get(id);
+    if (!on) return;
+    on.overlay.removeFromParent();
+    on.material.dispose();
+    this.compare.delete(id);
+  }
+
+  /**
    * Plays one of the fixed movements of the open knee (motions.ts): there and back, twice, then everything
    * is where it was. With reduced motion it is one still picture of the furthest point instead. Nothing
    * happens while no region is open. A movement seen best from the side turns the camera there and back,
@@ -579,6 +629,9 @@ export class StageScene {
    */
   setRegion(region: Region | null, zoomed: boolean): void {
     const was = this.region && this.zoomed ? JSON.stringify(this.region) : "";
+    if (JSON.stringify(region) !== JSON.stringify(this.region) || !zoomed) {
+      for (const id of [...this.compare.keys()]) this.dropCompare(id);
+    }
     if (JSON.stringify(region) !== JSON.stringify(this.region)) {
       this.endMotion(false);
       this.apartPieces = null;
@@ -701,9 +754,10 @@ export class StageScene {
   /**
    * Flies the camera onto a few structures together, in `seconds`: near enough that they are the picture,
    * and from their own side of the open region when they lie off its middle (focusPose.ts). An empty list
-   * goes back to the framing of the open region. For an answer that names structures.
+   * goes back to the framing of the open region. For an answer that names structures. With `beside` (a
+   * board's width over its height) room is left for a board beside them: `stand` then says where it stands.
    */
-  focusOn(picked: readonly Picked[], seconds = FLIGHT_SECONDS): void {
+  focusOn(picked: readonly Picked[], seconds = FLIGHT_SECONDS, beside?: number): void {
     // Pulled apart, the sheet is the picture; the camera does not go looking for pieces of it.
     if (this.apartGoal > 0 || this.apart > 0) return;
     this.roots.knee?.updateMatrixWorld(true);
@@ -714,19 +768,30 @@ export class StageScene {
     }
     const region = this.region && this.zoomed ? this.region : null;
     const whole = region ? this.regionPose(region) : null;
+    this.standing = null;
+    // A board stands beside the whole open region, with whatever was named in it: the joint stays the picture's other half.
+    if (region && beside) box.union(new Box3().setFromCenterAndSize(new Vector3().fromArray(region.focus), new Vector3().setScalar(region.radius)));
     if (box.isEmpty()) {
       if (whole) this.fly(whole, false, seconds);
       return;
     }
     const off = whole ? whole.at.clone().sub(whole.look) : this.camera.position.clone().sub(this.controls.target);
-    const pose = focusPose({
+    const input: FocusInput = {
       box: [...box.min.toArray(), ...box.max.toArray()], region, from: off.clone().normalize().toArray(), farthest: off.length(),
       tan: Math.tan((FOV * Math.PI) / 360), aspect: this.camera.aspect, free: this.free,
-    });
+    };
+    const room = beside ? besidePose(input, beside) : null;
+    this.standing = room?.stand ?? null;
+    const pose = room?.camera ?? focusPose(input);
     // The picture is now the caller's: a panel changing its width must not pull the camera back to the region.
     this.framed = false;
     this.fly({ at: new Vector3().fromArray(pose.at), look: new Vector3().fromArray(pose.look) }, false, seconds);
   }
+
+  /** Where the board stands that the last `focusOn` left room for, or null. */
+  get stand(): Stand | null { return this.standing; }
+  /** The camera the picture is taken with, for a layer that has to line up with it. Read only. */
+  get lens(): PerspectiveCamera { return this.camera; }
 
   /** Moves the picture sideways by a share of the canvas width, so a panel can stand beside the body. */
   setShift(share: number): void {
@@ -827,11 +892,13 @@ export class StageScene {
       knee.position.fromArray(region.position);
       knee.scale.fromArray(region.scale);
     }
-    const inner = isInner(this.marks.keys());
-    const focused = this.zoomed && this.marks.size > 0;
+    // A structure being compared is looked at like a marked one: it stands solid, and the joint opens for it.
+    const shown = new Set([...this.marks.keys(), ...this.compare.keys()]);
+    const inner = isInner(shown);
+    const focused = this.zoomed && shown.size > 0;
     for (const [id, p] of this.pieces.knee) {
       p.want = kneeOpacity({
-        group: p.group, base: p.base, region: !!region, marked: this.marks.has(id), focused, inner,
+        group: p.group, base: p.base, region: !!region, marked: shown.has(id), focused, inner,
         hidden: this.hiddenGroups.has(p.group), kept: this.keep.has(id), alone: this.only ? this.only.has(id) : null,
       });
     }
@@ -1150,12 +1217,14 @@ export class StageScene {
         const want = pack === "knee" ? (p.want === 0 ? 0 : p.want + (1 - p.want) * this.apart) * across : p.want * aside;
         p.level = approach(p.level, want * this.solid * this.opacity, step);
         const hovered = this.hover?.pack === pack && this.hover.id === id;
-        const mark = pack === "knee" ? this.marks.get(id) : undefined;
+        // While a structure is compared, the piece itself is the healthy one; its red copy is drawn below.
+        const compared = pack === "knee" ? this.compare.get(id) : undefined;
+        const mark = pack === "knee" && !compared ? this.marks.get(id) : undefined;
         // Colour and glow ease to where they belong; a mark never switches on like a lamp.
         const ease = Math.min(1, step * 2.5);
         // Round a damaged structure the rest of the region steps back in colour too, so the red is the one colour
         // there; pulled apart, each piece is looked at for itself and has its own colour again.
-        const rest = pack === "knee" && damaged ? TINT.copy(p.baseColor).lerp(MUTED, 0.6 * (1 - this.apart)) : p.baseColor;
+        const rest = pack === "knee" && damaged && !compared ? TINT.copy(p.baseColor).lerp(MUTED, 0.6 * (1 - this.apart)) : p.baseColor;
         // Menisci under load light up like the region does when it is pointed at, as strongly as they are loaded.
         const loaded = pack === "knee" && p.group === "meniscus" && !mark && !hovered ? load : 0;
         const nudged = pack === "knee" && (this.nudged || loaded > 0) && !mark && !hovered;
@@ -1174,6 +1243,23 @@ export class StageScene {
         }
         this.draw(p);
         if (mark === "damaged") p.mesh.renderOrder = ON_TOP;
+        if (compared) {
+          compared.fade = approach(compared.fade, compared.look === "yours" ? 1 : 0, step);
+          compared.material.opacity = compared.fade * p.level;
+          compared.material.emissiveIntensity = 0.82 + 0.08 * pulse;
+          compared.overlay.visible = compared.material.opacity > 0.004;
+          // Let go once it shows what the mark shows: the piece takes over from its copy unseen.
+          if (compared.leaving && compared.fade === (compared.look === "yours" ? 1 : 0)) {
+            // A damaged piece puts on the copy's look in the same frame the copy goes, not eased towards it.
+            if (this.marks.get(id) === "damaged") {
+              this.paintDamaged(p.material, 1, 1, pulse);
+              p.glow = 1;
+              p.mesh.renderOrder = ON_TOP;
+            }
+            this.dropCompare(id);
+            this.applyRegion();
+          }
+        }
       }
     }
     for (const p of this.systems.values()) {

@@ -100,14 +100,13 @@
 
 .bottom { grid-column: 1 / -1; grid-row: 3; display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); padding-top: var(--space-4); }
 
-/* Live, right: the transcript as a quiet chat, newest line last, and under it the controls to listen */
-.liveRight { grid-column: 3; grid-row: 2; align-self: center; display: flex; flex-direction: column; min-height: 0; max-height: 100%; pointer-events: auto; }
-/* The voice ribbon lies in the bottom band, under both columns */
-.liveBand { grid-column: 1 / -1; grid-row: 3; padding-top: var(--space-3); }
+/* While the doctor explains (the drawing and the 3D knee) the foot of the stage belongs to the voice band:
+   subtitles and the voice line. The phase keeps clear of it. */
+.stage[data-phase="mark"] .phase, .stage[data-phase="live"] .phase { padding-bottom: 164px; }
 /* Mark: the knee drawing as a sheet of paper between the two columns, the body dimmed behind it */
 .stage[data-phase="mark"] .body { opacity: .32; }
 .body { transition: opacity var(--duration-slow) var(--ease); }
-.sheetSlot { grid-column: 2; grid-row: 2; align-self: center; justify-self: center; display: flex; flex-direction: column; align-items: center; gap: var(--space-3); width: min(100%, 720px); pointer-events: auto; }
+.sheetSlot { grid-column: 2; grid-row: 2; align-self: center; justify-self: center; display: flex; flex-direction: column; align-items: center; gap: var(--space-3); width: min(100%, 720px, calc((100dvh - 400px) * 640 / 472)); pointer-events: auto; }
 /* The drawing's own proportions (640 x 472), so it fills the sheet without letterboxing */
 .sheet { position: relative; width: 100%; aspect-ratio: 640 / 472; padding: var(--space-4); border-radius: var(--glass-radius); background: var(--pill-white); box-shadow: var(--glass-shadow-panel); overflow: hidden; }
 /* The wait before 3D, as a thin line filling along the sheet's foot; drawing again starts it over */
@@ -137,10 +136,7 @@
 .switchRow[aria-checked="true"] .switch::after { transform: translateX(12px); background: var(--on-solid); }
 .switchRow[aria-checked="false"] .switchName { opacity: .55; }
 
-/* Report: its board and slides are in Report.module.css; the ask box is the one piece shared with the stage */
-.ask { display: flex; align-items: center; gap: 10px; width: min(520px, 100%); padding: 6px 6px 6px 18px; border-radius: var(--radius); background: rgba(20, 18, 40, .72); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14), 0 20px 50px rgba(40, 30, 110, .25); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); }
-.askInput { flex: 1; min-width: 0; height: 36px; border: 0; background: transparent; font-family: var(--font-sans); font-size: 1rem; color: var(--ink); outline: none; }
-.askInput::placeholder { color: var(--muted); }
+/* Report: its chat is in Chat.module.css, its board in Explainer.module.css */
 
 /* A label stands beside its structure, never on it: a dot on the structure, a thin line, then the text */
 .markerLabel { position: absolute; left: var(--dx, 96px); top: var(--dy, -66px); display: flex; flex-direction: column; gap: 2px; width: max-content; max-width: 240px; padding: var(--space-2) var(--space-3); border-radius: var(--radius-small); background: rgba(20, 18, 40, .72); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16); transform: translateY(-50%); font-size: var(--text-label); pointer-events: none; animation: callout 420ms var(--ease-enter) both; }
@@ -188,7 +184,6 @@
   .left { grid-column: 1; grid-row: auto; margin-top: 56vh; overflow: visible; }
   .right { grid-column: 1; grid-row: auto; }
   .bottom { grid-row: auto; }
-  .liveRight { grid-column: 1; grid-row: auto; }
   .sheetSlot { grid-column: 1; grid-row: auto; width: 100%; }
   .picked { position: fixed; top: auto; bottom: 16px; }
 }

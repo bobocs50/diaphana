@@ -96,7 +96,7 @@ function sampleRecord() {
     ],
     summary: {
       have: ["A complete tear of the ACL in your left knee.", "Both menisci look intact."],
-      next: [],
+      next: ["You and your doctor will decide together about surgery at your next visit in two weeks."],
       watch: [],
       sections: [
         { from: 8, to: 15, title: "What the scan shows", said: "Your left knee has a complete tear of the anterior cruciate ligament, the ACL.", partIds: ["anterior_cruciate_ligament"] },

@@ -28,3 +28,5 @@
 
 .aclButton button { background:white; color:#383265; min-height:44px; border:1px solid #b5afcc; border-radius:16px; padding:4px 12px; cursor:pointer; }
 .aclButton small { width:100%; text-align:center; }
+/* A board standing in the scene (SceneStand.tsx): its layer lies over the canvas and takes no pointer itself */
+.stand { position: absolute; inset: 0; pointer-events: none; }

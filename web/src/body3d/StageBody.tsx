@@ -9,6 +9,7 @@ import { loadBodyPack } from "./bodyPack";
 import { loadFullBody } from "./fullBody";
 import { leaderTo, spreadLabels } from "./labels";
 import type { MotionName } from "./motions";
+import { SceneStand } from "./SceneStand";
 import { StageScene, type MarkKind, type Picked } from "./stageScene";
 import styles from "./StageBody.module.css";
 
@@ -21,6 +22,7 @@ export interface Anchor extends Picked { key: string; content: ReactNode }
 /** What can be asked of the body from outside, beyond its props (see stage/stageApi.ts). */
 export interface StageBodyHandle {
   playMotion(name: MotionName): void;
+  setCompare(id: string, look: "healthy" | "yours" | null): void;
 }
 
 export interface StageBodyProps {
@@ -48,7 +50,9 @@ export interface StageBodyProps {
    * Structures to fly the camera onto together, as for an answer that names them, in `seconds`. A new `key`
    * flies again to the same ones; an empty list goes back to the open region.
    */
-  focus?: { parts: readonly Picked[]; key: number; seconds?: number } | null;
+  focus?: { parts: readonly Picked[]; key: number; seconds?: number; /** Leave room beside them for a board this many times as wide as it is tall. */ beside?: number } | null;
+  /** A board that stands in the scene where the last `focus` left room for it: its content, and how wide that is on the page in pixels. */
+  stand?: { content: ReactNode; width: number } | null;
   /** How far the open region is pulled apart: 0 assembled, 1 every structure on its own. */
   apart?: number;
   /** Draw the eye to the region: its structures glow softly, in and out, while this is on. */
@@ -109,19 +113,19 @@ function wantsFullBody(): boolean {
 /** The body meshes a detailed pack can stand in for, over all regions (regions.json). */
 const REPLACEABLE = new Set(Object.values(ATLAS.regions).flatMap((r) => r.bodyParts));
 
-export function StageBody({ formed, region = null, zoomed = false, marks, bodyMarks, bodyContext, hiddenGroups, keep, only = null, look = null, focus = null, atHome = false, shift = 0, apart = 0, nudge = false, anchors, onPick, onHover, className, ref }: StageBodyProps & { ref?: Ref<StageBodyHandle> }) {
-  const [lessonOpen, setLessonOpen] = useState(false);
+export function StageBody({ formed, region = null, zoomed = false, marks, bodyMarks, bodyContext, hiddenGroups, keep, only = null, look = null, focus = null, stand = null, atHome = false, shift = 0, apart = 0, nudge = false, anchors, onPick, onHover, className, ref }: StageBodyProps & { ref?: Ref<StageBodyHandle> }) {
+  const [lessonOpen, setLessonOpen] = useState<"injury" | "treatment" | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const hasAcl = !!zoomed && region?.pack === "knee" && marks?.anterior_cruciate_ligament === "damaged";
   useEffect(() => {
     if (lessonOpen && hasAcl) dialog.current?.showModal();
-    else { dialog.current?.close(); setLessonOpen(false); }
+    else { dialog.current?.close(); setLessonOpen(null); }
   }, [lessonOpen, hasAcl]);
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const anchorsRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<StageScene | null>(null);
-  useImperativeHandle(ref, () => ({ playMotion: (name) => sceneRef.current?.playMotion(name) }), []);
+  useImperativeHandle(ref, () => ({ playMotion: (name) => sceneRef.current?.playMotion(name), setCompare: (id, look) => sceneRef.current?.setCompare(id, look) }), []);
   const pickRef = useRef(onPick);
   const hoverRef = useRef(onHover);
   useEffect(() => {
@@ -131,6 +135,8 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
   const reduced = useReducedMotion() ?? false;
   const [webgl] = useState(hasWebGL);
   const [ready, setReady] = useState(false);
+  // The running scene, for a layer that has to line up with its camera (SceneStand).
+  const [running, setRunning] = useState<StageScene | null>(null);
   const [solid, setSolid] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
@@ -189,6 +195,7 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
       .then((pack) => {
         scene.setPack(pack);
         setReady(true);
+        setRunning(scene);
       })
       .catch(fail("the body points did not load"));
     const loader = new GLTFLoader();
@@ -214,6 +221,7 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
       sceneRef.current = null;
       if (window.__stageScene === scene) delete window.__stageScene;
       setReady(false);
+      setRunning(null);
       setSolid(0);
     };
   }, [webgl]);
@@ -251,8 +259,8 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
   }, [lookKey, solid]);
   const focusKey = JSON.stringify(focus);
   useEffect(() => {
-    const on = JSON.parse(focusKey) as { parts: Picked[]; seconds?: number } | null;
-    if (on) sceneRef.current?.focusOn(on.parts, on.seconds);
+    const on = JSON.parse(focusKey) as { parts: Picked[]; seconds?: number; beside?: number } | null;
+    if (on) sceneRef.current?.focusOn(on.parts, on.seconds, on.beside);
   }, [focusKey, solid]);
   useEffect(() => {
     if (atHome) sceneRef.current?.goHome();
@@ -273,13 +281,14 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
     <div ref={hostRef} className={cls}>
       {hasAcl && region && <>
         <div className={styles.aclButton}>
-          <button type="button" onClick={() => setLessonOpen(true)}>Explore an ACL tear</button>
+          <button type="button" onClick={() => setLessonOpen("injury")}>Explore an ACL tear</button>
+          <button type="button" onClick={() => setLessonOpen("treatment")}>Discuss treatment</button>
           <button type="button" disabled={!webgl || !solid} onClick={() => sceneRef.current?.playMotion("anterior-drawer")}>Show shin movement</button>
           <small>Illustration, movement exaggerated.</small>
         </div>
-        <dialog ref={dialog} className={styles.aclDialog} aria-label="ACL tear and movement" onClose={() => setLessonOpen(false)}>
+        <dialog ref={dialog} className={styles.aclDialog} aria-label="ACL injury and treatment illustrations" onClose={() => setLessonOpen(null)}>
           {lessonOpen && <><button type="button" autoFocus className={styles.closeLesson} onClick={() => dialog.current?.close()}>Back to visit</button>
-            <Suspense fallback={<p>Loading the illustration…</p>}><AclLesson side={region.scale[0] < 0 ? "right" : "left"} modelUrl={ATLAS.kneeUrl} modelScale={region.scale[2]} /></Suspense></>}
+            <Suspense fallback={<p>Loading the illustration…</p>}><AclLesson startOnTreatment={lessonOpen === "treatment"} side={region.scale[0] < 0 ? "right" : "left"} modelUrl={ATLAS.kneeUrl} modelScale={region.scale[2]} /></Suspense></>}
         </dialog>
       </>}
       {!webgl && <p className={styles.note}>This browser cannot show the 3D body.</p>}
@@ -289,6 +298,7 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
           <div key={a.key} data-pack={a.pack} data-id={a.id} className={styles.anchor}>{a.content}</div>
         ))}
       </div>
+      {stand && <SceneStand scene={running} width={stand.width}>{stand.content}</SceneStand>}
       {error && <p className={styles.note}>The 3D body did not load ({error}).</p>}
     </div>
   );

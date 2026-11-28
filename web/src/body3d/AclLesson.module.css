@@ -16,3 +16,10 @@
 .lesson footer { margin-top:.6rem; color:#525365; font-size:.85rem; }
 
 .credit { display:block; margin-top:.65rem; color:#575b65; font-size:.75rem; }
+
+.viewer { position:relative; }
+.pin { position:absolute; pointer-events:none; transform:translate(3px,-100%); border-radius:50%; background:#814012; color:white; border:1px solid white; font:700 13px/22px system-ui; min-width:22px; text-align:center; }
+.steps { display:flex; gap:4px; flex-wrap:wrap; margin:.6rem 0; }
+.steps button { border-radius:6px; min-height:44px; font-size:.9rem; }
+.key { display:block; padding-left:1.4rem; margin:.3rem 0 .7rem; }
+.key li::marker { color:#814012; font-weight:700; }

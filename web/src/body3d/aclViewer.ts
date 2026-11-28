@@ -1,6 +1,9 @@
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { createReconstruction } from "./aclReconstruction";
+import { rehabMuscles, stepTitles, type AclScene } from "./aclTreatment";
+import styles from "./AclLesson.module.css";
 import { jointSide } from "./motions";
 import type { KneeSide } from "./AclLesson";
 
@@ -36,7 +39,31 @@ export async function openAclViewer(host: HTMLElement, side: KneeSide, url: stri
   const controls = new OrbitControls(camera, canvas);
   controls.enablePan = false; controls.minDistance = .4; controls.maxDistance = 4;
   const center = new T.Vector3();
-  const render = () => renderer.render(scene, camera);
+  const surgery = createReconstruction();
+  fixed.add(surgery.root);
+  surgery.root.traverse(part => {
+    if (part instanceof T.Mesh) { geometries.add(part.geometry); materials.add(part.material); }
+  });
+  const ends: T.Mesh[] = [];
+  const muscles = new Map<string,T.Mesh>();
+  const pins = [surgery.buttonAt,surgery.screwAt].map((point, i) => {
+    const label = document.createElement("span");
+    label.className = styles.pin;
+    label.textContent = String(i + 1);
+    label.setAttribute("aria-hidden", "true");
+    host.append(label);
+    return {point, label};
+  });
+  let active: AclScene = "tear";
+  const render = () => {
+    renderer.render(scene, camera);
+    for (const {point,label} of pins) {
+      const at = fixed.localToWorld(point.clone()).project(camera);
+      label.hidden = active !== "fix-hamstring" || Math.abs(at.x)>1 || Math.abs(at.y)>1 || Math.abs(at.z)>1;
+      label.style.left = ((at.x+1)*50)+"%";
+      label.style.top = ((1-at.y)*50)+"%";
+    }
+  };
   const aclId = "anterior_cruciate_ligament";
   gltf.scene.traverse(part => {
     if (!(part instanceof T.Mesh)) return;
@@ -53,7 +80,15 @@ export async function openAclViewer(host: HTMLElement, side: KneeSide, url: stri
         materials.add(material);
         const end = new T.Mesh(part.geometry, material);
         (upper ? fixed : shin).add(end);
+        ends.push(end);
       }
+      return;
+    }
+    if ([...rehabMuscles.quadriceps.partIds,...rehabMuscles.hamstrings.partIds].includes(id)) {
+      const m = new T.MeshStandardMaterial({color:0x278b78,roughness:.8});
+      materials.add(m);
+      const muscle = new T.Mesh(part.geometry,m);
+      muscles.set(id,muscle); fixed.add(muscle);
       return;
     }
     if (!["femur", "tibia", "fibula", "medial_meniscus", "lateral_meniscus"].includes(id)) return;
@@ -64,10 +99,22 @@ export async function openAclViewer(host: HTMLElement, side: KneeSide, url: stri
     (jointSide(id, group) === "lower" ? shin : fixed).add(mesh);
   });
   center.x *= fixed.scale.x;
-  const setChapter = (chapter: "tear" | "motion") => {
-    const direction = chapter === "tear" ? new T.Vector3(.3 * fixed.scale.x, .12, 1) : new T.Vector3(-1,.09,.12);
+  const setChapter = (chapter: AclScene) => {
+    active = chapter;
+    surgery.show(chapter);
+    for (const end of ends) end.visible = chapter === "tear" || chapter === "motion";
+    for (const [id,muscle] of muscles) {
+      muscle.visible = (chapter === "quadriceps" || chapter === "hamstrings") && rehabMuscles[chapter].partIds.includes(id);
+    }
+    canvas.setAttribute("aria-label", chapter === "tear" || chapter === "motion"
+      ? "Rotatable knee illustrating a complete ACL tear and instability"
+      : "Rotatable knee illustration: " + stepTitles[chapter]);
+    const direction = chapter === "motion" ? new T.Vector3(-1,.09,.12)
+      : chapter === "hamstrings" ? new T.Vector3(.45 * fixed.scale.x,.10,-1)
+      : new T.Vector3((surgery.root.visible ? .78 : .3) * fixed.scale.x,.12,1);
     controls.target.copy(center);
-    camera.position.copy(center).addScaledVector(direction.normalize(), chapter === "tear" ? 1.3 : 1.8);
+    if (chapter === "quadriceps" || chapter === "hamstrings") controls.target.y += .18;
+    camera.position.copy(controls.target).addScaledVector(direction.normalize(), chapter === "tear" ? 1.3 : 1.8);
     controls.update(); render();
   };
   const resize = new ResizeObserver(() => {
@@ -79,5 +126,5 @@ export async function openAclViewer(host: HTMLElement, side: KneeSide, url: stri
   controls.addEventListener("change", render);
   setChapter("tear");
   return { setChapter, setSlide(metres: number) { shin.position.z = metres / modelScale; render(); },
-    dispose() { resize.disconnect(); controls.dispose(); release(); renderer.dispose(); renderer.forceContextLoss(); canvas.remove(); } };
+    dispose() { pins.forEach(pin => pin.label.remove()); resize.disconnect(); controls.dispose(); release(); renderer.dispose(); renderer.forceContextLoss(); canvas.remove(); } };
 }

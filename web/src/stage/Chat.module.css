@@ -1,0 +1,129 @@
+/* The take-home report: the 3D knee on the left two thirds, the visit as a chat on the right
+   (frontend_references/21 for the ask box). Colours come from styles/tokens.css only. */
+
+/* Doubled on purpose: it has to win over Stage.module.css `.phase` whichever file the bundler emits last. */
+.report.report { grid-template-columns: minmax(0, 2fr) minmax(340px, 1fr); }
+.report.report > header { grid-column: 1 / -1; }
+
+.chat { grid-column: 2; grid-row: 2 / 4; display: flex; flex-direction: column; gap: var(--space-2); min-height: 0; pointer-events: auto; }
+.chat :where(h3, p, ul, ol) { margin: 0; padding: 0; list-style: none; }
+
+/* The stage's one card style: the soft lilac glass of the home menu (captain, 2026-11-28) */
+.panel {
+  display: flex; flex-direction: column; flex: 1; min-height: 0;
+  border-radius: var(--glass-radius);
+  background: var(--soft-fill);
+  box-shadow: inset 0 0 0 1px var(--soft-edge), var(--glass-shadow-panel);
+  backdrop-filter: blur(24px) saturate(1.25); -webkit-backdrop-filter: blur(24px) saturate(1.25);
+  color: var(--soft-ink);
+  overflow: hidden;
+}
+.log { display: flex; flex-direction: column; gap: var(--space-3); flex: 1; min-height: 0; padding: var(--space-4) var(--space-4) var(--space-3); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--soft-edge) transparent; }
+
+/* A message is a white sheet on the glass; what the patient said is the violet one, on their side */
+.summary, .said, .answer { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-radius: var(--radius); background: color-mix(in srgb, var(--pill-white) 78%, transparent); box-shadow: inset 0 0 0 1px var(--card-edge); animation: arrive 420ms var(--ease-enter) both; }
+.summary { gap: var(--space-3); padding: var(--space-4); }
+.answer { transition: box-shadow var(--duration-base) var(--ease); }
+/* The answer whose sketch is on the board */
+.answer[data-on-board] { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.turn { display: flex; flex-direction: column; gap: var(--space-2); }
+.question { align-self: flex-end; max-width: 86%; padding: var(--space-2) var(--space-3); border-radius: var(--radius) var(--radius) 4px var(--radius); background: var(--primary-fill); color: var(--primary-ink); font-size: var(--text-label); line-height: 1.4; animation: arrive 320ms var(--ease-enter) both; }
+@keyframes arrive { from { opacity: 0; transform: translateY(7px); } }
+
+.kicker { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); font-size: var(--text-label); font-weight: var(--weight-medium); line-height: 1.3; }
+.label, .tag, .time, .askDoctor, .sources span, .topic span {
+  font-family: var(--font-mono); font-size: var(--text-mono); font-weight: var(--weight-medium);
+  letter-spacing: var(--eyebrow-tracking); text-transform: uppercase; color: var(--soft-muted);
+}
+.tag { flex: none; }
+.block { display: flex; flex-direction: column; gap: 6px; }
+.rows { display: flex; flex-direction: column; gap: 4px; font-size: var(--text-label); line-height: 1.45; }
+/* The first thing the summary says is the one to read */
+.rows[data-lead] li:first-child, .lead { font-size: var(--text-card); line-height: 1.32; letter-spacing: -.01em; text-wrap: pretty; }
+.text { font-size: var(--text-label); line-height: 1.5; color: var(--soft-ink-80); text-wrap: pretty; }
+.fine { font-size: 12.5px; line-height: 1.4; color: var(--soft-muted); }
+.askDoctor { color: var(--soft-ink); }
+
+/* The visit's topics: chips that draw themselves on the board when tapped */
+.topics, .starters { display: flex; flex-wrap: wrap; gap: 6px; }
+.topic, .starter {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  min-height: 30px; max-width: 100%; padding: 4px 12px;
+  border: 1px solid var(--soft-edge); border-radius: var(--radius-pill); background: transparent;
+  font-family: var(--font-sans); font-size: 13px; line-height: 1.25; color: var(--soft-ink); text-align: left;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease), border-color var(--duration-fast) var(--ease), transform var(--duration-fast) var(--ease-enter);
+}
+.topic span { font-variant-numeric: tabular-nums; }
+.starter { background: color-mix(in srgb, var(--pill-white) 46%, transparent); color: var(--soft-ink-80); }
+.starter:disabled { opacity: .5; cursor: default; }
+
+.spoken { display: flex; flex-direction: column; gap: 6px; }
+.spoken li { display: flex; align-items: baseline; gap: var(--space-3); font-size: var(--text-label); line-height: 1.45; color: var(--soft-ink-80); }
+.time { flex: none; min-width: 30px; font-variant-numeric: tabular-nums; }
+.toggle { align-self: flex-start; padding: 2px 0; border: 0; background: transparent; font-family: var(--font-sans); font-size: 13px; color: var(--soft-ink-80); text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 4px; cursor: pointer; transition: text-decoration-color var(--duration-fast) var(--ease), transform var(--duration-fast) var(--ease-enter); }
+
+/* What the doctor marked, under the summary's first line: a dot in the mark's colour, the name, the doctor's word */
+.findings { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.findings li { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); min-height: 26px; padding: 3px 10px 3px 8px; border-radius: var(--radius); background: color-mix(in srgb, var(--on-solid) 5%, transparent); font-size: 13px; line-height: 1.35; }
+.findings li::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--mark-important); }
+.findings li[data-kind="damaged"]::before { background: var(--mark-damaged); }
+.findings span { color: var(--soft-muted); }
+.fact { font-size: var(--text-label); font-weight: var(--weight-medium); line-height: 1.35; }
+.links { display: flex; flex-direction: column; gap: 6px; font-size: var(--text-label); line-height: 1.4; }
+
+.sources { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--space-3); font-size: 12.5px; line-height: 1.5; }
+.sources a, .links a { color: var(--accent); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent); text-underline-offset: 3px; }
+
+/* Waiting for the model: the words shimmer (a sweep, as for any work of unknown length) */
+.waiting {
+  background: linear-gradient(100deg, var(--soft-muted) 30%, var(--soft-ink) 50%, var(--soft-muted) 70%) 0 0 / 220% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: sweep 2.4s linear infinite;
+}
+@keyframes sweep { from { background-position: 110% 0; } to { background-position: -110% 0; } }
+
+/* Where the patient starts: the ask box, with a few questions to begin from over it */
+.composer { display: flex; flex-direction: column; gap: var(--space-2); flex: none; padding: var(--space-3) var(--space-4) var(--space-4); border-top: 1px solid var(--hairline); }
+.field { display: flex; align-items: center; gap: var(--space-2); padding: 5px 5px 5px 16px; border-radius: var(--radius-pill); background: var(--pill-white); box-shadow: inset 0 0 0 1px var(--card-edge), var(--shadow-card); transition: box-shadow var(--duration-fast) var(--ease); }
+.field:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent), var(--shadow-card); }
+.field input { flex: 1; min-width: 0; height: 36px; border: 0; background: transparent; font-family: var(--font-sans); font-size: var(--text-body); color: var(--on-solid); outline: none; }
+.field input::placeholder { color: var(--faint); }
+.send { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border: 0; border-radius: 50%; background: var(--primary-fill); color: var(--primary-ink); cursor: pointer; transition: opacity var(--duration-fast) var(--ease), transform var(--duration-fast) var(--ease-enter); }
+.send:disabled { opacity: .35; cursor: default; }
+
+.caption { padding: 0 var(--space-2); font-size: 12.5px; line-height: 1.4; color: var(--ink-80); text-shadow: var(--text-lift); }
+
+:is(.topic, .starter, .toggle, .send):not(:disabled):active { transform: scale(var(--press-scale)); }
+:is(.topic, .starter, .toggle, .send):focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) {
+  .topic:hover, .starter:not(:disabled):hover { background: color-mix(in srgb, var(--pill-white) 78%, transparent); border-color: var(--accent); color: var(--soft-ink); }
+  .toggle:hover { text-decoration-color: var(--soft-ink); }
+  .sources a:hover, .links a:hover { text-decoration-color: var(--accent); }
+  .compare button:hover { color: var(--ink); }
+}
+
+/* On the 3D side: the way back to the whole knee, and the knee opened up. Bottom left, clear of the board. */
+.tools { grid-column: 1; grid-row: 3; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding-top: var(--space-3); pointer-events: none; }
+.tools > * { pointer-events: auto; }
+/* The damaged structure as it is, or as a healthy one looks: two sides of one quiet glass control */
+.compare { display: inline-flex; gap: 2px; height: var(--control); padding: 3px; border-radius: var(--radius-pill); background: var(--glass-fill); box-shadow: var(--button-quiet-shadow), inset 0 0 0 1px var(--glass-edge); }
+.compare button { min-width: 64px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-pill); background: transparent; font-family: var(--font-sans); font-size: var(--text-label); font-weight: var(--weight-medium); color: var(--muted); cursor: pointer; transition: background-color var(--duration-fast) var(--ease), color var(--duration-fast) var(--ease), transform var(--duration-fast) var(--ease-enter); }
+.compare button[aria-pressed="true"] { background: var(--primary-fill); color: var(--primary-ink); box-shadow: var(--glass-row-shadow); }
+.compare button:active { transform: scale(var(--press-scale)); }
+.compare button:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+
+/* Narrow screens: one column, the chat under the body, as long as it needs to be */
+@media (max-width: 900px) {
+  .report.report { grid-template-columns: minmax(0, 1fr); }
+  .chat { grid-column: 1; grid-row: auto; }
+  .tools { grid-row: auto; margin-top: 56vh; }
+  .log { max-height: 60vh; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .summary, .said, .answer, .question { animation-name: appear; }
+  @keyframes appear { from { opacity: 0; } }
+  /* A sweep cannot be shortened to nothing without strobing, so the waiting words are plain */
+  .waiting { animation: none; background: none; color: var(--soft-muted); }
+}

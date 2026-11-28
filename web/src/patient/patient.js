@@ -65,8 +65,11 @@ function show(r) {
   const side = /^(left|right)-knee$/.exec(r.region)?.[1];
   const complete = r.marks.some(m => m.id === "anterior_cruciate_ligament" &&
     m.kind === "damaged" && /^(complete tear|full.thickness (tear|rupture)|complete rupture)$/i.test(String(m.note || "").trim()));
-  lesson.hidden = !(side && complete);
-  if (!lesson.hidden) lesson.href = "/atlas/acl.html?side=" + side;
+  $("#aclLinks").hidden = !(side && complete);
+  if (side && complete) {
+    lesson.href = "/atlas/acl.html?side=" + side;
+    $("#aclTreatment").href = lesson.href + "&chapter=treatment";
+  }
   $("#marks").innerHTML = "";
   for (const m of r.marks) {
     const b = el("button", "mark", label(m.id) + (m.note ? `: ${m.note}` : ""));

@@ -17,6 +17,15 @@
 //                                          own place of a flat sheet. Stops a movement. The stage puts it
 //                                          back to 0 when the phase changes.
 //
+//   stage.setCompare(partId, "healthy")    Shows one structure of the open knee intact, in its own colour.
+//   stage.setCompare(partId, "yours")      Shows it as it is in this patient: the clear red of damage.
+//   stage.setCompare(partId, null)         Ends the comparison; the structure is what its mark says again.
+//       The two looks cross-fade in 0.4 s (a cut with reduced motion). The structure stands solid and the
+//       joint opens for it, as for a marked one. partId is an id of the knee pack's manifest, such as
+//       "anterior_cruciate_ligament"; an unknown id does nothing. The stage ends every comparison when
+//       the knee closes. "healthy" is the pack's intact mesh: the scene has no torn mesh, so "yours"
+//       differs in colour, not in shape.
+//
 //   const off = stage.onPartTap((id, label) => ...)
 //                                          Called when someone taps a structure: its id in its pack's
 //                                          manifest and the manifest's label. Returns the function that
@@ -31,10 +40,11 @@ export type { MotionName };
 export interface StageApi {
   playMotion(name: MotionName): void;
   setExplode(amount: number): void;
+  setCompare(partId: string, look: "healthy" | "yours" | null): void;
   onPartTap(listener: (id: string, label: string) => void): () => void;
 }
 
-const NOTHING: StageApi = { playMotion: () => undefined, setExplode: () => undefined, onPartTap: () => () => undefined };
+const NOTHING: StageApi = { playMotion: () => undefined, setExplode: () => undefined, setCompare: () => undefined, onPartTap: () => () => undefined };
 
 export const StageApiContext = createContext<StageApi>(NOTHING);
 
