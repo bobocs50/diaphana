@@ -127,13 +127,15 @@ def normalise(draft: _DraftPlan, language: str, *, mock: bool = False) -> Plan:
         pictures.append(Picture(
             id=f"p{len(pictures) + 1}", kind=d.kind, request=request, labels=d.labels, language=language,
             photo=d.photo, make_3d=d.make_3d and d.kind not in NO_3D_KINDS,
-            structures=[s.strip() for s in d.structures if s and s.strip()], purpose=d.purpose.strip(),
+            # Same caps as the API's request model, or a plan Gemini wrote could not be posted back as a job
+            structures=[s.strip()[:80] for s in d.structures if s and s.strip()][:30],
+            purpose=_trim(d.purpose, 500),
         ))
         if len(pictures) == MAX_PICTURES:
             break
     if not pictures:
         raise PlannerError("Gemini returned no usable pictures")
-    return Plan(topic=draft.topic.strip(), mock=mock, pictures=pictures)
+    return Plan(topic=_trim(draft.topic, 500), mock=mock, pictures=pictures)
 
 
 def mock_plan(text: str, language: str = "en") -> Plan:
