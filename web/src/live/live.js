@@ -155,15 +155,17 @@
     if (!svgText) { box.innerHTML = '<span class="muted">Waiting for the doctor to name a body part.</span>'; $("#marks").innerHTML = ""; $("#facts").innerHTML = ""; return; }
     var doc = new DOMParser().parseFromString(svgText, "image/svg+xml"), svg = doc.documentElement;
     if (!svg || svg.nodeName.toLowerCase() !== "svg") { showErr("F13 returned something that is not a drawing."); return; }
-    svg.querySelectorAll("script,foreignObject").forEach(function (n) { n.remove(); });
-    svg.querySelectorAll("*").forEach(function (n) { Array.prototype.slice.call(n.attributes).forEach(function (a) { if (/^on/i.test(a.name) || /^(href|xlink:href)$/i.test(a.name) && !/^#/.test(a.value)) n.removeAttribute(a.name); }); });
+    // F13 output is untrusted: animate/set can rewrite an href to javascript: after this pass, and style or iframe can load other sites
+    svg.querySelectorAll("script,foreignObject,style,iframe,a,animate,animateMotion,animateTransform,set").forEach(function (n) { n.remove(); });
+    svg.querySelectorAll("*").forEach(function (n) { Array.prototype.slice.call(n.attributes).forEach(function (a) { if (/^on/i.test(a.name) || /^(href|xlink:href|src)$/i.test(a.name) && !/^#/.test(a.value.trim()) || /javascript:|url\(\s*(?!['"]?#)/i.test(a.value)) n.removeAttribute(a.name); }); });
     svg.removeAttribute("width"); svg.removeAttribute("height");
     box.appendChild(document.importNode(svg, true));
   }
   function words(s) { return String(s).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean); }
   function sameOrClose(a, b) { if (a === b) return true; var x = words(a), y = words(b); return x.length && x.every(function (w) { return y.indexOf(w) >= 0; }); }
   function mark(plan) {
-    var svg = $("#diagram svg"), chips = "";
+    var svg = $("#diagram svg"), chips = $("#marks");
+    chips.replaceChildren();
     (plan.marks || []).forEach(function (m) {
       var hit = false;
       if (svg) svg.querySelectorAll("g[data-part]").forEach(function (g) {
@@ -171,15 +173,19 @@
         hit = true; g.classList.add("mk");
         g.querySelectorAll("*").forEach(function (el) { var f = el.getAttribute("fill"); if (f && f !== "none" && f !== "#000000") el.setAttribute("fill", m.kind === "damaged" ? "#e5484d" : "#f5a623"); });
       });
-      chips += '<span class="pill ' + (m.kind === "damaged" ? "red" : "") + '">' + esc(m.partId.replace(/-/g, " ")) + (m.note ? ": " + esc(m.note) : "") + (hit ? "" : " (not found in the drawing)") + "</span>";
+      var chip = document.createElement("span");
+      chip.className = "pill " + (m.kind === "damaged" ? "red" : "");
+      chip.textContent = String(m.partId).replace(/-/g, " ") + (m.note ? ": " + m.note : "") + (hit ? "" : " (not found in the drawing)");
+      chips.appendChild(chip);
     });
-    $("#marks").innerHTML = chips;
   }
   function facts(plan) {
-    $("#facts").innerHTML = (plan.facts || []).map(function (f) { return "<li><b>" + esc(f.head) + "</b> " + esc(f.body) + "</li>"; }).join("");
+    $("#facts").replaceChildren.apply($("#facts"), (plan.facts || []).map(function (f) {
+      var li = document.createElement("li"), b = document.createElement("b");
+      b.textContent = f.head; li.append(b, " " + f.body); return li;
+    }));
     $("#speakBtn").hidden = !(plan.facts || []).length;
   }
   $("#speakBtn").addEventListener("click", readAloud);
-  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function showErr(m) { var e = $("#err"); e.textContent = m || ""; e.hidden = !m; }
 })();
