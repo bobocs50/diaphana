@@ -162,6 +162,16 @@ Clio (github.com/inin-zou/Clio, a Big Berlin Hack project; **no licence: re-impl
 - **Ours is better**: amp follows the microphone (Web Audio `AnalyserNode`, RMS smoothed over ~120 ms, mapped to 4-22); silence falls back to Clio's slow drift. Only the speaking voice's ribbon swells.
 - **Transcript**: bubbles under the ribbon; 9 px mono uppercase label (speaker + `m:ss`), 13 px body, line-height 1.55, radius 14 with the speaker-side corner 4; doctor bubbles light glass, patient bubbles faint; consecutive turns merged; a pulsing live dot (`#3ddc97`).
 
+## 7a. Live translation (decided by Philipp: a step after Live)
+
+The doctor speaks their language; the patient reads it live in theirs.
+- **Pick**: a glass pill on the Profile, `Patient speaks: Türkçe` (list: German, English, Turkish, Arabic, Ukrainian, Russian, Polish; sample patient default English).
+- **Transcript**: each finished sentence goes to `POST /api/live/translate` (CONTRACTS.md); the bubble shows the **translation large** and the **original small and faint** underneath, so the doctor sees what the patient reads. A mono tag `MACHINE TRANSLATION`.
+- **Correct**: the doctor taps a bubble to edit the translation; edited bubbles lose the tag.
+- **Everywhere**: the F13 request carries `language` (labels in the patient's language), `/api/live/answer` gets the patient's `language`, captions and suggestions follow it.
+- **Without the route**: the transcript shows the original only; nothing breaks.
+- Later: read the translation aloud (Gradium, no owner yet).
+
 ## 8. F13 drawings on the stage
 
 - Insert the SVG inline after sanitising (reuse `frontend/src/lib/sanitizeSvg.ts`); every `g[data-part]` is tappable, labels are `g[data-label]`.
@@ -189,6 +199,7 @@ Never invent anatomy labels or medical facts; every sample text is labelled samp
 | 1 | **Stage + look.** Violet field, liquid-glass kit restyled (section 4), the Profile phase (3.1) on sample data, the particle body with the assemble transition and knee rings (6.2). Replace the scaffold's link list in `web/src/App.tsx` with the one stage. | The stage opens, the body assembles from empty → cloud → formed, cards slide in, rings glow; 60 fps on a laptop; reduced motion = fade |
 | 2 | **Zoom.** Body → atlas knee → F13 knee GLB (6.3), driven by a phase change, no navigation | "Start live visit" plays it with no keys |
 | 3 | **Live phase on the knee.** Move `web/src/live` + `web/src/doctor` from heart to knee; audio ribbon + transcript (7); topic cards fill from the sample transcript; topic card → F13 drawing with draw-in (8); red circle marks 2D + 3D; NEXT pill | The knee visit runs end to end on sample data |
+| 3b | **Live translation** (7a): language pill, bilingual bubbles, edit tap, `language` passed on | German sample transcript reads live in Turkish; without the route it shows the original |
 | 4 | **Home + Ask in one space.** NEXT carries the stage on, the doctor's marks, ask box, camera to the answered part, caption, breadcrumb (3.3, 3.4) | One typed question flies to the kneecap and answers in place |
 | 5 | **MRI report way in.** "I have my MRI report" → paste → same flow (`source: report`) | A pasted sample report opens the marked knee |
 | 6 | **Real APIs** as Vitor's lane ships them (9) | Sample fallbacks still work with no keys |

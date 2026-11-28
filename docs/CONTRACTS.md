@@ -118,6 +118,20 @@ Same route, same response. One extra request field says where the text came from
 
 `source` is `transcript` (default, the doctor's words) or `report` (text the patient pasted from their MRI report). Pasted text only for the demo; a photographed report (image field + text recognition) is not in scope.
 
+## Translate a transcript sentence (LLM)
+
+`POST /api/live/translate`
+
+```json
+{ "visitId": "", "text": "Das vordere Kreuzband ist teilweise gerissen.", "from": "de", "to": "tr" }
+```
+
+```json
+{ "text": "Ön çapraz bağ kısmen yırtılmış.", "machine": true }
+```
+
+One finished sentence at a time, so the transcript can stream. Medical terms keep their meaning; nothing is added or left out. `machine: true` marks it as a machine translation.
+
 ## Answer a patient's question (LLM)
 
 `POST /api/live/answer`
