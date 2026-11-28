@@ -1,0 +1,25 @@
+/* The light a panel catches under the pointer (kit/light.ts): a soft round highlight where the pointer is,
+   behind the panel's text, faded in and out, and an edge that grows a little stronger. Give a panel the
+   class `glass-light` and the handlers of `lightProps`. Nothing about the panel moves or changes size: a
+   card that lifted on hover was cut at its edge and jumped (captain, 2026-11-28). */
+:where(.glass-light) { position: relative; isolation: isolate; }
+.glass-light { transition: box-shadow 200ms var(--ease); }
+.glass-light::after {
+  content: "";
+  position: absolute; inset: 0; z-index: -1;
+  border-radius: inherit;
+  background: radial-gradient(220px circle at var(--light-x, 50%) var(--light-y, 0%), var(--light, rgba(255, 255, 255, .5)) 0%, color-mix(in srgb, var(--light, rgba(255, 255, 255, .5)) 36%, transparent) 45%, transparent 75%);
+  opacity: 0;
+  transition: opacity 200ms var(--ease);
+  pointer-events: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .glass-light:hover::after { opacity: 1; }
+  /* Three times :root, as in palette.css: the cards' own shadows are set there at that weight */
+  /* A panel that is open wears its own, stronger edge and keeps it */
+  :root:root:root .glass-light.glass-light.glass-light:hover:not([data-open="true"]) { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 46%, transparent), 0 12px 30px rgba(50, 36, 130, .12); }
+}
+/* Reduced motion: no light that follows, only the edge changes */
+@media (prefers-reduced-motion: reduce) {
+  .glass-light::after { display: none; }
+}

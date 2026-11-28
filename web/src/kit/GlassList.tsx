@@ -1,4 +1,5 @@
-import { Fragment, type HTMLAttributes, type PointerEvent, type ReactNode } from "react";
+import { Fragment, type HTMLAttributes, type ReactNode } from "react";
+import { LIGHT, lightProps } from "./light";
 import glassStyles from "./Glass.module.css";
 import menu from "./GlassMenu.module.css";
 import styles from "./GlassList.module.css";
@@ -30,19 +31,11 @@ export type GlassListProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
 
 // The home menu's card with nothing to press: the same glass, header and rows (it wears GlassMenu's own
 // sheet, so the two cannot drift apart), for panels that only tell. One card style across the stage.
-// Nothing here is a button, so nothing moves or fills like one. Under the pointer the glass catches a soft
-// light that follows it and its edge grows a little stronger; a row at most darkens its text.
+// Nothing here is a button, so nothing moves or fills like one. Under the pointer the glass catches the
+// stage's shared light (light.ts); a row at most darkens its text.
 export function GlassList({ title, counter, lead, rows = [], onRowHover, children, className, ...rest }: GlassListProps) {
-  // Where the light falls is written straight onto the card: it changes with every pointer event, and a
-  // render for each would be work for nothing.
-  const light = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType !== "mouse") return;
-    const box = e.currentTarget.getBoundingClientRect();
-    e.currentTarget.style.setProperty("--light-x", `${Math.round(e.clientX - box.left)}px`);
-    e.currentTarget.style.setProperty("--light-y", `${Math.round(e.clientY - box.top)}px`);
-  };
   return (
-    <div className={[glassStyles.glass, menu.menu, styles.list, className].filter(Boolean).join(" ")} role="group" aria-label={title} onPointerMove={light} onPointerEnter={light} {...rest}>
+    <div className={[glassStyles.glass, menu.menu, styles.list, LIGHT, className].filter(Boolean).join(" ")} role="group" aria-label={title} {...lightProps} {...rest}>
       <div className={menu.head}>
         <span>{title}</span>
         {counter && <span className={menu.counter}>{counter}</span>}

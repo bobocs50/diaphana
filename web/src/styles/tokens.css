@@ -104,12 +104,11 @@
   --space-6: 34px;
   --page-pad: 40px;
 
-  /* The HUD tilt of panels beside the body (styles/hud.css): how far they turn towards the middle, how far
-     in front of the stage the eye is taken to be (nearer makes the far edge shrink more), and how far a
-     panel's cards float in front of its slab. */
+  /* The HUD tilt of panels beside the body (styles/hud.css): how far they turn towards the middle, and how
+     far in front of the stage the eye is taken to be. Kept small: the panels should face inward a little,
+     not look bent. */
   --hud-tilt: 9deg;
-  --hud-depth: 1000px;
-  --hud-lift: 26px;
+  --hud-depth: 1400px;
 
   /* Motion: entrances 220-320 ms, press .97 */
   --ease: cubic-bezier(0.25, 0.1, 0.25, 1);
