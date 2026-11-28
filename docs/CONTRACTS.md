@@ -454,6 +454,14 @@ def measure_side_view(front_svg: str, side_svg: str, anterior: str) -> dict | No
 ```
 
 
+## The stage's take-home by address
+
+The stage's own take-home opens on any device from the patient's address `/?visit=<visitId>` (`server/routes/takehome.mjs`, `web/src/stage/takeHome.ts`). The stage names its visits `stage-<uuid>`; nothing else is accepted.
+
+`POST /api/takehome` with `{ "visitId": "stage-…", "code": "123456", "takeHome": { "visit": {}, "route": null, "choice": null, "turns": [], "mriRead": null, "trigger": null } }` when the doctor finishes the visit. Answers `{ "saved": true }`; 400 `bad_request` for a bad id, a code that is not six digits or no `takeHome`; 403 `locked` when the visit was saved before with another code.
+
+`POST /api/takehome/open` with `{ "visitId": "stage-…", "code": "123456" }` answers `{ "takeHome": {} }` as it was saved; 403 `wrong_code`, 404 `no_visit` until the doctor finished, 429 `too_many` after ten wrong codes. The code travels in the body, never in the address. Kept in memory with a JSON copy under `data/takehome/` (git-ignored).
+
 ## Take-home record (the patient's page after the visit)
 
 `POST /api/record` when the doctor ends the visit. Everything the patient's page shows, in one record:
