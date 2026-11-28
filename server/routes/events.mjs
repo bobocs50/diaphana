@@ -9,7 +9,9 @@ const TIMEOUT_MS = 90_000;
 
 const configured = () => Boolean(process.env.CLICKHOUSE_URL && process.env.CLICKHOUSE_USER);
 const auth = () => ({ "X-ClickHouse-User": process.env.CLICKHOUSE_USER, "X-ClickHouse-Key": process.env.CLICKHOUSE_PASSWORD || "" });
-const now = () => new Date().toISOString().replace("T", " ").replace("Z", "");
+// Strictly increasing, so two taps in the same millisecond keep the order they arrived in.
+let lastMs = 0;
+const now = () => { lastMs = Math.max(Date.now(), lastMs + 1); return new Date(lastMs).toISOString().replace("T", " ").replace("Z", ""); };
 
 async function query(sql, { body, params = {} } = {}) {
   const url = new URL(process.env.CLICKHOUSE_URL);
@@ -17,7 +19,7 @@ async function query(sql, { body, params = {} } = {}) {
   for (const [k, v] of Object.entries(params)) url.searchParams.set(`param_${k}`, v);
   const r = await fetch(url, { method: "POST", headers: auth(), body, signal: AbortSignal.timeout(TIMEOUT_MS) });
   const text = await r.text();
-  if (!r.ok) throw new Error(`ClickHouse answered ${r.status}: ${text.slice(0, 200)}`);
+  if (!r.ok) throw Object.assign(new Error(`ClickHouse answered ${r.status}: ${text.slice(0, 200)}`), { status: r.status });
   return text;
 }
 
@@ -34,14 +36,54 @@ function ensureReady() {
   return ready;
 }
 
-// Writes run one after another, so the doctor's read sees every tap the server has already accepted.
-let queue = Promise.resolve();
+// Rows wait in a buffer and go out as one INSERT per table. When ClickHouse is unreachable or busy the rows
+// stay for the next try, up to MAX_PENDING, so an outage costs the oldest taps instead of the server's memory.
+// Any other refusal drops the batch: retrying a row ClickHouse rejects would block every row after it.
+const MAX_PENDING = 5_000;
+const pending = { visits: [], visit_events: [] };
+let flushing = null;
+let retryTimer = null;
+const RETRY_MS = Number(process.env.CLICKHOUSE_RETRY_MS) || 5_000;
+
 function write(table, row) {
-  queue = queue
-    .then(ensureReady)
-    .then(() => query(`INSERT INTO ${table} FORMAT JSONEachRow`, { body: JSON.stringify(row) }))
-    .catch((e) => console.error(`ClickHouse: a row for ${table} was not stored: ${e.message}`));
-  return queue;
+  if (pending.visits.length + pending.visit_events.length >= MAX_PENDING) {
+    const victim = pending.visit_events.length ? "visit_events" : "visits";
+    pending[victim].shift();
+    console.error(`ClickHouse: ${MAX_PENDING} rows waiting, dropped the oldest ${victim} row`);
+  }
+  pending[table].push(row);
+  return flush();
+}
+
+const retryable = (e) => !e.status || [502, 503, 504].includes(e.status);
+
+function flush() {
+  flushing ??= drain().finally(() => { flushing = null; });
+  return flushing;
+}
+
+async function drain() {
+  try {
+    while (pending.visits.length || pending.visit_events.length) {
+      await ensureReady();
+      for (const table of Object.keys(pending)) {
+        const rows = pending[table].splice(0);
+        if (!rows.length) continue;
+        try {
+          await query(`INSERT INTO ${table} FORMAT JSONEachRow`, { body: rows.map((r) => JSON.stringify(r)).join("\n") });
+        } catch (e) {
+          if (!retryable(e)) { console.error(`ClickHouse: dropped ${rows.length} ${table} rows: ${e.message}`); continue; }
+          const room = MAX_PENDING - pending.visits.length - pending.visit_events.length;
+          if (room > 0) pending[table].unshift(...rows.slice(-room));
+          throw e;
+        }
+      }
+    }
+  } catch (e) {
+    console.error(`ClickHouse: ${pending.visits.length + pending.visit_events.length} rows wait for the next write: ${e.message}`);
+    // The last tap of a visit may have no write after it, so try again on our own.
+    retryTimer ??= setTimeout(() => { retryTimer = null; flush(); }, RETRY_MS).unref();
+  }
 }
 
 // Called by visits.mjs when the doctor sends a visit. The phone number and the patient's name stay out.
@@ -68,7 +110,7 @@ async function listEvents(req, res) {
   const visitId = new URL(req.url, "http://localhost").searchParams.get("visitId") || "";
   if (!VISIT_ID.test(visitId)) return send(res, 400, { error: { code: "bad_visit", message: "visitId is missing or malformed." } });
   try {
-    await queue;
+    await flush();
     await ensureReady();
     const text = await query(
       "SELECT type, detail, toUnixTimestamp64Milli(at) AS ms FROM visit_events WHERE visit_id = {v:String} ORDER BY at FORMAT JSON",

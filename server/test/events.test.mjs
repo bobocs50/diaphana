@@ -21,7 +21,7 @@ before(async () => {
       let m;
       if ((m = sql.match(/^CREATE TABLE IF NOT EXISTS (\w+)/))) { if (!fake.tables.has(m[1])) fake.tables.set(m[1], []); return reply(200, ""); }
       if ((m = sql.match(/^INSERT INTO (\w+) FORMAT JSONEachRow$/))) {
-        if (fake.failInsert) return reply(500, "Code: 241. MEMORY_LIMIT_EXCEEDED");
+        if (fake.failInsert) return reply(fake.failInsert === true ? 500 : fake.failInsert, "Code: 241. MEMORY_LIMIT_EXCEEDED");
         if (!fake.tables.has(m[1])) return reply(404, "UNKNOWN_TABLE");
         fake.tables.get(m[1]).push(...raw.trim().split("\n").map((l) => JSON.parse(l)));
         return reply(200, "");
@@ -40,6 +40,7 @@ before(async () => {
   process.env.CLICKHOUSE_URL = `http://localhost:${ch.address().port}`;
   process.env.CLICKHOUSE_USER = "user";
   process.env.CLICKHOUSE_PASSWORD = "pass";
+  process.env.CLICKHOUSE_RETRY_MS = "200";
   mod = await import("../routes/events.mjs");
   app = http.createServer((req, res) => {
     const handler = mod.routes[`${req.method} ${new URL(req.url, "http://x").pathname}`];
@@ -54,6 +55,16 @@ after(() => { ch.close(); app.close(); });
 const base = () => `http://localhost:${app.address().port}`;
 const postEvent = (body) => fetch(`${base()}/api/events`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 const listEvents = (visitId) => fetch(`${base()}/api/events?visitId=${encodeURIComponent(visitId)}`);
+
+// A fresh copy of events.mjs behind its own server, with ClickHouse's ping held back for delayMs.
+async function freshApp(delayMs) {
+  fake.pingDelayMs = delayMs;
+  const fresh = await import(`../routes/events.mjs?fresh=${Date.now()}${Math.random()}`);
+  const server = http.createServer((req, res) => fresh.routes[`${req.method} ${new URL(req.url, "http://x").pathname}`](req, res));
+  await new Promise((ok) => server.listen(0, ok));
+  const url = `http://localhost:${server.address().port}`;
+  return { fresh, server, url, post: (body) => fetch(`${url}/api/events`, { method: "POST", body: JSON.stringify(body) }) };
+}
 
 test("warms the service with /ping and creates both tables before writing", async () => {
   await (await listEvents("warm")).json();
@@ -78,17 +89,12 @@ test("a tap is accepted at once and the doctor reads the taps back in time order
 });
 
 test("POST answers before a slow ClickHouse wakes up", async () => {
-  // A fresh import gets its own warm-up, so the slow ping really sits in front of this write.
-  fake.pingDelayMs = 1500;
-  const fresh = await import(`../routes/events.mjs?slow=${Date.now()}`);
-  const server = http.createServer((req, res) => fresh.routes[`${req.method} ${new URL(req.url, "http://x").pathname}`](req, res));
-  await new Promise((ok) => server.listen(0, ok));
+  const { server, url, post } = await freshApp(1500);
   const started = Date.now();
-  const r = await fetch(`http://localhost:${server.address().port}/api/events`, { method: "POST", body: JSON.stringify({ visitId: "slow", type: "tap", detail: "x" }) });
-  assert.equal(r.status, 202);
+  assert.equal((await post({ visitId: "slow", type: "tap", detail: "x" })).status, 202);
   assert.ok(Date.now() - started < 1000, "POST waited for ClickHouse");
   fake.pingDelayMs = 0;
-  await fetch(`http://localhost:${server.address().port}/api/events?visitId=slow`);
+  await fetch(`${url}/api/events?visitId=slow`);
   server.close();
 });
 
@@ -122,6 +128,53 @@ test("a failed insert is logged and later writes still go through", async (t) =>
   assert.equal(logged.mock.callCount(), 1);
   await postEvent({ visitId: "f".repeat(24), type: "tap", detail: "two" });
   assert.deepEqual((await (await listEvents("f".repeat(24))).json()).map((e) => e.detail), ["two"]);
+});
+
+test("taps that arrive while ClickHouse wakes go out as one INSERT, in order, with distinct times", async () => {
+  const { server, url, post } = await freshApp(300);
+  const inserts = () => fake.calls.filter((c) => c.sql === "INSERT INTO visit_events FORMAT JSONEachRow").length;
+  const before = inserts();
+  for (let i = 0; i < 20; i++) assert.equal((await post({ visitId: "batch", type: "tap", detail: `part-${i}` })).status, 202);
+  fake.pingDelayMs = 0;
+  const events = await (await fetch(`${url}/api/events?visitId=batch`)).json();
+  server.close();
+  assert.deepEqual(events.map((e) => e.detail), Array.from({ length: 20 }, (_, i) => `part-${i}`));
+  assert.equal(new Set(events.map((e) => e.at)).size, 20);
+  assert.equal(inserts() - before, 1);
+});
+
+test("when ClickHouse is busy (503) the taps wait and go out with the next write", async (t) => {
+  const logged = t.mock.method(console, "error", () => {});
+  fake.failInsert = 503;
+  await postEvent({ visitId: "busy", type: "tap", detail: "one" });
+  await (await listEvents("busy")).json();
+  fake.failInsert = false;
+  assert.ok(logged.mock.callCount() >= 1);
+  await postEvent({ visitId: "busy", type: "tap", detail: "two" });
+  assert.deepEqual((await (await listEvents("busy")).json()).map((e) => e.detail), ["one", "two"]);
+});
+
+test("a tap that waits on a busy ClickHouse goes out on its own, with no later write", async (t) => {
+  t.mock.method(console, "error", () => {});
+  fake.failInsert = 503;
+  await postEvent({ visitId: "lonely", type: "tap", detail: "last" });
+  await new Promise((ok) => setTimeout(ok, 100));
+  fake.failInsert = false;
+  await new Promise((ok) => setTimeout(ok, 400));
+  assert.ok(fake.tables.get("visit_events").some((r) => r.visit_id === "lonely"), "the retry did not run");
+});
+
+test("no more than 5000 rows wait while ClickHouse is away; the oldest go first", async (t) => {
+  const logged = t.mock.method(console, "error", () => {});
+  const { fresh, server, url } = await freshApp(500);
+  for (let i = 0; i < 5003; i++) fresh.storeVisit(`cap-${i}`, { diagnosis: "", level: "adult", marked: [] });
+  fake.pingDelayMs = 0;
+  await fetch(`${url}/api/events?visitId=cap`);
+  server.close();
+  const ids = fake.tables.get("visits").filter((r) => r.visit_id.startsWith("cap-")).map((r) => r.visit_id);
+  assert.equal(ids.length, 5000);
+  assert.equal(ids[0], "cap-3");
+  assert.equal(logged.mock.callCount(), 3);
 });
 
 test("health says whether ClickHouse is set up", () => {
