@@ -172,12 +172,13 @@
 @media (max-width: 900px) {
   .stage { height: auto; min-height: 100dvh; overflow: visible; padding-bottom: 56px; }
   .field { position: fixed; }
-  .body { inset: 0 0 auto 0; height: 78vh; --body-fill: .62; }
+  /* The body starts under the title, so the head never sits behind the sample label */
+  .body { inset: 132px 0 auto 0; height: 58vh; --body-fill: .9; }
   .menuPhase { position: relative; min-height: 100dvh; justify-content: center; padding: 0 var(--page-pad); }
   .profile { position: relative; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; row-gap: var(--space-4); }
   .top { grid-template-columns: 1fr auto; }
   .heading { grid-column: 1 / -1; grid-row: 2; }
-  .left { grid-column: 1; grid-row: auto; margin-top: 54vh; }
+  .left { grid-column: 1; grid-row: auto; margin-top: 56vh; }
   .right { grid-column: 1; grid-row: auto; }
   .bottom { grid-row: auto; }
   .credit { position: relative; bottom: auto; margin-top: var(--space-5); padding: 0 var(--page-pad); left: 0; right: 0; }
