@@ -14,6 +14,8 @@ Screens the look of Body Explained borrows from. Most are glendonC projects (see
 | 08_exulanica_made_from_words.png | exulanica | Big title from the user's words, quoted prompt, key hint, model + cost line |
 | 09_exulanica_decision_trace.png | exulanica | Decision trace: context column, choice tree, outcome card, keyboard footer |
 | 10_exulanica_select_model.png | exulanica | Numbered list with detail panel, Enter-key button |
+| 12_seorak_particle_body_hero.png | seorak.app | Chosen style: Figtree, lavender mesh, particle human, glass question chips |
+| 13_seorak_liquid_glass_nav.png | seorak.app | Liquid glass nav and buttons; recipe in docs/DESIGN.md 5 |
 | 11_portfolio_particle_world.png | glendonC portfolio | Particle 3D creatures, glass side menu with coloured dots, roam pill |
 
 The "equipped" screens are the education product we adapt into medical (D-008, D-009).
