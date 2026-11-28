@@ -16,9 +16,15 @@ Built at Big Berlin Hack, 28 to 29 November 2026, in the F13 track.
 
 ## Try the prototype
 
-Open `prototype/index.html` in a browser. No install, no keys.
+Serve the folder and open it in a browser. No install, no keys.
 
-It is a clickable reference for the flow and the look. Everything in it is sample data: the heart is hand-drawn, the texts are prewritten, any six digits pass the code step, and the voice is the browser's own. No partner service is connected yet.
+```sh
+python3 -m http.server 8000 --directory prototype
+```
+
+Then open http://localhost:8000. Opening `prototype/index.html` directly as a file also works, but only with the flat diagram: the 3D heart needs the page to be served.
+
+It is a clickable reference for the flow and the look. The 3D heart is real anatomy (see credits below): drag to rotate, tap a part, use X-ray to see the valves inside and Explode to pull the parts apart. Everything else is sample data: the flat diagram is hand-drawn, the texts are prewritten, any six digits pass the code step, and the voice is the browser's own. No partner service is connected yet.
 
 ## Partner technologies
 
@@ -35,7 +41,8 @@ It is a clickable reference for the flow and the look. Everything in it is sampl
 ## Planned structure
 
 ```
-prototype/   clickable reference, one HTML file
+prototype/   clickable reference: one HTML file plus the 3D heart pack
+tools/       script that cuts an organ pack out of the anatomy data
 docs/        contracts between the screens and each service
 web/         the app: doctor screen, code step, patient screen, 3D body   (to be added)
 server/      one small API that talks to the partner services             (to be added)
@@ -49,7 +56,11 @@ Copy `.env.example` to `.env` and fill in your own keys. `.env` is ignored by gi
 
 ## Third-party work
 
-To be listed here as it is added, with licences. Planned: the human-atlas viewer (MIT) and BodyParts3D anatomy data (CC BY 4.0, credit required).
+- **Anatomy geometry:** BodyParts3D, © The Database Center for Life Science, licensed under CC Attribution 4.0 International. https://dbarchive.biosciencedbc.jp/en/bodyparts3d/download.html
+- **Simplified, browser-ready form of that geometry:** the human-atlas project (MIT code), https://github.com/ashemag/human-atlas. `tools/extract_heart.py` reads its model files and writes the heart and great vessels (17 groups, about 85,000 triangles) into `prototype/heart.json`. Our changes: selection of heart structures, recentring, scaling and packing.
+- **3D rendering:** three.js r128 (MIT), loaded from a CDN.
+
+More organs can be packed the same way by extending the group list in the tool.
 
 ## Not medical advice
 

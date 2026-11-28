@@ -77,6 +77,14 @@ svg.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;strok
 .labels line{stroke:rgba(220,233,231,.42);stroke-width:1}
 .labels circle{fill:var(--stage-fg)}
 .labels .m-line{stroke:#FF7A80}
+.three{position:absolute;inset:0}
+.three canvas{width:100%;height:100%;display:block;cursor:grab;outline:none}
+.three canvas:active{cursor:grabbing}
+.tags{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.tag3d{position:absolute;transform:translate(-50%,-140%);background:#E5484D;color:#fff;font-size:.78rem;font-weight:600;padding:3px 9px;border-radius:999px;white-space:nowrap;box-shadow:0 2px 10px rgba(0,0,0,.4)}
+.gpill[aria-pressed="true"]{background:var(--stage-fg);color:#0B1A1E;border-color:transparent;font-weight:600}
+.gpill[disabled],.stage .seg button[disabled]{opacity:.4;cursor:not-allowed}
+.credit{color:var(--stage-muted);font-size:.72rem}
 
 .detail{position:absolute;inset:0}
 .detail svg{width:100%;height:100%;display:block}
@@ -175,22 +183,25 @@ svg.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;strok
       </div>
       <div class="status" id="status" hidden><i></i><span>Drawing the diagram</span></div>
       <div class="viewport" id="viewport">
-        <div class="sway"><div class="scene" id="scene"></div></div>
+        <div class="sway" id="flatWrap"><div class="scene" id="scene"></div></div>
+        <div class="three" id="three" hidden><canvas id="gl" aria-label="3D heart. Drag to rotate, tap a part."></canvas><div class="tags" id="tags"></div></div>
         <div class="detail" id="detail" hidden></div>
       </div>
       <div class="partcard" id="partCard" hidden></div>
       <div class="stage-controls" id="stageControls">
         <div class="seg" id="dimSeg" aria-label="View">
-          <button type="button" data-dim="2" aria-pressed="false">2D</button>
-          <button type="button" data-dim="3" aria-pressed="true">3D</button>
+          <button type="button" data-dim="2" aria-pressed="false">Diagram</button>
+          <button type="button" data-dim="3" aria-pressed="true">3D body</button>
         </div>
         <div class="ctl">
-          <label for="depth">Layers <input type="range" id="depth" min="0.3" max="2" step="0.05" value="1"></label>
+          <button type="button" class="gpill" id="xrayBtn" aria-pressed="false">X-ray</button>
+          <label for="depth">Explode <input type="range" id="depth" min="0" max="1" step="0.02" value="0"></label>
           <button type="button" class="gpill" id="zoomOut" aria-label="Zoom out"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
           <button type="button" class="gpill" id="zoomIn" aria-label="Zoom in"><svg class="ic" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
           <button type="button" class="gpill" id="resetView"><svg class="ic" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>Reset</button>
         </div>
       </div>
+      <div class="credit" id="credit">3D anatomy: BodyParts3D, © The Database Center for Life Science, CC BY 4.0, geometry as prepared by the human-atlas project.</div>
       <div class="lock" id="lock" hidden><div><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><span>Locked until the code is entered</span></div></div>
     </section>
 
@@ -267,6 +278,8 @@ svg.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;strok
   </main>
 </div>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script>
 (function(){
 "use strict";
@@ -299,6 +312,17 @@ var INFO={
  plain:{svc:"A large vein that returns blood from the upper body to the heart.",pv:"They bring oxygen-rich blood from the lungs back to the heart.",muscle:"The muscular wall that squeezes to pump blood.",ra:"Collects blood coming back from the body and passes it down to the lower chamber.",la:"Collects fresh, oxygen-rich blood from the lungs and passes it down to the main pumping chamber.",rv:"Pumps blood to the lungs to pick up oxygen.",lv:"The strongest chamber. It pumps oxygen-rich blood to the whole body.",tv:"A one-way valve between the two chambers on the right side.",mv:"A one-way valve between the two chambers on the left side.",aorta:"The body's main artery. It carries oxygen-rich blood from the heart to the body.",pa:"Carries blood from the heart to the lungs.",cor:"The heart's own blood supply. These arteries feed the heart muscle."},
  kid:{svc:"A big pipe that brings tired blood back to the heart.",pv:"Pipes that bring fresh blood back from the lungs.",muscle:"The strong wall that squeezes to push blood.",ra:"This room collects tired blood coming back from the whole body.",la:"This room collects fresh blood coming back from the lungs.",rv:"This room pushes blood to the lungs to get fresh air.",lv:"The strongest room. It pushes fresh blood all the way to your toes.",tv:"A door that lets blood go one way only.",mv:"A door that lets blood go one way only.",aorta:"The biggest pipe. It carries fresh blood out to the whole body.",pa:"The pipe that takes blood to the lungs.",cor:"A small pipe that feeds the heart itself."}
 };
+/* Parts that exist only in the 3D body. */
+(function(){
+  var n={adult:{av:"Aortic valve",pvalve:"Pulmonary valve",cx:"Circumflex artery",rca:"Right coronary artery",veins:"Cardiac veins",cor:"Left coronary artery"},
+         senior:{av:"Valve to the main artery",pvalve:"Valve to the lungs",cx:"Heart artery (side)",rca:"Heart artery (right)",veins:"Heart veins"},
+         kid:{av:"Door",pvalve:"Door",cx:"Fuel pipe for the heart",rca:"Fuel pipe for the heart",veins:"Pipes that carry used blood away"}};
+  Object.keys(n).forEach(function(l){Object.keys(n[l]).forEach(function(k){NAMES[l][k]=n[l][k]})});
+  var p={av:"A one-way valve where blood leaves the heart for the body.",pvalve:"A one-way valve where blood leaves the heart for the lungs.",cx:"A branch of the left coronary artery that feeds the side and back of the heart.",rca:"Feeds the right side and the underside of the heart muscle.",veins:"They carry used blood away from the heart muscle."};
+  var k={av:"A door that lets blood out to the body, one way only.",pvalve:"A door that lets blood out to the lungs, one way only.",cx:"A small pipe that feeds the heart itself.",rca:"A small pipe that feeds the heart itself.",veins:"Small pipes that carry used blood away from the heart wall."};
+  Object.keys(p).forEach(function(i){INFO.plain[i]=p[i];INFO.kid[i]=k[i]});
+  INFO.plain.muscle="The thick muscular wall of the two lower chambers. It squeezes to pump blood.";
+})();
 /* Stand-in for the model's explanations at three reading levels. */
 var DX={
  af:{name:"Atrial fibrillation",mark:["la","ra"],why:"ecg",src:["NHS: Atrial fibrillation","https://www.nhs.uk/conditions/atrial-fibrillation/"],
@@ -354,19 +378,145 @@ function applyMarks(){
     el.classList.toggle("suggest",!m && state.role==="doctor" && !state.sent && sug.indexOf(id)>=0);
   });
   renderLabels();
+  if(G3.ready) G3.update();
+}
+/* ---------- real 3D heart (BodyParts3D geometry, packed into heart.json) ---------- */
+var G3={ready:false,failed:false,groups:{},xray:false,explode:0};
+var COL3={muscle:"#DDAE9B",ra:"#7FB0E6",la:"#F2A48C",rv:"#6FA3DE",lv:"#EE8E78",mv:"#F7E7C6",tv:"#F7E7C6",av:"#F3DDB0",pvalve:"#F3DDB0",cor:"#E3A63D",cx:"#D9952B",rca:"#EDBB5A",veins:"#6C8FC4",aorta:"#E97F68",pa:"#5589CC",pv:"#F4B7A4",svc:"#5E96D6"};
+var SHELL={muscle:1,ra:1,la:1}, INNER={mv:1,tv:1,av:1,pvalve:1,lv:1,rv:1};
+function use3(){return state.dim===3 && G3.ready}
+function init3d(){
+  if(!window.THREE || !THREE.OrbitControls || !window.fetch) return Promise.resolve(false);
+  return fetch("heart.json").then(function(r){if(!r.ok) throw new Error("heart.json");return r.json()}).then(function(meta){
+    var bin=atob(meta.b64), n=bin.length, bytes=new Uint8Array(n), i;
+    for(i=0;i<n;i++) bytes[i]=bin.charCodeAt(i);
+    build3d(meta,bytes.buffer); return true;
+  }).catch(function(){return false});
+}
+function build3d(meta,buf){
+  var canvas=$("#gl"), wrap=$("#three"), tags=$("#tags");
+  var renderer=new THREE.WebGLRenderer({canvas:canvas,antialias:true,alpha:true});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+  renderer.outputEncoding=THREE.sRGBEncoding;
+  var sc=new THREE.Scene();
+  var cam=new THREE.PerspectiveCamera(32,700/470,0.1,60);
+  var HOME=new THREE.Vector3(1.0,0.45,5.3); cam.position.copy(HOME);
+  sc.add(new THREE.HemisphereLight(0xffffff,0x2c3a40,0.95));
+  var key=new THREE.DirectionalLight(0xffffff,0.8); key.position.set(2.5,3,4); sc.add(key);
+  var rim=new THREE.DirectionalLight(0x9fd8ff,0.5); rim.position.set(-3,1.5,-3); sc.add(rim);
+  var root=new THREE.Group(); sc.add(root);
+  var RED=new THREE.Color("#E5484D"), WHITE=new THREE.Color("#ffffff"), BLACK=new THREE.Color("#000000");
+  meta.groups.forEach(function(g,gi){
+    var grp=new THREE.Group(), base=new THREE.Color(COL3[g.id]||"#cccccc"), box=new THREE.Box3();
+    var mat=new THREE.MeshStandardMaterial({color:base.clone(),roughness:0.55,metalness:0.05,side:THREE.DoubleSide});
+    g.meshes.forEach(function(m){
+      var q=new Int16Array(buf,m.p,m.v*3), pos=new Float32Array(m.v*3), i;
+      for(i=0;i<q.length;i++) pos[i]=q[i]/32767;
+      var geo=new THREE.BufferGeometry();
+      geo.setAttribute("position",new THREE.BufferAttribute(pos,3));
+      geo.setIndex(new THREE.BufferAttribute(new Uint16Array(buf,m.i,m.n),1));
+      geo.computeVertexNormals(); geo.computeBoundingBox(); box.union(geo.boundingBox);
+      var mesh=new THREE.Mesh(geo,mat); mesh.userData.part=g.id; grp.add(mesh);
+    });
+    grp.userData={id:g.id,index:gi,mat:mat,base:base,centre:box.getCenter(new THREE.Vector3()),mode:"plain"};
+    root.add(grp); G3.groups[g.id]=grp;
+  });
+  var ctl=new THREE.OrbitControls(cam,canvas);
+  ctl.enableDamping=true; ctl.dampingFactor=0.08; ctl.enablePan=false; ctl.enableZoom=false;
+  var still=window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  ctl.autoRotate=!still; ctl.autoRotateSpeed=0.9;
+  var idle=null;
+  ctl.addEventListener("start",function(){clearTimeout(idle);ctl.autoRotate=false});
+  ctl.addEventListener("end",function(){clearTimeout(idle);if(!still) idle=setTimeout(function(){ctl.autoRotate=true},4000)});
+  function dolly(f){var d=cam.position.length()*f; d=Math.max(2.2,Math.min(9,d)); cam.position.setLength(d)}
+  canvas.addEventListener("wheel",function(e){if(!e.ctrlKey) return; e.preventDefault(); dolly(1+e.deltaY*0.01)},{passive:false});
+  // tap to pick a part
+  var ray=new THREE.Raycaster(), ndc=new THREE.Vector2(), down=null;
+  function pick(e){
+    var r=canvas.getBoundingClientRect();
+    ndc.set(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1);
+    ray.setFromCamera(ndc,cam);
+    var hits=ray.intersectObjects(root.children,true), first=null, i, id;
+    for(i=0;i<hits.length;i++){
+      id=hits[i].object.userData.part; if(!id) continue;
+      if(first===null) first=id;
+      if(G3.xray && SHELL[id]) continue; // in X-ray, taps pass through the outer wall
+      return id;
+    }
+    return first;
+  }
+  canvas.addEventListener("pointerdown",function(e){down={x:e.clientX,y:e.clientY}});
+  canvas.addEventListener("pointerup",function(e){
+    if(!down) return; var moved=Math.abs(e.clientX-down.x)+Math.abs(e.clientY-down.y); down=null;
+    if(moved>6) return;
+    var id=pick(e); if(id) tapPart(id); else {state.selected=null;renderCard()}
+  });
+  function resize(){var w=wrap.clientWidth,h=wrap.clientHeight; if(!w||!h) return; renderer.setSize(w,h,false); cam.aspect=w/h; cam.updateProjectionMatrix()}
+  if(window.ResizeObserver) new ResizeObserver(resize).observe(wrap); else window.addEventListener("resize",resize);
+  var appearAt=-1e9, lastTags="", v=new THREE.Vector3();
+  G3.appear=function(){appearAt=performance.now()};
+  G3.zoom=function(f){dolly(f)};
+  G3.reset=function(){cam.position.copy(HOME);ctl.target.set(0,0,0);G3.xray=false;G3.explode=0;G3.update()};
+  G3.update=function(){
+    var sug=DX[state.dx].mark, hasInner=false;
+    markedIds().forEach(function(id){if(INNER[id]) hasInner=true});
+    if(hasInner && !G3.xrayOff) G3.xray=true;
+    Object.keys(G3.groups).forEach(function(id){
+      var g=G3.groups[id], m=g.userData.mat, marked=!!state.marked[id];
+      g.userData.mode=marked?"marked":((state.role==="doctor" && !state.sent && sug.indexOf(id)>=0)?"suggest":"plain");
+      m.color.copy(marked?RED:g.userData.base);
+      var op=(G3.xray && SHELL[id])?(marked?0.5:0.14):1;
+      if(m.opacity!==op || m.transparent!==(op<1)){m.opacity=op;m.transparent=op<1;m.depthWrite=op===1;m.needsUpdate=true}
+    });
+    $("#xrayBtn").setAttribute("aria-pressed",String(G3.xray));
+    $("#depth").value=G3.explode;
+  };
+  function frame(now){
+    requestAnimationFrame(frame);
+    if($("#three").hidden) return;
+    resizeOnce();
+    var t=now/1000, pulse=0.5+0.5*Math.sin(t*4.2);
+    Object.keys(G3.groups).forEach(function(id){
+      var g=G3.groups[id], m=g.userData.mat, mode=g.userData.mode;
+      if(mode==="marked"){m.emissive.copy(RED);m.emissiveIntensity=0.25+0.55*pulse}
+      else if(mode==="suggest"){m.emissive.copy(WHITE);m.emissiveIntensity=0.05+0.4*pulse}
+      else {m.emissive.copy(BLACK);m.emissiveIntensity=0}
+      var a=Math.max(0,Math.min(1,(now-appearAt-g.userData.index*70)/480)), e=1-Math.pow(1-a,3);
+      g.visible=a>0; g.scale.setScalar(0.55+0.45*e);
+      g.position.copy(g.userData.centre).multiplyScalar(G3.explode*0.9);
+    });
+    ctl.update(); renderer.render(sc,cam);
+    var w=wrap.clientWidth,h=wrap.clientHeight, html="";
+    markedIds().forEach(function(id){
+      var g=G3.groups[id]; if(!g||!g.visible) return;
+      v.copy(g.userData.centre).add(g.position).project(cam); if(v.z>1) return;
+      html+='<span class="tag3d" style="left:'+((v.x+1)/2*w).toFixed(1)+'px;top:'+((1-v.y)/2*h).toFixed(1)+'px">'+esc(NAMES[level()][id]||id)+'</span>';
+    });
+    if(html!==lastTags){tags.innerHTML=html;lastTags=html}
+  }
+  var sized=false; function resizeOnce(){if(!sized && wrap.clientWidth){resize();sized=true}}
+  requestAnimationFrame(frame);
 }
 function applyView(){
-  var flat=state.dim===2;
-  viewport.classList.toggle("flat",flat);
-  scene.style.setProperty("--spread",flat?0:state.depth);
-  scene.style.setProperty("--rx",(flat?0:state.rx)+"deg");
-  scene.style.setProperty("--ry",(flat?0:state.ry)+"deg");
+  var three=use3();
+  viewport.classList.add("flat");
+  scene.style.setProperty("--spread",0);
+  scene.style.setProperty("--rx","0deg");
+  scene.style.setProperty("--ry","0deg");
   scene.style.setProperty("--zoom",state.zoom);
-  $$("#dimSeg button").forEach(function(b){b.setAttribute("aria-pressed",String(+b.dataset.dim===state.dim))});
-  $("#depth").disabled=flat;
+  $$("#dimSeg button").forEach(function(b){b.setAttribute("aria-pressed",String(+b.dataset.dim===(three?3:2)))});
+  $("#depth").disabled=!three; $("#xrayBtn").disabled=!three;
+  showStage();
+}
+function showStage(){
+  var why=state.view==="why" && state.role!=="doctor", three=use3();
+  $("#flatWrap").hidden=why || three;
+  $("#three").hidden=why || !three;
+  detail.hidden=!why;
 }
 var drawTimer=null;
 function drawAnim(){
+  if(use3()) G3.appear();
   clearTimeout(drawTimer);
   scene.classList.remove("drawing"); void scene.offsetWidth;
   scene.classList.add("drawing"); viewport.classList.add("busy");
@@ -434,7 +584,7 @@ function render(){
   $("#gateHello").textContent="Hello "+name;
   // stage
   var why=state.view==="why" && !isDoc;
-  $("#scene").parentNode.hidden=why; detail.hidden=!why;
+  showStage();
   $("#stageControls").hidden=why;
   if(why){detail.innerHTML=whySvg(d.why,lv)}
   $("#stageTitle").textContent=why?"Why this happens":(isDoc?"Heart, front view":"Your heart");
@@ -487,6 +637,7 @@ function tapPart(id){
 var drag=null;
 viewport.addEventListener("pointerdown",function(e){
   if(state.view==="why" && state.role==="patient") return;
+  if(!$("#three").hidden) return; // the 3D canvas handles its own drags and taps
   var layer=e.target.closest?e.target.closest(".layer"):null;
   drag={x:e.clientX,y:e.clientY,rx:state.rx,ry:state.ry,part:layer?layer.dataset.part:null,moved:false};
   try{viewport.setPointerCapture(e.pointerId)}catch(_){}
@@ -496,11 +647,6 @@ viewport.addEventListener("pointermove",function(e){
   var dx=e.clientX-drag.x, dy=e.clientY-drag.y;
   if(!drag.moved && Math.abs(dx)+Math.abs(dy)<6) return;
   drag.moved=true;
-  if(state.dim!==3) return;
-  viewport.classList.add("dragging");
-  state.ry=Math.max(-70,Math.min(70,drag.ry+dx*0.4));
-  state.rx=Math.max(-50,Math.min(50,drag.rx-dy*0.35));
-  scene.style.setProperty("--rx",state.rx+"deg"); scene.style.setProperty("--ry",state.ry+"deg");
 });
 function endDrag(){
   if(!drag) return;
@@ -511,11 +657,12 @@ viewport.addEventListener("pointerup",endDrag);
 viewport.addEventListener("pointercancel",function(){drag=null;viewport.classList.remove("dragging")});
 viewport.addEventListener("wheel",function(e){ if(!e.ctrlKey) return; e.preventDefault(); state.zoom=Math.max(.7,Math.min(1.8,state.zoom-e.deltaY*0.01)); applyView(); },{passive:false});
 
-$("#dimSeg").addEventListener("click",function(e){var b=e.target.closest("button");if(!b)return;state.dim=+b.dataset.dim;applyView()});
-$("#depth").addEventListener("input",function(e){state.depth=+e.target.value;applyView()});
-$("#zoomIn").addEventListener("click",function(){state.zoom=Math.min(1.8,state.zoom+.15);applyView()});
-$("#zoomOut").addEventListener("click",function(){state.zoom=Math.max(.7,state.zoom-.15);applyView()});
-$("#resetView").addEventListener("click",function(){state.rx=-10;state.ry=-24;state.zoom=1;state.depth=1;state.dim=3;$("#depth").value=1;applyView()});
+$("#dimSeg").addEventListener("click",function(e){var b=e.target.closest("button");if(!b||b.disabled)return;state.dim=+b.dataset.dim;state.selected=null;applyView();renderCard();if(use3())G3.appear()});
+$("#depth").addEventListener("input",function(e){G3.explode=+e.target.value});
+$("#xrayBtn").addEventListener("click",function(){if(!G3.ready)return;G3.xray=!G3.xray;G3.xrayOff=!G3.xray;G3.update()});
+$("#zoomIn").addEventListener("click",function(){if(use3())G3.zoom(0.88);else{state.zoom=Math.min(1.8,state.zoom+.15);applyView()}});
+$("#zoomOut").addEventListener("click",function(){if(use3())G3.zoom(1.14);else{state.zoom=Math.max(.7,state.zoom-.15);applyView()}});
+$("#resetView").addEventListener("click",function(){state.zoom=1;if(G3.ready){G3.xrayOff=false;G3.reset()}applyView()});
 
 function setRole(r){
   stopSpeak();
@@ -574,5 +721,14 @@ $("#speakBtn").addEventListener("click",function(){
 });
 
 buildScene(); applyView(); render();
+init3d().then(function(ok){
+  G3.ready=ok; G3.failed=!ok;
+  if(!ok){
+    state.dim=2;
+    var b=$('#dimSeg button[data-dim="3"]'); b.disabled=true; b.title="The 3D body loads when this page is served by a web server, not opened as a file.";
+  }
+  applyView(); render();
+  if(ok) G3.appear();
+});
 })();
 </script>
