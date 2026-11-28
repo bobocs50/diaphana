@@ -69,8 +69,21 @@ Our own: it measures from the disc and canal outlines how far each disc reaches 
 | SpineNetV2 (open, non-commercial) | Right level first in 36 of 57 patients (63%); flags a disc in 73% of patients with no herniation |
 | Our own knee classifier | AUC 0.84 on 184 held-out knees; adding it to the pretrained model gained 0.02, within noise |
 
+## 8 members or all 64 (knee)
+
+Measured on 240 of the 757 knees (44 ruptured, 80 partial, 116 healthy, drawn before any scoring), all 64 members scored, AUCs weighted back to the 757's mix, paired bootstrap against the 8 the app uses.
+
+| Question | 8 members | 64 members | Difference (95% interval) |
+|---|---|---|---|
+| Injured against healthy | 0.880 | 0.882 | +0.002 (-0.013 to +0.018): noise |
+| Partial tear against healthy | 0.844 | 0.846 | +0.001 (-0.018 to +0.021): noise |
+| Complete rupture against the rest | 0.938 | 0.946 | +0.009 (+0.003 to +0.016): real, small |
+
+- Ruptures rated "likely": 38 of 44 with 8 members, 41 of 44 with 64. Healthy knees: unchanged.
+- Cost on an Apple M4: about 4 s per knee for 8 members, 33 s for 64; weights 0.9 GB against 7.2 GB.
+- The app stays on 8: for its main question, whether the ACL is injured, 64 are no better.
+
 ## Not measured
 
-- The knee reader with all 64 members (running on the Mac mini on 2026-11-28; the app stays on 8 unless it is clearly better).
 - Either reader on scans from another hospital or scanner than its test dataset.
 - Gemini naming the region of a scan: right on every scan we sent, but that was a handful of calls, not a test.
