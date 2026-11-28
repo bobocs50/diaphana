@@ -6,12 +6,12 @@
 
 **Doctors explain once. Patients see through.**
 
-*Greek* diaphanes, *"transparent".* Built at Big Berlin Hack 2026 in the F13 track.
+*Greek* diaphanes, *"transparent".* Built at Big Berlin Hack 2026 in the Open Innovation track, drawn with F13.
 
 <br/>
 
 ![Big Berlin Hack](https://img.shields.io/badge/Big_Berlin_Hack-2026-121317?style=for-the-badge)
-![F13 track](https://img.shields.io/badge/Track-F13-a896d4?style=for-the-badge)
+![Open Innovation](https://img.shields.io/badge/Track-Open_Innovation-a896d4?style=for-the-badge)
 ![Aikido side track](https://img.shields.io/badge/Side_track-Aikido-6551F3?style=for-the-badge)
 
 <br/>
