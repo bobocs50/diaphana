@@ -144,14 +144,22 @@ Human Atlas (github.com/ashemag/human-atlas, notes/HUMAN_ATLAS.md; code MIT, ana
 - Points: 1.2-2 px, additive blending, white with a lilac tint, alpha by depth; a slow idle drift (simplex noise, ±0.003). Rings: denser, brighter bands in the status colour.
 - The same shader runs **dissolve** (reverse) and **morph** (target = another shape).
 
-### 6.3 The zoom: body → knee
-1. Camera flies to the atlas knee (1.2-1.6 s).
-2. The atlas knee bones fade from points to solid meshes (soft bone white `#efe9e1`); the rest of the body dims to 15 % particles.
-3. The F13 knee GLB fades in between the bones, scaled and placed from the atlas bones' bounding box; the marked part glows (emissive pulse).
-4. If the fit looks wrong, cross-fade atlas knee → F13 model instead of overlaying.
+### 6.3 The zoom: peel the body down to what this knee needs (decided by Philipp)
+Human Atlas shows only the parts that are needed and removes the rest, as an animation (its Systems panel, played as a story). About 3-4 s:
+1. **Whole body** as particles.
+2. **Clear away**: systems not needed for the knee (organs, vessels, nerves, head, upper body, the other leg) dissolve into particles that drift off, staggered by distance from the knee. The left leg stays.
+3. **Zoom**: the camera flies to the left knee (1.2-1.6 s).
+4. **Peel layers**: skin, then the thigh and calf muscles fade out one after another; the muscles and tendons that attach at the knee stay as faint ghosts (15 %).
+5. **Bones solid**: femur, tibia, fibula, patella turn from points into solid meshes (soft bone white `#efe9e1`).
+6. **F13 fills what the atlas lacks**: the F13 knee GLB (ACL, PCL, menisci, collateral ligaments, cartilage) fades in between the bones, scaled and placed from the atlas bones' bounding box; marked parts glow with the tear effect (6.5). If the fit looks wrong, cross-fade atlas knee -> F13 model.
+- The reverse rebuilds the layers: the breadcrumb `Knee › Leg › Body` in Ask, and `Knee` -> `Leg` adds the muscles back first.
+- Which atlas structures count as "needed" comes from a small list per case (knee: the four bones + muscles/tendons attaching at the knee), checked against `atlas.json` names, never guessed.
 
 ### 6.4 Matching by name
-A question about a structure the atlas has (kneecap, femur, a muscle) lights the atlas mesh; one it lacks (ACL, meniscus) lights the F13 part. Names are the F13 `data-part` names; `patella`, `femur`, `tibia` exist in both.
+A question about a structure the atlas has (kneecap, femur, a muscle) lights the atlas mesh; one it lacks (ACL, meniscus) lights the F13 part.
+- F13 SVG uses `data-part="anterior-cruciate-ligament"`; the GLB node and manifest `name` are the same id slugged with underscores (`anterior_cruciate_ligament`: lowercase, every character outside a-z0-9 becomes `_`). Map with `partId.replaceAll("-", "_")`, and read display names from the manifest `label`; never hard-code names (Vitor's agents, 2026-11-28).
+- That match only holds when the GLB is built from the **same** drawing the doctor marked: build it from the `svg` that `/api/live/prompt` returns (or the same normal-knee request), never from a differently worded request.
+- The plain request "anterior view of the human knee joint, labelled" returns the same textbook diagram every time with: femur, tibia, fibula, patella, articular cartilage, lateral and medial meniscus, anterior and posterior cruciate ligament, lateral and medial collateral ligament. Atlas names for the bones are matched by label, not by id.
 
 ### 6.5 Showing the damage in 3D (decided by Philipp: glow + tear effect)
 No 3D model of the injury itself: F13 draws an injury freehand (13-18 s, no `data-part` groups), svg2mesh can only inflate what the SVG names, and Human Atlas has no ACL or menisci. So F13 always draws the **normal** knee (`/api/live/prompt` returns a normal-anatomy `f13Prompt`), and the problem travels as `marks` (`{ partId, kind, note }`). The frontend renders the damage on the named mesh:
