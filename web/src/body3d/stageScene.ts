@@ -5,7 +5,7 @@
 // the ones of web/src/body3d/focus.js (F13-to-3D lane), moved into the stage's own scene.
 import {
   ACESFilmicToneMapping, Box3, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, DirectionalLight,
-  DoubleSide, HemisphereLight, Matrix3, Mesh, MeshBasicMaterial, MeshStandardMaterial, PMREMGenerator, PerspectiveCamera, Points, type PointLight,
+  DoubleSide, HemisphereLight, Matrix3, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PMREMGenerator, PerspectiveCamera, Points, type PointLight,
   Raycaster, Scene, ShaderMaterial, Sphere, Vector2, Vector3, WebGLRenderer, type Object3D,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -15,6 +15,7 @@ import type { BodyPack } from "./bodyPack";
 import type { FullBody } from "./fullBody";
 import { pullApart, type ApartPiece } from "./apart";
 import { focusPose } from "./focusPose";
+import { MOTIONS, jointSide, motionFrame, motionSeconds, type JointSide, type MotionFrame, type MotionName } from "./motions";
 import { bodyOpacity, frameMarks, glide, isInner, kneeOpacity, swapShares } from "./visibility";
 import { ASSEMBLE_SECONDS, DELAY_SHARE, bodyFlight, columnOf, dust, mulberry32, type Column } from "./particles";
 
@@ -195,6 +196,11 @@ export class StageScene {
   private detailed = false;
   /** Geometry of the light body, to let go of once the full one stands. */
   private outgoing: BufferGeometry[] = [];
+  /** A movement of the open region being played (motions.ts), and where the camera stood before it. */
+  private motion: { name: MotionName; t: number; started: boolean; from: Pose | null } | null = null;
+  private motionNow: MotionFrame | null = null;
+  /** The region's structures at rest: each one's own matrix, and its parent's way into the world and back. */
+  private motionPieces: { piece: Piece; side: JointSide; rest: Matrix4; out: Matrix4; back: Matrix4 }[] | null = null;
   /** The region is being pointed at from outside the scene (a row about it is under the pointer). */
   private nudged = false;
   /** How far the region is pulled apart, 0 to 1: where the slider stands, and where the scene has got to. */
@@ -450,9 +456,76 @@ export class StageScene {
   /**
    * Pulls the open region apart: 0 is the joint as it is, 1 every structure on its own place of a flat sheet
    * (apart.ts). The camera steps back to take the sheet in and returns when the region is put together again.
+   * A movement that is playing stops: the two cannot be shown at once.
    */
-  setApart(amount: number): void {
+  setExplode(amount: number): void {
     this.apartGoal = Math.min(1, Math.max(0, amount));
+    if (this.apartGoal > 0) this.endMotion(false);
+  }
+
+  /**
+   * Plays one of the fixed movements of the open knee (motions.ts): there and back, twice, then everything
+   * is where it was. With reduced motion it is one still picture of the furthest point instead. Nothing
+   * happens while no region is open. A movement seen best from the side turns the camera there and back,
+   * unless someone has moved the camera themselves.
+   */
+  playMotion(name: MotionName): void {
+    if (!this.region || !this.zoomed || !this.roots.knee) return;
+    this.endMotion(false);
+    this.apartGoal = 0;
+    this.motion = { name, t: 0, started: false, from: null };
+  }
+
+  private endMotion(flyBack: boolean): void {
+    const m = this.motion;
+    this.motion = null;
+    this.motionNow = null;
+    for (const { piece } of this.motionPieces ?? []) {
+      piece.mesh.matrixAutoUpdate = true;
+      piece.mesh.updateMatrix();
+    }
+    if (flyBack && m?.from && this.framed) this.fly(m.from, false);
+  }
+
+  private advanceMotion(dt: number): void {
+    const m = this.motion, region = this.region;
+    if (!m) return;
+    if (!region || !this.zoomed || !this.roots.knee) return this.endMotion(false);
+    // A region that is still pulled apart is put together first.
+    if (this.apart > 0) return;
+    if (!this.motionPieces) {
+      this.roots.knee.updateMatrixWorld(true);
+      this.motionPieces = [...this.pieces.knee].filter(([, p]) => p.mesh.parent).map(([id, piece]) => {
+        piece.mesh.updateMatrix();
+        const out = piece.mesh.parent!.matrixWorld.clone();
+        return { piece, side: jointSide(id, piece.group), rest: piece.mesh.matrix.clone(), out, back: out.clone().invert() };
+      });
+    }
+    const joint = new Vector3().fromArray(region.focus);
+    if (!m.started) {
+      m.started = true;
+      if (MOTIONS[m.name].fromSide && this.framed && !this.reduced) {
+        m.from = { at: this.camera.position.clone(), look: this.controls.target.clone() };
+        // From the outer side of the leg, where bending and sliding are seen as what they are.
+        const dir = new Vector3(Math.sign(region.focus[0]) || 1, 0.08, 0.2).normalize();
+        this.fly({ at: joint.clone().add(dir.multiplyScalar(this.regionDepth(region) * 1.2)), look: joint }, false);
+      }
+    }
+    // The movement waits for the camera to arrive.
+    if (this.flight) return;
+    m.t = Math.min(1, m.t + dt / motionSeconds(m.name));
+    const f = motionFrame(m.name, m.t, this.reduced);
+    this.motionNow = f;
+    // The lower leg turns round the joint, from side to side through it, and slides forward; the thigh presses down.
+    const lower = new Matrix4().makeTranslation(joint.x, joint.y, joint.z + f.slide).multiply(new Matrix4().makeRotationX(f.bend)).multiply(new Matrix4().makeTranslation(-joint.x, -joint.y, -joint.z));
+    const upper = new Matrix4().makeTranslation(0, -f.press, 0);
+    for (const { piece, side, rest, out, back } of this.motionPieces) {
+      piece.mesh.matrixAutoUpdate = false;
+      if (side === "across") piece.mesh.matrix.copy(rest);
+      else piece.mesh.matrix.copy(back).multiply(side === "lower" ? lower : upper).multiply(out).multiply(rest);
+      piece.mesh.matrixWorldNeedsUpdate = true;
+    }
+    if (m.t === 1) this.endMotion(true);
   }
 
   // Moves the region's structures to where the slider says, and the camera with them while it still stands
@@ -506,7 +579,11 @@ export class StageScene {
    */
   setRegion(region: Region | null, zoomed: boolean): void {
     const was = this.region && this.zoomed ? JSON.stringify(this.region) : "";
-    if (JSON.stringify(region) !== JSON.stringify(this.region)) this.apartPieces = null;
+    if (JSON.stringify(region) !== JSON.stringify(this.region)) {
+      this.endMotion(false);
+      this.apartPieces = null;
+      this.motionPieces = null;
+    }
     this.region = region;
     this.zoomed = !!region && zoomed;
     this.applyRegion();
@@ -525,7 +602,7 @@ export class StageScene {
     const free = Math.min(1, Math.max(0.2, share));
     if (Math.abs(free - this.free) < 0.02) return;
     this.free = free;
-    if (this.region && this.zoomed && this.framed) this.fly(this.regionPose(this.region), false);
+    if (this.region && this.zoomed && this.framed && !this.motion) this.fly(this.regionPose(this.region), false);
   }
 
   // The whole region, as tall as most of the canvas and no wider than the free middle of it; from the front
@@ -610,7 +687,7 @@ export class StageScene {
     // joint is still whole and the x-ray body still runs out of the frame around it.
     if (picked.pack === "knee" && this.region && this.zoomed) {
       // Pulled apart, the sheet is the picture; the camera does not go looking for one piece of it.
-      if (this.apartGoal > 0 || this.apart > 0) return;
+      if (this.apartGoal > 0 || this.apart > 0 || this.motion) return;
       look.lerp(new Vector3().fromArray(this.region.focus), 0.5);
       return this.fly({ at: look.clone().add(from.multiplyScalar(this.regionDepth(this.region) * 0.85)), look }, false);
     }
@@ -1058,12 +1135,17 @@ export class StageScene {
     const step = this.reduced ? 1 : dt / FADE;
     this.advanceSwap(dt);
     this.advanceApart(dt);
+    this.advanceMotion(dt);
     const damaged = [...this.marks.values()].includes("damaged");
+    // What cannot bend with a movement steps back while it plays: the body round the region, and in the
+    // region whatever runs across the joint.
+    const hush = this.motionNow?.hush ?? 0, load = this.motionNow?.glow ?? 0;
     // Pulled apart, every piece of the region shows itself whole, and the body round it is gone.
-    const aside = this.region ? 1 - this.apart : 1;
+    const aside = this.region ? (1 - this.apart) * (1 - hush) : 1;
     for (const pack of ["body", "knee"] as const) {
       for (const [id, p] of this.pieces[pack]) {
-        const want = pack === "knee" ? (p.want === 0 ? 0 : p.want + (1 - p.want) * this.apart) : p.want * aside;
+        const across = pack === "knee" && hush > 0 && jointSide(id, p.group) === "across" ? 1 - hush : 1;
+        const want = pack === "knee" ? (p.want === 0 ? 0 : p.want + (1 - p.want) * this.apart) * across : p.want * aside;
         p.level = approach(p.level, want * this.solid * this.opacity, step);
         const hovered = this.hover?.pack === pack && this.hover.id === id;
         const mark = pack === "knee" ? this.marks.get(id) : undefined;
@@ -1072,14 +1154,16 @@ export class StageScene {
         // Round a damaged structure the rest of the region steps back in colour too, so the red is the one colour
         // there; pulled apart, each piece is looked at for itself and has its own colour again.
         const rest = pack === "knee" && damaged ? TINT.copy(p.baseColor).lerp(MUTED, 0.6 * (1 - this.apart)) : p.baseColor;
-        const nudged = pack === "knee" && this.nudged && !mark && !hovered;
+        // Menisci under load light up like the region does when it is pointed at, as strongly as they are loaded.
+        const loaded = pack === "knee" && p.group === "meniscus" && !mark && !hovered ? load : 0;
+        const nudged = pack === "knee" && (this.nudged || loaded > 0) && !mark && !hovered;
         p.glow = approach(p.glow ?? 0, mark || hovered || nudged ? 1 : 0, step);
         if (mark === "damaged") this.paintDamaged(p.material, ease, p.glow, pulse);
         else {
           this.lit(p.material);
           p.material.color.lerp(mark ? this.colors[mark] : rest, ease);
           p.material.emissive.lerp(mark ? this.colors[mark] : hovered || nudged ? this.colors.hover : BLACK, ease);
-          p.material.emissiveIntensity = p.glow * (mark ? 0.25 + 0.5 * pulse : nudged ? (this.reduced ? 0.3 : 0.12 + 0.4 * pulse) : 0.35);
+          p.material.emissiveIntensity = p.glow * (mark ? 0.25 + 0.5 * pulse : loaded > 0 ? 0.1 + 0.6 * loaded : nudged ? (this.reduced ? 0.3 : 0.12 + 0.4 * pulse) : 0.35);
         }
         if (p.old) {
           p.old.material.color.copy(p.material.color);

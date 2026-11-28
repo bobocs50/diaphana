@@ -1,6 +1,6 @@
 // The body as one React component: it loads the particle pack and the atlas packs and runs the scene.
 // Tell it whether the body is up, which region to open, what is marked; it reports taps and hovers.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import { useReducedMotion } from "motion/react";
 import type { Mesh, Object3D } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -8,6 +8,7 @@ import { FULL_BODY, ATLAS, partOf, type PackId, type Part, type Region } from ".
 import { loadBodyPack } from "./bodyPack";
 import { loadFullBody } from "./fullBody";
 import { leaderTo, spreadLabels } from "./labels";
+import type { MotionName } from "./motions";
 import { StageScene, type MarkKind, type Picked } from "./stageScene";
 import styles from "./StageBody.module.css";
 
@@ -15,6 +16,10 @@ export type { MarkKind, Part, Picked, Region };
 
 /** Something that follows a structure on screen: a label. */
 export interface Anchor extends Picked { key: string; content: ReactNode }
+/** What can be asked of the body from outside, beyond its props (see stage/stageApi.ts). */
+export interface StageBodyHandle {
+  playMotion(name: MotionName): void;
+}
 
 export interface StageBodyProps {
   /** true assembles the body, false dissolves it. */
@@ -102,11 +107,12 @@ function wantsFullBody(): boolean {
 /** The body meshes a detailed pack can stand in for, over all regions (regions.json). */
 const REPLACEABLE = new Set(Object.values(ATLAS.regions).flatMap((r) => r.bodyParts));
 
-export function StageBody({ formed, region = null, zoomed = false, marks, bodyMarks, bodyContext, hiddenGroups, keep, only = null, look = null, focus = null, atHome = false, shift = 0, apart = 0, nudge = false, anchors, onPick, onHover, className }: StageBodyProps) {
+export function StageBody({ formed, region = null, zoomed = false, marks, bodyMarks, bodyContext, hiddenGroups, keep, only = null, look = null, focus = null, atHome = false, shift = 0, apart = 0, nudge = false, anchors, onPick, onHover, className, ref }: StageBodyProps & { ref?: Ref<StageBodyHandle> }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const anchorsRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<StageScene | null>(null);
+  useImperativeHandle(ref, () => ({ playMotion: (name) => sceneRef.current?.playMotion(name) }), []);
   const pickRef = useRef(onPick);
   const hoverRef = useRef(onHover);
   useEffect(() => {
@@ -246,7 +252,7 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
     sceneRef.current?.setShift(shift);
   }, [shift, ready]);
   useEffect(() => {
-    sceneRef.current?.setApart(apart);
+    sceneRef.current?.setExplode(apart);
   }, [apart, ready]);
   useEffect(() => {
     sceneRef.current?.setNudge(nudge);

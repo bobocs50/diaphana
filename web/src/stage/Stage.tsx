@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type Poi
 import { AnimatePresence } from "motion/react";
 import { Glass } from "../kit";
 import { ATLAS, KNEE_IDS, SYSTEM_LOOK, kneeGroups, regionFor } from "../body3d/atlas";
-import { StageBody, type Anchor, type MarkKind, type Part, type Picked } from "../body3d/StageBody";
+import { StageBody, type Anchor, type MarkKind, type Part, type Picked, type StageBodyHandle } from "../body3d/StageBody";
 import { useSpeech } from "../live/useSpeech";
 import { useMicLevel } from "./useMicLevel";
 import { answerFor, routeFindings, type RouteFindings } from "./api";
@@ -15,6 +15,7 @@ import { ProfilePhase } from "./ProfilePhase";
 import { ReportPhase } from "./ReportPhase";
 import { SAMPLE_PATIENT, SAMPLE_SCRIPT } from "./sample";
 import { SlidePointer } from "./SlidePointer";
+import { StageApiContext, createTapHub, type StageApi } from "./stageApi";
 import { segmentsOf } from "./slides";
 import { useSummary } from "./useSummary";
 import { EMPTY_SKETCH, linkMarks, sketchReduce, withSketch, type Sketch, type SketchAction } from "./sketch";
@@ -49,6 +50,10 @@ export function Stage() {
   const [look, setLook] = useState<Picked | null>(null);
   const [apart, setApart] = useState(0);
   const [nudge, setNudge] = useState(false);
+  // What a phase can ask of the body directly (stageApi.ts): movements, pulling apart, taps on a structure.
+  const bodyRef = useRef<StageBodyHandle>(null);
+  const [taps] = useState(createTapHub);
+  const api = useMemo<StageApi>(() => ({ playMotion: (name) => bodyRef.current?.playMotion(name), setExplode: setApart, onPartTap: taps.listen }), [taps]);
   const [asking, setAsking] = useState(false);
   // Where the report's board is: the structures its slide is about, or its last step, Explore.
   const [board, setBoard] = useState<{ parts: string[]; explore: boolean }>({ parts: [], explore: false });
@@ -310,6 +315,7 @@ export function Stage() {
         <HomeLight on={phase === "menu"} />
       </div>
       <StageBody
+        ref={bodyRef}
         className={styles.body}
         formed
         region={region}
@@ -322,14 +328,16 @@ export function Stage() {
         look={look ?? slideLook ?? autoLook}
         atHome={phase === "menu"}
         shift={phase === "report" ? -0.1 : 0}
-        apart={phase === "live" && zoomed ? apart : 0}
+        apart={(phase === "live" || phase === "report") && zoomed ? apart : 0}
         nudge={phase === "profile" && nudge}
         anchors={anchors}
         onPick={(p) => {
           setPicked(p);
+          if (p) taps.emit(p.id, p.label);
         }}
         onHover={setHover}
       />
+      <StageApiContext value={api}>
       <AnimatePresence mode="wait">
         {phase === "menu" && (
           <VisitMenu
@@ -429,6 +437,7 @@ export function Stage() {
           />
         )}
       </AnimatePresence>
+      </StageApiContext>
       {named && phase !== "menu" && (
         <Glass className={styles.picked} role="status">
           <span className={styles.pickedSystem}>{named.group}</span>
