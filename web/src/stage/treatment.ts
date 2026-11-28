@@ -6,7 +6,7 @@ import { KNEE_IDS, partOf, type PackId } from "../body3d/atlas";
 import type { ImplantAsk } from "../body3d/implants";
 import type { MotionName } from "../body3d/motions";
 
-export type TreatmentId = "acl-reconstruction" | "acl-rehabilitation" | "tibial-nail" | "lumbar-microdiscectomy";
+export type TreatmentId = "acl-reconstruction" | "acl-rehabilitation" | "tibial-nail" | "lumbar-exercise" | "lumbar-microdiscectomy";
 export type GraftId = "hamstring" | "patellar-tendon";
 
 /** What the doctor chose, by button or by saying it. `heard` is the sentence that said it, when one did. */
@@ -123,7 +123,8 @@ export function stepsFor(played: Played, choice: Choice): Played {
 
 export async function treatmentFor(choice: Choice, signal?: AbortSignal): Promise<Played | null> {
   try {
-    const spine = choice.treatment === "lumbar-microdiscectomy";
+    // Both lumbar options are the spine pack's (server/treatments/spine.json), with ids of the body pack.
+    const spine = choice.treatment.startsWith("lumbar-");
     const query = new URLSearchParams({ pack: spine ? "spine" : "knee", treatment: choice.treatment, ...(choice.variant ? { variant: choice.variant } : {}) });
     const res = await fetch(`/api/treatments?${query}`, { signal });
     if (!res.ok) return null;
