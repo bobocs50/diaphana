@@ -109,3 +109,8 @@ Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: LANES.md section 2
 Rationale: "let's built with gemini straight out of the box for the live transcript" (Vitor, 2026-11-28). On the same 6.8 s spoken sentence Gemini returned the exact words in 2.6 to 3.8 s; Gradium took 4.5 s and wrote "tier" for "tear" and "the menace I" for "the menisci", and a structure that is misheard is never marked. Gradium's `/api/transcribe` also returns no words today (LANES.md section 5). One clip of a synthetic voice, not a real room: the browser's recognition and Gradium stay selectable on `/live/` as fallbacks.
 Rejected: Gradium for the transcript (misheard the anatomy in the one test); the browser's recognition as the default (Chrome only, no control over medical spelling)
 Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: CONTRACTS.md "Hear the doctor" · Settles: Q-010
+
+## D-025 — Core idea: every sentence the doctor says is pinned to the body part it was about, so the patient takes the room's understanding home
+Rationale: "every sentence the doctor said is remembered, so you can take it home, understand it as in the room and explore more" (Philipp, 2026-11-28). In 2D the doctor talks and marks at once; each transcript sentence is anchored to the parts marked or tapped while it was said, plus the parts it names. The 3D shows those sentences on their parts; at home the patient taps a part and reads what was said about it, then asks more. Speech suggests marks, the doctor's marking confirms them; only confirmed marks are red.
+Pitch: "Nothing your doctor says gets lost: every sentence is pinned to the part of your body it was about."
+Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: FRONTEND.md "0a"

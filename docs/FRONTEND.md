@@ -58,6 +58,16 @@ One stage, no page changes. Section numbers point to the detail below.
 
 **Stage demo** (D-019): a partial ACL tear, front view; a teammate plays the doctor and speaks a rehearsed English script into a real mic; the patient side reads Polish; the sample transcript is the fallback button.
 
+## 0a. Core idea: pinned sentences (D-025)
+
+**Nothing the doctor says gets lost: every sentence is pinned to the part of the body it was about.**
+
+- **In the room, 2D**: the doctor talks and marks at the same time. Each finished transcript sentence is anchored to the parts the doctor marked or tapped from 1 s before the sentence started to 3 s after it ended, plus the parts the sentence names (`findingsFromText`, `web/src/body3d/findings.js`).
+- **Speech suggests, marking decides**: parts named in speech pulse faintly with a dashed outline; a tap or circle confirms them as solid red. Only confirmed marks are red in 3D; suggestions stay faint.
+- **3D ("Show in 3D")**: every marked part carries its sentences as a small glass label (doctor, `0:42`); a `Replay` pill walks part by part through the explanation in the order it was given.
+- **At home**: tapping a part opens "What your doctor said about this" (its pinned sentences, translated), then `Ask more`. The take-home summary and the transcript timeline are built from the same anchors.
+- **Data**: the frontend keeps `segments: [{ t, text, partIds }]` (partIds = F13 `data-part` names) and sends them to `/api/live/prompt` (CONTRACTS.md); marks go to the 3D view by id.
+
 ## 1. The idea in one paragraph
 
 Focus (D-017): the knee MRI result talk at the orthopaedist or sports doctor. Knee only (ACL tear, meniscus). A patient hears "partial ACL tear" once and goes home with questions. diaphana is **one continuous 3D stage**: a particle human stands in the middle; when the doctor talks, the body flies to the knee, the F13 drawing of exactly this problem appears, the doctor circles what is torn and it glows in 3D. At home the patient opens the same stage and keeps asking: each question flies the camera to the part it is about and answers right there. What stays unclear flows back to the doctor's view. Doctors explain once; patients see through.
