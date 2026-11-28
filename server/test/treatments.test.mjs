@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadLibraries, play } from "../routes/treatments.mjs";
+import { chapter, loadLibraries, play } from "../routes/treatments.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const manifest = (pack) => new Set(JSON.parse(readFileSync(path.join(ROOT, "frontend", "public", "anatomy", `${pack}.manifest.json`), "utf8")).map((p) => p.id));
@@ -88,4 +88,24 @@ test("play() refuses a treatment or a graft it does not have", () => {
   assert.equal(play(knee, "meniscus-repair"), null);
   assert.equal(play(knee, "acl-reconstruction", "quadriceps-tendon"), null);
   assert.equal(play(knee, "acl-rehabilitation").variant, null);
+});
+
+test("chapter() gives the trigger the doctor named and never one nobody chose (D-032)", () => {
+  const lib = loadLibraries().knee;
+  const none = chapter(lib, "how-it-happened");
+  assert.deepEqual(none.triggers, ["turning", "landing", "contact"]);
+  assert.equal(none.trigger, null);
+  assert.ok(none.steps.length > 0 && none.steps.every((s) => !s.trigger));
+  const turning = chapter(lib, "how-it-happened", "turning");
+  assert.deepEqual(turning.steps.map((s) => s.trigger).filter(Boolean), ["turning"]);
+  assert.equal(turning.steps.length, none.steps.length + 1);
+  for (const s of turning.steps) for (const c of s.claims) assert.match(c.url, /^https:\/\//);
+  assert.ok(turning.steps.some((s) => s.actions.some((a) => a.do === "flex" && a.state === "injury")));
+});
+
+test("chapter() refuses a chapter or a trigger it does not have", () => {
+  const lib = loadLibraries().knee;
+  assert.equal(chapter(lib, "nope"), null);
+  assert.equal(chapter(lib, "how-it-happened", "falling"), null);
+  assert.equal(chapter(lib, "why-it-gives-way", "turning"), null);
 });

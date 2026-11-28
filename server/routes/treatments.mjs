@@ -35,10 +35,30 @@ export function play(lib, treatmentId, variantId) {
   return { id: t.id, kind: t.kind, title: t.title, summary: t.summary, variant, review: lib.review, steps: pick(t.steps), tradeoffs: pick(t.tradeoffs) };
 }
 
+/**
+ * One chapter of the visit with its sources spelled out. `how-it-happened` holds one step per trigger: only the
+ * step of the trigger the doctor named comes back, and with none named only the steps that hold for every injury,
+ * so the stage can never show a trigger nobody chose (D-032). Returns null for an unknown chapter or trigger.
+ */
+export function chapter(lib, chapterId, trigger) {
+  const c = lib.chapters.find((x) => x.id === chapterId);
+  if (!c) return null;
+  if (trigger && !c.steps.some((s) => s.trigger === trigger)) return null;
+  const cite = (k) => ({ ...lib.sources[k.source], id: k.source, quote: k.quote, textUrl: undefined });
+  const steps = c.steps.filter((s) => !s.trigger || s.trigger === trigger).map((s) => ({ ...s, claims: s.claims.map(cite) }));
+  const triggers = [...new Set(c.steps.map((s) => s.trigger).filter(Boolean))];
+  return { id: c.id, title: c.title, review: lib.review, trigger: trigger || null, triggers, steps };
+}
+
 function treatments(req, res) {
   const q = new URL(req.url, "http://localhost").searchParams;
   const lib = LIBRARIES[q.get("pack") || "knee"];
   if (!lib) return send(res, 404, { error: { code: "no_pack", message: "No treatment scripts for this pack." } });
+  const chapterId = q.get("chapter");
+  if (chapterId) {
+    const c = chapter(lib, chapterId, q.get("trigger"));
+    return c ? send(res, 200, c) : send(res, 404, { error: { code: "no_chapter", message: "Unknown chapter or trigger." } });
+  }
   const id = q.get("treatment");
   if (!id) return send(res, 200, { pack: lib.pack, review: lib.review, mechanisms: lib.mechanisms, treatments: lib.treatments.map((t) => ({ id: t.id, kind: t.kind, title: t.title, summary: t.summary, variants: t.variants })), chapters: lib.chapters.map((c) => ({ id: c.id, title: c.title })) });
   const played = play(lib, id, q.get("variant"));
