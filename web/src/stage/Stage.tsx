@@ -46,8 +46,12 @@ type Walk = { part: LivePart; steps: Step[]; shots: Shot[]; at: number; n: numbe
 const SAMPLE_PACE = 0.55;
 /** A flight to a board takes this long: unhurried, and over before the pen has finished (docs/FRONTEND.md 4, camera 900-1800 ms). */
 const GLIDE_SECONDS = 1.2;
-/** The take-home shows the knee joint and nothing else (captain, 2026-11-28): its bones, cartilage, menisci and ligaments, by the knee pack's own groups. */
-const JOINT = ATLAS.knee.filter((p) => ["bone", "cartilage", "meniscus", "ligament"].includes(p.group)).map((p) => p.id);
+/**
+ * The knee as the live visit and the take-home show it, in every step (D-040; captain, 2026-11-29): the joint
+ * in the knee drag's look, its bones white, its ligaments and tendons coloured, the torn one red, all solid,
+ * by the knee pack's own groups. The rest of the pack is a faint trace.
+ */
+const JOINT = ATLAS.knee.filter((p) => ["bone", "cartilage", "meniscus", "ligament", "tendon"].includes(p.group)).map((p) => p.id);
 /** How much of the picture's height and free width the knee takes in the take-home: it is the picture there. */
 const KNEE_FILL = { tall: 0.86, wide: 0.92 };
 /** A picture of the knee stands this long before the slide goes on to its next, which the camera takes this long to reach. */
@@ -86,6 +90,11 @@ function reportShift(width: number): number {
 const SAMPLE_BUBBLES = SAMPLE_SCRIPT.map((line, id) => ({ id, ...line }));
 /** One explanation in the deck: the visit's own, a topic of it, or an answer to a question. */
 interface Turn { id: number; kind: "visit" | "treatment" | "topic" | "asked"; explainer: Explainer }
+
+// One knee look in the visit and the take-home (D-040): the joint itself (bones, cartilage, menisci, ligaments,
+// tendons) inside the leg's faint outline, its skeleton; the knee pack's own muscles, vessels, nerves and fat,
+// and the body's soft systems round it, stay out of it.
+const KNEE_SOFT = ["muscle", "vessel", "nerve", "fat", "muscular", "arterial", "venous", "nervous", "lymphatic", "connective", "sensory"];
 
 // The whole product is this one stage (docs/FRONTEND.md 2): the field and the body stay, the phase changes
 // what stands around them. No routes; one address, the patient's, which opens a finished visit (takeHome.ts).
@@ -462,21 +471,15 @@ export function Stage() {
   const autoLook: Picked | null = zoomed && lastMarked && !onBody && (!picture || anim !== "playing") ? { pack: "knee", id: lastMarked } : null;
 
   // Each step turns the camera to what it is about from its best side, or plays its movement, which frames
-  // the knee itself. A step that only points at a structure shows it alone, the rest of the joint as glass.
+  // the knee itself. The knee keeps one look in every step: nothing turns to glass (D-040).
   const lookKey = picture ? picture.look.join(" ") : null, stepMotion = picture?.motion ?? null;
   const stepAngle = walk && shot ? angleFor(walk.steps[shot.index]) : undefined;
-  const pointsOnly = !!picture && picture.implants.length === 0 && !stepMotion;
   useEffect(() => {
-    // Only the live visit's own isolation is undone here; the take-home's deck sets its own.
-    if (lookKey === null) {
-      if (phase === "live") bodyRef.current?.isolate(null);
-      return;
-    }
+    if (lookKey === null) return;
     const ids = lookKey ? lookKey.split(" ") : [];
-    bodyRef.current?.isolate(pointsOnly && ids.length ? ids : null, false);
     if (stepMotion) bodyRef.current?.playMotion(stepMotion);
     else bodyRef.current?.setCameraView(ids, stepAngle);
-  }, [lookKey, stepMotion, stepAngle, pointsOnly, walk?.n, phase]);
+  }, [lookKey, stepMotion, stepAngle, walk?.n]);
   // What stands in front of the structure talked about lifts off while it is (liveAnimation.ts).
   const lifted = useMemo(() => (phase === "live" ? liftedFor([...(picture?.look ?? []), current]) : phase === "report" ? kneeAct?.lifted ?? [] : []), [phase, picture, current, kneeAct]);
   // The live visit opens on the see-through body zooming in to the knee (captain, 2026-11-28); the knee drag
@@ -988,18 +991,16 @@ export function Stage() {
     return () => window.removeEventListener("keydown", onKey);
   }, [onDeck]);
   // In the take-home the joint stands clear, no muscle over it, inside the see-through person: zoomed out,
-  // the whole body is there with the knee in it, as in the live visit (captain, 2026-11-28). While a slide
-  // names structures, those stand whole and the rest of the joint is a faint trace (stageApi.ts, isolate); a
-  // treatment step shows the whole joint less what the operation has taken away.
+  // the whole body is there with the knee in it, as in the live visit (captain, 2026-11-28). Every slide shows
+  // the whole joint in the one look (D-040); a treatment step shows it less what the operation has taken away.
   const inReport = phase === "report" && zoomed;
-  const alone = inReport ? spot.join("|") : "";
   const taken = reportPicture?.gone.join("|") ?? "";
   // What the slide names stands with the joint even when it is no part of it: the tendons a graft is taken from.
   const also = kneeAct?.named.join("|") ?? "";
   useEffect(() => {
     if (!inReport) return;
     const body = bodyRef.current;
-    const apply = () => (alone ? body?.isolate(alone.split("|"), true, true) : body?.isolate([...new Set([...JOINT, ...also.split("|")])].filter((id) => id && !taken.split("|").includes(id)), true, true));
+    const apply = () => body?.isolate([...new Set([...JOINT, ...also.split("|")])].filter((id) => id && !taken.split("|").includes(id)), true, true);
     apply();
     // The scene drops an isolate that comes before its knee is loaded and has no way to say when it is, so
     // it is told again for a few seconds. To port: a ready signal, or an `only` that keeps a trace, in StageBody.
@@ -1009,7 +1010,7 @@ export function Stage() {
       window.clearInterval(again);
       body?.isolate(null);
     };
-  }, [alone, taken, also, inReport]);
+  }, [taken, also, inReport]);
   // The damaged structure as a healthy one looks, for as long as a slide asks for it and the knee is open.
   useEffect(() => {
     if (!damagedId || phase !== "report") return;
@@ -1036,11 +1037,11 @@ export function Stage() {
         marks={marks}
         bodyMarks={onBody ? bodyMarks : undefined}
         bodyContext={spineDemo ? lumbarContext : onBody && route?.pack === "body" ? route.context : undefined}
-        hiddenGroups={hiddenGroups}
+        hiddenGroups={zoomed && (phase === "live" || phase === "report") ? [...hiddenGroups, ...KNEE_SOFT] : hiddenGroups}
         keep={keep}
         look={autoLook}
         focus={phase === "report" ? focus : null}
-        only={null}
+        only={phase === "live" && zoomed && !onBody ? JOINT : null}
         atHome={phase === "menu"}
         shift={phase === "report" && width > NARROW ? reportShift(width) : 0}
         // Pulled apart by the doctor in the visit, and in the take-home by a slide, to show what it is about (captain, 2026-11-28).
