@@ -1,0 +1,15 @@
+.host { position: relative; overflow: hidden; }
+.canvas { display: block; width: 100%; height: 100%; }
+.note {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  margin: 0;
+  transform: translate(-50%, -50%);
+  font-family: var(--font-mono);
+  font-size: .72rem;
+  letter-spacing: var(--eyebrow-tracking);
+  text-transform: uppercase;
+  color: var(--muted);
+  text-align: center;
+}
