@@ -17,7 +17,7 @@ import { pullApart, type ApartPiece } from "./apart";
 import { floorView, viewDirection, type ViewAngle } from "./cameraView";
 import { focusPose } from "./focusPose";
 import { MOTIONS, acrossShare, jointSide, motionFrame, motionSeconds, type JointSide, type MotionFrame, type MotionName } from "./motions";
-import { bodyOpacity, frameMarks, glide, isInner, kneeOpacity, swapShares } from "./visibility";
+import { bodyOpacity, frameMarks, glide, isInner, isLumbarPart, kneeOpacity, swapShares } from "./visibility";
 import { AtlasShin } from "./kneeDrag/AtlasShin";
 import { SoftTissue } from "./kneeDrag/softTissue";
 import type { KneeMode, Pose as ShinPose } from "./kneeDrag/drag";
@@ -327,6 +327,7 @@ export class StageScene {
   /** Marks on the whole body, and the bones to keep around them (D-026). */
   private bodyMarks = new Map<string, MarkKind>();
   private bodyContext = new Set<string>();
+  private bodyFrameKey = "";
   /** Single structures of the body drawn on their own while marks stand on it. */
   private readonly singles = new Map<string, { mesh: Mesh; material: MeshStandardMaterial; base: Color; want: number }>();
   private roots: Partial<Record<PackId, Object3D>> = {};
@@ -914,17 +915,29 @@ export class StageScene {
    * An empty map goes back to the whole person.
    */
   setBodyFocus(marks: ReadonlyMap<string, MarkKind>, context: readonly string[]): void {
-    const was = [...this.bodyMarks.keys()].sort().join(",");
     this.bodyMarks = new Map([...marks].filter(([id]) => this.bodyParts.has(id) || this.bodyParts.size === 0));
     this.bodyContext = new Set(context);
     this.applyRegion();
-    const now = [...this.bodyMarks.keys()].sort().join(",");
-    if (was === now || this.region) return;
-    const boxes = [...this.bodyMarks.keys()].map((id) => this.bodyParts.get(id)).filter((p) => !!p).map((p) => {
-      const b = new Box3().setFromObject(p.mesh);
+    if (this.region) {
+      this.bodyFrameKey = "";
+      return;
+    }
+    const marked = [...this.bodyMarks.keys()];
+    const lumbar = marked.length > 0 && marked.every(isLumbarPart);
+    const ids = lumbar ? new Set([...marked, ...context.filter(isLumbarPart)]) : new Set(marked);
+    const parts = [...ids].sort().flatMap((id) => {
+      const part = this.bodyParts.get(id);
+      return part ? [{ id, mesh: part.mesh }] : [];
+    });
+    if (marked.length && !parts.length) return;
+    const key = parts.length ? JSON.stringify([marked.sort(), lumbar, parts.map((part) => part.id)]) : "";
+    if (key === this.bodyFrameKey) return;
+    this.bodyFrameKey = key;
+    const boxes = parts.map(({ mesh }) => {
+      const b = new Box3().setFromObject(mesh);
       return [...b.min.toArray(), ...b.max.toArray()];
     });
-    const frame = frameMarks(boxes);
+    const frame = frameMarks(boxes, lumbar ? [0.8, 0.1, -0.6] : undefined);
     if (!frame) return this.fly(this.home, true);
     this.zoomed = true;
     this.fly({ at: new Vector3().fromArray(frame.at), look: new Vector3().fromArray(frame.look) }, false);

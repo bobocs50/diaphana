@@ -10,6 +10,7 @@ export type VoiceBandProps = {
   error: string;
   /** 0-1 loudness of the doctor's voice, for the ribbon. */
   level: number;
+  explanation?: { id: string; text: string; url: string; publisher: string };
 };
 
 // The voice of the visit across the foot of the stage (captain, 2026-11-28): the voice line, and under it,
@@ -19,11 +20,12 @@ export type VoiceBandProps = {
 export function VoiceBand(p: VoiceBandProps) {
   const still = useReducedMotion() ?? false;
   const now = captionLines(p.bubbles, 1)[0]?.bubble;
-  const line = now ? { key: `s${now.id}`, text: now.text } : p.error ? { key: "error", text: p.error } : null;
+  const line = p.explanation ? { key: p.explanation.id, text: p.explanation.text }
+    : now ? { key: `s${now.id}`, text: now.text } : p.error ? { key: "error", text: p.error } : null;
   return (
     <div className={styles.band}>
       <div className={styles.voice}><Ribbon doctor={p.level} /></div>
-      <div className={styles.caption} role="log" aria-live="polite" aria-label="Transcript">
+      <div className={styles.caption} role="log" aria-live="polite" aria-label={p.explanation ? "Demo explanation" : "Transcript"}>
         {/* One sentence at a time: the new one fades in where the last one fades out */}
         <AnimatePresence initial={false}>
           {line && (
@@ -36,6 +38,7 @@ export function VoiceBand(p: VoiceBandProps) {
               transition={{ duration: still ? 0 : 0.45 }}
             >
               {line.text}
+              {p.explanation && <> <a href={p.explanation.url} target="_blank" rel="noreferrer">{p.explanation.publisher}</a></>}
             </motion.p>
           )}
         </AnimatePresence>
