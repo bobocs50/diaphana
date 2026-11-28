@@ -1,34 +1,34 @@
-/* Tokens for the knee demo: docs/FRONTEND.md section 4, which wins over DESIGN.md 4 (violet field, white ink). */
+/* Tokens of the stage. Palette: Lilac air (lilac-to-violet field, indigo ink, white cards, violet glass). */
 :root {
   /* Field */
-  --field: #7b6fd8;
-  --field-top: #9b90f0;
-  --blob-light: #a99cf5;
-  --blob-deep: #5e52c4;
-  --mesh:
-    radial-gradient(60% 46% at 22% 8%, rgba(169, 156, 245, 0.55) 0%, transparent 70%),
-    radial-gradient(52% 44% at 86% 78%, rgba(94, 82, 196, 0.5) 0%, transparent 72%),
-    linear-gradient(180deg, var(--field-top) 0%, var(--field) 58%);
+  --field: #d2c6fa;
+  --field-top: #ffffff;
+  --blob-light: #efe9ff;
+  --blob-deep: #b7a6f4;
+  --mesh: radial-gradient(70% 50% at 50% 0%, rgba(255, 255, 255, .9) 0%, rgba(255, 255, 255, 0) 70%),
+    radial-gradient(60% 50% at 92% 96%, rgba(136, 112, 236, .34) 0%, rgba(136, 112, 236, 0) 72%),
+    radial-gradient(50% 44% at 4% 90%, rgba(170, 150, 245, .30) 0%, rgba(170, 150, 245, 0) 72%),
+    linear-gradient(180deg, #f6f3ff 0%, #ebe5fe 44%, #d2c6fa 100%);
 
-  /* White text at 100 / 80 / 60 / 40 % */
-  --ink: #ffffff;
-  --ink-80: rgba(255, 255, 255, 0.8);
-  --muted: rgba(255, 255, 255, 0.6);
-  --faint: rgba(255, 255, 255, 0.4);
-  --hairline: rgba(255, 255, 255, 0.12);
-  --line-strong: rgba(255, 255, 255, 0.28);
+  /* One deep indigo ink at four strengths: text on the field and on every card */
+  --ink: #1a1638;
+  --ink-80: rgba(26, 22, 56, .84);
+  --muted: rgba(26, 22, 56, .70);
+  --faint: rgba(26, 22, 56, .5);
+  --hairline: rgba(26, 22, 56, .10);
+  --line-strong: rgba(26, 22, 56, .22);
   /* Text on a solid white surface: white pills, the selected menu row */
-  --on-solid: #1b1838;
-  --live-ink: #1b1838;
-  /* FRONTEND.md 4 names no accent; the pale NEXT pill is the one tinted surface, so it stands in */
-  --accent: #c9d2ff;
-  --accent-alt: #a99cf5;
+  --on-solid: #1a1638;
+  --live-ink: #ffffff;
+  /* The one violet: the primary action, the selected row, a switch that is on */
+  --accent: #5b47d6;
+  --accent-alt: #8f7ff0;
 
   /* Marks only, never chrome: red for the problem, yellow for a part worth pointing at (the doctor's two tools). */
   --mark-damaged: #e23d2d;
-  --mark-important: #f5b82e;
-  --mark-unclear: #f5b82e;
-  --mark-understood: #3ddc97;
+  --mark-important: #eda100;
+  --mark-unclear: #eda100;
+  --mark-understood: #17a673;
 
   --font-sans: "Figtree", "Helvetica Neue", Helvetica, Arial, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
@@ -46,35 +46,33 @@
   /* Liquid glass (frontend_references/20): fill, 1 px light rim, top highlight, drop shadow, blur.
      Measured on reference 20: the card is the field plus white .14 and nothing else, its rim sits near .45,
      its shadow near .1. saturate(140%) pushed the card to a blue the field does not have, so the blur is plain. */
-  --glass-fill: rgba(255, 255, 255, 0.14);
-  --glass-fill-live: #ffffff;
-  --glass-rim: linear-gradient(145deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.3) 50%,
-    rgba(255, 255, 255, 0.55) 100%);
-  --glass-shadow: 0 20px 50px rgba(40, 30, 110, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  --glass-fill: rgba(255, 255, 255, .58);
+  --glass-fill-live: #5b47d6;
+  --glass-rim: linear-gradient(145deg, rgba(255, 255, 255, .95) 0%, rgba(140, 120, 236, .35) 50%, rgba(255, 255, 255, .9) 100%);
+  --glass-shadow: 0 20px 50px rgba(50, 36, 130, .12), inset 0 1px 0 rgba(255, 255, 255, .7);
   --glass-blur: blur(24px);
   /* The white row inside a glass card: reference 20 shows a short, soft lift */
-  --glass-row-shadow: 0 4px 12px rgba(40, 30, 110, 0.18);
+  --glass-row-shadow: 0 4px 12px rgba(91, 71, 214, .28);
   --glass-glow: 0 0 0 1px rgba(255, 255, 255, 0.5), 0 8px 22px rgba(40, 30, 110, 0.28);
   --glass-radius: 22px;
 
   /* Data cards (frontend_references/03, 16): darker violet glass */
-  --card-fill: rgba(60, 48, 170, 0.55);
-  --card-edge: rgba(255, 255, 255, 0.12);
+  --card-fill: #ffffff;
+  --card-edge: rgba(70, 52, 170, .10);
   --card-radius: 10px;
   --card-pad: 18px;
 
   /* Pills. 44 is also the height of a menu row and the smallest thing a finger should hit */
   --pill-height: 44px;
   --pill-white: #ffffff;
-  --pill-dark: #1b1838;
-  --pill-pale: #c9d2ff;
+  --pill-dark: #1a1638;
+  --pill-pale: #e4dcff;
 
   /* DESIGN.md 5.1 and 5.2 shapes, their shadows tinted for the violet field */
   --button-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.8), inset 0 -1px 2px rgba(40, 30, 110, 0.1),
     0 14px 34px rgba(40, 30, 110, 0.22);
-  --button-quiet-shadow: inset 0 1px rgba(255, 255, 255, 0.4), 0 8px 22px rgba(40, 30, 110, 0.14);
-  --glass-shadow-panel: inset 0 1px 1px rgba(255, 255, 255, 0.5), inset 0 -1px 2px rgba(40, 30, 110, 0.08),
-    0 18px 55px rgba(40, 30, 110, 0.22);
+  --button-quiet-shadow: 0 4px 14px rgba(50, 36, 130, .08);
+  --glass-shadow-panel: 0 1px 2px rgba(50, 36, 130, .06), 0 18px 48px rgba(50, 36, 130, .14);
   --glass-blur-compact: 16px;
   --glass-saturation-compact: 1.35;
   --glass-blur-panel: 30px;
@@ -115,11 +113,38 @@
   --press-scale: 0.97;
 
   /* Text straight on the field or the body: the glendonchin.com lift, in this field's shadow violet */
-  --text-lift: 0 1px 2px rgba(40, 30, 110, 0.35), 0 0 22px rgba(40, 30, 110, 0.32);
+  --text-lift: 0 1px 0 rgba(255, 255, 255, .55);
 
   /* One ring for every control: white reads on the field, on glass and on the dark pill */
   --focus-ring: 2px solid var(--ink);
   --focus-offset: 3px;
+
+  /* Lilac air (captain's pick, 2026-11-28): surfaces this palette adds. Primary information sits on a
+     white card, secondary on pale violet glass; the field runs from lilac at the top to violet at the foot. */
+  --blob-a: rgba(255, 255, 255, .7);
+  --blob-b: rgba(136, 112, 236, .26);
+  --blob-c: rgba(196, 180, 252, .34);
+  --card-ink: #1a1638;
+  --card-ink-80: rgba(26, 22, 56, .84);
+  --card-muted: rgba(26, 22, 56, .70);
+  --shadow-card: 0 1px 2px rgba(50, 36, 130, .06), 0 10px 28px rgba(50, 36, 130, .10);
+  --soft-fill: linear-gradient(160deg, rgba(128, 104, 236, .22) 0%, rgba(128, 104, 236, .13) 100%), rgba(255, 255, 255, .34);
+  --soft-edge: rgba(104, 82, 222, .30);
+  --soft-shadow: 0 8px 24px rgba(50, 36, 130, .06);
+  --soft-ink: #1a1638;
+  --soft-ink-80: rgba(26, 22, 56, .86);
+  --soft-muted: rgba(26, 22, 56, .74);
+  --primary-fill: #5b47d6;
+  --primary-ink: #ffffff;
+  --primary-shadow: 0 8px 20px rgba(91, 71, 214, .30);
+  --glass-edge: rgba(91, 71, 214, .28);
+  --switch-on: #5b47d6;
+  --switch-knob-on: #ffffff;
+  --ribbon: rgba(91, 71, 214, .95);
+  --ribbon-2: rgba(91, 71, 214, .42);
+  /* Points drawn by the body's scene: the ones that build the person, and the far dust behind it */
+  --particle: #5b47d6;
+  --particle-far: #8f7ff0;
 }
 
 @media (max-width: 720px) {

@@ -4,7 +4,7 @@
 // pack of that region takes its place and the marked structures glow. The fly-in and its opacity rules are
 // the ones of web/src/body3d/focus.js (F13-to-3D lane), moved into the stage's own scene.
 import {
-  ACESFilmicToneMapping, AdditiveBlending, Box3, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, DirectionalLight,
+  ACESFilmicToneMapping, Box3, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, DirectionalLight,
   DoubleSide, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial, PMREMGenerator, PerspectiveCamera, Points,
   Raycaster, Scene, ShaderMaterial, Sphere, Vector2, Vector3, WebGLRenderer, type Object3D,
 } from "three";
@@ -33,7 +33,6 @@ const REGION_TALL = 0.78;
 const REGION_WIDE = 0.85;
 /** Seconds the full-detail body takes to stand where the light one stood. */
 const SWAP_SECONDS = 0.4;
-const BODY_TINT = new Color("#e6e0ff"); // white with a lilac tint
 /** How much of the room environment lights the body (see the constructor). */
 const ENVIRONMENT = 0.45;
 /** The idle sway: the body turns about 20 degrees to each side of where it faces, very slowly. */
@@ -157,10 +156,7 @@ function pointsMaterial(dustLayer: boolean, u: { size: number; opacity: number; 
     transparent: true,
     depthTest: false,
     depthWrite: false,
-    // Additive light on the violet field. The points must add to the canvas alpha as well: colour without
-    // alpha is not a valid premultiplied pixel, and some compositors (an embedded browser pane, a canvas
-    // read back as an image) drop it, which left only part of the body visible.
-    blending: AdditiveBlending,
+    // Plain blending in a colour of the palette: the field is light, and light added to light shows nothing.
   });
 }
 
@@ -215,6 +211,8 @@ export class StageScene {
   private keep = new Set<string>();
   private hover: Picked | null = null;
   private colors: Record<MarkKind | "hover", Color> = { damaged: new Color("#e23d2d"), important: new Color("#3b5bdb"), hover: new Color("#c9d2ff") };
+  /** The points that build the person, and the far dust; the layers hold these very objects, so a change shows at once. */
+  private particle = { near: new Color("#5b47d6"), far: new Color("#8f7ff0") };
   private formed = false;
   private progress = 0;
   private opacity = 1;
@@ -313,7 +311,7 @@ export class StageScene {
     far.setAttribute("aDelay", new BufferAttribute(new Float32Array(DUST_POINTS), 1));
     far.setAttribute("aSeed", new BufferAttribute(specks.seed, 1));
     this.addLayer(far, true, { size: 2.4, opacity: 0.42, soft: 1.2 });
-    this.addLayer(body, false, { size: 1.7, opacity: 0.6, soft: 0.9, color: BODY_TINT });
+    this.addLayer(body, false, { size: 1.7, opacity: 0.6, soft: 0.9,  });
     this.resize();
   }
 
@@ -515,8 +513,10 @@ export class StageScene {
     this.applyRegion();
   }
 
-  /** Mark colours read from the page's tokens, so a new palette needs no change here. */
-  setColors(damaged: string, important: string, hover: string): void {
+  /** Colours read from the page's tokens, so a new palette needs no change here. */
+  setColors(damaged: string, important: string, hover: string, particle: string, particleFar: string): void {
+    if (particle) this.particle.near.set(particle);
+    if (particleFar) this.particle.far.set(particleFar);
     if (damaged) this.colors.damaged.set(damaged);
     if (important) this.colors.important.set(important);
     if (hover) this.colors.hover.set(hover);
@@ -636,7 +636,7 @@ export class StageScene {
   }
 
   private addLayer(geometry: BufferGeometry, dustLayer: boolean, u: { size: number; opacity: number; soft: number; color?: Color }): void {
-    const mat = pointsMaterial(dustLayer, u);
+    const mat = pointsMaterial(dustLayer, { ...u, color: dustLayer ? this.particle.far : this.particle.near });
     const points = new Points(geometry, mat);
     points.frustumCulled = false; // the points move in the shader, so the box three computes is not where they are
     points.renderOrder = dustLayer ? -1 : 3;
@@ -740,6 +740,30 @@ export class StageScene {
     this.outgoing = [];
     this.swapT = null;
     this.detailed = true;
+  }
+
+  // The damaged structure is the one thing that must not be missed: its own clear red, not the red the
+  // lights and the film curve make of it (a salmon that sank into the see-through joint), and drawn over
+  // whatever stands in front of it. A little of the light is kept so it still has a shape.
+  private paintDamaged(m: MeshStandardMaterial, ease: number, glow: number, pulse: number): void {
+    if (m.toneMapped) {
+      m.toneMapped = false;
+      m.depthTest = false;
+      m.needsUpdate = true;
+    }
+    m.color.lerp(TINT.copy(this.colors.damaged).multiplyScalar(0.3), ease);
+    m.emissive.lerp(this.colors.damaged, ease);
+    m.emissiveIntensity = glow * (0.82 + 0.08 * pulse);
+    m.envMapIntensity = 0.15;
+  }
+
+  // Back to a structure like any other, lit and behind what is in front of it.
+  private lit(m: MeshStandardMaterial): void {
+    if (m.toneMapped) return;
+    m.toneMapped = true;
+    m.depthTest = true;
+    m.envMapIntensity = 1;
+    m.needsUpdate = true;
   }
 
   // How see-through a piece is drawn. While the full body takes over, its two meshes share the piece's
@@ -930,6 +954,7 @@ export class StageScene {
     // An even fade over FADE seconds, whatever the distance: toggles, marks and the x-ray all cross-fade.
     const step = this.reduced ? 1 : dt / FADE;
     this.advanceSwap(dt);
+    const damaged = [...this.marks.values()].includes("damaged");
     for (const pack of ["body", "knee"] as const) {
       for (const [id, p] of this.pieces[pack]) {
         p.level = approach(p.level, p.want * this.solid * this.opacity, step);
@@ -937,16 +962,23 @@ export class StageScene {
         const mark = pack === "knee" ? this.marks.get(id) : undefined;
         // Colour and glow ease to where they belong; a mark never switches on like a lamp.
         const ease = Math.min(1, step * 2.5);
-        p.material.color.lerp(mark ? this.colors[mark] : p.baseColor, ease);
-        p.material.emissive.lerp(mark ? this.colors[mark] : hovered ? this.colors.hover : BLACK, ease);
+        // Round a damaged structure the rest of the region steps back in colour too, so the red is the one colour there.
+        const rest = pack === "knee" && damaged ? TINT.copy(p.baseColor).lerp(MUTED, 0.6) : p.baseColor;
         p.glow = approach(p.glow ?? 0, mark || hovered ? 1 : 0, step);
-        p.material.emissiveIntensity = p.glow * (mark ? 0.25 + 0.5 * pulse : 0.35);
+        if (mark === "damaged") this.paintDamaged(p.material, ease, p.glow, pulse);
+        else {
+          this.lit(p.material);
+          p.material.color.lerp(mark ? this.colors[mark] : rest, ease);
+          p.material.emissive.lerp(mark ? this.colors[mark] : hovered ? this.colors.hover : BLACK, ease);
+          p.material.emissiveIntensity = p.glow * (mark ? 0.25 + 0.5 * pulse : 0.35);
+        }
         if (p.old) {
           p.old.material.color.copy(p.material.color);
           p.old.material.emissive.copy(p.material.emissive);
           p.old.material.emissiveIntensity = p.material.emissiveIntensity;
         }
         this.draw(p);
+        if (mark === "damaged") p.mesh.renderOrder = ON_TOP;
       }
     }
     for (const p of this.systems.values()) {
@@ -958,9 +990,14 @@ export class StageScene {
       m.opacity = approach(m.opacity, single.want * this.solid * this.opacity, step);
       single.mesh.visible = m.opacity > 0.004;
       m.depthWrite = m.opacity >= 0.99;
-      m.color.lerp(mark ? this.colors[mark] : single.base, Math.min(1, step * 2.5));
-      m.emissive.lerp(mark ? this.colors[mark] : BLACK, Math.min(1, step * 2.5));
-      m.emissiveIntensity = mark ? 0.25 + 0.5 * pulse : 0;
+      if (mark === "damaged") this.paintDamaged(m, Math.min(1, step * 2.5), 1, pulse);
+      else {
+        this.lit(m);
+        m.color.lerp(mark ? this.colors[mark] : single.base, Math.min(1, step * 2.5));
+        m.emissive.lerp(mark ? this.colors[mark] : BLACK, Math.min(1, step * 2.5));
+        m.emissiveIntensity = mark ? 0.25 + 0.5 * pulse : 0;
+      }
+      single.mesh.renderOrder = mark === "damaged" ? ON_TOP : 2;
       // A single that has faded out and is no longer wanted goes away; its geometry belongs to the body.
       if (single.want === 0 && m.opacity === 0) {
         this.scene.remove(single.mesh);
@@ -976,6 +1013,11 @@ export class StageScene {
 }
 
 const BLACK = new Color(0);
+/** What the colours of a region lean to while something in it is marked damaged: a pale lilac grey. */
+const MUTED = new Color("#d8d4e6");
+const TINT = new Color();
+/** Drawn after everything else in the scene. */
+const ON_TOP = 6;
 
 /** Many meshes as one geometry, each moved to where it stands in the world: positions, normals, indices. */
 function mergeMeshes(meshes: readonly Mesh[]): BufferGeometry {

@@ -118,7 +118,8 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
     window.__stageScene = scene;
     // The mark colours live in the CSS tokens, so a new palette drops in without touching the scene.
     const css = getComputedStyle(host);
-    scene.setColors(css.getPropertyValue("--mark-damaged").trim(), css.getPropertyValue("--mark-important").trim(), css.getPropertyValue("--accent").trim());
+    const token = (name: string) => css.getPropertyValue(name).trim();
+    scene.setColors(token("--mark-damaged"), token("--mark-important"), token("--accent"), token("--particle"), token("--particle-far"));
     scene.onPick = (p) => pickRef.current?.(p ? partOf(p.pack, p.id) : null);
     scene.onHover = (p) => hoverRef.current?.(p ? partOf(p.pack, p.id) : null);
     // Anchors move every frame, so they are placed straight on the DOM instead of through React state.
