@@ -40,20 +40,31 @@ async function staticFile(req, res, pathname) {
   const mount = Object.keys(MOUNTS).find((m) => pathname.startsWith(m));
   const base = mount ? MOUNTS[mount] : web();
   const sub = mount ? pathname.slice(mount.length - 1) : pathname;
-  const rel = sub === "/" ? "index.html" : decodeURIComponent(sub).replace(/^\/+/, "");
+  let rel;
+  try { rel = sub === "/" ? "index.html" : decodeURIComponent(sub).replace(/^\/+/, ""); }
+  catch { return send(res, 400, "Bad request", "text/plain"); }
   const file = path.resolve(base, rel);
   if (file !== base && !file.startsWith(base + path.sep)) return send(res, 403, "Forbidden", "text/plain");
   try { send(res, 200, await readFile(file), TYPES[path.extname(file)] || "application/octet-stream"); }
   catch { send(res, 404, "Not found", "text/plain"); }
 }
 
-http.createServer(async (req, res) => {
+async function route(req, res) {
   const { pathname } = new URL(req.url, "http://localhost");
   if (req.method === "GET" && pathname === "/api/health") return send(res, 200, health());
   const handler = ROUTES[`${req.method} ${pathname}`];
   if (handler) return handler(req, res);
   if (req.method === "GET") return staticFile(req, res, pathname);
   send(res, 405, "Method not allowed", "text/plain");
+}
+
+// One bad request must not take the demo down: an unhandled rejection here would end the whole process
+http.createServer((req, res) => {
+  route(req, res).catch((e) => {
+    console.error(`${req.method} ${req.url}: ${e.message}`);
+    if (!res.headersSent) send(res, 500, "Server error", "text/plain");
+    else res.destroy();
+  });
 }).listen(PORT, HOST, () => {
   const h = health();
   const keys = Object.keys(h).filter((k) => k !== "ok").map((k) => `${k} ${h[k] ? "ready" : "no key"}`).join(", ");
