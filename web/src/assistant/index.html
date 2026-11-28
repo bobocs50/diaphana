@@ -15,8 +15,9 @@
 <h1>Voice assistant (test page, not the app)</h1>
 <form id="cfg">
   <label for="diagnosis">Diagnosis</label><input id="diagnosis" value="partial ACL tear">
-  <label for="partId">Part</label><input id="partId" value="anterior-cruciate-ligament">
-  <label for="visitId">Visit</label><input id="visitId" value="">
+  <label for="partId">Part</label><input id="partId" value="anterior_cruciate_ligament">
+  <label for="visitId">Visit</label><input id="visitId" value="assistant-test">
+  <span></span><button id="startVisit" type="button">Start the knee visit (calls /api/live/prompt)</button>
   <label for="level">Level</label><select id="level"><option>kid</option><option selected>adult</option><option>senior</option></select>
 </form>
 <div id="asst"></div>
@@ -24,6 +25,11 @@
   import { mountAssistant } from "./assistant.js";
   const v = (id) => document.getElementById(id).value.trim();
   const a = mountAssistant(document.getElementById("asst"), { diagnosis: v("diagnosis"), visitId: v("visitId"), level: v("level"), getPartId: () => v("partId") || null });
+  const KNEE = "Hello, thanks for coming in. So I have looked at your MRI. Your left knee has a partial tear of the anterior cruciate ligament, the ACL. That is the band inside the knee that keeps the shin bone from sliding forward. The menisci look fine.";
+  document.getElementById("startVisit").addEventListener("click", async (e) => {
+    const r = await fetch("/api/live/prompt", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ visitId: v("visitId"), transcript: KNEE, region: "left-knee", level: v("level") }) });
+    e.target.textContent = r.ok ? "Knee visit started" : `Visit failed (${r.status})`;
+  });
   document.getElementById("cfg").addEventListener("input", () => a.update({ diagnosis: v("diagnosis"), visitId: v("visitId"), level: v("level") }));
 </script>
 </body>

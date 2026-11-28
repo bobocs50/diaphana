@@ -19,7 +19,7 @@ globalThis.fetch = async (url, init = {}) => {
 
 beforeEach(() => {
   Object.assign(fake, {
-    answer: { head: "A partial ACL tear can settle without surgery.", body: "Many people do well with physiotherapy. Your doctor will check how stable the knee feels.", partId: "anterior-cruciate-ligament", askDoctor: false, sources: [{ title: "NHS: knee ligament injury", url: "https://www.nhs.uk/conditions/knee-ligament-injury/" }] },
+    answer: { head: "A partial ACL tear can settle without surgery.", body: "Many people do well with physiotherapy. Your doctor will check how stable the knee feels.", partId: "anterior_cruciate_ligament", askDoctor: false, sources: [{ title: "NHS: knee ligament injury", url: "https://www.nhs.uk/conditions/knee-ligament-injury/" }] },
     answerStatus: 200, answerDelayMs: 0, sourcesStatus: 200, asked: [], gradium: [],
     sources: [{ title: "Mayo Clinic: ACL injury", url: "https://www.mayoclinic.org/acl" }, { title: "NHS again", url: "https://www.nhs.uk/conditions/knee-ligament-injury/" }, { title: "MedlinePlus", url: "https://medlineplus.gov/acl" }],
   });
@@ -58,16 +58,16 @@ const base = () => `http://localhost:${app.address().port}`;
 const ask = (body) => realFetch(`${base()}/api/assistant`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
 test("a question gets the answer, merged sources and a reading text", async () => {
-  const r = await ask({ visitId: "v1", question: "Will it heal by itself?", partId: "anterior-cruciate-ligament", diagnosis: "partial ACL tear", level: "senior" });
+  const r = await ask({ visitId: "v1", question: "Will it heal by itself?", partId: "anterior_cruciate_ligament", diagnosis: "partial ACL tear", level: "senior" });
   assert.equal(r.status, 200);
   const j = await r.json();
   assert.equal(j.head, fake.answer.head);
-  assert.equal(j.partId, "anterior-cruciate-ligament");
+  assert.equal(j.partId, "anterior_cruciate_ligament");
   assert.equal(j.askDoctor, false);
   assert.deepEqual(j.sources.map((s) => s.url), ["https://www.nhs.uk/conditions/knee-ligament-injury/", "https://www.mayoclinic.org/acl", "https://medlineplus.gov/acl"]);
   assert.equal(j.speech, `${fake.answer.head} ${fake.answer.body}`);
   const answerCall = fake.asked.find((c) => c.path === "/api/live/answer");
-  assert.deepEqual(answerCall.body, { visitId: "v1", question: "Will it heal by itself?", partId: "anterior-cruciate-ligament", level: "senior", language: "en" });
+  assert.deepEqual(answerCall.body, { visitId: "v1", question: "Will it heal by itself?", partId: "anterior_cruciate_ligament", level: "senior", language: "en" });
   assert.equal(fake.asked.find((c) => c.path === "/api/sources").query.diagnosis, "partial ACL tear");
 });
 

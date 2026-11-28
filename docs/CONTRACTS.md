@@ -228,7 +228,7 @@ The patient holds one button on the stage, next to the body, and asks a question
 `POST /api/assistant`
 
 ```json
-{ "visitId": "", "question": "Will it heal by itself?", "partId": "anterior-cruciate-ligament", "diagnosis": "partial ACL tear", "level": "adult", "language": "en" }
+{ "visitId": "", "question": "Will it heal by itself?", "partId": "anterior_cruciate_ligament", "diagnosis": "partial ACL tear", "level": "adult", "language": "en" }
 ```
 
 `partId`, `diagnosis` and `level` are optional. `question` is at most 500 characters. `language` is `en` for now: Gradium hears and speaks only English, French, German, Spanish and Portuguese, so the Polish demo patient talks to the assistant in English (D-019).
@@ -238,7 +238,7 @@ The patient holds one button on the stage, next to the body, and asks a question
   "question": "Will it heal by itself?",
   "head": "",
   "body": "",
-  "partId": "anterior-cruciate-ligament",
+  "partId": "anterior_cruciate_ligament",
   "askDoctor": false,
   "sources": [{ "title": "", "url": "" }],
   "speech": ""
@@ -248,7 +248,8 @@ The patient holds one button on the stage, next to the body, and asks a question
 - The route asks `POST /api/live/answer` and `GET /api/sources?diagnosis=` at the same time and does not answer by itself. `head`, `body`, `partId` and `askDoctor` are the answer's own.
 - `sources` holds two or three pages: the answer's sources first, then `/api/sources`, one per URL. Without a `diagnosis`, or when `/api/sources` fails, only the answer's sources are given.
 - `speech` is what gets read aloud: `head` and `body` cut at a sentence end to at most 400 characters (Gradium's free plan bills one credit a character and caps one reading at 1,500), plus "Please ask your doctor at your next visit." when `askDoctor` is true.
-- Errors: `400 bad_request` for an empty or too long question; `502 no_answer` when `/api/live/answer` fails or does not answer in 20 s.
+- The visit must have been through `POST /api/live/prompt` in the same server process first: `/api/live/answer` keeps visits in memory and answers 404 `no_visit` otherwise.
+- Errors: `400 bad_request` for an empty or too long question; `502 no_answer` when `/api/live/answer` fails (also `no_visit` and `no_key`) or does not answer in 20 s.
 
 ## Pictures and 3D pipeline (D-014)
 
