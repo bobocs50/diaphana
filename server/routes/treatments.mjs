@@ -54,7 +54,7 @@ export function chapter(lib, chapterId, trigger) {
 
 function treatments(req, res) {
   const q = new URL(req.url, "http://localhost").searchParams;
-  const lib = LIBRARIES[q.get("pack") || "knee"];
+  const lib = library(q.get("pack") || "knee");
   if (!lib) return send(res, 404, { error: { code: "no_pack", message: "No treatment scripts for this pack." } });
   const chapterId = q.get("chapter");
   if (chapterId) {
