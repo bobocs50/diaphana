@@ -7,6 +7,40 @@ Owner: frontend lane (Philipp). Decided with Philipp on 2026-11-28.
 
 The whole frontend in one place: the idea, the one stage and its phases, the look in detail, every reference, the 3D plan, the build steps, and the brief for firstmate (section 11).
 
+## 0. Walkthrough: the product, step by step
+
+One stage, no page changes. Section numbers point to the detail below.
+
+**Before the visit (Profile, 3.1)**
+1. The doctor opens diaphana: an empty violet stage, a liquid-glass menu (ref 20): Patient · Maria (sample), Case · Left knee.
+2. The body assembles: particles fly in, form a loose cloud, settle into a human (refs 17-19, 6.2).
+3. Maria's profile: title "Maria · Left knee", profile cards right (sample), empty topic cards left, pill **Start live visit**.
+
+**In the room (Live, 3.2)**
+4. Start live visit: the profile cards slide away, the body stays, the **Clio-style audio ribbon** rises at the bottom (section 7).
+5. The doctor just talks; the ribbon swells with the voice and the live transcript runs underneath (Clio bubbles, `/api/live/prompt`).
+6. Topics fill in by themselves: "ACL tear · mentioned", "Meniscus", "Surgery or physio".
+7. The body flies to the knee: the Human Atlas knee bones turn solid, the rest fades to particles (6.3).
+8. The F13 knee model fades in between the bones; tapping "ACL tear" opens the F13 drawing, which draws itself (section 8).
+9. The doctor draws a red circle around the ACL: red in 2D and glowing red in 3D at the same moment.
+10. Send to patient: a glass sheet with QR code and link.
+
+**At home (Home, 3.3)**
+11. Maria opens the link and enters the phone code.
+12. Her knee exactly as the doctor left it: the red ACL glows, "From your visit" card right, topics "not opened" left.
+
+**Her open questions (Ask, 3.4)**
+13. The ask box floats at the bottom with suggestions ([1] What is the ACL? [2] Will it heal by itself? [3] How long until I can run again?); she types or talks (same ribbon).
+14. "What is the kneecap?": the camera flies onto the atlas kneecap, a glass caption answers beside it, breadcrumb `Body › Knee › Kneecap`.
+15. Deeper or back out: "How did this happen?" moves to the ACL (a new F13 picture if needed); "Simpler please" marks the topic unclear; a breadcrumb tap flies back out.
+16. What the visit cannot settle ("Do I need surgery?") ends with "Ask your doctor at the next visit" and is saved.
+17. "Got it" flips a topic to understood; its ring on the knee turns green.
+
+**Next visit (Profile again)**
+18. The doctor opens Maria's profile: coloured knee rings, Understood 3 / 5, 6 questions, Still unclear: Surgery. They know what to talk about.
+
+**Second way in (D-017):** at step 3 Maria presses "I have my MRI report", pastes the text, and the flow runs from step 7.
+
 ## 1. The idea in one paragraph
 
 Focus (D-017): the knee MRI result talk at the orthopaedist or sports doctor. Knee only (ACL tear, meniscus). A patient hears "partial ACL tear" once and goes home with questions. diaphana is **one continuous 3D stage**: a particle human stands in the middle; when the doctor talks, the body flies to the knee, the F13 drawing of exactly this problem appears, the doctor circles what is torn and it glows in 3D. At home the patient opens the same stage and keeps asking: each question flies the camera to the part it is about and answers right there. What stays unclear flows back to the doctor's view. Doctors explain once; patients see through.
