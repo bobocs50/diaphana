@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type PointerEvent, type WheelEvent } from "react";
 import { AnimatePresence } from "motion/react";
 import { Glass } from "../kit";
 import { ATLAS, KNEE_IDS, kneeGroups, regionFor } from "../body3d/atlas";
@@ -250,9 +250,31 @@ export function Stage() {
   }, []);
   const toLive = useCallback(() => turn("next"), [turn]);
   const named = picked ?? hover;
+  // On the home screen the body keeps its place between the words and the menu: it turns, it does not
+  // zoom. A scroll or a second finger over the canvas is held back here, before the scene hears of it.
+  const finger = useRef<number | null>(null);
+  const holdFrame = phase !== "menu" ? {} : {
+    onWheelCapture: (e: WheelEvent<HTMLElement>) => {
+      if (e.target instanceof HTMLCanvasElement) e.stopPropagation();
+    },
+    onPointerDownCapture: (e: PointerEvent<HTMLElement>) => {
+      if (e.pointerType !== "touch" || !(e.target instanceof HTMLCanvasElement)) return;
+      if (finger.current === null) finger.current = e.pointerId;
+      else if (finger.current !== e.pointerId) e.stopPropagation();
+    },
+    onPointerMoveCapture: (e: PointerEvent<HTMLElement>) => {
+      if (e.pointerType === "touch" && finger.current !== null && finger.current !== e.pointerId) e.stopPropagation();
+    },
+    onPointerUpCapture: (e: PointerEvent<HTMLElement>) => {
+      if (finger.current === e.pointerId) finger.current = null;
+    },
+    onPointerCancelCapture: (e: PointerEvent<HTMLElement>) => {
+      if (finger.current === e.pointerId) finger.current = null;
+    },
+  };
 
   return (
-    <main className={styles.stage} data-phase={phase}>
+    <main className={styles.stage} data-phase={phase} {...holdFrame}>
       <div className={styles.field} aria-hidden="true">
         <span className={styles.blobLight} />
         <span className={styles.blobDeep} />

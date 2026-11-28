@@ -179,7 +179,7 @@
   .field { position: fixed; }
   .body { inset: 132px 0 auto 0; height: 58vh; --body-fill: .9; }
   /* Home: the body stands between the words and the menu, so its box starts under the headline */
-  .stage[data-phase="menu"] .body { inset: 300px 0 auto 0; height: max(220px, calc(100dvh - 300px - 262px)); }
+  .stage[data-phase="menu"] .body { inset: 300px 0 auto 0; height: max(220px, calc(100dvh - 300px - 244px)); }
   .phase { position: relative; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; row-gap: var(--space-4); }
   .top { grid-template-columns: 1fr auto; }
   .heading { grid-column: 1 / -1; grid-row: 2; }

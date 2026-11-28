@@ -80,12 +80,6 @@ export function VisitMenu({ patient, focused, quick = false, onFocus, onTake }: 
             onActivate={(id) => isRow(id) && onTake(id)}
           />
         </div>
-        <motion.div {...LEAVE}>
-          <p {...arrive(900, 6, styles.hints)}>
-            <span><kbd>↑</kbd><kbd>↓</kbd>Choose</span>
-            <span><kbd>↵</kbd>Open</span>
-          </p>
-        </motion.div>
       </div>
     </div>
   );
