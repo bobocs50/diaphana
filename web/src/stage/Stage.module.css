@@ -104,6 +104,8 @@
 .stage[data-phase="live"] .phase { padding-bottom: 164px; }
 /* With no column on the right, the left one can be wide enough for a structure's full name and its status on one row */
 .stage[data-phase="live"] .phase { grid-template-columns: minmax(240px, 304px) minmax(0, 1fr) minmax(0, 200px); }
+/* With the treatment panel up, the right column is a column again: wide enough for a sentence and its source (TreatmentPanel.tsx) */
+.stage[data-phase="live"] .phase.withTreatment { grid-template-columns: minmax(240px, 304px) minmax(0, 1fr) minmax(240px, 296px); }
 .body { transition: opacity var(--duration-slow) var(--ease); }
 /* The live visit in two parts (D-030). The treatment part has its panel on the right, as wide as the left
    column of the problem part. */
@@ -208,3 +210,6 @@
   .blobLight, .blobDeep, .blobTop { animation: none; }
   .markerLabel { animation-name: appear; }
 }
+
+/* The line that stands under an AI pre-read: quiet, but always there (D-027). */
+.preReadNotice { margin: 0; padding: 10px 16px 14px; font-size: 12px; line-height: 1.45; opacity: 0.72; }

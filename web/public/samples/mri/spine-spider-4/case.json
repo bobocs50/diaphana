@@ -1,0 +1,13 @@
+{
+ "id": "spine-spider-4",
+ "title": "Lumbar spine, SPIDER patient 4",
+ "images": ["slice-1.png", "slice-2.png", "slice-3.png", "slice-4.png", "slice-5.png"],
+ "planes": ["sagittal", "sagittal", "sagittal", "sagittal", "sagittal"],
+ "report": "",
+ "sample": true,
+ "reportNote": "No written report in this sample: the scan is shown as it came, and an AI pre-read says where to look first, for the doctor to confirm. Not medical advice (R3).",
+ "credit": "SPIDER lumbar spine MRI dataset, van der Graaf et al., CC BY 4.0, https://zenodo.org/records/10159290. Five middle sagittal T2 slices of patient 4, cut and rescaled by tools/mri_slices.py.",
+ "licence": "CC-BY-4.0",
+ "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
+ "readerSample": "spider-4"
+}

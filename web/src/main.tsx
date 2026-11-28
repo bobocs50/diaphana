@@ -12,8 +12,20 @@ import './styles/hud.css'
 import './styles/base.css'
 import App from './App.tsx'
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-)
+// ?knee=drag opens the knee drag prototype on its own; without it the stage is exactly as before.
+const root = createRoot(document.getElementById('root')!)
+if (new URLSearchParams(window.location.search).get('knee') === 'drag') {
+  import('./kneedrag/KneeDragPage').then(({ KneeDragPage }) =>
+    root.render(
+      <StrictMode>
+        <KneeDragPage />
+      </StrictMode>,
+    ),
+  )
+} else {
+  root.render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  )
+}

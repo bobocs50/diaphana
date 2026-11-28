@@ -1,0 +1,25 @@
+{
+ "id": "knee-kneemri-482432",
+ "title": "Knee, KneeMRI volume 482432-6",
+ "images": [
+  "slice-1.png",
+  "slice-2.png",
+  "slice-3.png",
+  "slice-4.png",
+  "slice-5.png"
+ ],
+ "planes": [
+  "sagittal",
+  "sagittal",
+  "sagittal",
+  "sagittal",
+  "sagittal"
+ ],
+ "report": "",
+ "sample": true,
+ "reportNote": "No written report in this sample: the scan is shown as it came, and the knee reader looks at the whole of it on the server, as an AI pre-read for the doctor to confirm. Not medical advice (R3).",
+ "credit": "KneeMRI dataset, Clinical Hospital Centre Rijeka, Stajduhar et al. 2017, https://zenodo.org/records/14789903, CC BY-NC-ND 4.0. Five middle sagittal slices of volume 482432-6, unchanged apart from contrast scaling and resizing for the screen (tools/mri_slices.py). Non-commercial use.",
+ "licence": "CC-BY-NC-ND-4.0",
+ "licenceUrl": "https://creativecommons.org/licenses/by-nc-nd/4.0/",
+ "readerSample": "kneemri-482432-6"
+}

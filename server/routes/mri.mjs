@@ -59,7 +59,9 @@ async function intake(req, res) {
     try {
       const raw = await generateJson({ system: SYSTEM, user: "Which body part does this scan show?", schema: SCHEMA, images });
       return send(res, 200, { ...describe(SCHEMA.properties.part.enum.includes(raw?.part) ? raw.part : "other", report), source: "gemini" });
-    } catch {
+    } catch (e) {
+      // The cause and trace stay in the server log: they name internal paths and the upstream answer (aikido round 19)
+      console.error(`POST /api/mri: Gemini failed: ${e.message}`);
       return send(res, 502, { error: { code: "gemini_error", message: "Gemini could not read the scan." } });
     }
   }

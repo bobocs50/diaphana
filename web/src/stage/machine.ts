@@ -7,7 +7,7 @@ export type Phase = "menu" | "profile" | "live" | "open" | "report";
 const ORDER: readonly Phase[] = ["menu", "profile", "live", "open", "report"];
 const LIVE = ORDER.indexOf("live");
 
-export const MENU_ROWS = ["patient", "case", "demo"] as const;
+export const MENU_ROWS = ["patient", "case", "demo", "other"] as const;
 export type MenuRow = (typeof MENU_ROWS)[number];
 /** The rows that are steps of "New visit n / 2"; the demo row is the way round them. */
 const STEPS: readonly MenuRow[] = ["patient", "case"];
@@ -30,6 +30,8 @@ export function reduce(state: StageState, action: StageAction): StageState {
       return state.phase === "menu" ? { ...state, menuRow: action.row } : state;
     case "menu.take": {
       if (state.phase !== "menu") return state;
+      // The other sample case is picked on the menu itself: the stage swaps the patient and the choice starts over.
+      if (action.row === "other") return { ...state, menuRow: "patient" };
       const step = STEPS.indexOf(action.row);
       // Taking a step moves on to the next one; the last step, or the demo row, opens the profile.
       if (step >= 0 && step < STEPS.length - 1) return { ...state, menuRow: STEPS[step + 1] };
