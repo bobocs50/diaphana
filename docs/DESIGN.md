@@ -83,6 +83,29 @@ The trick has three parts: (1) inset white top highlight and dark bottom shadow,
 ```
 For our lavender look, swap the teal-tinted shadow colours for the seorak values above and keep the shape. The glass only shows if there is something behind it to blur (the mesh gradient and particles).
 
+### 5.2 The glass nav pill ("Method" on a blue sky, frontend_references/14)
+Source: glendonC/1321 `src/styles/header.css` `.nav-link:hover` and `.cta-link`. The trick is a **radial white spot in the top-left** (a light reflection) over a diagonal white gradient, with a 1px white border, the glass shadow, and a strong backdrop blur and saturation.
+```css
+.nav-link { min-height: 32px; padding: 0 11px; border: 1px solid transparent; border-radius: 11px;
+  font-size: .84rem; letter-spacing: .01em; transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease; }
+.nav-link:hover, .nav-link[aria-current="page"] {
+  border-color: rgba(255,255,255,.5);
+  background: radial-gradient(circle at 22% 8%, rgba(255,255,255,.72), transparent 30%),
+              linear-gradient(135deg, rgba(255,255,255,.34), rgba(255,255,255,.1));
+  color: rgba(255,255,255,.96);
+  box-shadow: inset 0 1px 1px rgba(255,255,255,.72), inset 0 -1px 2px rgba(23,59,58,.08), 0 18px 55px rgba(26,70,66,.12);
+  backdrop-filter: blur(22px) saturate(1.55); -webkit-backdrop-filter: blur(22px) saturate(1.55); }
+
+/* stronger CTA pill */
+.cta-link { min-height: 38px; padding: 0 16px; border: 1px solid rgba(255,255,255,.7); border-radius: 11px;
+  background: radial-gradient(circle at 22% 0%, rgba(255,255,255,.95), transparent 32%),
+              linear-gradient(135deg, rgba(255,255,255,.74), rgba(255,255,255,.34));
+  box-shadow: inset 0 1px 1px rgba(255,255,255,.86), inset 0 -1px 2px rgba(25,55,54,.1), 0 14px 38px rgba(16,57,61,.16);
+  backdrop-filter: blur(28px) saturate(1.7) brightness(1.05); }
+/* hover: fade in a brighter ::before (gradients cannot be transitioned), lift 1px, saturate(1.9) brightness(1.12) */
+```
+It only looks like liquid glass over a coloured, blurry background (1321 uses a sky photo or WebGL atmosphere). For us that background is the lavender mesh plus the particle body.
+
 Nav: a 48px square mark + a 48px pill (padding 5px 7px, radius 13px) + a 48px menu, all glass (seorak `navMark`, `navPill`).
 
 ## 6. Shape and space
