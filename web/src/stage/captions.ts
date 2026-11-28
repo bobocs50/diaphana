@@ -1,10 +1,10 @@
-// The conversation as live subtitles: the sentence being said, and the one or two before it on their way out.
+// The conversation as live subtitles: the sentence being said, and the one before it on its way out.
 import type { Bubble } from "./visit";
 
 /** How many sentences stand above the voice line at once. */
-export const CAPTION_LINES = 3;
-/** How strongly a sentence shows by its age: the current one in full ink, the ones before it fading. */
-export const CAPTION_OPACITY = [1, 0.5, 0.22] as const;
+export const CAPTION_LINES = 2;
+/** How strongly a sentence shows by its age: the current one in full ink, the one before it faded. */
+export const CAPTION_OPACITY = [1, 0.45] as const;
 
 export interface Caption { bubble: Bubble; /** 0 for the sentence being said, 1 for the one before it, and so on. */ age: number }
 
