@@ -106,6 +106,13 @@ test("askDoctor adds the line to the reading text", async () => {
   assert.equal(j.speech, "Your visit does not say. Please ask your doctor at your next visit.");
 });
 
+test("a title head is not read, and the doctor line is not said twice", async () => {
+  fake.answer = { head: "ACL healing", body: "Your visit does not say. Please check with your doctor.", partId: null, askDoctor: true, sources: [] };
+  const j = await (await ask({ question: "Will it heal?" })).json();
+  assert.equal(j.head, "ACL healing");
+  assert.equal(j.speech, "Your visit does not say. Please check with your doctor.");
+});
+
 test("a long answer is cut at a sentence end within 400 characters", async () => {
   fake.answer.body = Array.from({ length: 20 }, (_, i) => `This is sentence number ${i} of a long answer.`).join(" ");
   const j = await (await ask({ question: "Tell me everything" })).json();

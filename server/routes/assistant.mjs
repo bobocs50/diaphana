@@ -32,11 +32,14 @@ export function mergeSources(...lists) {
   return out;
 }
 
+// A head without a sentence end is a title ("ACL healing"): shown, not read. The doctor line is added only
+// when the answer does not already send the patient to their doctor.
 export function speechFor(head, body, askDoctor) {
-  const tail = askDoctor ? " " + ASK_DOCTOR : "";
+  head = String(head || "").trim(); body = String(body || "").trim();
+  let text = [/[.!?]$/.test(head) ? head : "", body].filter(Boolean)
+    .map((s) => (/[.!?]$/.test(s) ? s : s + ".")).join(" ") || (head ? head + "." : "");
+  const tail = askDoctor && !/doctor/i.test(text) ? " " + ASK_DOCTOR : "";
   const room = MAX_SPEECH - tail.length;
-  let text = [head, body].map((s) => String(s || "").trim()).filter(Boolean)
-    .map((s) => (/[.!?]$/.test(s) ? s : s + ".")).join(" ");
   if (text.length > room) {
     const cut = text.slice(0, room);
     const end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "));
