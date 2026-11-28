@@ -1,8 +1,6 @@
 import { AnimatePresence, motion } from "motion/react";
-import { GlassList, Pill } from "../kit";
-import { Enter } from "./Enter";
+import { Pill } from "../kit";
 import { KneeScrub, type KneeScrubProps } from "./KneeScrub";
-import { findingRows } from "./findingRows";
 import type { Patient } from "./profile";
 import { TopBar } from "./TopBar";
 import type { Visit } from "./visit";
@@ -47,17 +45,7 @@ export function LivePhase(p: LivePhaseProps) {
       >
         <p key={p.part} className={styles.partHeading}>{problem ? "The problem" : "The treatment"}</p>
       </TopBar>
-      {problem && p.visit.findings.length > 0 && (
-        <section key="problem" className={`${styles.left} hud-left`} data-keeps-clear aria-label="What the visit is about">
-          <Enter from="left">
-            <GlassList
-              title="Named in the visit"
-              counter={String(p.visit.findings.length)}
-              rows={findingRows(p.visit.findings)}
-            />
-          </Enter>
-        </section>
-      )}
+      {/* No box beside the knee: each part named in the visit carries its own label on the knee (captain, 2026-11-28). */}
       <div className={styles.kneeFoot}>
         {p.scrub && <KneeScrub {...p.scrub} />}
         <AnimatePresence mode="wait" initial={false}>

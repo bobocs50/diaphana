@@ -156,7 +156,7 @@ const ease = (p: number) => (p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2);
  * Driven from one place so that "the slide is finished" is a fact (Next waits for it), the patient can skip
  * to the finished slide, and a headless check can seek to any moment (`window.__deck`).
  */
-function useClock(root: RefObject<HTMLElement | null>, runs: readonly string[], end: number, reduce: boolean, onDrawn: () => void) {
+function useClock(root: RefObject<HTMLElement | null>, runs: readonly string[], end: number, waits: number, reduce: boolean, onDrawn: () => void) {
   const done = useRef(onDrawn);
   useEffect(() => {
     done.current = onDrawn;
@@ -166,7 +166,7 @@ function useClock(root: RefObject<HTMLElement | null>, runs: readonly string[], 
     const sheet = root.current;
     if (!sheet) return;
     const allowed = new Set(runs);
-    let t = -ARRIVES * PACE, last = performance.now(), raf = 0, finished = false, held = false;
+    let t = -waits * PACE, last = performance.now(), raf = 0, finished = false, held = false;
     const finish = (el: HTMLElement | SVGElement) => {
       el.dataset.done = "";
       el.style.strokeDashoffset = "";
@@ -226,18 +226,20 @@ function useClock(root: RefObject<HTMLElement | null>, runs: readonly string[], 
 
 type SheetProps = Omit<EpicDeckProps, "explainer" | "waitingFor"> & { explainer: Explainer; /** The explanation is new on the deck: the whole sheet is drawn, from the question down. */ intro: boolean; way: Way; /** The box told before this one, for the dot that moves on. */ from: number; /** A small still picture of the slide, for the overview. */ thumb?: boolean };
 
-/** Which way the deck is going: 1 on, -1 back. A paper leaves and comes by it. */
+/** Which way the deck is going: 1 on, -1 back. A slide gone back to is not drawn again. */
 type Way = 1 | -1;
-// A page is turned (captain, 2026-11-28): the finished paper eases out a little to the left and fades, the
-// next one comes in from the right, turned on its far edge, and only then the pen starts. Back is the same, reversed.
+// Inside one topic the paper stays where it stands: going on or back changes only what is on it. What was
+// there fades away and the new slide is drawn in its place. Only a new topic, or a question that adds
+// slides, turns the page: the paper eases out to the left and fades, the next comes in from the right,
+// turned on its far edge. Back is the same, reversed (captain, 2026-11-28).
 const TURN = {
   enter: (way: Way) => ({ opacity: 0, x: way * 150, rotateY: way * -16, z: -40 }),
   center: { opacity: 1, x: 0, rotateY: 0, z: 0, transition: { duration: 0.5, ease: [0.22, 1, 0.36, 1] as const, delay: 0.1 } },
   exit: (way: Way) => ({ opacity: 0, x: way * -70, rotateY: way * 6, z: -20, transition: { duration: 0.35, ease: [0, 0, 0.2, 1] as const } }),
 };
-const FADE = { enter: { opacity: 0 }, center: { opacity: 1, transition: { duration: 0.2 } }, exit: { opacity: 0, transition: { duration: 0.14 } } };
-/** The drawing waits this long for the paper to arrive. */
-const ARRIVES = 0.5;
+const CHANGE = { enter: { opacity: 0 }, center: { opacity: 1, transition: { duration: 0.2 } }, exit: { opacity: 0, transition: { duration: 0.2 } } };
+/** The drawing waits this long: for a new paper to arrive, or for what was on the paper to fade. */
+const ARRIVES = { paper: 0.5, slide: 0.2 };
 /** The slide's clock runs this many times faster than its times were written for: the drawing was too slow to watch (captain, 2026-11-28). */
 const PACE = 2;
 
@@ -257,7 +259,7 @@ function Sheet({ explainer, step, deck, drawing, mirrored, onGo, onStep, onEnd, 
   const whole = tl;
   // The paper holds the box of this slide and the three before it: a long explanation does not run off it.
   const shownFrom = Math.max(0, at - 3);
-  const skip = useClock(root, intro ? ["intro", `s${at}`] : [`s${at}`], tl.end, reduce || still, () => setDrawn(true));
+  const skip = useClock(root, intro ? ["intro", `s${at}`] : [`s${at}`], tl.end, intro ? ARRIVES.paper : ARRIVES.slide, reduce || still, () => setDrawn(true));
   // The arrow key first finishes the slide being drawn; the next press goes on (Stage listens for that one).
   useEffect(() => {
     if (drawn) return;
@@ -278,8 +280,7 @@ function Sheet({ explainer, step, deck, drawing, mirrored, onGo, onStep, onEnd, 
       style={{ width: SHEET.width, height: SHEET.height }}
       aria-label={`Slide: ${explainer.headline}`}
       onClick={() => !drawn && skip.current()}
-      custom={way}
-      variants={reduce ? FADE : TURN}
+      variants={CHANGE}
       initial={came.thumb ? false : "enter"}
       animate="center"
       exit="exit"
@@ -380,10 +381,10 @@ export function EpicDeck({ explainer, waitingFor, ...p }: EpicDeckProps) {
       cancelAnimationFrame(raf);
     };
   }, [reduce]);
-  const plain = { variants: reduce ? FADE : TURN, initial: "enter", animate: "center", exit: "exit" };
-  // Every slide is a paper of its own. Which way it comes from, and whether its explanation is new on the
-  // deck, is read from the slide that was up before it.
+  // Every topic is a paper of its own, and every slide of it is drawn on that paper. Which way a paper comes
+  // from, and whether a slide's explanation is new on the deck, is read from the slide that was up before it.
   const id = explainer ? `${explainer.key}:${p.step}` : waitingFor ? "waiting" : "empty";
+  const paper = explainer ? explainer.key : id;
   const n = explainer ? p.deck?.at ?? 0 : Number.MAX_SAFE_INTEGER;
   const [was, setWas] = useState({ id, key: explainer?.key ?? "", n, step: p.step });
   const [turn, setTurn] = useState<{ way: Way; intro: boolean; from: number }>({ way: 1, intro: true, from: p.step });
@@ -398,21 +399,23 @@ export function EpicDeck({ explainer, waitingFor, ...p }: EpicDeckProps) {
         <div className={styles.tilt}>
           <div className={styles.scaler}>
             <AnimatePresence initial={false} custom={turn.way}>
-              {explainer ? (
-                <Sheet key={id} explainer={explainer} way={turn.way} intro={turn.intro} from={turn.from} {...p} />
-              ) : waitingFor ? (
-                <motion.article key="waiting" className={styles.sheet} style={{ width: SHEET.width, height: SHEET.height }} aria-label="Slides" custom={turn.way} {...plain}>
-                  <div className={styles.sketch}>
-                    <header className={styles.top}><div className={styles.tag} data-plain><span>{waitingFor}</span></div></header>
-                    <p className={styles.waiting} role="status">Sketching your answer<span aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></p>
-                    <svg className={styles.scribble} viewBox="0 0 220 6" preserveAspectRatio="none" aria-hidden="true"><path className={styles.pencil} d={roughLine(220, 5)} pathLength={1} /></svg>
-                  </div>
-                </motion.article>
-              ) : (
-                <motion.article key="empty" className={styles.sheet} style={{ width: SHEET.width, height: SHEET.height }} aria-label="Slides" custom={turn.way} {...plain}>
-                  <div className={styles.sketch} />
-                </motion.article>
-              )}
+              <motion.div key={paper} className={styles.paper} style={{ width: SHEET.width, height: SHEET.height }} custom={turn.way} variants={reduce ? CHANGE : TURN} initial="enter" animate="center" exit="exit">
+                <AnimatePresence initial={false}>
+                  {explainer ? (
+                    <Sheet key={id} explainer={explainer} way={turn.way} intro={turn.intro} from={turn.from} {...p} />
+                  ) : waitingFor ? (
+                    <article key="waiting" className={styles.sheet} style={{ width: SHEET.width, height: SHEET.height }} aria-label="Slides">
+                      <div className={styles.sketch}>
+                        <header className={styles.top}><div className={styles.tag} data-plain><span>{waitingFor}</span></div></header>
+                        <p className={styles.waiting} role="status">Sketching your answer<span aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></p>
+                        <svg className={styles.scribble} viewBox="0 0 220 6" preserveAspectRatio="none" aria-hidden="true"><path className={styles.pencil} d={roughLine(220, 5)} pathLength={1} /></svg>
+                      </div>
+                    </article>
+                  ) : (
+                    <article key="empty" className={styles.sheet} style={{ width: SHEET.width, height: SHEET.height }} aria-label="Slides"><div className={styles.sketch} /></article>
+                  )}
+                </AnimatePresence>
+              </motion.div>
             </AnimatePresence>
           </div>
         </div>

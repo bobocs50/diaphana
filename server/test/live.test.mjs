@@ -156,7 +156,7 @@ test("happy path: the contract shape, every id from the knee manifest, labels fr
     facts: [{ head: "Sample head", body: "Sample body." }],
     cause: null,
     context: ["femur", "tibia", "fibula", "patella"],
-    source: "gemini",
+    elsewhere: [], source: "gemini",
   });
   for (const id of [...r.body.marks.map((m) => m.id), ...r.body.segments.flatMap((x) => x.ids), ...r.body.context]) assert.ok(KNEE_IDS.has(id), id);
   const call = geminiCalls[0], sent = sentTo("prompt");
@@ -238,24 +238,35 @@ test("no region in the request: knee and spine words pick their region, anything
 
 test("region body is accepted; a body call that names nothing answers empty", async () => {
   const r = await prompt({ region: "body", transcript: "Sample: good morning, take a seat." });
-  assert.deepEqual(r.body, { region: "body", pack: "body", marks: [], segments: [], facts: [], cause: null, context: [], source: "gemini" });
+  assert.deepEqual(r.body, { region: "body", pack: "body", marks: [], segments: [], facts: [], cause: null, context: [], elsewhere: [], source: "gemini" });
   assert.equal(geminiCalls.length, 1);
 });
 
-test("a visit filed under the knee: words about another part of the body are looked up on the whole body", async () => {
+test("a visit filed under the knee stays on the knee: another part of the body is kept apart, for the take-home (D-038)", async () => {
   fakes.prompt = bodyFake(SHOULDER, () => ({ json: { onTopic: false, marks: [], segments: [], facts: [] } }));
   const r = await prompt({ region: "left-knee", transcript: "Sample: the shoulder." });
-  assert.equal(r.body.region, "body");
-  assert.deepEqual(r.body.marks.map((m) => m.id), ["right_supraspinatus"]);
+  assert.deepEqual([r.body.region, r.body.pack, r.body.marks], ["left-knee", "knee", []]);
+  assert.deepEqual(r.body.elsewhere.map((m) => [m.id, m.kind]), [["right_supraspinatus", "damaged"]]);
+  assert.ok(r.body.elsewhere[0].label);
   assert.deepEqual(geminiCalls.map((c) => wholeBody(c.body)), [false, true]);
-  // When the knee is what is talked about, the whole body is never asked.
+  // Once the knee is what is talked about the whole body is not asked again, and what it found earlier is kept.
   geminiCalls.length = 0;
   fakes.prompt = bodyFake(SHOULDER);
-  assert.equal((await prompt({ region: "left-knee" })).body.region, "left-knee");
+  const later = await prompt({ region: "left-knee", transcript: "Sample: the shoulder. Sample: the ligament." });
+  assert.equal(later.body.region, "left-knee");
+  assert.ok(later.body.marks.length);
+  assert.deepEqual(later.body.elsewhere.map((m) => m.id), ["right_supraspinatus"]);
   assert.equal(geminiCalls.length, 1);
+  // The summary hands the same list to the take-home and tells the model it is not the patient's problem.
+  const s = await api("/api/live/summary", { visitId: "sample-visit", level: "adult", language: "en" });
+  assert.deepEqual(s.body.elsewhere.map((m) => m.id), ["right_supraspinatus"]);
+  assert.equal(JSON.parse(geminiCalls.find((c) => c.step === "summary").body.contents[0].parts[0].text).visit.elsewhere.length, 1);
+  // A transcript that starts differently is another visit under the same id: nothing is carried into it.
+  assert.deepEqual((await prompt({ region: "left-knee", transcript: "Sample: another visit, the ligament." })).body.elsewhere, []);
   // And when the wider look finds nothing either, the answer stays the knee's empty one.
   fakes.prompt = () => ({ json: { onTopic: false, marks: [], segments: [], facts: [] } });
-  assert.equal((await prompt({ region: "left-knee", transcript: "Sample: the weather." })).body.region, "left-knee");
+  const none = await prompt({ region: "left-knee", transcript: "Sample: the weather." });
+  assert.deepEqual([none.body.region, none.body.elsewhere], ["left-knee", []]);
 });
 
 test("no Gemini key: word rules answer, labelled as a sample, with no facts", async () => {
@@ -267,7 +278,7 @@ test("no Gemini key: word rules answer, labelled as a sample, with no facts", as
   assert.deepEqual(r.body.segments, [{ text: "Sample: the front cruciate ligament is partly torn.", ids: ["anterior_cruciate_ligament"] }]);
   assert.deepEqual(r.body.facts, []);
   // No word rules exist for the whole body: nothing is marked rather than guessed.
-  assert.deepEqual((await prompt({ region: null, transcript: "Sample: the shoulder." })).body, { region: "body", pack: "body", marks: [], segments: [], facts: [], cause: null, context: [], source: "sample" });
+  assert.deepEqual((await prompt({ region: null, transcript: "Sample: the shoulder." })).body, { region: "body", pack: "body", marks: [], segments: [], facts: [], cause: null, context: [], elsewhere: [], source: "sample" });
   const spine = await prompt({ region: "lumbar-spine", transcript: "Sample: there is a herniation at L4-L5." });
   assert.deepEqual(spine.body.marks.map((m) => [m.id, m.label, m.kind]), [["intervertebral_disk_of_fourth_lumbar_vertebra", "L4-L5 disc", "damaged"]]);
   assert.equal(geminiCalls.length, 0);
@@ -578,7 +589,7 @@ test("summary with segments: times come from the stored segments, never from the
   assert.deepEqual(r.body, { have: ["Sample have."], next: [], watch: [], sections: [
     { from: 0, to: 12.5, title: "Sample topic one", said: "Sample restatement one.", partIds: ["anterior_cruciate_ligament"] },
     { from: 40, to: 40, title: "Sample topic two", said: "Sample restatement two.", partIds: [] },
-  ] });
+  ], elsewhere: [] });
   const sent = JSON.parse(geminiCalls.find((c) => c.step === "summary").body.contents[0].parts[0].text);
   assert.deepEqual(sent.visit.segments, [{ n: 0, text: "Sample segment zero." }, { n: 1, text: "Sample segment one." }, { n: 2, text: "Sample segment two." }]);
   assert.ok(!JSON.stringify(sent).includes("12.5"));

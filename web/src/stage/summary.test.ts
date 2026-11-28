@@ -18,6 +18,7 @@ describe("reading the summary route", () => {
     expect(summary).toEqual({
       have: ["A partial tear of the ACL."], next: [], watch: [],
       sections: [{ from: 8, to: 15, title: "What the ACL is", said: "It keeps the shin bone from sliding forward.", partIds: [ACL] }],
+      elsewhere: [],
     });
   });
 
@@ -36,6 +37,20 @@ describe("the first message of the chat", () => {
     expect(digest.blocks.map((b) => [b.kicker, b.lines])).toEqual([["What you have", ["A partial tear of the ACL.", "In the left knee."]], ["What happens next", ["Physiotherapy."]]]);
     expect(digest.topics.map((t) => t.title)).toEqual(["Topic 8", "Topic 22"]);
     expect(digest.topics[0]).toMatchObject({ said: "Sentence 8.", partIds: [ACL], from: 8, to: 13 });
+  });
+
+  it("closes the deck with what was mentioned outside the visit's region, inside the five topics (D-038)", () => {
+    const elsewhere = [{ label: "Right humerus", note: "Sore when lifting." }, { label: "Right scapula", note: "Sore when lifting." }, { label: "Left kidney", note: "left kidney" }];
+    const few = digestOf({ have: ["h"], next: [], watch: [], sections: [section(8, [ACL])], elsewhere }, said).topics;
+    expect(few.map((t) => t.title)).toEqual(["Topic 8", "Also mentioned in your visit"]);
+    expect(few[1]).toMatchObject({ said: "Also mentioned in your visit: Right humerus, Right scapula (Sore when lifting); Left kidney.", partIds: [], from: null });
+    const full = digestOf({ have: ["h"], next: [], watch: [], sections: [1, 2, 3, 4, 5, 6].map((n) => section(n)), elsewhere }, said).topics;
+    expect(full).toHaveLength(MAX_TOPICS);
+    expect(full[MAX_TOPICS - 1].key).toBe("elsewhere");
+  });
+
+  it("reads the list defensively: an entry without a label is dropped", () => {
+    expect(summaryFrom({ have: ["h"], sections: [], elsewhere: [{ label: "Right scapula", note: 7, id: "x" }, { note: "no label" }, null] })?.elsewhere).toEqual([{ label: "Right scapula", note: "" }]);
   });
 
   it("never offers more than five topics", () => {

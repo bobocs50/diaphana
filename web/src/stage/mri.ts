@@ -101,10 +101,29 @@ export function parsePreRead(json: unknown): MriPreRead | null {
   if (!pack || j.source !== "model" || !notice) return null;
   const items = list(j.preRead).flatMap((p, i) => {
     const part = partOf(pack, str(p?.id));
-    return part ? [{ id: part.id, pack, label: part.label, kind: "important" as const, note: str(p.note), preRead: true, rank: typeof p.rank === "number" ? p.rank : i + 1, flagged: p.flagged === true }] : [];
+    // The route's own name for a disc ("L3-L4 disc") reads better than the pack's; the id is still checked against the pack.
+    return part ? [{ id: part.id, pack, label: str(p.label) || part.label, kind: "important" as const, note: str(p.note), preRead: true, rank: typeof p.rank === "number" ? p.rank : i + 1, flagged: p.flagged === true }] : [];
   });
   const context = (Array.isArray(j.context) ? j.context : []).filter((id): id is string => typeof id === "string" && !!partOf(pack, id));
   return { items, context, reader: str(j.reader), notice };
+}
+
+/** A scan sent in from the home screen, as POST /api/mri/upload answered for it. */
+export interface SentScan { name: string; region: string; pre: MriPreRead; images: string[] }
+
+/** Sends the file as it is; the server picks the reader from the file's ending. An error comes back as its sentence. */
+export async function submitMri(file: File, signal?: AbortSignal): Promise<SentScan | { error: string }> {
+  try {
+    const res = await fetch(`/api/mri/upload?name=${encodeURIComponent(file.name)}`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file, signal });
+    const json = (await res.json()) as Record<string, unknown>;
+    if (!res.ok) return { error: str((json.error as Record<string, unknown> | undefined)?.message) || "The scan could not be read." };
+    const pre = parsePreRead(json);
+    if (!pre) return { error: "The scan could not be read." };
+    const images = (Array.isArray(json.images) ? json.images : []).filter((u): u is string => typeof u === "string" && u.startsWith("data:image/png;base64,"));
+    return { name: str(json.name) || file.name, region: str(json.region), pre, images };
+  } catch {
+    return { error: "The server could not be reached." };
+  }
 }
 
 /** null when the scan has no volume on the server, the reader is not installed, or it fails: the stage then shows no pre-read. */
