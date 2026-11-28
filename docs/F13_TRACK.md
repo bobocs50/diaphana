@@ -1,5 +1,7 @@
 # F13 track
 
+> Since D-021 we compete in the Open Innovation track, not this one. F13 stays our drawing engine; the brief and judging below are history.
+
 <!--
 Status: current - changes when the plan moves
 Checked against: cef12ea
