@@ -61,21 +61,31 @@ PAGES
    part involved and opens a new explanation board (a new F13 picture via /api/plan + /api/jobs) with
    plain-language text. Topic cards go Not started -> Understood, which feeds the main page.
 
-3) Ask (inside Home, ref 21: the equipped "Ask" flow). For patients with more questions.
-   - A pill bar top right: PROFILE · TRANSCRIPT · ASK · MENU (+ "Back to doctor's board").
-   - ASK opens a dark-glass box: "Ask your own question" (type or talk) + [1] Explain this more simply
-     [2] Show me an everyday example [3] Quiz me with a quick question; number keys, Esc closes.
-   - Each answer is a white card: the F13 diagram left, right the question as title, "About <part>" in
-     violet, the plain answer, and a small mono tag "FROM YOUR VISIT". Cards slide in sideways
-     (carousel); the new one is centred.
-   - Reuse the doctor's knee SVG for most answers and only highlight the part asked about (F13 keeps no
-     memory between requests, so a new drawing may look different). Request a new F13 picture only for a
-     new concept (e.g. everyday example). Show the text first, then draw the SVG in.
-   - Animate the F13 SVG with CSS only: lines draw themselves (stroke-dasharray/dashoffset, staggered by
-     part), labels fade in after, and the asked-about data-part pulses red/yellow.
-   - MAP: a row of card thumbnails ("Transcript", "Doctor, live", "You asked: …"), tap to jump.
-   - TRANSCRIPT: the visit split into time sections (0:00-0:13 "What the ACL is"), each with what the
-     doctor said and a mini thumbnail of the board at that moment.
+3) Ask: ONE SPACE, NO SLIDES (decided by Philipp; ref 35 = 16 layout, ref 21 only for the ask box).
+   Everything happens on the same stage: the particle body stays centre, and the stage itself changes.
+   No carousel, no page changes, no card decks.
+   - The patient asks (type, talk, or a suggested-question chip). The camera flies into the part the
+     question is about; the rest of the body dissolves to faint particles; that part assembles from
+     particles into the knee model / the F13 SVG in place, and the asked-about data-part glows.
+   - The answer appears as a liquid-glass caption anchored next to that part in space (a short
+     title + 2-3 plain sentences). The left topic card for it updates its status.
+   - The next question moves the camera from where it is: deeper (the kneecap -> the cartilage behind
+     it) or back out (knee -> whole leg). A breadcrumb pill "Body > Knee > Kneecap" zooms back out.
+   - Ask box: the dark-glass box from ref 21 ("Ask your own question" + numbered suggestions,
+     Esc closes) floats at the bottom; the suggestions change with where the camera is.
+   - F13 SVGs animate with CSS only: lines draw themselves (stroke-dashoffset, staggered by part), then
+     labels fade in, and the asked-about part pulses. Reuse the visit's knee SVG and only switch the
+     highlight; ask F13 for a new picture only for a new concept (F13 keeps no memory between requests).
+     Show the caption text first, then draw the SVG in.
+   - Suggested questions for the knee demo (questions patients really have; the ANSWERS must come from
+     the backend/LLM, never hardcoded medical facts):
+       What is the ACL? / Where exactly is it torn? / What is the kneecap and what does it do?
+       How did this happen? / Was it something I did? / Will it heal by itself?
+       Do I need surgery? / What happens in surgery? / How long until I can walk / run / do sport again?
+       What can I do now, and what should I avoid? / Does it hurt more later? / Will it happen again?
+       What does the word on my report mean? / What should I ask my doctor next time?
+     Anything the answer cannot settle ends with "Ask your doctor at the next visit" and is logged as
+     still unclear for the main page.
 
 DONE WHEN: on a laptop with no keys, / plays the assemble transition, /live runs the knee demo end to end
 on the sample transcript and sample GLB, and /v/demo answers one typed question.
