@@ -3,13 +3,13 @@ import { AnimatePresence } from "motion/react";
 import { Glass } from "../kit";
 import { ATLAS, KNEE_IDS, kneeGroups, regionFor } from "../body3d/atlas";
 import { StageBody, type Anchor, type MarkKind, type Part, type Picked } from "../body3d/StageBody";
-import { useSpeech } from "../live/useSpeech";
 import { answerFor, routeFindings, type RouteFindings } from "./api";
 import { LivePhase } from "./LivePhase";
 import { INITIAL, reduce, regionOpen } from "./machine";
 import { ProfilePhase } from "./ProfilePhase";
 import { ReportPhase } from "./ReportPhase";
 import { SAMPLE_PATIENT, SAMPLE_SCRIPT } from "./sample";
+import { useListening } from "./useListening";
 import { VisitMenu } from "./VisitMenu";
 import { EMPTY_VISIT, findingsOf, sampleAnswer, transcriptOf, type Visit } from "./visit";
 import styles from "./Stage.module.css";
@@ -42,7 +42,7 @@ export function Stage() {
   const [asking, setAsking] = useState(false);
   const [date] = useState(() => new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }));
   const patient = SAMPLE_PATIENT;
-  const speech = useSpeech("en-US");
+  const speech = useListening("en-US");
   const { phase } = state;
   const running = speech.listening || playing;
 

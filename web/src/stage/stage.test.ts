@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ATLAS, KNEE_IDS, kneeGroups, partOf, regionFor } from "../body3d/atlas";
 import { parseRouteFindings } from "./api";
+import { PHRASE_RATE, PhraseCutter, resample } from "./phrases";
 import { INITIAL, menuCounter, reduce, regionOpen, type StageAction } from "./machine";
 import { SAMPLE_PATIENT, SAMPLE_SCRIPT } from "./sample";
 import { EMPTY_VISIT, clock, findingsOf, reportText, sampleAnswer, transcriptOf, type Visit } from "./visit";
@@ -110,5 +111,52 @@ describe("the stage", () => {
 
   it("labels its patient as sample", () => {
     expect(SAMPLE_PATIENT.sample).toBe(true);
+  });
+});
+
+describe("cutting the voice into phrases", () => {
+  const block = (level: number, rate = PHRASE_RATE) => new Float32Array(Math.round(rate * 0.1)).fill(level);
+  const feed = (cutter: PhraseCutter, level: number, seconds: number, rate = PHRASE_RATE) => {
+    let out: Int16Array | null = null;
+    for (let i = 0; i < Math.round(seconds * 10); i++) out = cutter.push(block(level, rate)) ?? out;
+    return out;
+  };
+
+  it("hears nothing in silence", () => {
+    const cutter = new PhraseCutter(PHRASE_RATE);
+    expect(feed(cutter, 0.001, 3)).toBeNull();
+    expect(cutter.flush()).toBeNull();
+  });
+
+  it("ends a phrase at a pause and hands it over as 16-bit samples", () => {
+    const cutter = new PhraseCutter(PHRASE_RATE);
+    expect(feed(cutter, 0.2, 2)).toBeNull();
+    const phrase = feed(cutter, 0.001, 1);
+    expect(phrase).toBeInstanceOf(Int16Array);
+    expect(phrase!.length / PHRASE_RATE).toBeGreaterThan(2);
+    expect(phrase!.length / PHRASE_RATE).toBeLessThan(15);
+    expect(Math.max(...phrase!.subarray(PHRASE_RATE, PHRASE_RATE + 100))).toBeGreaterThan(6000);
+  });
+
+  it("sends a long phrase on before the route's 15 s limit", () => {
+    const cutter = new PhraseCutter(PHRASE_RATE);
+    const phrase = feed(cutter, 0.2, 11);
+    expect(phrase).not.toBeNull();
+    expect(phrase!.length / PHRASE_RATE).toBeLessThanOrEqual(15);
+  });
+
+  it("gives the last words when listening stops mid-sentence", () => {
+    const cutter = new PhraseCutter(PHRASE_RATE);
+    feed(cutter, 0.2, 1);
+    expect(cutter.flush()!.length).toBeGreaterThan(PHRASE_RATE * 0.9);
+  });
+
+  it("brings another sample rate to 24 kHz", () => {
+    const cutter = new PhraseCutter(48000);
+    feed(cutter, 0.2, 1, 48000);
+    const phrase = cutter.flush()!;
+    expect(phrase.length / PHRASE_RATE).toBeGreaterThan(0.9);
+    expect(phrase.length / PHRASE_RATE).toBeLessThan(1.6);
+    expect(resample(new Int16Array([0, 100, 200, 300]), 48000, 24000)).toEqual(new Int16Array([0, 200]));
   });
 });
