@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from "react";
-import { Activity, Send } from "lucide-react";
+import { Activity, ClipboardList, Send, User } from "lucide-react";
 import {
-  Button, Chip, CtaButton, CtaLink, DarkPanel, Eyebrow, FadeUp, Glass, LineReveal, Mono, Nav,
-  PanelList, Segmented, Showcase,
+  Button, Chip, CtaButton, CtaLink, DarkPanel, DataCard, Eyebrow, FadeUp, Glass, GlassMenu, LineReveal, Mono, Nav,
+  PanelList, Pill, SegmentBar, Segmented, Showcase,
 } from "./index";
 import styles from "./KitPreview.module.css";
 
@@ -17,17 +17,19 @@ type StyleId = (typeof STYLES)[number]["id"];
 
 const COLOURS = [
   { name: "--field", note: "page" },
+  { name: "--field-top", note: "page, top" },
   { name: "--ink", note: "text" },
   { name: "--muted", note: "secondary" },
   { name: "--faint", note: "labels" },
   { name: "--hairline", note: "rules" },
-  { name: "--accent", note: "lavender" },
-  { name: "--accent-alt", note: "lavender alt" },
+  { name: "--accent", note: "pale pill" },
+  { name: "--on-solid", note: "text on white" },
 ];
 const MARKS = [
   { name: "--mark-damaged", note: "damaged" },
   { name: "--mark-important", note: "important" },
-  { name: "--mark-info", note: "info" },
+  { name: "--mark-unclear", note: "unclear · status only" },
+  { name: "--mark-understood", note: "understood · status only" },
 ];
 const SPACES = [1, 2, 3, 4, 5, 6];
 const SPACE_PX = [4, 8, 12, 18, 28, 34];
@@ -50,6 +52,7 @@ export function KitPreview() {
   const [style, setStyle] = useState<StyleId>("sketch");
   const [row, setRow] = useState("overview");
   const [replay, setReplay] = useState(0);
+  const [menuRow, setMenuRow] = useState("name");
 
   return (
     <div className={styles.shell}>
@@ -57,12 +60,13 @@ export function KitPreview() {
       <div className={styles.navBar}>
         <Nav
           mark={<Activity size={20} strokeWidth={1.6} />}
-          markLabel="Body Explained home"
+          markLabel="diaphana home"
           current={nav}
           onSelect={(id) => { setNav(id); document.getElementById(id)?.scrollIntoView({ behavior: "smooth" }); }}
           items={[
             { id: "type", label: "Type" },
             { id: "glass", label: "Glass" },
+            { id: "stage", label: "Stage" },
             { id: "dark", label: "Dark" },
             { id: "motion", label: "Motion" },
           ]}
@@ -70,9 +74,9 @@ export function KitPreview() {
       </div>
 
       <FadeUp className={styles.hero}>
-        <Eyebrow>Body Explained · UI kit</Eyebrow>
-        <h1 className={styles.h1}>Calm, light glass<br />for a body you can read.</h1>
-        <p className={styles.lede}>Tokens and components from docs/DESIGN.md sections 3 to 7. Everything on this page is sample copy.</p>
+        <Eyebrow>diaphana · UI kit</Eyebrow>
+        <h1 className={styles.h1}>Liquid glass<br />on a violet field.</h1>
+        <p className={styles.lede}>Tokens and components from docs/FRONTEND.md section 4, built with the recipes of docs/DESIGN.md 5 to 7. Everything on this page is sample copy.</p>
       </FadeUp>
 
       <Section id="type" eyebrow="3 · Type" title="Figtree and IBM Plex Mono">
@@ -86,7 +90,7 @@ export function KitPreview() {
         </div>
       </Section>
 
-      <Section id="colour" eyebrow="4 · Colour" title="Seorak field, ink and lavender">
+      <Section id="colour" eyebrow="4 · Colour" title="Violet field, white ink">
         <div className={styles.swatches}>
           {COLOURS.map((c) => (
             <div key={c.name} className={styles.swatch}>
@@ -96,7 +100,7 @@ export function KitPreview() {
             </div>
           ))}
         </div>
-        <Eyebrow>Medical marks: marks only, never chrome</Eyebrow>
+        <Eyebrow>Marks and status: never chrome</Eyebrow>
         <div className={styles.swatches}>
           {MARKS.map((c) => (
             <div key={c.name} className={styles.swatch}>
@@ -108,10 +112,10 @@ export function KitPreview() {
         </div>
       </Section>
 
-      <Section id="glass" eyebrow="5 · Liquid glass" title="Light glass for buttons and chips">
+      <Section id="glass" eyebrow="5 · Liquid glass" title="Glass for floating things">
         <div className={styles.glassRow}>
           <Glass className={styles.glassTile}><Mono>.glass</Mono></Glass>
-          <Glass live className={styles.glassTile}><Mono>.glass.is-live</Mono></Glass>
+          <Glass live className={styles.glassTile}><span className={styles.liveLabel}>.glass.is-live</span></Glass>
         </div>
 
         <Eyebrow>5.1 · Buttons</Eyebrow>
@@ -135,6 +139,51 @@ export function KitPreview() {
         </div>
       </Section>
 
+      <Section id="stage" eyebrow="Stage" title="Pills, data cards and the glass menu">
+        <Eyebrow>Pills · 44 px, mono uppercase</Eyebrow>
+        <div className={styles.row}>
+          <Pill tone="dark" mark="square">Prev</Pill>
+          <Pill tone="pale" mark="arrow">Next</Pill>
+          <Pill tone="white" mark="square">Close</Pill>
+          <Pill tone="white" mark="dot">Start</Pill>
+          <Pill tone="glass">Quiet glass</Pill>
+          <Pill tone="white" disabled>Disabled</Pill>
+        </div>
+
+        <Eyebrow>Data cards · darker violet glass, segment bar</Eyebrow>
+        <div className={styles.glassRow}>
+          <DataCard>
+            <p className={styles.note}>Sample count</p>
+            <p className={styles.display300}>3 / 5</p>
+            <SegmentBar total={5} filled={3} label="sample segments" />
+          </DataCard>
+          <DataCard selected>
+            <p className={styles.body500}>Selected card</p>
+            <p className={styles.note}>Sample text</p>
+            <SegmentBar total={2} filled={1} tone="unclear" label="sample segments" />
+          </DataCard>
+          <DataCard dashed>
+            <p className={styles.body500}>Empty card</p>
+            <p className={styles.note}>Nothing in it yet</p>
+            <SegmentBar total={1} filled={0} label="sample segments" />
+          </DataCard>
+        </div>
+
+        <Eyebrow>Glass menu · arrow keys move, Enter takes</Eyebrow>
+        <GlassMenu
+          title="Sample menu"
+          counter="1 / 2"
+          focused={menuRow}
+          onFocus={setMenuRow}
+          onActivate={setMenuRow}
+          rows={[
+            { id: "name", icon: <User size={20} strokeWidth={1.7} />, label: "Name", value: "Sample" },
+            { id: "case", icon: <ClipboardList size={20} strokeWidth={1.7} />, label: "Case", value: "Sample" },
+            { id: "more", icon: <Activity size={20} strokeWidth={1.7} />, label: "A row that leads on" },
+          ]}
+        />
+      </Section>
+
       <Section id="dark" eyebrow="5.3 · Dark glass" title="Dark panels over the 3D scene">
         <div className={styles.scene}>
           <div className={styles.sceneSide}>
@@ -145,8 +194,8 @@ export function KitPreview() {
               items={[
                 { id: "overview", label: "Overview", dot: "var(--accent-alt)" },
                 { id: "marks", label: "Marks", dot: "var(--mark-damaged)" },
-                { id: "notes", label: "Notes", dot: "var(--mark-important)" },
-                { id: "sources", label: "Sources", dot: "var(--mark-info)" },
+                { id: "notes", label: "Notes", dot: "var(--mark-unclear)" },
+                { id: "sources", label: "Sources", dot: "var(--mark-important)" },
               ]}
             />
           </div>
@@ -163,6 +212,7 @@ export function KitPreview() {
 
       <Section id="shape" eyebrow="6 · Shape and space" title="Radii and spacing">
         <div className={styles.row}>
+          <div className={styles.radius} style={{ borderRadius: "var(--glass-radius)" }}><Mono>22px</Mono></div>
           <div className={styles.radius} style={{ borderRadius: "var(--radius)" }}><Mono>14px</Mono></div>
           <div className={styles.radius} style={{ borderRadius: "var(--radius-small)" }}><Mono>10px</Mono></div>
           <div className={styles.radius} style={{ borderRadius: "var(--radius-pill)" }}><Mono>999px</Mono></div>
