@@ -138,6 +138,30 @@ How: the GLBs are fixed meshes with no joints, so three.js moves the lower leg (
 Rules: a visible label "Illustration, movement exaggerated"; no millimetres or degrees on screen; nothing about this patient the doctor did not say; an orthopaedist checks the animations before the demo.
 Build order: chapters 1 and 2 fully, 3 as a simple version without movement, 0 if time is left. The 3D knee belongs to the 3D lane (request in LANES.md).
 
+### 3.2c The doctor's pen drives the chapters (D-028)
+The 2D drawing is the doctor's notepad. They draw and talk as usual; each kind of stroke starts a chapter of 3.2b, so there are no buttons to press.
+
+| Stroke on the 2D | Means | 3D shows |
+|---|---|---|
+| Circle or tap on a part | "this is broken" | Chapter 1: the part glows and tears (3.2a) |
+| Arrow at the knee or lower leg | "this is how it moved" | Chapter 0: the injury movement in the arrow's direction (pointing inward = buckles, curved = twists), the ACL tears |
+| Arrow forward on the tibia | "this is where it slides" | Chapter 2: healthy vs torn knee, the shin slides forward |
+| Line through femur and tibia | "this is where we drill" | Chapter 3: tunnels, graft and screws appear |
+| Dot on a bone end | "the screw goes here" | Chapter 3: the screw turns in |
+
+Example:
+```
+"You turned with your foot planted..."  draws a curved arrow at the knee  -> 3D: slow-motion turn, the ACL tears
+"...and this band tore here."           circles the ACL                   -> 3D: the ACL glows red, the tear
+"That's why the shin slides forward."   arrow forward on the tibia        -> 3D: the knee bends, the shin slides
+"We'd replace it, here and here."       line through femur and tibia      -> 3D: tunnels, new ligament, screws
+```
+
+- Detection: an arrow is a stroke with a head (start, end, direction); a line counts as "through" when it crosses two bone parts. A few hours on top of the circle and tap logic.
+- The stroke only picks which animation runs; the 3D uses standard positions, never where the stroke was drawn, so nothing looks like a surgery planned to the millimetre.
+- An unclear stroke gets chips: `Movement?` · `Surgery?` · `Just a mark`.
+- The sketch stays: the patient takes home this drawing as "Your doctor's sketch" next to the 3D, each stroke with the sentence said with it (D-025).
+
 ### 3.3 Home (after Next)
 - Same stage, no reload: the camera eases to the doctor's view of the knee, the doctor's red marks keep glowing. Left: the topic cards with "Not opened". Right: a "From your visit" card with the doctor's 2-3 key sentences (from the transcript) and the visit date.
 - At the bottom the ask box (3.4).
