@@ -21,7 +21,7 @@ import { SAMPLE_PATIENT, SAMPLE_QUESTIONS, SAMPLE_SCRIPT, SAMPLE_VISIT, SAMPLE_V
 import { StageApiContext, createTapHub, type StageApi } from "./stageApi";
 import { digestOf, segmentsOf } from "./summary";
 import { pictureOf, treatmentFor, treatmentFromText, type Choice, type Played, type Step } from "./treatment";
-import { ACL, BETWEEN_SECONDS, matchShot, talksOfTheKnee, problemAnimation, treatmentToPlay, triggerFromText, type Shot, type Trigger } from "./liveAnimation";
+import { ACL, BETWEEN_SECONDS, angleFor, liftedFor, matchShot, talksOfTheKnee, problemAnimation, treatmentToPlay, triggerFromText, type Shot, type Trigger } from "./liveAnimation";
 import { entryFor } from "./library";
 import { motionSeconds } from "../body3d/motions";
 import { useSummary } from "./useSummary";
@@ -369,13 +369,24 @@ export function Stage() {
   // Between the animations the knee follows the talk again (captain, 2026-11-28).
   const autoLook: Picked | null = zoomed && lastMarked && !onBody && (!picture || anim !== "playing") ? { pack: "knee", id: lastMarked } : null;
 
-  // Each step turns the camera to what it is about, or plays its movement, which frames the knee itself.
+  // Each step turns the camera to what it is about from its best side, or plays its movement, which frames
+  // the knee itself. A step that only points at a structure shows it alone, the rest of the joint as glass.
   const lookKey = picture ? picture.look.join(" ") : null, stepMotion = picture?.motion ?? null;
+  const stepAngle = walk && shot ? angleFor(walk.steps[shot.index]) : undefined;
+  const pointsOnly = !!picture && picture.implants.length === 0 && !stepMotion;
   useEffect(() => {
-    if (lookKey === null) return;
+    // Only the live visit's own isolation is undone here; the take-home's deck sets its own.
+    if (lookKey === null) {
+      if (phase === "live") bodyRef.current?.isolate(null);
+      return;
+    }
+    const ids = lookKey ? lookKey.split(" ") : [];
+    bodyRef.current?.isolate(pointsOnly && ids.length ? ids : null, false);
     if (stepMotion) bodyRef.current?.playMotion(stepMotion);
-    else bodyRef.current?.setCameraView(lookKey ? lookKey.split(" ") : []);
-  }, [lookKey, stepMotion, walk?.n]);
+    else bodyRef.current?.setCameraView(ids, stepAngle);
+  }, [lookKey, stepMotion, stepAngle, pointsOnly, walk?.n, phase]);
+  // What stands in front of the structure talked about lifts off while it is (liveAnimation.ts).
+  const lifted = useMemo(() => (phase === "live" ? liftedFor([...(picture?.look ?? []), current]) : []), [phase, picture, current]);
   // The live visit opens on the see-through body zooming in to the knee (captain, 2026-11-28); the knee drag
   // stands only for a step that shows the shin, torn and giving way or held by the new ligament.
   const dragOn = shot?.view === "drag";
@@ -779,7 +790,7 @@ export function Stage() {
         shift={phase === "report" && width > NARROW ? reportShift(width) : 0}
         // Pulled apart only while the doctor is there to say what it shows: never in the take-home (captain, 2026-11-28).
         apart={phase === "live" && zoomed ? apart : 0}
-        treatment={shownPicture || (hides && hiddenParts.length) ? { implants: shownPicture?.implants ?? [], gone: [...(shownPicture?.gone ?? []), ...(hides ? hiddenParts : [])] } : null}
+        treatment={shownPicture || (hides && (hiddenParts.length || lifted.length)) ? { implants: shownPicture?.implants ?? [], gone: [...(shownPicture?.gone ?? []), ...(hides ? [...hiddenParts, ...lifted] : [])] } : null}
         nudge={phase === "profile" && nudge}
         anchors={anchors}
         onPick={(p) => {
