@@ -99,21 +99,19 @@
 
 .bottom { grid-column: 1 / -1; grid-row: 3; display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); padding-top: var(--space-4); }
 
-/* While the doctor explains (the drawing and the 3D knee) the foot of the stage belongs to the voice band:
+/* While the doctor explains in the 3D knee the foot of the stage belongs to the voice band:
    subtitles and the voice line. The phase keeps clear of it. */
-.stage[data-phase="mark"] .phase, .stage[data-phase="live"] .phase { padding-bottom: 164px; }
+.stage[data-phase="live"] .phase { padding-bottom: 164px; }
 /* A left column with more in it than fits scrolls; its last 18 px fade out, so what runs on below is seen
    to run on and not to be cut. The same 18 px of empty room at its end keep the fade off the last card when
    everything fits. */
-.stage[data-phase="mark"] .left, .stage[data-phase="live"] .left {
+.stage[data-phase="live"] .left {
   padding-bottom: 18px;
   -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 18px), transparent 100%);
   mask-image: linear-gradient(180deg, #000 calc(100% - 18px), transparent 100%);
 }
 /* With no column on the right, the left one can be wide enough for a structure's full name and its status on one row */
-.stage[data-phase="mark"] .phase, .stage[data-phase="live"] .phase { grid-template-columns: minmax(240px, 304px) minmax(0, 1fr) minmax(0, 200px); }
-/* Mark: the knee drawing as a sheet of paper between the two columns, the body dimmed behind it */
-.stage[data-phase="mark"] .body { opacity: .32; }
+.stage[data-phase="live"] .phase { grid-template-columns: minmax(240px, 304px) minmax(0, 1fr) minmax(0, 200px); }
 .body { transition: opacity var(--duration-slow) var(--ease); }
 .sheetSlot { grid-column: 2; grid-row: 2; align-self: center; justify-self: center; display: flex; flex-direction: column; align-items: center; gap: var(--space-3); width: min(100%, 720px, calc((100dvh - 400px) * 640 / 472)); pointer-events: auto; }
 /* The drawing's own proportions (640 x 472), so it fills the sheet without letterboxing */

@@ -96,15 +96,14 @@ describe("the visit", () => {
 describe("the stage", () => {
   const run = (actions: StageAction[]) => actions.reduce(reduce, INITIAL);
 
-  it("walks menu, profile, the drawing, live visit, the hand-over, report, and back", () => {
+  it("walks menu, profile, live visit, the hand-over, report, and back, with no drawing step (D-030)", () => {
     expect(run([{ type: "menu.take", row: "patient" }])).toMatchObject({ phase: "menu", menuRow: "case" });
     const profile = run([{ type: "menu.take", row: "demo" }]);
     expect(profile.phase).toBe("profile");
-    const mark = reduce(profile, { type: "next" });
-    expect(mark.phase).toBe("mark");
-    expect(reduce(mark, { type: "next" }).phase).toBe("live");
-    expect(reduce(mark, { type: "prev" }).phase).toBe("profile");
-    const open = run([{ type: "menu.take", row: "demo" }, { type: "next" }, { type: "next" }, { type: "next" }]);
+    const live = reduce(profile, { type: "next" });
+    expect(live.phase).toBe("live");
+    expect(reduce(live, { type: "prev" }).phase).toBe("profile");
+    const open = run([{ type: "menu.take", row: "demo" }, { type: "next" }, { type: "next" }]);
     expect(open.phase).toBe("open");
     expect(reduce(open, { type: "prev" }).phase).toBe("live");
     expect(regionOpen("open", false)).toBe(false);
@@ -120,8 +119,6 @@ describe("the stage", () => {
     expect(regionOpen("live", false)).toBe(true);
     expect(regionOpen("live", true)).toBe(true);
     expect(regionOpen("profile", false)).toBe(false);
-    // The drawing comes first: the body stays whole behind it until the doctor asks for 3D.
-    expect(regionOpen("mark", false)).toBe(false);
     expect(regionOpen("menu", false)).toBe(false);
   });
 
