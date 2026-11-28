@@ -104,6 +104,11 @@
   --space-6: 34px;
   --page-pad: 40px;
 
+  /* The HUD tilt of panels beside the body (styles/hud.css): how far they turn towards the middle, and how
+     far off the eye is taken to be. A smaller depth makes the far edge shrink more. */
+  --hud-tilt: 12deg;
+  --hud-depth: 1100px;
+
   /* Motion: entrances 220-320 ms, press .97 */
   --ease: cubic-bezier(0.25, 0.1, 0.25, 1);
   --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);

@@ -8,6 +8,7 @@ import '@fontsource/ibm-plex-mono/500.css'
 import '@fontsource/patrick-hand/400.css'
 import './styles/tokens.css'
 import './styles/palette.css'
+import './styles/hud.css'
 import './styles/base.css'
 import App from './App.tsx'
 

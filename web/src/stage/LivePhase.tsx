@@ -43,7 +43,7 @@ export function LivePhase(p: LivePhaseProps) {
         <p key={p.part} className={styles.partHeading}>{problem ? "The problem" : "The treatment"}</p>
       </TopBar>
       {problem && p.visit.findings.length > 0 && (
-        <section key="problem" className={styles.left} data-keeps-clear aria-label="What the visit is about">
+        <section key="problem" className={`${styles.left} hud-left`} data-keeps-clear aria-label="What the visit is about">
           <Enter from="left">
             <GlassList
               title="Named in the visit"
