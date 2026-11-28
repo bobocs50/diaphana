@@ -1,0 +1,86 @@
+// Trusted sources: a few patient pages about a diagnosis, only from an agreed list of medical sites (D-023).
+// GET /api/sources?diagnosis=  ->  [{ title, url }]   Shape and the site list: docs/CONTRACTS.md "Trusted sources (Tavily)".
+import { send } from "../lib/http.mjs";
+import { search, hasKey } from "../lib/tavily.mjs";
+
+export const SITES = [
+  "medlineplus.gov",
+  "www.nhs.uk",
+  "www.mayoclinic.org",
+  "my.clevelandclinic.org",
+  "orthoinfo.aaos.org",
+  "www.niams.nih.gov",
+  "www.healthdirect.gov.au",
+];
+const MAX = 5;
+const PER_SITE = 2;
+
+// The two demo cases (D-019, D-022). Their pages are fetched at server start; these copies are served,
+// marked as sample, only when there is no key or Tavily fails before the first answer.
+const DEMO = {
+  "partial acl tear": [
+    { title: "Anterior Cruciate Ligament (ACL) Injuries - OrthoInfo - AAOS", url: "https://orthoinfo.aaos.org/en/diseases--conditions/anterior-cruciate-ligament-acl-injuries" },
+    { title: "ACL injury - Symptoms and causes - Mayo Clinic", url: "https://www.mayoclinic.org/diseases-conditions/acl-injury/symptoms-causes/syc-20350738" },
+    { title: "ACL Tear & Injury: Symptoms & Recovery", url: "https://my.clevelandclinic.org/health/diseases/16576-acl-tear" },
+    { title: "Anterior cruciate ligament (ACL) injury - aftercare: MedlinePlus Medical Encyclopedia", url: "https://medlineplus.gov/ency/patientinstructions/000681.htm" },
+  ],
+  "lumbar disc herniation": [
+    { title: "Herniated Disk in the Lower Back - OrthoInfo - AAOS", url: "https://orthoinfo.aaos.org/en/diseases--conditions/herniated-disk-in-the-lower-back" },
+    { title: "Herniated disk - Symptoms and causes - Mayo Clinic", url: "https://www.mayoclinic.org/diseases-conditions/herniated-disk/symptoms-causes/syc-20354095" },
+    { title: "Herniated Disk (Bulging Disk): Symptoms & Treatment", url: "https://my.clevelandclinic.org/health/diseases/12768-herniated-disk" },
+    { title: "Slipped Disc | Herniated Disk | MedlinePlus", url: "https://medlineplus.gov/herniateddisk.html" },
+  ],
+};
+
+const normal = (d) => d.trim().toLowerCase().replace(/\s+/g, " ");
+const cache = new Map();
+const inflight = new Map();
+
+// Tavily's include_domains also lets subdomains through (NHS trust leaflets, Mayo's news site),
+// so every result is checked against the exact host here.
+function pick(results) {
+  const perSite = new Map();
+  const out = [];
+  for (const r of results) {
+    let u;
+    try { u = new URL(r.url); } catch { continue; }
+    if (u.protocol !== "https:" || !SITES.includes(u.hostname) || /\.pdf$/i.test(u.pathname)) continue;
+    const n = perSite.get(u.hostname) || 0;
+    if (n >= PER_SITE) continue;
+    perSite.set(u.hostname, n + 1);
+    out.push({ title: String(r.title || u.hostname).trim(), url: u.href });
+    if (out.length === MAX) break;
+  }
+  return out;
+}
+
+function lookup(key) {
+  if (!inflight.has(key)) {
+    inflight.set(key, search(key, { includeDomains: SITES })
+      .then((results) => { const found = pick(results); cache.set(key, found); return found; })
+      .finally(() => inflight.delete(key)));
+  }
+  return inflight.get(key);
+}
+
+const sample = (key) => DEMO[key]?.map((s) => ({ ...s, sample: true }));
+
+async function sources(req, res) {
+  const key = normal(new URL(req.url, "http://localhost").searchParams.get("diagnosis") || "");
+  if (!key || key.length > 200) return send(res, 400, { error: { code: "bad_diagnosis", message: "Pass ?diagnosis= with up to 200 characters." } });
+  if (cache.has(key)) return send(res, 200, cache.get(key));
+  if (!hasKey()) {
+    return sample(key) ? send(res, 200, sample(key)) : send(res, 503, { error: { code: "no_key", message: "TAVILY_API_KEY is not set on the server." } });
+  }
+  try {
+    return send(res, 200, await lookup(key));
+  } catch (e) {
+    console.error(`Tavily: ${e.message}`);
+    return sample(key) ? send(res, 200, sample(key)) : send(res, 502, { error: { code: "tavily_error", message: "Tavily could not find sources right now." } });
+  }
+}
+
+if (hasKey()) for (const key of Object.keys(DEMO)) lookup(key).catch((e) => console.error(`Tavily warm-up for "${key}": ${e.message}`));
+
+export const routes = { "GET /api/sources": sources };
+export const health = () => ({ tavily: hasKey() });
