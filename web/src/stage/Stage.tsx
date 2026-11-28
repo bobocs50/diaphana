@@ -63,7 +63,6 @@ export function Stage() {
   const [route, setRoute] = useState<RouteFindings | null>(null);
   // One id per stage session, so the server can ground answers in what it was told about this visit.
   const [visitId] = useState(() => `stage-${crypto.randomUUID()}`);
-  const [seconds, setSeconds] = useState(0);
   const [playing, setPlaying] = useState(false);
   // The take-home's page. It opens on Explore, in the knee; the visit's own page stands before the whole body.
   const [tab, setTab] = useState<Tab>("explore");
@@ -132,7 +131,6 @@ export function Stage() {
     if (!running) return;
     const id = window.setInterval(() => {
       clockRef.current += 0.25;
-      setSeconds(clockRef.current);
     }, 250);
     return () => window.clearInterval(id);
   }, [running]);
@@ -196,7 +194,6 @@ export function Stage() {
   const playSample = () => {
     stopSample();
     clockRef.current = 0;
-    setSeconds(0);
     setVisit(EMPTY_VISIT);
     setTurns([]);
     setRoute(null);
@@ -239,8 +236,6 @@ export function Stage() {
   const sampleOn = useMemo(() => isSampleVisit(visit.bubbles), [visit.bubbles]);
   const said = useMemo(() => (phase === "report" && sampleOn ? SAMPLE_BUBBLES : visit.bubbles), [phase, sampleOn, visit.bubbles]);
   const transcript = transcriptOf(said);
-  // Each sentence with the part it is pinned to, for the voice band.
-  const tags = useMemo(() => new Map(visit.bubbles.flatMap((b) => (b.parts?.length ? [[b.id, b.parts] as [number, string[]]] : []))), [visit.bubbles]);
   // A whole-body answer of the route comes back as findings of the body pack (D-026).
   const findings = useMemo(() => findingsOf(transcript, route?.marks, route?.pack === "body" ? "body" : "knee"), [transcript, route]);
   useEffect(() => {
@@ -572,7 +567,6 @@ export function Stage() {
     setPlayed(null);
     setHiddenGroups(SYSTEM_LOOK.hidden);
     clockRef.current = 0;
-    setSeconds(0);
     setReturned(true);
     dispatch({ type: "close" });
   };
@@ -727,23 +721,7 @@ export function Stage() {
       <AnimatePresence>
         {phase === "live" && (
           <motion.div key="voice" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }}>
-            <VoiceBand
-              bubbles={shownVisit.bubbles}
-              tags={tags}
-              error={speech.error}
-              auto
-              seconds={seconds}
-              level={playing ? 0.5 : level}
-              listening={speech.listening}
-              playing={playing}
-              micSupported={speech.supported}
-              onListen={speech.start}
-              onStop={() => {
-                speech.stop();
-                stopSample();
-              }}
-              onSample={playSample}
-            />
+            <VoiceBand bubbles={shownVisit.bubbles} error={speech.error} level={playing ? 0.5 : level} />
           </motion.div>
         )}
       </AnimatePresence>
