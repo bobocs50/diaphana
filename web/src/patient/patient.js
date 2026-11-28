@@ -78,6 +78,7 @@ function show(r) {
   loadSources(r);
   loadAtlas();
   setupAsk();
+  tap("open");
 }
 
 function fillList(sel, items) {
@@ -124,7 +125,11 @@ function sendCase(focus) {
   if (!atlasReady || !record?.region) { pending = focus; return; }
   $("#atlas").contentWindow.postMessage({ type: "body-focus", region: record.region, marks: record.marks.map((m) => ({ id: m.id, kind: m.kind })).concat(focus && !record.marks.some((m) => m.id === focus) ? [{ id: focus, kind: "damaged" }] : []), focus: focus || undefined }, ATLAS);
 }
+function tap(type, detail = "") {
+  fetch("/api/events", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ visitId, type, detail }) }).catch(() => {});
+}
 function focusPart(id, link) {
+  tap("tap", id);
   document.querySelectorAll("a.part.active").forEach((a) => a.classList.remove("active"));
   document.querySelectorAll(`a.part[data-part="${id}"]`).forEach((a) => a.classList.add("active"));
   $("#bodyHint").textContent = `Showing: ${label(id)}`;
@@ -192,16 +197,29 @@ async function ask(pcm) {
     const heard = await getJson("/api/transcribe", { method: "POST", headers: { "Content-Type": "audio/pcm" }, body: pcm });
     if (!heard.text) throw new Error("I did not catch that. Try again a little closer to the microphone.");
     $("#askState").textContent = `You asked: "${heard.text}"`;
+    await primeVisit();
     const a = await getJson("/api/assistant", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ visitId, question: heard.text, partId: (focusedPart || record.marks[0]?.id || "").replace(/_/g, "-"), diagnosis: record.diagnosis, level: "adult", language: "en" }) });
+      body: JSON.stringify({ visitId, question: heard.text, partId: focusedPart || record.marks[0]?.id || undefined, diagnosis: record.diagnosis, level: "adult", language: "en" }) });
     $("#ansHead").textContent = a.head || ""; $("#ansBody").textContent = a.body || ""; $("#ansDoctor").hidden = !a.askDoctor;
     const ul = $("#ansSources"); ul.innerHTML = "";
     for (const s of (a.sources || []).filter((x) => /^https:\/\//.test(x.url))) { const li = el("li"), l = el("a", "", s.title || s.url); l.href = s.url; l.target = "_blank"; l.rel = "noopener"; li.append(l); ul.append(li); }
     $("#answer").hidden = false;
+    tap("listen", (focusedPart || "") + ": " + heard.text.slice(0, 150));
     if (a.speech) { const r = await fetch("/api/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: a.speech }) }); if (r.ok) new Audio(URL.createObjectURL(await r.blob())).play().catch(() => {}); }
   } catch (e) { $("#askState").textContent = e.message || "The question could not be answered."; }
   $("#askBtn").disabled = false;
 }
+// /api/live/answer answers only from a visit it has seen through /api/live/prompt. A saved record outlives the server's
+// memory, so before the first question the record's own words (diagnosis, marks, what was said) are handed to it once.
+let primed = false;
+async function primeVisit() {
+  if (primed) return;
+  const said = [record.diagnosis, ...record.marks.map((m) => `${m.label}: ${m.note}`), ...record.summary.sections.map((s) => s.said), ...record.summary.next].filter(Boolean).join(" ");
+  await getJson("/api/live/prompt", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ visitId, transcript: said.slice(0, 7900), region: record.region || undefined, level: "adult", language: "en" }) });
+  primed = true;
+}
+
 // 24 kHz 16-bit mono PCM, what /api/transcribe takes; at most 15 seconds
 async function record24k() {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
