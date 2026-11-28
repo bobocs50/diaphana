@@ -37,7 +37,8 @@ export function SendToPatient({ diagnosis, level, marked, svgText, sent, onSent 
     setBusy(false);
     setResult({
       visitId: visit.body.visitId,
-      link: visit.body.link,
+      // The server does not return a link yet; /visit/<id> is the patient route (web/src/patient/route.ts).
+      link: visit.body.link ?? `${window.location.origin}/visit/${visit.body.visitId}`,
       codeSent: code.ok,
       note: code.ok ? undefined : code.message,
     });
