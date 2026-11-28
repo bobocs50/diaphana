@@ -180,6 +180,7 @@ The phone number and the patient's name are not stored in ClickHouse.
   "marks": [{ "id": "anterior_cruciate_ligament", "label": "Anterior cruciate ligament", "kind": "damaged", "note": "partly torn" }],
   "segments": [{ "text": "the front cruciate ligament in your left knee is partly torn", "ids": ["anterior_cruciate_ligament"] }],
   "facts": [{ "head": "", "body": "" }],
+  "cause": { "chapter": "how-it-happened", "trigger": "turning", "text": "you planted your left foot to change direction and the knee gave out" },
   "context": ["femur", "tibia", "fibula", "patella"],
   "source": "gemini"
 }
@@ -189,6 +190,7 @@ The phone number and the patient's name are not stored in ClickHouse.
 - Every `id`, in `marks`, `segments` and `context`, is an id from the manifest `pack` names, as in the MRI intake. The model is offered only those ids and the server drops anything else, so no structure name is ever made up. `label` is the manifest's label; for the lumbar spine it names the level (`L4-L5 disc`, `L4 vertebra`).
 - `segments` are the sentences of the transcript that name a structure, in order, for the take-home report. `text` is the doctor's own words: a sentence that is not in the transcript is dropped. `ids` also lists structures the sentence calls healthy, so a segment can point at more than the marks.
 - `facts` are zero to four plain-language points at the reading level, each restating something the doctor said.
+- `cause` says that someone in the room told how the injury happened, which is the cue to play stage 0 (D-032); otherwise it is `null`. `text` is the sentence that told it, word for word: a sentence that is not in the transcript is dropped, so the movement never starts on a guess. `trigger` is `turning`, `landing` or `contact`, or `null` when it was told another way; pass it to `GET /api/treatments?pack=knee&chapter=how-it-happened&trigger=` for the sentences to show. Advice ("avoid twisting"), a symptom ("it gives way when you turn") and an unanswered "how did it happen?" are not a cause. The transcript goes in whole each time, so the same `cause` comes back on every later call: play it once per `text`. It can arrive before any structure is marked. Always `null` when `source` is `sample`.
 - `context` lists the structures to keep visible, faded, around the marks: the same list the MRI intake returns for that region.
 - `region` in the request is what the MRI intake returned: `left-knee`, `right-knee` or `lumbar-spine`; or `body` for the whole body. Without it the route reads it from the transcript's own words: knee words pick the knee (with no side named, `right-knee`, as in the MRI intake), lumbar words the lumbar spine, anything else the whole body.
 - **The whole body (D-026).** `region: "body"`, `pack: "body"`: the marks can be any of the 2,126 structures of `/anatomy/body.manifest.json`, so a shoulder, a wrist or a kidney works like the knee. What differs from the two regions:
@@ -318,7 +320,7 @@ What happens next, as steps the 3D stage can play: chapter 3 of the visit (D-028
 - `actions[].do` is one of `mechanisms`. `focus`, `show`, `hide`, `fade`, `mark` and `caption` are what the stage does today; `mark` gains the kinds `donor` and `repaired`. `move` slides a structure aside. `add_tube` draws a graft along the structure named in `along`; `add_pin` draws a tunnel, a screw or a button (`role`) in the bone named in `in`. `flex` bends the knee in a `state` (`healthy`, `injury`); `compare` plays the same `motion` (`forward-slide`, `pivot-shift`) for two states `a` and `b` (`healthy`, `torn`, `partial`). A `group` is `muscle` (every muscle of the pack) or a key of the file's `groups` (`quadriceps`, `hamstrings`). A stage that does not have a mechanism yet skips that action and still shows the sentence.
 - `review.status` is `unreviewed` until a clinician has read the file (Q-018). While it is, label the chapter as an unreviewed illustration, next to "Illustration, movement exaggerated".
 - No sentence shows millimetres, degrees or percentages (D-028); the numbers stay inside the quotes.
-- The chapters (`what-the-acl-does`, `how-it-happened`, `why-it-gives-way`) are in the same file in the same step shape. `how-it-happened` has one step per `trigger` (`turning`, `landing`, `contact`); steps with `appliesTo: "partial"` are for a partial tear only. They are not served by the route yet: read the file, or ask for a `chapter=` parameter.
+- The chapters (`what-the-acl-does`, `how-it-happened`, `why-it-gives-way`) are in the same file in the same step shape. `how-it-happened` has one step per `trigger` (`turning`, `landing`, `contact`); steps with `appliesTo: "partial"` are for a partial tear only. `GET /api/treatments?pack=knee&chapter=how-it-happened&trigger=turning` returns `{ id, title, review, trigger, triggers, steps }` with the steps in the shape above: the step of the named trigger, then the steps that hold for every injury. Without `trigger` (the doctor said "not known") only those last ones come back, and `triggers` lists what can be asked for; no trigger is ever chosen for the caller (D-032). The other chapters take no `trigger`. An unknown chapter or trigger is 404 `no_chapter`.
 - After any change to a quote or a source: `python3 tools/check_treatment_quotes.py` (free, needs the network). The gate checks the file's shape and ids offline in `server/test/treatments.test.mjs`.
 
 ## Ask out loud (voice assistant)
@@ -455,14 +457,27 @@ def measure_side_view(front_svg: str, side_svg: str, anterior: str) -> dict | No
   "facts": [{ "head": "", "body": "" }],
   "summary": { "have": [""], "next": [""], "watch": [""], "sections": [{ "from": 0, "to": 35, "title": "", "said": "", "partIds": ["anterior_cruciate_ligament"] }] },
   "diagrams": [{ "title": "", "request": "", "svg": "<svg ...>" }],
-  "sources": [{ "title": "", "url": "https://..." }]
+  "sources": [{ "title": "", "url": "https://..." }],
+  "cause": { "trigger": "turning", "text": "you planted your left foot to change direction and the knee gave out" }
 }
 ```
 
 - `summary` is the answer of `POST /api/live/summary`; `marks`, `region` and `facts` come from `POST /api/live/prompt` or `POST /api/mri`; `diagrams` are F13 drawings from `POST /api/diagram`.
 - Ids are anatomy pack ids (`frontend/public/anatomy/*.manifest.json`). Answers `{ "saved": true }`; 400 `bad_request` without `visitId` or `diagnosis`.
+- `cause` is optional: the latest non-null `cause` of `POST /api/live/prompt` for this visit, as `{ trigger, text }` (its `chapter` may be sent along and is not kept), so the take-home can replay how it happened (D-032). A `trigger` other than `turning`, `landing` or `contact` is stored as `null`; a `text` that is not a string, is empty or is longer than 1000 characters drops the whole cause (stored as `null`, still `saved: true`). On read, a record without it, and every record saved before the field existed, has `cause: null`. `happened` is added on read and never sent: the steps of `GET /api/treatments?pack=knee&chapter=how-it-happened&trigger=<cause.trigger>`, in the same shape and with their sources, so the patient page needs no second request and no words of its own. It is `[]` when there is no cause, and also when `region` is not `left-knee` or `right-knee`, because the chapter is about the ACL. The steps are `unreviewed` (Q-018), as in "Treatment scripts".
 
-`GET /api/record?visitId=` returns the record, but only after `POST /api/verify/check` passed for that visit: before that, 403 `locked`. 404 `no_record` until the doctor saved one. `visitId=sample` opens a demo knee visit without a code.
+`GET /api/record?visitId=` returns the record, but only after `POST /api/verify/check` passed for that visit: before that, 403 `locked`. 404 `no_record` until the doctor saved one. `visitId=sample` opens a demo knee visit without a code. The record comes back with `cause` and `happened` added:
+
+```json
+{
+  "visitId": "", "region": "right-knee", "diagnosis": "", "…": "the fields above",
+  "cause": { "trigger": "turning", "text": "you planted your left foot to change direction and the knee gave out" },
+  "happened": [
+    { "id": "trigger-turning", "trigger": "turning", "text": "", "partIds": ["anterior_cruciate_ligament"], "actions": [], "claims": [{ "id": "orthoinfo-acl", "publisher": "", "title": "", "url": "", "quote": "" }] },
+    { "id": "injury-movement", "text": "", "partIds": [], "actions": [], "claims": [] }
+  ]
+}
+```
 
 The page: `/patient/?visit=<visitId>` (`web/src/patient/`). Names of structures in the summary are links; a click lights the structure up on the 3D body (the atlas viewer, embedded with `?embed=1&parent=<origin>`, driven by `postMessage({ type: "body-focus", region, marks, focus })`) and on the F13 drawing.
 

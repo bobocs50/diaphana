@@ -41,6 +41,8 @@ const SAMPLE_PACE = 0.55;
 const GLIDE_SECONDS = 1.2;
 /** The take-home shows the knee joint and nothing else (captain, 2026-11-28): its bones, cartilage, menisci and ligaments, by the knee pack's own groups. */
 const JOINT = ATLAS.knee.filter((p) => ["bone", "cartilage", "meniscus", "ligament"].includes(p.group)).map((p) => p.id);
+/** How much of the picture's height and free width the knee takes in the take-home: it is the picture there. */
+const KNEE_FILL = { tall: 0.86, wide: 0.92 };
 /** The deck's own two explanations: the visit, and the treatment. Questions count up from 1. */
 const VISIT_TURN = 0, TREATMENT_TURN = -1;
 /**
@@ -56,8 +58,8 @@ const NARROW = 900;
  * the deck leaves free.
  */
 function reportShift(width: number): number {
-  // The paper's width as EpicReport.module.css sizes it: 54% of the row, or what the height allows.
-  const paper = Math.min(0.54 * (width - 2 * 56), ((Math.max(window.innerHeight, 680) - 170 - 220) * 760) / 540);
+  // The paper's width as EpicReport.module.css sizes it: 56% of the row, or what the height allows.
+  const paper = Math.min(0.56 * (width - 2 * 56), ((Math.max(window.innerHeight, 680) - 170 - 96) * 760) / 540);
   return -(paper + 56) / (2 * width);
 }
 /** The sample visit's sentences as the transcript holds them. */
@@ -94,7 +96,7 @@ export function Stage() {
   // The damaged structure shown as a healthy one looks, instead of as it is: only a box of a board asks for it.
   const [healthy, setHealthy] = useState(false);
   // Where the camera was sent for the slide, and the structures the knee shows alone for it.
-  const [focus, setFocus] = useState<{ parts: Picked[]; key: number; seconds: number; beside?: number } | null>(null);
+  const [focus, setFocus] = useState<{ parts: Picked[]; key: number; seconds: number; beside?: number; fill?: { tall: number; wide: number } } | null>(null);
   const [spot, setSpot] = useState<string[]>([]);
   const [width, setWidth] = useState(() => window.innerWidth);
   // Counts the report's sessions, so an answer that comes back after the patient has left is dropped.
@@ -242,13 +244,13 @@ export function Stage() {
   useEffect(() => {
     if (!mri) return;
     const ctrl = new AbortController();
-    void readMri(mri, patient.side, ctrl.signal)
+    void readMri(mri, patient.side, patient.region === "knee", ctrl.signal)
       .then((r) => {
         if (!ctrl.signal.aborted) setMriRead(r);
       })
       .catch(() => undefined);
     return () => ctrl.abort();
-  }, [mri, patient.side]);
+  }, [mri, patient.side, patient.region]);
 
   // What the doctor has said so far is read by the plain rules at once; the transcript route, when it
   // answers (a few seconds later), has the last word on the marks and adds the plain-word facts.
@@ -496,7 +498,9 @@ export function Stage() {
     // picture, so it reads as a knee and is seen whole; which side the camera looks from follows the slide.
     const shown = ids.length ? [...new Set([...ids, "femur", "tibia"])] : [];
     setSpot(shown);
-    setFocus({ parts: shown.map((id) => ({ pack: "knee" as const, id })), key: ++serial.current, seconds: GLIDE_SECONDS });
+    // The knee fills the room it has beside the paper (captain, 2026-11-28): the two bones are always in
+    // the picture, and the camera stands as near as they allow.
+    setFocus({ parts: (shown.length ? shown : ["femur", "tibia"]).map((id) => ({ pack: "knee" as const, id })), key: ++serial.current, seconds: GLIDE_SECONDS, fill: KNEE_FILL });
   };
   const moving = useRef(0);
   const damagedId = shownFindings.find((f) => f.kind === "damaged" && f.pack === "knee")?.id;
@@ -882,9 +886,7 @@ export function Stage() {
           <ReportPhase
             key="report"
             patient={patient}
-            visit={shownVisit}
             deck={shown}
-            facts={digest.blocks.slice(0, 3).map((b) => ({ label: b.kicker, line: b.lines[0] ?? "" })).filter((f) => f.line)}
             sheets={sheets}
             current={board?.turn ?? null}
             overview={allSlides}

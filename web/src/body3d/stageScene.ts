@@ -18,6 +18,8 @@ import { viewDirection, type ViewAngle } from "./cameraView";
 import { focusPose } from "./focusPose";
 import { MOTIONS, jointSide, motionFrame, motionSeconds, type JointSide, type MotionFrame, type MotionName } from "./motions";
 import { bodyOpacity, frameMarks, glide, isInner, kneeOpacity, swapShares } from "./visibility";
+import { AtlasShin } from "./kneeDrag/AtlasShin";
+import type { KneeMode, Pose as ShinPose } from "./kneeDrag/drag";
 import { Implants } from "./implantMeshes";
 import type { ImplantAsk } from "./implants";
 import { ASSEMBLE_SECONDS, DELAY_SHARE, bodyFlight, columnOf, dust, dustBehind, mulberry32, type Column } from "./particles";
@@ -219,6 +221,75 @@ export class StageScene {
   /** Structures shown as "healthy" or "yours" for a comparison: the red copy that fades over the intact one. */
   private readonly compare = new Map<string, { look: "healthy" | "yours"; fade: number; overlay: Mesh; material: MeshStandardMaterial; leaving: boolean }>();
   /** The shapes of a treatment in the open knee (implantMeshes.ts): built when first asked for, with the knee at rest. */
+  private shin: AtlasShin | null = null;
+  private wholeBody = false;
+  onShinPose?: (pose: ShinPose) => void;
+
+  frameShin(wide: boolean) {
+    if (!this.region) return;
+    this.wholeBody = wide;
+    this.applyRegion();
+    if (wide) { this.framed = false; this.fly(this.home, true); return; }
+    const look = new Vector3().fromArray(this.region.position);
+    const angle = new Vector3(Math.sign(this.region.scale[0]), .14, .35).normalize();
+    const distance = this.region.scale[2] * Math.max(2.9, 3 / this.camera.aspect);
+    this.framed = false;
+    this.fly({look, at: look.clone().addScaledVector(angle, distance)}, false);
+  }
+
+  private displayImplants(): readonly ImplantAsk[] {
+    if (this.shin?.mode === "graft" && !this.implantAsks.length) return [{id:"replacement", kind:"graft"}];
+    return this.implantAsks;
+  }
+
+  setShin(mode: KneeMode | null) {
+    if (!mode) {
+      if (!this.shin) return;
+      this.shin.dispose();
+      this.shin = null;
+      this.wholeBody = false;
+    } else {
+      const root = this.roots.knee, acl = this.pieces.knee.get("anterior_cruciate_ligament")?.mesh;
+      if (!root || !acl || !this.zoomed || this.apartGoal > 0) return;
+      if (!this.shin) {
+        this.endMotion(false);
+        this.implants ??= Implants.forKnee(root, id => this.pieces.knee.get(id)?.mesh);
+        const lower = [...this.pieces.knee].filter(([id,p]) => jointSide(id,p.group) === "lower").map(([,p]) => p.mesh);
+        this.shin = new AtlasShin(this.canvas,this.camera,this.controls,root,acl,lower,(pose,matrix) => {
+          this.implants?.moveShin(matrix);
+          this.onShinPose?.(pose);
+        });
+      }
+      this.shin.setMode(mode);
+    }
+    this.implants?.set(this.displayImplants());
+    this.applyRegion();
+  }
+
+  showShinMovement() { this.shin?.show(this.reduced); }
+
+  /**
+   * Plays how it happened in the open knee (D-032): from the front, where buckling inward is seen as what it is,
+   * the whole knee gives way, the ACL tears and stays torn. `done` is called when the knee is back at rest.
+   * Returns false, and calls nothing, while the knee is not open.
+   */
+  playInjury(done?: () => void): boolean {
+    this.setShin("healthy");
+    if (!this.shin || !this.region) return false;
+    if (!this.reduced) {
+      const look = new Vector3().fromArray(this.region.position);
+      const front = new Vector3(Math.sign(this.region.scale[0]) * .22, .1, 1).normalize();
+      this.framed = false;
+      this.fly({look, at: look.clone().addScaledVector(front, this.region.scale[2] * Math.max(2.9, 3 / this.camera.aspect))}, false);
+    }
+    this.shin.showInjury(this.reduced, () => {
+      // The drag that follows is seen from the side again.
+      if (!this.reduced && this.shin) this.frameShin(false);
+      done?.();
+    });
+    return true;
+  }
+
   private implants: Implants | null = null;
   private implantAsks: ImplantAsk[] = [];
   /** Structures of the open region a treatment has taken away: gone whatever their mark says. */
@@ -548,7 +619,7 @@ export class StageScene {
   setTreatment(implants: readonly ImplantAsk[], gone: readonly string[]): void {
     this.implantAsks = [...implants];
     this.gone = new Set(gone.filter((id) => this.pieces.knee.has(id)));
-    this.implants?.set(this.implantAsks);
+    this.implants?.set(this.displayImplants());
     this.applyRegion();
   }
 
@@ -558,7 +629,7 @@ export class StageScene {
     const open = !!this.region && this.zoomed;
     if (!this.implants && this.implantAsks.length && open && this.roots.knee && !this.motion && this.apart === 0) {
       this.implants = Implants.forKnee(this.roots.knee, (id) => this.pieces.knee.get(id)?.mesh);
-      this.implants?.set(this.implantAsks);
+      this.implants?.set(this.displayImplants());
     }
     this.implants?.advance(dt, { reduced: this.reduced, level: (open ? 1 - this.apart : 0) * this.solid * this.opacity * (1 - this.away), hush });
   }
@@ -638,6 +709,10 @@ export class StageScene {
    * unless someone has moved the camera themselves.
    */
   playMotion(name: MotionName): void {
+    if (this.shin && name !== "meniscus-load") {
+      this.shin.show(this.reduced, name === "knee-bend");
+      return;
+    }
     if (!this.region || !this.zoomed || !this.roots.knee) return;
     this.endMotion(false);
     this.apartGoal = 0;
@@ -748,6 +823,7 @@ export class StageScene {
   setRegion(region: Region | null, zoomed: boolean): void {
     const was = this.region && this.zoomed ? JSON.stringify(this.region) : "";
     if (JSON.stringify(region) !== JSON.stringify(this.region) || !zoomed) {
+      this.setShin(null);
       for (const id of [...this.compare.keys()]) this.dropCompare(id);
       this.isolated = null;
     }
@@ -875,7 +951,7 @@ export class StageScene {
    * and from their own side of the open region when they lie off its middle (focusPose.ts). An empty list
    * goes back to the framing of the open region. For an answer that names structures.
    */
-  focusOn(picked: readonly Picked[], seconds = FLIGHT_SECONDS): void {
+  focusOn(picked: readonly Picked[], seconds = FLIGHT_SECONDS, fill?: { tall: number; wide: number }): void {
     // Pulled apart, the sheet is the picture; the camera does not go looking for pieces of it.
     if (this.apartGoal > 0 || this.apart > 0) return;
     this.roots.knee?.updateMatrixWorld(true);
@@ -893,7 +969,7 @@ export class StageScene {
     const off = whole ? whole.at.clone().sub(whole.look) : this.camera.position.clone().sub(this.controls.target);
     const pose = focusPose({
       box: [...box.min.toArray(), ...box.max.toArray()], region, from: off.clone().normalize().toArray(), farthest: off.length(),
-      tan: Math.tan((FOV * Math.PI) / 360), aspect: this.camera.aspect, free: this.free,
+      tan: Math.tan((FOV * Math.PI) / 360), aspect: this.camera.aspect, free: this.free, fill,
     });
     // The picture is now the caller's: a panel changing its width must not pull the camera back to the region.
     this.framed = false;
@@ -933,6 +1009,7 @@ export class StageScene {
   }
 
   dispose(): void {
+    this.setShin(null);
     this.disposed = true;
     (this.outline.material as MeshBasicMaterial).dispose();
     cancelAnimationFrame(this.raf);
@@ -1023,7 +1100,8 @@ export class StageScene {
       });
       // Isolated: the named structures whole, the rest gone or a faint trace, whatever the other rules say.
       if (this.isolated && region) p.want = this.isolated.ids.has(id) ? 1 : this.isolated.trace ? 0.04 : 0;
-      if (this.gone.has(id)) p.want = 0;
+      if (this.gone.has(id) || (this.shin?.mode === "graft" && id === "anterior_cruciate_ligament")) p.want = 0;
+      if (this.shin && p.group === "bone" && !this.hiddenGroups.has(p.group)) p.want = Math.max(p.want, IMPLANT_BONE);
       // Tunnels and screws sit in bone: the bones stay clearly there, so the shapes do not float in an empty joint.
       if (this.implantAsks.length && p.group === "bone" && region && !this.isolated && !this.hiddenGroups.has(p.group)) p.want = Math.max(p.want, IMPLANT_BONE);
     }
@@ -1035,7 +1113,7 @@ export class StageScene {
     const near = !!region && this.zoomed;
     // While structures of the region are isolated the body round it is not part of the picture.
     const alone = !!region && !!this.isolated;
-    const xray = (base: number, group: string) => Math.min(base, near ? (group === "skeletal" ? 0.12 : 0.04) : base > 0.5 ? XRAY : XRAY / 2);
+    const xray = (base: number, group: string) => Math.min(base, this.wholeBody ? (group === "skeletal" ? .75 : .22) : near ? (group === "skeletal" ? 0.12 : 0.04) : base > 0.5 ? XRAY : XRAY / 2);
     for (const [group, p] of this.systems) {
       p.want = this.hiddenGroups.has(group) || alone ? 0 : onBody ? bodyOpacity({ base: p.base, marked: false, context: false, anyMarked: true }) : region ? xray(p.base, group) : p.base;
     }
@@ -1060,7 +1138,7 @@ export class StageScene {
     const replaced = new Set(region?.bodyParts ?? []);
     for (const [id, p] of this.pieces.body) {
       const mark = onBody && (this.bodyMarks.has(id) || this.bodyContext.has(id));
-      p.want = this.hiddenGroups.has(p.group) || replaced.has(id) || alone ? 0 : mark ? bodyOpacity({ base: 1, marked: this.bodyMarks.has(id), context: this.bodyContext.has(id), anyMarked: true }) : onBody ? 0.04 : region ? xray(p.base, p.group) : p.base;
+      p.want = this.hiddenGroups.has(p.group) || (!this.wholeBody && replaced.has(id)) || alone ? 0 : mark ? bodyOpacity({ base: 1, marked: this.bodyMarks.has(id), context: this.bodyContext.has(id), anyMarked: true }) : onBody ? 0.04 : region ? xray(p.base, p.group) : p.base;
     }
   }
 
@@ -1169,6 +1247,10 @@ export class StageScene {
     const put = (mesh: Mesh, material: MeshStandardMaterial, opacity: number, after: boolean): void => {
       material.opacity = opacity;
       material.depthWrite = solid;
+      // Left alone, three draws a see-through double-sided mesh twice, back faces and then front faces. A
+      // solid piece that writes and tests depth shows its nearest face either way, so one pass draws the
+      // same picture with half the triangles. Not a damaged one: it ignores depth and needs its front faces last.
+      material.forceSinglePass = solid && opacity >= 0.99 && material.depthTest;
       mesh.visible = opacity > 0.004;
       mesh.renderOrder = after && solid ? 1 : 0;
     };
@@ -1350,7 +1432,8 @@ export class StageScene {
     const step = this.reduced ? 1 : dt / FADE;
     this.advanceSwap(dt);
     this.advanceApart(dt);
-    this.advanceMotion(dt);
+    if (this.motion) this.advanceMotion(dt);
+    else this.shin?.advance(dt);
     const damaged = [...this.marks.values()].includes("damaged");
     // What cannot bend with a movement steps back while it plays: the body round the region, and in the
     // region whatever runs across the joint.
@@ -1369,7 +1452,8 @@ export class StageScene {
         const hovered = this.hover?.pack === pack && this.hover.id === id;
         // While a structure is compared, the piece itself is the healthy one; its red copy is drawn below.
         const compared = pack === "knee" ? this.compare.get(id) : undefined;
-        const mark = pack === "knee" && !compared ? this.marks.get(id) : undefined;
+        const intactComparison = this.shin && this.shin.mode !== "torn" && id === "anterior_cruciate_ligament";
+        const mark = pack === "knee" && !compared && !intactComparison ? this.marks.get(id) : undefined;
         // Colour and glow ease to where they belong; a mark never switches on like a lamp.
         const ease = Math.min(1, step * 2.5);
         // Round a damaged structure the rest of the region steps back in colour too, so the red is the one colour
@@ -1428,6 +1512,7 @@ export class StageScene {
         m.emissive.lerp(mark ? this.colors[mark] : BLACK, Math.min(1, step * 2.5));
         m.emissiveIntensity = mark ? 0.25 + 0.5 * pulse : 0;
       }
+      m.forceSinglePass = m.depthWrite && m.depthTest; // as in draw(): solid and depth-tested, so one pass is enough
       single.mesh.renderOrder = mark === "damaged" ? ON_TOP : 2;
       // A single that has faded out and is no longer wanted goes away; its geometry belongs to the body.
       if (single.want === 0 && m.opacity === 0) {

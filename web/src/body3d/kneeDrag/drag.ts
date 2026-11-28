@@ -143,3 +143,53 @@ export function showInput(t: number, cal: Calibration = CALIBRATION): DragInput 
   const bent = ease(0, 0.2) * (1 - ease(0.8, 1));
   return { forward: on * cal.clamps.forward * 2.5, bend: bent * cal.clamps.bend * 0.3 };
 }
+
+/** Seconds the injury movement takes (D-032). */
+export const INJURY_SECONDS = 4.4;
+/** How far the knee bends and buckles in it, in radians: chosen to be seen, not measured (D-028). */
+export const INJURY = { bend: 0.3, buckle: 0.13 };
+
+/** One moment of the injury movement. */
+export interface InjuryFrame {
+  /** Round the joint: bent back is positive. */
+  bend: number;
+  /** Round the shin's long axis: inward is positive. */
+  twist: number;
+  /** The knee falling inward: the lower leg angles outward below it. */
+  buckle: number;
+  /** Whether the ACL has torn by now. It stays torn to the end. */
+  torn: boolean;
+}
+
+/**
+ * How it happened (D-032), one movement for every trigger: the knee is a little bent, it buckles inward while
+ * the shin twists inward, the ACL tears near the furthest point, and the leg comes back with the ligament torn.
+ * The sources give that pattern and nothing to draw per trigger (server/treatments/knee.json "injury-movement").
+ * Hand-written like the drag; it ends at rest.
+ */
+export function injuryFrame(t: number, cal: Calibration = CALIBRATION): InjuryFrame {
+  const s = Math.min(1, Math.max(0, t / INJURY_SECONDS));
+  const ease = (a: number, b: number) => {
+    const u = Math.min(1, Math.max(0, (s - a) / (b - a)));
+    return u * u * (3 - 2 * u);
+  };
+  const bent = ease(0, 0.18) * (1 - ease(0.8, 1));
+  // It gives way faster than it comes back: the squared rise starts slowly and ends suddenly.
+  const gave = ease(0.2, 0.46) ** 2 * (1 - ease(0.72, 0.95));
+  return { bend: bent * INJURY.bend, twist: gave * cal.clamps.twist, buckle: gave * INJURY.buckle, torn: s >= 0.44 };
+}
+
+/**
+ * The lower leg's transform in the injury movement: it angles outward and twists inward at the joint line, then
+ * bends round the pivot. Medial is -x, so buckling inward swings the foot towards +x.
+ */
+export function injuryMatrix(f: InjuryFrame, cal: Calibration = CALIBRATION, out = new Matrix4()): Matrix4 {
+  const [x, y, z] = cal.pivot, line = cal.joint.line;
+  return out
+    .makeTranslation(x, y, z)
+    .multiply(new Matrix4().makeRotationX(f.bend))
+    .multiply(new Matrix4().makeTranslation(0, line - y, 0))
+    .multiply(new Matrix4().makeRotationZ(f.buckle))
+    .multiply(new Matrix4().makeRotationY(-f.twist))
+    .multiply(new Matrix4().makeTranslation(-x, -line, -z));
+}

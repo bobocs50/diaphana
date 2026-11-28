@@ -59,6 +59,8 @@ export function bonesNear(ids) {
 
 const LEVELS = ["kid", "adult", "senior"];
 const KINDS = ["damaged", "important"];
+// The ways an injury can be said to have happened, as server/treatments/knee.json has a sentence for each (D-032).
+const TRIGGERS = ["turning", "landing", "contact"];
 const VISIT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const LANGUAGE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/;
 // 8000 characters of UTF-8 even when every one is JSON-escaped, plus the same again as timed segments.
@@ -112,7 +114,13 @@ Return JSON with:
 - facts: 0 to 4 items { head (at most 60 characters), body (at most 300 characters) }, in the output language, at the reading level.
   Each one restates something the text actually says: what was found, what it means in the text's own words, what happens next if the text says so.
   Never add a medical fact, cause, prognosis, number, duration or recommendation that the text does not contain, and never contradict it.
-  If the text says little, return fewer facts.`;
+  If the text says little, return fewer facts.
+- cause: whether the text tells how this injury happened: the moment the person got hurt and the movement in it, told as something that took place.
+  told: true only for that. It is false for advice about the future ("avoid twisting for a while"), for what the body does now ("it gives way when you turn"),
+  for a question nobody has answered yet ("how did it happen?"), for a test or a treatment, and for a remark about injuries in general.
+  trigger: "turning" if the person changed direction, twisted, pivoted or stopped suddenly; "landing" if they came down from a jump; "contact" if they were hit,
+  tackled or collided with someone or something; "unknown" if it is told another way or the text says nobody knows.
+  sentence: the sentence of the text that tells it, copied word for word; empty when told is false.`;
 
 // No maxItems: measured on 28 Nov, Gemini answers 400 "too many states" when an array limit meets the 48-id enum.
 // cleanPrompt caps the lists instead.
@@ -135,15 +143,18 @@ const promptSchema = (ids) => ({
       text: { type: "string" }, ids: { type: "array", items: ids ? { type: "string", enum: ids } : { type: "string" } } }, required: ["text", "ids"] } },
     facts: { type: "array", items: { type: "object", properties: {
       head: { type: "string" }, body: { type: "string" } }, required: ["head", "body"] } },
+    cause: { type: "object", properties: {
+      told: { type: "boolean" }, trigger: { type: "string", enum: [...TRIGGERS, "unknown"] }, sentence: { type: "string" } }, required: ["told", "trigger", "sentence"] },
   },
-  required: ["onTopic", "marks", "segments", "facts"],
+  required: ["onTopic", "marks", "segments", "facts", "cause"],
 });
 
 // The model's output is untrusted: an id outside the region's parts is dropped, a kind outside the enum is dropped,
 // and a sentence that is not in the transcript is dropped, so the take-home report never quotes words nobody said.
 export function cleanPrompt(out, parts, text) {
   const label = new Map(parts.map((p) => [p.id, p.label]));
-  if (out?.onTopic !== true) return { marks: [], segments: [], facts: [] };
+  // The story of the injury is often told before any structure is named, so it does not wait for onTopic.
+  if (out?.onTopic !== true) return { marks: [], segments: [], facts: [], cause: cleanCause(out?.cause, flat(text)) };
   const marks = [], marked = new Map();
   for (const f of (Array.isArray(out.marks) ? out.marks : []).slice(0, 12)) {
     if (!f || !label.has(f.id) || !KINDS.includes(f.kind)) continue;
@@ -161,7 +172,16 @@ export function cleanPrompt(out, parts, text) {
   }
   const facts = (Array.isArray(out.facts) ? out.facts : []).slice(0, 4)
     .map((f) => ({ head: str(f?.head, 60), body: str(f?.body, 300) })).filter((f) => f.head || f.body);
-  return { marks, segments, facts };
+  return { marks, segments, facts, cause: cleanCause(out.cause, said) };
+}
+
+// "How it happened" plays only when the doctor or the patient told it (D-032): the sentence has to be in the
+// transcript, so a model that merely expects an injury story cannot start the movement, and a trigger outside
+// the list becomes none, which shows the general sentence only.
+function cleanCause(c, said) {
+  const text = str(c?.sentence, 1000);
+  if (c?.told !== true || !text || !said.includes(flat(text))) return null;
+  return { chapter: "how-it-happened", trigger: TRIGGERS.includes(c.trigger) ? c.trigger : null, text };
 }
 
 // Without a Gemini key the live page still has to run: the same word rules the MRI intake uses read the transcript.
@@ -178,7 +198,8 @@ export function sampleAnswer(info, text) {
   const marks = rules(text).map((f) => ({ id: f.id, label: label.get(f.id), kind: f.kind === "damaged" ? "damaged" : "important", note: str(f.phrase, 80) }));
   const segments = text.split(SENTENCES).map((s) => ({ text: str(s, 1000), ids: rules(s).map((f) => f.id) })).filter((s) => s.text && s.ids.length);
   // No facts: plain-language facts need a model, and a fixed text would say things this doctor did not (R3).
-  return { marks, segments, facts: [] };
+  // No cause either: whether a sentence tells how it happened is a judgement the word rules cannot make.
+  return { marks, segments, facts: [], cause: null };
 }
 
 // Timed pieces of the live transcript, so the summary can point at moments of the visit without inventing times.
@@ -230,7 +251,7 @@ async function livePrompt(req, res) {
     const answer = hasGemini()
       ? cleanPrompt(await generateJson({ system: PROMPT_SYSTEM + BODY_SYSTEM + style, user: JSON.stringify({ region: "whole body", parts: BODY_PARTS.map((x) => x.id), text }),
           schema: promptSchema(null), timeoutMs: llmMs() }), BODY_PARTS, text)
-      : { marks: [], segments: [], facts: [] };
+      : { marks: [], segments: [], facts: [], cause: null };
     const context = bonesNear(answer.marks.map((m) => m.id));
     // The answer and summary routes offer the model this visit's structures as an enum, so they get the few
     // this visit is about, not the whole pack.
@@ -254,7 +275,10 @@ async function livePrompt(req, res) {
         if (wider.answer.marks.length) out = wider;
       }
     }
-    remember(visitId, { region: out.region, text, segments, level, language, parts: out.parts, marks: out.answer.marks, facts: out.answer.facts });
+    // A later call that hears no cause keeps the one told earlier: a model can miss it on one call, and the visit
+    // still happened that way; a new telling replaces it (D-032).
+    const cause = out.answer.cause ?? visits.get(visitId)?.cause ?? null;
+    remember(visitId, { region: out.region, text, segments, level, language, parts: out.parts, marks: out.answer.marks, facts: out.answer.facts, cause });
     return send(res, 200, { region: out.region, pack: out.pack, ...out.answer, context: out.context, source });
   } catch (e) { return fail(res, e); }
 }

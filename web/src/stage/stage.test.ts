@@ -3,9 +3,9 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { ATLAS, KNEE_IDS, kneeGroups, partOf, regionFor } from "../body3d/atlas";
 import { parseRouteFindings } from "./api";
-import { parseMriCase, parseMriRead, sampleRead, shortCredit } from "./mri";
+import { parseMriCase, parseMriRead, parsePreRead, sampleRead, shortCredit } from "./mri";
 import { INITIAL, menuCounter, reduce, regionOpen, type StageAction } from "./machine";
-import { SAMPLE_PATIENT, SAMPLE_SCRIPT, SAMPLE_VISIT_CODE } from "./sample";
+import { SAMPLE_PATIENT, SAMPLE_SCRIPT, SAMPLE_VISIT_CODE, SAMPLES, SPINE_PATIENT } from "./sample";
 import { EMPTY_VISIT, clock, codeDigits, codeOpens, findingsOf, mergeFindings, sampleAnswer, samplePlan, transcriptOf, type Visit } from "./visit";
 
 const said: Visit = { ...EMPTY_VISIT, bubbles: SAMPLE_SCRIPT.map((l, id) => ({ id, ...l })) };
@@ -180,7 +180,7 @@ describe("the patient's MRI", () => {
     expect(read.findings).toEqual([{ id: "anterior_cruciate_ligament", pack: "knee" as const, label: "Anterior cruciate ligament", kind: "damaged", note: "" }]);
   });
 
-  it("reads the intake route's answer defensively, knee only", () => {
+  it("reads the intake route's answer defensively", () => {
     const read = parseMriRead({ region: "left-knee", pack: "knee", findings: [{ id: "anterior_cruciate_ligament", kind: "damaged", note: "rupture" }, { id: "made_up", kind: "damaged" }, { id: "patella", kind: "noted" }], context: ["femur", 3, "nope"], source: "gemini" });
     expect(read).toEqual({
       region: "left-knee",
@@ -191,8 +191,49 @@ describe("the patient's MRI", () => {
       context: ["femur"],
       source: "gemini",
     });
-    expect(parseMriRead({ region: "lumbar-spine", pack: "body", findings: [] })).toBeNull();
+    // A region the stage cannot draw, and a pack that does not go with its region, are still refused.
+    expect(parseMriRead({ region: "lumbar-spine", pack: "knee", findings: [] })).toBeNull();
     expect(parseMriRead({ region: null, pack: null })).toBeNull();
     expect(parseMriRead(null)).toBeNull();
   });
 });
+
+describe("the second sample case and the AI pre-read (D-027)", () => {
+  it("every sample case names a region the routes know and a scan to load", () => {
+    expect(SAMPLES.map((c) => c.patient.regionId)).toEqual(["left-knee", "lumbar-spine", "right-knee"]);
+    expect(new Set(SAMPLES.map((c) => c.patient.id)).size).toBe(SAMPLES.length);
+    for (const c of SAMPLES) {
+      expect(c.patient.mriBase).toMatch(/^\/samples\/mri\/[\w-]+\/$/);
+      expect(existsSync(path.join(__dirname, "../../public", c.patient.mriBase, "case.json"))).toBe(true);
+      expect(c.script.length).toBeGreaterThan(0);
+    }
+    expect(SPINE_PATIENT.drawing).toBe(false);
+    expect(parseMriCase(JSON.parse(readFileSync(path.join(__dirname, "../../public", SPINE_PATIENT.mriBase, "case.json"), "utf8")), SPINE_PATIENT.mriBase).readerSample).toBe("spider-4");
+  });
+
+  it("reads a lumbar spine answer of the intake against the body pack, and drops what the pack does not have", () => {
+    const read = parseMriRead({ region: "lumbar-spine", pack: "body", source: "gemini", context: ["sacrum", "no_such_part"],
+      findings: [{ id: "intervertebral_disk_of_third_lumbar_vertebra", kind: "damaged", note: "L3-L4" }, { id: "anterior_cruciate_ligament", kind: "damaged", note: "" }] })!;
+    expect(read.findings.map((f) => [f.id, f.pack, f.kind])).toEqual([["intervertebral_disk_of_third_lumbar_vertebra", "body", "damaged"]]);
+    expect(read.context).toEqual(["sacrum"]);
+    expect(parseMriRead({ region: "left-shoulder", pack: "body", findings: [] })).toBeNull();
+  });
+
+  it("keeps a pre-read apart from findings: marked as one, never without its notice, never with an unknown id", () => {
+    const answer = { pack: "body", source: "model", notice: "AI pre-read for the doctor to confirm. Not a diagnosis and not medical advice.", reader: "spine-geometry-v1", context: ["sacrum"],
+      preRead: [{ id: "intervertebral_disk_of_third_lumbar_vertebra", rank: 1, flagged: true, note: "look here first" }, { id: "made_up_disc", rank: 2, flagged: true, note: "" }] };
+    const pre = parsePreRead(answer)!;
+    expect(pre.items.map((p) => [p.id, p.preRead, p.kind, p.rank, p.flagged])).toEqual([["intervertebral_disk_of_third_lumbar_vertebra", true, "important", 1, true]]);
+    expect(pre.items[0].label).toBe(partOf("body", "intervertebral_disk_of_third_lumbar_vertebra")?.label);
+    expect(parsePreRead({ ...answer, notice: "" })).toBeNull();
+    expect(parsePreRead({ ...answer, source: "report" })).toBeNull();
+  });
+
+  it("a word of the report or the doctor on the same structure replaces the pre-read", () => {
+    const pre = parsePreRead({ pack: "body", source: "model", notice: "x", preRead: [{ id: "intervertebral_disk_of_third_lumbar_vertebra", rank: 1 }] })!;
+    const said = [{ id: "intervertebral_disk_of_third_lumbar_vertebra", pack: "body" as const, label: "", kind: "damaged" as const, note: "herniated" }];
+    expect(mergeFindings(pre.items, said).map((f) => [f.kind, f.preRead ?? false])).toEqual([["damaged", false]]);
+  });
+
+});
+

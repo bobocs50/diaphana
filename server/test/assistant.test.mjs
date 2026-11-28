@@ -156,3 +156,18 @@ test("the spoken round trip: transcribe, ask, speak, all against fakes", async (
   assert.equal(asr.length, 1);
   assert.equal(asr[0].type, "application/octet-stream", "Gradium stops after one frame on audio/pcm");
 });
+
+test("an upstream named in the request body is never called; the answer still comes from the server's own upstream (round 20)", async () => {
+  const hits = [];
+  const other = http.createServer((req, res) => { hits.push(req.url); res.writeHead(200, { "Content-Type": "application/json" }); res.end("{}"); });
+  await new Promise((ok) => other.listen(0, ok));
+  try {
+    const r = await ask({ visitId: "v1", question: "Will it heal by itself?", diagnosis: "partial ACL tear", upstream: `http://localhost:${other.address().port}` });
+    assert.equal(r.status, 200);
+    assert.equal((await r.json()).head, fake.answer.head);
+    assert.deepEqual(hits, []);
+    assert.deepEqual(fake.asked.map((c) => c.path).sort(), ["/api/live/answer", "/api/sources"]);
+  } finally {
+    await new Promise((ok) => other.close(ok));
+  }
+});

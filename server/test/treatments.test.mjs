@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { chapter, loadLibraries, play } from "../routes/treatments.mjs";
+import { chapter, library, loadLibraries, play } from "../routes/treatments.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const manifest = (pack) => new Set(JSON.parse(readFileSync(path.join(ROOT, "frontend", "public", "anatomy", `${pack}.manifest.json`), "utf8")).map((p) => p.id));
@@ -108,4 +108,10 @@ test("chapter() refuses a chapter or a trigger it does not have", () => {
   assert.equal(chapter(lib, "nope"), null);
   assert.equal(chapter(lib, "how-it-happened", "falling"), null);
   assert.equal(chapter(lib, "why-it-gives-way", "turning"), null);
+});
+
+test("a pack named like an object's own property is no pack, not a crash", () => {
+  assert.equal(library("constructor"), null);
+  assert.equal(library("__proto__"), null);
+  assert.equal(library("knee").pack, "knee");
 });

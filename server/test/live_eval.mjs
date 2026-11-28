@@ -77,6 +77,12 @@ for (const c of cases.filter((x) => !ONLY || x.id === ONLY)) {
   if (!c.expect.marked.length && marks.some((m) => m.kind === "damaged")) problems.push("damaged mark on a text with nothing damaged");
   const unpointed = c.expect.marked.filter((id) => !segments.some((s) => s.ids.includes(id)));
   if (unpointed.length) problems.push(`no segment points at: ${unpointed.join(",")}`);
+  // "cause" in a case: a trigger that must be heard, "none" for told with no trigger of the list, null for not told (D-032).
+  if (c.expect.cause !== undefined) {
+    const got = p.json.cause ? p.json.cause.trigger || "none" : null;
+    if (got !== c.expect.cause) problems.push(`cause ${JSON.stringify(got)}, expected ${JSON.stringify(c.expect.cause)}`);
+    if (p.json.cause && !flat(c.text).includes(flat(p.json.cause.text))) problems.push("the cause sentence is not in the transcript");
+  }
   row.result = problems.length ? "FAIL" : "pass";
   row.why = [problems.join("; "), source === "sample" ? "source: sample (no Gemini key on the server)" : ""].filter(Boolean).join(" | ");
 

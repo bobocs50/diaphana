@@ -1,7 +1,7 @@
 // The pack's meshes are rigid (no joints, no skins), so what spans the knee is bent here by hand: each point
 // follows the thigh, the lower leg, or a blend of both, by a weight fixed once at load. The ACL is weighted
 // along its own length, so it stretches from its thigh end to its shin end; torn, it is cut in two frayed ends.
-import { Matrix3, Matrix4, Vector3 } from "three";
+import { BufferAttribute, BufferGeometry, Matrix3, Matrix4, Vector3 } from "three";
 import type { Vec3 } from "./drag";
 
 /** Where each point sits along the line from `from` to `to`: 0 at `from`, 1 at `to`, clamped. */
@@ -98,4 +98,16 @@ export function stumps(triangles: Float32Array, from: Vec3, to: Vec3): { thigh: 
     }
   }
   return { thigh: new Float32Array(thigh), shin: new Float32Array(shin) };
+}
+
+/** The source geometry stays intact for the visit, picking, and implant planning. */
+export function weightedGeometry(geometry: BufferGeometry, weights: Float32Array) {
+  const positions = geometry.getAttribute("position") as BufferAttribute;
+  const normals = geometry.getAttribute("normal") as BufferAttribute;
+  const rest = Float32Array.from(positions.array), restNormals = Float32Array.from(normals.array);
+  return { geometry, move(matrix: Matrix4) {
+    blend(rest, restNormals, weights, matrix, positions.array as Float32Array, normals.array as Float32Array);
+    positions.needsUpdate = normals.needsUpdate = true;
+    geometry.computeBoundingSphere();
+  }};
 }

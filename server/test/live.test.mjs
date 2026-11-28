@@ -154,6 +154,7 @@ test("happy path: the contract shape, every id from the knee manifest, labels fr
     // Only a sentence that is in the transcript survives, with its made-up and repeated ids removed.
     segments: [{ text: "Sample transcript.", ids: ["anterior_cruciate_ligament"] }],
     facts: [{ head: "Sample head", body: "Sample body." }],
+    cause: null,
     context: ["femur", "tibia", "fibula", "patella"],
     source: "gemini",
   });
@@ -237,7 +238,7 @@ test("no region in the request: knee and spine words pick their region, anything
 
 test("region body is accepted; a body call that names nothing answers empty", async () => {
   const r = await prompt({ region: "body", transcript: "Sample: good morning, take a seat." });
-  assert.deepEqual(r.body, { region: "body", pack: "body", marks: [], segments: [], facts: [], context: [], source: "gemini" });
+  assert.deepEqual(r.body, { region: "body", pack: "body", marks: [], segments: [], facts: [], cause: null, context: [], source: "gemini" });
   assert.equal(geminiCalls.length, 1);
 });
 
@@ -266,7 +267,7 @@ test("no Gemini key: word rules answer, labelled as a sample, with no facts", as
   assert.deepEqual(r.body.segments, [{ text: "Sample: the front cruciate ligament is partly torn.", ids: ["anterior_cruciate_ligament"] }]);
   assert.deepEqual(r.body.facts, []);
   // No word rules exist for the whole body: nothing is marked rather than guessed.
-  assert.deepEqual((await prompt({ region: null, transcript: "Sample: the shoulder." })).body, { region: "body", pack: "body", marks: [], segments: [], facts: [], context: [], source: "sample" });
+  assert.deepEqual((await prompt({ region: null, transcript: "Sample: the shoulder." })).body, { region: "body", pack: "body", marks: [], segments: [], facts: [], cause: null, context: [], source: "sample" });
   const spine = await prompt({ region: "lumbar-spine", transcript: "Sample: there is a herniation at L4-L5." });
   assert.deepEqual(spine.body.marks.map((m) => [m.id, m.label, m.kind]), [["intervertebral_disk_of_fourth_lumbar_vertebra", "L4-L5 disc", "damaged"]]);
   assert.equal(geminiCalls.length, 0);
@@ -276,9 +277,25 @@ test("cleanPrompt and sampleAnswer never let an id through that the region does 
   const parts = [{ id: "femur", label: "Femur" }];
   const out = cleanPrompt({ onTopic: true, marks: [{ id: "__proto__", kind: "damaged", note: "" }, { id: "tibia", kind: "damaged", note: "" }],
     segments: [{ text: "sample", ids: ["tibia", "constructor"] }, { text: "sample", ids: "femur" }, null], facts: "sample" }, parts, "sample");
-  assert.deepEqual(out, { marks: [], segments: [], facts: [] });
-  assert.deepEqual(cleanPrompt(null, parts, "sample"), { marks: [], segments: [], facts: [] });
+  assert.deepEqual(out, { marks: [], segments: [], facts: [], cause: null });
+  assert.deepEqual(cleanPrompt(null, parts, "sample"), { marks: [], segments: [], facts: [], cause: null });
   assert.deepEqual(sampleAnswer({ pack: "knee", parts }, "Sample: the ACL is torn and the femur is fractured.").marks.map((m) => m.id), ["femur"]);
+});
+
+test("cleanPrompt lets how it happened through only when the sentence was said (D-032)", () => {
+  const parts = [{ id: "femur", label: "Femur" }], text = "Sample: I changed direction and felt a pop. Avoid twisting for now.";
+  const base = { onTopic: true, marks: [], segments: [], facts: [] };
+  const cause = (c, onTopic = true) => cleanPrompt({ ...base, onTopic, cause: c }, parts, text).cause;
+  assert.deepEqual(cause({ told: true, trigger: "turning", sentence: "I changed direction and felt a pop." }),
+    { chapter: "how-it-happened", trigger: "turning", text: "I changed direction and felt a pop." });
+  // Told before any structure is named: it still comes through.
+  assert.equal(cause({ told: true, trigger: "turning", sentence: "I changed direction and felt a pop." }, false).trigger, "turning");
+  assert.equal(cause({ told: true, trigger: "unknown", sentence: "I changed direction and felt a pop." }).trigger, null);
+  assert.equal(cause({ told: true, trigger: "falling", sentence: "I changed direction and felt a pop." }).trigger, null);
+  assert.equal(cause({ told: false, trigger: "turning", sentence: "Avoid twisting for now." }), null);
+  assert.equal(cause({ told: true, trigger: "landing", sentence: "You landed badly from a jump." }), null);
+  assert.equal(cause({ told: true, trigger: "turning", sentence: "" }), null);
+  assert.equal(cause(null), null);
 });
 
 test("Gemini 500 then success: retried once", async () => {

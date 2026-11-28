@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Vector3 } from "three";
 import {
-  BACK_SHARE, CALIBRATION, HELD_SHARE, MODES, REST, SHOW_SECONDS, atRest, clampPose, lowerMatrix, respond, showInput,
+  BACK_SHARE, CALIBRATION, HELD_SHARE, INJURY, INJURY_SECONDS, MODES, REST, SHOW_SECONDS, atRest, clampPose, injuryFrame, injuryMatrix, lowerMatrix, respond, showInput,
   softStop, spanWeight, springBack, tension, tornShare,
 } from "./drag";
 
@@ -119,5 +119,40 @@ describe("showInput", () => {
     expect(showInput(SHOW_SECONDS).bend).toBeCloseTo(0, 9);
     const peak = respond("healthy", showInput(SHOW_SECONDS / 2));
     expect(tension("healthy", peak)).toBeGreaterThan(0.95);
+  });
+});
+
+describe("the injury movement (D-032)", () => {
+  it("starts and ends at rest, whole at the start and torn at the end", () => {
+    const first = injuryFrame(0), last = injuryFrame(INJURY_SECONDS);
+    for (const f of [first, last]) expect([f.bend, f.twist, f.buckle].every((v) => Math.abs(v) < 1e-9)).toBe(true);
+    expect(first.torn).toBe(false);
+    expect(last.torn).toBe(true);
+    expect(new Vector3(0.3, -0.6, 0.2).applyMatrix4(injuryMatrix(last)).distanceTo(new Vector3(0.3, -0.6, 0.2))).toBeCloseTo(0, 9);
+  });
+
+  it("tears once, while the knee is giving way, and never heals again", () => {
+    const frames = Array.from({ length: 201 }, (_, i) => injuryFrame((i / 200) * INJURY_SECONDS));
+    const tear = frames.findIndex((f) => f.torn);
+    expect(frames.slice(tear).every((f) => f.torn)).toBe(true);
+    expect(frames[tear].buckle).toBeGreaterThan(INJURY.buckle * 0.5);
+    expect(frames[tear - 1].buckle).toBeGreaterThan(frames[tear - 2].buckle);
+  });
+
+  it("buckles inward and twists inward together, within what the bones allow", () => {
+    const frames = Array.from({ length: 201 }, (_, i) => injuryFrame((i / 200) * INJURY_SECONDS));
+    expect(Math.max(...frames.map((f) => f.buckle))).toBeCloseTo(INJURY.buckle, 6);
+    expect(Math.max(...frames.map((f) => f.twist))).toBeCloseTo(CALIBRATION.clamps.twist, 6);
+    for (const f of frames) {
+      expect(f.buckle >= 0 && f.twist >= 0 && f.bend >= 0).toBe(true);
+      expect(f.twist / CALIBRATION.clamps.twist).toBeCloseTo(f.buckle / INJURY.buckle, 9);
+    }
+  });
+
+  it("swings the foot outward, away from the medial side, and leaves the joint line's centre where it is", () => {
+    const [x, , z] = CALIBRATION.pivot, line = CALIBRATION.joint.line;
+    const m = injuryMatrix({ bend: 0, twist: 0, buckle: INJURY.buckle, torn: true });
+    expect(new Vector3(x, line - 0.5, z).applyMatrix4(m).x).toBeGreaterThan(x);
+    expect(new Vector3(x, line, z).applyMatrix4(m).distanceTo(new Vector3(x, line, z))).toBeCloseTo(0, 9);
   });
 });

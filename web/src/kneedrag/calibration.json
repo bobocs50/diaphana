@@ -1,0 +1,72 @@
+{
+  "source": "frontend/public/anatomy/knee.glb",
+  "note": "Pack units. Written by web/tools/knee_drag_calibrate.mjs; the drag rules are illustration, not measurement (D-028).",
+  "pivot": [
+    -0.093,
+    0.08,
+    -0.1
+  ],
+  "acl": {
+    "femur": [
+      0.0435,
+      0.1219,
+      -0.1294
+    ],
+    "tibia": [
+      -0.0222,
+      -0.1808,
+      0.0976
+    ]
+  },
+  "joint": {
+    "line": -0.1772,
+    "band": 0.1598
+  },
+  "clamps": {
+    "bend": 1.0472,
+    "forward": 0.0923,
+    "back": 0.0923,
+    "twist": 0.0756
+  },
+  "tornReach": [
+    {
+      "bend": 0,
+      "share": 0.6931
+    },
+    {
+      "bend": 0.20943951023931953,
+      "share": 1
+    },
+    {
+      "bend": 0.41887902047863906,
+      "share": 1
+    },
+    {
+      "bend": 0.6283185307179586,
+      "share": 1
+    },
+    {
+      "bend": 0.8377580409572781,
+      "share": 1
+    },
+    {
+      "bend": 1.0471975511965976,
+      "share": 1
+    }
+  ],
+  "check": {
+    "restGap": 0.0418,
+    "aclFemurToFemur": 0.0148,
+    "aclTibiaToTibia": 0.0082,
+    "gapAtFullBend": 0.0345,
+    "floor": 0.0251,
+    "gapAtTornReach": [
+      0.0251,
+      0.0556,
+      0.0563,
+      0.0461,
+      0.0421,
+      0.0359
+    ]
+  }
+}
