@@ -21,7 +21,7 @@ import { SAMPLE_PATIENT, SAMPLE_QUESTIONS, SAMPLE_SCRIPT, SAMPLE_VISIT, SAMPLE_V
 import { StageApiContext, createTapHub, type StageApi } from "./stageApi";
 import { digestOf, segmentsOf } from "./summary";
 import { pictureOf, treatmentFor, treatmentFromText, type Choice, type Played, type Step } from "./treatment";
-import { ACL, BETWEEN_SECONDS, angleFor, liftedFor, matchShot, talksOfTheKnee, problemAnimation, treatmentToPlay, triggerFromText, type Shot, type Trigger } from "./liveAnimation";
+import { ACL, BETWEEN_SECONDS, SHOT_SECONDS, timelineAt, angleFor, liftedFor, matchShot, talksOfTheKnee, problemAnimation, treatmentToPlay, triggerFromText, type Shot, type Trigger } from "./liveAnimation";
 import { entryFor } from "./library";
 import { motionSeconds } from "../body3d/motions";
 import { useSummary } from "./useSummary";
@@ -129,6 +129,8 @@ export function Stage() {
   const animRef = useRef<AnimState>("idle");
   // Where the slider holds the knee drag, or null when it is free (KneeScrub.tsx).
   const [scrubT, setScrubT] = useState<number | null>(null);
+  // Where the part's timeline slider stands, 0 to 1 (KneeScrub.tsx).
+  const [timeT, setTimeT] = useState(0);
   useEffect(() => {
     animRef.current = anim;
   }, [anim]);
@@ -399,17 +401,20 @@ export function Stage() {
   };
   // Shows shot `i` of the walk-through. The last one is where the part ends: the buttons to go on come back,
   // and the knee stays as it is, to drag and to talk over.
-  const goTo = (i: number) => {
+  const goTo = (i: number, fromSlider = false) => {
     const w = walkRef.current;
     const next = w?.shots[i];
     if (!w || !next) return;
+    // The slider moves the knee itself; a step reached another way plays its movement once.
+    if (!fromSlider) setTimeT(i / w.shots.length);
     if (next.view === "drag") {
       if (next.mode === "torn" && !currentRef.current) pinTo(ACL);
-      setShowMove((n) => n + 1);
+      if (!fromSlider) setShowMove((n) => n + 1);
     }
     setScrubT(null);
     setWalk({ ...w, at: i, n: w.n + 1 });
-    setAnim(i >= w.shots.length - 1 ? "done" : "playing");
+    // A part played to its end stays ended while the slider goes back through it.
+    setAnim(i >= w.shots.length - 1 || (fromSlider && animRef.current === "done") ? "done" : "playing");
   };
   const begin = (part: LivePart, steps: Step[], shots: Shot[]) => {
     if (shots.length === 0) return setAnim("done");
@@ -463,6 +468,16 @@ export function Stage() {
     setWalk(null);
     setAnim("done");
     bodyRef.current?.setCameraView([]);
+  };
+  // The slider over the part's steps: it shows the step it stands on, and in a step of the knee drag the
+  // shin as far through its pull as the slider is through the step.
+  const onTimeline = (t: number) => {
+    const w = walkRef.current;
+    if (!w) return;
+    const { index, within } = timelineAt(t, w.shots.length);
+    if (index !== w.at) goTo(index, true);
+    setTimeT(t);
+    setScrubT(w.shots[index].view === "drag" ? within : null);
   };
   // The words of a sentence reach these through a ref: the sentence handler is made once.
   const liveRef = useRef({ goTo, startTreatment });
@@ -867,7 +882,7 @@ export function Stage() {
             onTreatment={startTreatment}
             onReplay={part === "problem" ? playProblem : startTreatment}
             onNextStep={walk && walk.part === part ? () => goTo(walk.at + 1) : undefined}
-            scrub={dragOn ? { t: scrubT, onT: setScrubT } : undefined}
+            scrub={walk && walk.part === part ? { t: timeT, onT: onTimeline, seconds: walk.shots.length * SHOT_SECONDS } : undefined}
             onProblem={backToProblem}
             onFinish={() => step("next")}
           />

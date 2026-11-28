@@ -1,41 +1,45 @@
 import { useEffect, useRef, useState } from "react";
-import { SCRUB_SECONDS } from "./liveAnimation";
 import styles from "./Stage.module.css";
 
 export type KneeScrubProps = {
   /** Where the knee is held, 0 to 1, or null when it is free. */
   t: number | null;
-  onT: (t: number | null) => void;
+  onT: (t: number) => void;
+  /** Seconds the whole timeline takes when played. */
+  seconds: number;
 };
 
-// The slider under the knee (captain, 2026-11-28): it moves slowly through the movement, so the doctor can
-// stop exactly where the shin starts to slide, and play it through. Nothing is written on it.
-export function KneeScrub({ t, onT }: KneeScrubProps) {
+// The slider under the knee (captain, 2026-11-28): the timeline of the part that is up, the problem or the
+// treatment. Dragged, it moves slowly through its steps and the movements in them, so the doctor can stop
+// exactly where the shin starts to slide; played, it runs the part through. Nothing is written on it.
+export function KneeScrub({ t, onT, seconds }: KneeScrubProps) {
   const [playing, setPlaying] = useState(false);
   const at = useRef(t ?? 0);
+  const tell = useRef(onT);
   useEffect(() => {
     at.current = t ?? 0;
-  }, [t]);
+    tell.current = onT;
+  });
   useEffect(() => {
     if (!playing) return;
     let frame = 0, last = performance.now();
     const tick = (now: number) => {
-      const next = Math.min(1, at.current + (now - last) / 1000 / SCRUB_SECONDS);
+      const next = Math.min(1, at.current + (now - last) / 1000 / seconds);
       last = now;
       at.current = next;
-      onT(next);
+      tell.current(next);
       if (next >= 1) setPlaying(false);
       else frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [playing, onT]);
+  }, [playing, seconds]);
   return (
     <div className={styles.scrub}>
       <button
         type="button"
         className={styles.scrubPlay}
-        aria-label={playing ? "Pause the movement" : "Play the movement slowly"}
+        aria-label={playing ? "Pause" : "Play"}
         onClick={() => {
           if (!playing && (t === null || t >= 1)) {
             at.current = 0;
@@ -55,7 +59,7 @@ export function KneeScrub({ t, onT }: KneeScrubProps) {
         max={1}
         step={0.001}
         value={t ?? 0}
-        aria-label="Move through the movement"
+        aria-label="Move through the animation"
         onChange={(e) => {
           setPlaying(false);
           onT(Number(e.currentTarget.value));

@@ -145,8 +145,20 @@ export function talksOfTheKnee(text: string): boolean {
   return /\b(knees?|acl|cruciate|ligaments?|menisc\w*|kneecap|patella|shin ?bone|thigh ?bone)\b/i.test(text);
 }
 
-/** Seconds the slider's play takes from one end to the other: slow enough to see where the knee gives. */
-export const SCRUB_SECONDS = 6;
+/** Seconds each step takes on the part's timeline when it is played: slow enough to see where the knee gives. */
+export const SHOT_SECONDS = 4;
+
+/**
+ * Where slider position `t` (0 to 1) falls on a part's timeline of `count` steps of equal length: the step,
+ * and how far into it, 0 to 1. The slider runs over the problem or the treatment, never anything else
+ * (captain, 2026-11-28).
+ */
+export function timelineAt(t: number, count: number): { index: number; within: number } {
+  if (count <= 0) return { index: 0, within: 0 };
+  const at = Math.min(1, Math.max(0, t)) * count;
+  const index = Math.min(count - 1, Math.floor(at));
+  return { index, within: Math.min(1, at - index) };
+}
 /**
  * The knee at slider position `t` (0 to 1): it bends a little first, then the shin is pulled forward evenly
  * along the rest of the track, so a held knee is seen stopping early and a torn one sliding on and twisting.

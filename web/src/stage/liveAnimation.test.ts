@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACL, angleFor, animatedSteps, liftedFor, matchShot, scrubPose, talksOfTheKnee, problemAnimation, problemShots, treatmentShots, treatmentToPlay, triggerFromText } from "./liveAnimation";
+import { ACL, angleFor, timelineAt, animatedSteps, liftedFor, matchShot, scrubPose, talksOfTheKnee, problemAnimation, problemShots, treatmentShots, treatmentToPlay, triggerFromText } from "./liveAnimation";
 import type { Step } from "./treatment";
 
 type Act = Step["actions"][number] & { a?: string; b?: string };
@@ -97,5 +97,12 @@ describe("the live visit's animations", () => {
     expect(angleFor(step("graft", [{ do: "add_tube", id: "g" }]))).toBe("outer");
     expect(angleFor(step("tunnels", [{ do: "add_pin", id: "t" }]))).toBe("front");
     expect(angleFor(step("heals", [{ do: "flex" }]))).toBeUndefined();
+  });
+
+  it("lays a part's steps end to end on the slider", () => {
+    expect(timelineAt(0, 4)).toEqual({ index: 0, within: 0 });
+    expect(timelineAt(0.375, 4)).toEqual({ index: 1, within: 0.5 });
+    expect(timelineAt(1, 4)).toEqual({ index: 3, within: 1 });
+    expect(timelineAt(0.5, 0)).toEqual({ index: 0, within: 0 });
   });
 });
