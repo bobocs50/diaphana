@@ -2,7 +2,7 @@
 .card { display: flex; flex-direction: column; gap: var(--space-2); }
 .card :is(p) { margin: 0; }
 .head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); font-size: var(--text-label); color: var(--ink-80); }
-.tag, .plane, .count, .status, .credit {
+.tag, .plane, .count, .status {
   font-family: var(--font-mono);
   font-size: var(--text-mono);
   font-weight: var(--weight-medium);
@@ -61,11 +61,8 @@
   .thumb:hover { opacity: .85; }
 }
 
-.report { margin-top: var(--space-1) !important; font-size: var(--text-label); line-height: 1.45; color: var(--ink-80); }
 .read { display: flex; flex-direction: column; gap: 6px; padding-top: var(--space-2); border-top: 1px solid rgba(255, 255, 255, .12); }
 .finding { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-body); font-weight: var(--weight-medium); }
 .finding i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--mark-damaged); box-shadow: 0 0 0 3px rgba(226, 61, 45, .22); }
 .finding[data-kind="important"] i { background: var(--mark-important); box-shadow: 0 0 0 3px rgba(245, 184, 46, .22); }
 .status { color: var(--ink-80); }
-.credit { font-size: 9.5px; line-height: 1.5; text-transform: none; letter-spacing: .02em; }
-.credit a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }

@@ -1,6 +1,6 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { DataCard } from "../kit";
-import { shortCredit, type MriCase, type MriRead } from "./mri";
+import type { MriCase, MriRead } from "./mri";
 import styles from "./Mri.module.css";
 
 export type MriCardProps = {
@@ -11,7 +11,8 @@ export type MriCardProps = {
 
 // The patient's scan on the Profile phase: one slice large, the others as a strip under it. Dragging or
 // hovering across the large slice scrubs through them; the arrow keys do the same. Once the scan is read,
-// what the report names stands under it, in the same red as in 3D.
+// what the report names stands under it, in the same red as in 3D. The card shows the pictures only: the
+// report's words go to the reading route, and the scan's credit is in the README (R5).
 export function MriCard({ mri, read, reading }: MriCardProps) {
   const [at, setAt] = useState(0);
   const frame = useRef<HTMLDivElement>(null);
@@ -70,7 +71,6 @@ export function MriCard({ mri, read, reading }: MriCardProps) {
           </button>
         ))}
       </div>
-      <p className={styles.report}>{mri.report}</p>
       {reading && <p className={styles.status}>Reading the scan…</p>}
       {read && (
         <div className={styles.read} aria-live="polite">
@@ -84,10 +84,6 @@ export function MriCard({ mri, read, reading }: MriCardProps) {
           <p className={styles.tag}>{read.source === "gemini" ? "Placed by Gemini · findings from the report" : "Sample · read from the report's words"}</p>
         </div>
       )}
-      <p className={styles.credit} title={`${mri.reportNote} ${mri.credit}`}>
-        {mri.reportNote.startsWith("Sample") ? "Sample report text · " : ""}
-        Scan: {shortCredit(mri.credit)}, <a href={mri.licenceUrl} target="_blank" rel="noreferrer">{mri.licence.replace(/-/g, " ")}</a>
-      </p>
     </DataCard>
   );
 }
