@@ -36,13 +36,15 @@
       "publisher": "Truumees et al.",
       "title": "Lumbar Microdiscectomy",
       "year": 2016,
-      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6145613/"
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6145613/",
+      "textUrl": "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=EXT_ID:30237913%20AND%20SRC:MED&resultType=core&format=xml"
     },
     "lumbar-flexion": {
       "publisher": "Nagel et al.",
       "title": "Quantification of continuous in vivo flexion-extension kinematics and intervertebral strains",
       "year": 2014,
-      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC3960416/"
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC3960416/",
+      "textUrl": "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=DOI:10.1007/s00586-014-3195-0&resultType=core&format=xml"
     }
   },
   "chapters": [],
@@ -93,16 +95,40 @@
         {
           "id": "fragment",
           "text": "During a microdiscectomy, the surgeon can remove the disc fragment shown in red.",
-          "partIds": ["intervertebral_disk_of_third_lumbar_vertebra"],
-          "actions": [{ "do": "move", "motion": "remove" }],
-          "claims": [{ "source": "lumbar-microdiscectomy", "quote": "removing loose disc fragments" }]
+          "partIds": [
+            "intervertebral_disk_of_third_lumbar_vertebra"
+          ],
+          "actions": [
+            {
+              "do": "move",
+              "motion": "remove"
+            }
+          ],
+          "claims": [
+            {
+              "source": "lumbar-microdiscectomy",
+              "quote": "removing loose disc fragments"
+            }
+          ]
         },
         {
           "id": "bend",
           "text": "This is the same schematic bend with the disc fragment removed.",
-          "partIds": ["intervertebral_disk_of_third_lumbar_vertebra"],
-          "actions": [{ "do": "flex", "motion": "bend" }],
-          "claims": [{ "source": "lumbar-flexion", "quote": "Healthy subjects performed lumbar flexion" }]
+          "partIds": [
+            "intervertebral_disk_of_third_lumbar_vertebra"
+          ],
+          "actions": [
+            {
+              "do": "flex",
+              "motion": "bend"
+            }
+          ],
+          "claims": [
+            {
+              "source": "lumbar-flexion",
+              "quote": "Healthy subjects performed lumbar flexion"
+            }
+          ]
         }
       ],
       "tradeoffs": []

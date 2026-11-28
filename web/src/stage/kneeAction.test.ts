@@ -12,7 +12,7 @@ const pin = (bone: string, role: string): Step["actions"][number] => ({ do: "add
 describe("what the knee does while a slide is up", () => {
   it("lights and names what the sentence is about, from the front, with the kneecap out of the way", () => {
     const act = kneeActionFor(box("Your left knee has a complete tear of the anterior cruciate ligament, the ACL.", [ACL]));
-    expect(act).toMatchObject({ named: [ACL], views: [{ angle: "front" }], lifted: ["patella"], motion: null });
+    expect(act).toMatchObject({ named: [ACL], views: [{ angle: "front" }], lifted: ["patella", "patellar_ligament"], motion: null });
   });
 
   it("names the structure first and then the bones it runs between, three at most", () => {

@@ -20,9 +20,17 @@ export interface RouteFindings {
   source: string;
   /** Someone told how the injury happened: the cue for stage 0 (D-032). `text` is their sentence, `trigger` what the chapter has a sentence for, or null. */
   cause: { trigger: string | null; text: string } | null;
+  /** The doctor has turned to what will be done: the cue to open the treatment part by voice (D-028). `text` is the sentence that told it. */
+  treatment: { kind: "surgery" | "rehabilitation" | "other"; graft: "hamstring" | "patellar-tendon" | null; text: string } | null;
 }
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
+
+function treatmentOf(v: unknown): RouteFindings["treatment"] {
+  const t = (v ?? {}) as Record<string, unknown>, text = str(t.text);
+  if (!text || (t.kind !== "surgery" && t.kind !== "rehabilitation" && t.kind !== "other")) return null;
+  return { kind: t.kind, graft: t.graft === "hamstring" || t.graft === "patellar-tendon" ? t.graft : null, text };
+}
 
 /** Reads the route's answer defensively: a field of the wrong kind is dropped, never passed on. */
 export function parseRouteFindings(json: unknown): RouteFindings {
@@ -36,6 +44,7 @@ export function parseRouteFindings(json: unknown): RouteFindings {
     context: (Array.isArray(j.context) ? j.context : []).filter((id): id is string => typeof id === "string"),
     source: str(j.source),
     cause: str((j.cause as Record<string, unknown> | null)?.text) ? { trigger: str((j.cause as Record<string, unknown>).trigger) || null, text: str((j.cause as Record<string, unknown>).text) } : null,
+    treatment: treatmentOf(j.treatment),
   };
 }
 

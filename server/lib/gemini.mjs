@@ -21,8 +21,8 @@ export const geminiKey = key;
 export const geminiModel = () => process.env.GEMINI_MODEL || "";
 
 // One attempt. Throws GeminiError; `retry` marks the failures a second attempt can fix.
-async function attempt({ system, user, schema, images, temperature, thinkingLevel, ms }) {
-  const model = process.env.GEMINI_MODEL || "";
+async function attempt({ system, user, schema, images, temperature, thinkingLevel, ms, model: chosen }) {
+  const model = chosen || process.env.GEMINI_MODEL || "";
   if (!/^[A-Za-z0-9._-]{1,80}$/.test(model)) throw new GeminiError(503, "no_model", "GEMINI_MODEL is not set on the server.");
   const base = (process.env.GEMINI_BASE_URL || DEFAULT_BASE).replace(/\/+$/, "");
   // A schema written with Gemini's own type names ("OBJECT") goes in responseSchema; plain JSON Schema in responseJsonSchema.
@@ -60,13 +60,14 @@ async function attempt({ system, user, schema, images, temperature, thinkingLeve
 // Parsed JSON object, or throws GeminiError { status, code, message } safe to show a client.
 // One retry for 429, 5xx, network failures and unreadable JSON; both tries share one deadline.
 // images: [{ mime, data }] with data as base64; they are shown to the model before the text.
-export async function generateJson({ system, user, schema, images = [], temperature = 0, timeoutMs = 30_000, thinkingLevel = "LOW" }) {
+// model: a model id for this call only; without it, GEMINI_MODEL.
+export async function generateJson({ system, user, schema, images = [], temperature = 0, timeoutMs = 30_000, thinkingLevel = "LOW", model }) {
   if (!hasGemini()) throw new GeminiError(503, "no_key", "GEMINI_API_KEY is not set on the server.");
   const deadline = Date.now() + timeoutMs;
   for (let i = 0; ; i++) {
     const ms = deadline - Date.now();
     if (ms <= 0) throw new GeminiError(504, "timeout", "The language model did not answer in time.");
-    try { return await attempt({ system, user, schema, images, temperature, thinkingLevel, ms }); }
+    try { return await attempt({ system, user, schema, images, temperature, thinkingLevel, ms, model }); }
     catch (e) { if (!(e instanceof GeminiError) || !e.retry || i >= 1) throw e; }
   }
 }

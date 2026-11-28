@@ -179,10 +179,10 @@ export function scrubPose(mode: KneeMode, t: number): Pose {
 
 /** What stands in front of a structure from the side it is explained from, and lifts off while it is (captain, 2026-11-28). */
 const BLOCKERS: Readonly<Record<string, readonly string[]>> = {
-  anterior_cruciate_ligament: ["patella"],
-  posterior_cruciate_ligament: ["patella"],
-  medial_meniscus: ["patella"],
-  lateral_meniscus: ["patella"],
+  anterior_cruciate_ligament: ["patella", "patellar_ligament"],
+  posterior_cruciate_ligament: ["patella", "patellar_ligament"],
+  medial_meniscus: ["patella", "patellar_ligament"],
+  lateral_meniscus: ["patella", "patellar_ligament"],
 };
 
 /** The structures to lift away so the ones talked about can be seen; never one of those itself. */
