@@ -75,3 +75,9 @@ Source: user, 2026-11-28 · Decided: 2026-11-28 · Shapes: CONTRACTS.md "Checked
 Rationale: "we need to narrow it down" and "yes, lock it" (Philipp, 2026-11-28). One user, one moment, one body part: active adults after a knee injury (ACL, meniscus) hearing their MRI result, where the surgery-or-physio decision is made and questions stay open. Named structures suit F13 and 3D. The report entry lets a patient start without the doctor using the app.
 Rejected: every doctor (too broad to pitch); radiologists as users (they rarely talk to the patient); other body parts and specialties (later, roadmap only)
 Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: FRONTEND.md
+
+## D-019 — Demo: a partial ACL tear on F13's front knee view; the doctor speaks English, the patient reads Polish; a real mic with a rehearsed script; the second mark colour is blue
+Rationale: Philipp's answers, 2026-11-28. F13 has two fast knee diagrams and only the front one has the ACL and both menisci (Vitor's agent, 82 calls). The ligaments are already drawn yellow, so a yellow mark would not show; blue `#3b5bdb` marks "important", amber stays for "unclear" status on cards and rings only. F13 labels stay English, so an English-speaking doctor with a Polish patient shows translation while the drawing stays readable. The sample transcript is the fallback if the network fails on stage.
+Rejected: ACL + meniscus combo (too much for 2 minutes); recorded playback (judges may doubt it is live); German doctor (labels would not match)
+Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: FRONTEND.md
+(D-018 is skipped here: it is used on branch mvp-pictures-3d.)
