@@ -200,6 +200,8 @@ export function StageBody({ formed, tibia, region = null, zoomed = false, marks,
       if (scene.frames % 20 === 0 || !area) {
         area = freeMiddle(host);
         scene.setFree((area.right - area.left) / Math.max(1, host.clientWidth));
+        // What stands under the body is the page's to say (--body-floor), like how much of the box it fills.
+        scene.setFloor(Number.parseFloat(getComputedStyle(host).getPropertyValue("--body-floor")) || 0);
       }
       // A label keeps to the free middle, and marks that lie close together do not get theirs on top of each other.
       const places = spreadLabels(shown, area);

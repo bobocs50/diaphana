@@ -14,7 +14,7 @@ import { SYSTEM_LOOK, type PackId, type Region } from "./atlas";
 import type { BodyPack } from "./bodyPack";
 import type { FullBody } from "./fullBody";
 import { pullApart, type ApartPiece } from "./apart";
-import { viewDirection, type ViewAngle } from "./cameraView";
+import { floorView, viewDirection, type ViewAngle } from "./cameraView";
 import { focusPose } from "./focusPose";
 import { MOTIONS, acrossShare, jointSide, motionFrame, motionSeconds, type JointSide, type MotionFrame, type MotionName } from "./motions";
 import { bodyOpacity, frameMarks, glide, isInner, kneeOpacity, swapShares } from "./visibility";
@@ -356,6 +356,9 @@ export class StageScene {
   private refDepth = 5;
   private shift = 0;
   private shiftGoal = 0;
+  /** Pixels at the bottom of the canvas that something else stands on, while the whole body is shown (setFloor). */
+  private floor = 0;
+  private floorGoal = 0;
   private down: { x: number; y: number; at: number } | null = null;
   private lastHover = 0;
   private held = false;
@@ -1026,6 +1029,15 @@ export class StageScene {
     this.shiftGoal = share;
   }
 
+  /**
+   * Says that something stands on the bottom `pixels` of the canvas: the whole body is then drawn a little
+   * smaller, so its feet end above that. Only the whole body gives way; a region shown close up keeps its
+   * framing.
+   */
+  setFloor(pixels: number): void {
+    this.floorGoal = Math.max(0, pixels);
+  }
+
   /** Where a structure is on the canvas in CSS pixels, or null while it is not shown. */
   project(picked: Picked): { x: number; y: number } | null {
     if (this.fracture && picked.pack === "body") {
@@ -1455,7 +1467,10 @@ export class StageScene {
     this.ground.visible = ground.opacity > 0.01;
     this.shift = this.reduced ? this.shiftGoal : this.shift + (this.shiftGoal - this.shift) * Math.min(1, dt * 4);
     const w = this.host.clientWidth, h = this.host.clientHeight;
-    if (Math.abs(this.shift) > 0.0005) this.camera.setViewOffset(w, h, -this.shift * w, 0, w, h);
+    const floorGoal = this.zoomed ? 0 : this.floorGoal;
+    this.floor = this.reduced ? floorGoal : this.floor + (floorGoal - this.floor) * Math.min(1, dt * 4);
+    const view = floorView(w, h, this.floor, this.shift);
+    if (view) this.camera.setViewOffset(...view);
     else if (this.camera.view) this.camera.clearViewOffset();
 
     const skin = this.systems.get("integumentary")?.mesh;

@@ -42,6 +42,10 @@
 @media (min-width: 901px) and (max-height: 720px) { .body { --body-fill: .66; } }
 @media (min-width: 901px) and (max-height: 660px) { .body { --body-fill: .63; } }
 @media (min-width: 901px) and (max-height: 600px) { .body { --body-fill: .58; } }
+/* In the live visit the action stands higher, on top of the voice band: 108 px more than elsewhere are
+   taken at the bottom (164 against 56 of padding), and a little air. The whole body gives way to that
+   (stageScene.ts, setFloor), so the action is under its feet and not on its legs. */
+@media (min-width: 901px) { .stage[data-phase="live"] .body { --body-floor: 112px; } }
 
 /* The home screen, the first phase, has its own sheet: Home.module.css */
 
