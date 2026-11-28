@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { KneeMode } from "../body3d/kneeDrag/drag";
+import { scrubPose } from "./liveAnimation";
 import type { KneeScene } from "../body3d/kneeDrag/kneeScene";
 import styles from "./Stage.module.css";
 
@@ -14,28 +15,28 @@ export type DragKneeProps = {
   show: number;
   /** Counts up each time how it happened should play once (D-032). It leaves the knee torn. */
   injury: number;
-  /** The injury movement is over: the ligament is torn and the knee is back at rest. */
-  onInjuryDone: () => void;
   /** Hidden, the knee stays loaded, so coming back to it does not wait for the model again. */
   shown: boolean;
   onPick: (id: string | null) => void;
+  /** Where the slider holds the knee, 0 to 1, or null when the doctor's hand has it (liveAnimation.ts). */
+  scrub: number | null;
+  /** The doctor took hold of the knee: the slider lets go of it. */
+  onGrab: () => void;
 };
 
 // The one draggable knee of the live visit (D-030): the knee-drag scene (body3d/kneeDrag) mounted on the
 // stage as it is. A click makes a part current, a drag on the shin moves it by the mode's rules, and a
 // change of mode plays the movement once, so the doctor's choice is seen before anyone drags.
-export function DragKnee({ side, modelUrl, mode, current, show, injury, onInjuryDone, shown, onPick }: DragKneeProps) {
+export function DragKnee({ side, modelUrl, mode, current, show, injury, shown, onPick, scrub, onGrab }: DragKneeProps) {
   const host = useRef<HTMLDivElement>(null);
   const scene = useRef<KneeScene | null>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const pickRef = useRef(onPick);
-  const injuryDoneRef = useRef(onInjuryDone);
   // The latest wishes, for the moment the model has loaded.
   const want = useRef({ mode, current });
   useEffect(() => {
     pickRef.current = onPick;
-    injuryDoneRef.current = onInjuryDone;
     want.current = { mode, current };
   });
 
@@ -88,9 +89,9 @@ export function DragKnee({ side, modelUrl, mode, current, show, injury, onInjury
     return () => window.clearTimeout(id);
   }, [show, ready, shown]);
 
-  // Each count plays once: the knee is hidden and shown again between the problem's shots, and showing it
-  // again must not replay an injury that was already seen.
-  const injured = useRef(0);
+  // Each count plays once: the knee is hidden and shown again between the steps, and a knee shown again, or
+  // mounted again for another visit, must not replay an injury that was already seen.
+  const injured = useRef(injury);
   useEffect(() => {
     if (injury <= injured.current || !ready) return;
     if (!shown) {
@@ -99,13 +100,30 @@ export function DragKnee({ side, modelUrl, mode, current, show, injury, onInjury
     }
     const id = window.setTimeout(() => {
       injured.current = injury;
-      scene.current?.showInjury(() => injuryDoneRef.current());
+      scene.current?.showInjury();
     }, 350);
     return () => window.clearTimeout(id);
   }, [injury, ready, shown]);
 
+  // The slider holds the knee in place; let go, it springs back and the hand can drag it again.
+  useEffect(() => {
+    if (!ready) return;
+    scene.current?.setOutsidePose(scrub === null ? null : scrubPose(mode, scrub));
+  }, [scrub, mode, ready]);
+
   return (
-    <div ref={host} className={styles.dragKnee} data-shown={shown} aria-hidden={!shown}>
+    <div
+      ref={host}
+      className={styles.dragKnee}
+      data-shown={shown}
+      aria-hidden={!shown}
+      // Before the scene hears the press, so the hand can take the shin straight from the slider.
+      onPointerDownCapture={() => {
+        if (scrub === null) return;
+        scene.current?.setOutsidePose(null);
+        onGrab();
+      }}
+    >
       {!ready && shown && <p className={styles.dragNote} role="status">{failed ? "The 3D knee could not load." : "Loading the knee…"}</p>}
     </div>
   );

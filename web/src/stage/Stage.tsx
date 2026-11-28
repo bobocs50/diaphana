@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent, type CSSProperties } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Glass } from "../kit";
 import { ATLAS, KNEE_IDS, SYSTEM_LOOK, partOf, regionFor } from "../body3d/atlas";
@@ -11,7 +11,7 @@ import { actionFor, capBoard, capDeck, boardOfAnswer, boardOfSample, boardOfVisi
 import type { Deck } from "./ReportPhase";
 import { HomeLight } from "./HomeLight";
 import { DragKnee } from "./DragKnee";
-import { LivePhase, type AnimState, type LivePart, type TreatmentView } from "./LivePhase";
+import { LivePhase, type AnimState, type LivePart } from "./LivePhase";
 import { loadMriCase, preReadMri, readMri, type MriCase, type MriPreRead, type MriRead } from "./mri";
 import { INITIAL, reduce, regionOpen } from "./machine";
 import { OpenPhase } from "./OpenPhase";
@@ -21,8 +21,7 @@ import { SAMPLES, SAMPLE_QUESTIONS, SAMPLE_SCRIPT, SAMPLE_VISIT, SAMPLE_VISIT_CO
 import { StageApiContext, createTapHub, type StageApi } from "./stageApi";
 import { digestOf, segmentsOf } from "./summary";
 import { pictureOf, treatmentFor, treatmentFromText, type Choice, type Played, type Step } from "./treatment";
-import { ACL, BETWEEN_SECONDS, INJURY_WAIT_SECONDS, STEP_ANIMATION_SECONDS, animatedSteps, asTrigger, problemAnimation, problemShots, problemSteps, treatmentToPlay, triggerFromText, type ProblemShot, type Trigger } from "./liveAnimation";
-import { SHOW_SECONDS } from "../body3d/kneeDrag/drag";
+import { ACL, BETWEEN_SECONDS, asTrigger, matchShot, talksOfTheKnee, problemAnimation, problemShots, problemSteps, treatmentShots, treatmentToPlay, triggerFromText, type Shot, type Trigger } from "./liveAnimation";
 import { motionSeconds } from "../body3d/motions";
 import { useSummary } from "./useSummary";
 import { VisitMenu } from "./VisitMenu";
@@ -34,6 +33,8 @@ import styles from "./Stage.module.css";
 import kneeDrawing from "../../../samples/knee-labelled.svg?raw";
 
 /** The sample visit plays a little faster than it was spoken, so a demo does not wait. */
+/** A part of the live visit walked through: its script, the shots made of it, the one up, and a count that changes with every move. */
+type Walk = { part: LivePart; steps: Step[]; shots: Shot[]; at: number; n: number };
 const SAMPLE_PACE = 0.55;
 /** A flight to a board takes this long: unhurried, and over before the pen has finished (docs/FRONTEND.md 4, camera 900-1800 ms). */
 const GLIDE_SECONDS = 1.2;
@@ -107,24 +108,36 @@ export function Stage() {
   // What happens next (D-028 chapter 3): the treatment the doctor named (or the one shown when none was),
   // its steps from the server, and the animated step that is up.
   const [choice, setChoice] = useState<Choice | null>(null);
-  const [played, setPlayed] = useState<{ of: Choice; steps: Played | null } | null>(null);
-  const [stepAt, setStepAt] = useState(0);
   // The live visit's two parts (D-030): the problem, then the treatment. Each plays its animation once on
   // the doctor's word and can be played again; the knee can always be dragged and clicked.
   const [part, setPart] = useState<LivePart>("problem");
   const partRef = useRef<LivePart>("problem");
   const [anim, setAnim] = useState<AnimState>("idle");
   // The problem as Vitor's chapters tell it (liveAnimation.ts): their steps, and the one that is playing.
-  const [problemShot, setProblemShot] = useState<{ shot: ProblemShot; steps: Step[]; n: number } | null>(null);
+  // A part's walk-through (captain, 2026-11-28): its script's steps as shots, and the shot that is up. A step
+  // moves on when the doctor's words meet the next one, or on a tap.
+  const [walk, setWalkState] = useState<Walk | null>(null);
+  const walkRef = useRef<Walk | null>(null);
+  const setWalk = (w: Walk | null) => {
+    walkRef.current = w;
+    setWalkState(w);
+  };
+  // The live visit stays on the whole see-through person while the doctor greets and talks in general, and
+  // moves in once the talk reaches the knee: its words, a knee finding, a click on it, or a part started.
+  const [kneeOpen, setKneeOpen] = useState(false);
+  const animRef = useRef<AnimState>("idle");
+  // Where the slider holds the knee drag, or null when it is free (KneeScrub.tsx).
+  const [scrubT, setScrubT] = useState<number | null>(null);
+  useEffect(() => {
+    animRef.current = anim;
+  }, [anim]);
   const triggerRef = useRef<Trigger | null>(null);
   // Knee structures the doctor has taken away to show what is behind them (captain, 2026-11-28).
   const [hiddenParts, setHiddenParts] = useState<string[]>([]);
-  const [view, setView] = useState<TreatmentView>("steps");
   const [showMove, setShowMove] = useState(0);
-  // How it happened (D-032): counts the plays of the injury movement in the drag knee, what goes on once one
-  // has ended, and the telling it was last played for.
+  // How it happened (D-032): counts the plays of the injury movement in the drag knee, and the telling it was
+  // last played for.
   const [injury, setInjury] = useState(0);
-  const injuryNext = useRef<(() => void) | null>(null);
   const causePlayed = useRef("");
   // Once the injury has been shown in the visit, the chapter's sentences it goes home with: what was not shown
   // is not in the take-home.
@@ -168,12 +181,6 @@ export function Stage() {
   const pick = useCallback((next: Choice | null) => {
     choiceRef.current = next;
     setChoice(next);
-    setStepAt(0);
-    // A treatment named while the treatment plays is played instead, from its start.
-    if (next && partRef.current === "treatment") {
-      setView("steps");
-      setAnim("playing");
-    }
   }, []);
   const say = useCallback((text: string, at?: number) => {
     const pinned = currentRef.current;
@@ -182,10 +189,22 @@ export function Stage() {
     // begin at the first and move on by themselves. Plain rules, read once per sentence (treatment.ts).
     // Naming the treatment that is already up again does not start its steps over.
     triggerRef.current = triggerFromText(text) ?? triggerRef.current;
+    if (talksOfTheKnee(text)) setKneeOpen(true);
     const up = choiceRef.current;
     const heardOf = treatmentFromText(text, up);
     const named = heardOf && treatmentToPlay(heardOf);
-    if (named && (named.treatment !== up?.treatment || named.variant !== up?.variant)) pick(named);
+    if (named && (named.treatment !== up?.treatment || named.variant !== up?.variant)) {
+      pick(named);
+      // A graft named while the treatment is up plays that graft's steps from the start.
+      if (partRef.current === "treatment") liveRef.current.startTreatment();
+      return;
+    }
+    // A sentence that meets the next step's own words moves the walk-through on (liveAnimation.ts).
+    const w = walkRef.current;
+    if (w && w.part === partRef.current && animRef.current === "playing") {
+      const next = matchShot(text, w.steps, w.shots, w.at);
+      if (next !== null) liveRef.current.goTo(next);
+    }
   }, [pick]);
 
   // Finished phrases from the microphone become transcript sentences.
@@ -194,14 +213,6 @@ export function Stage() {
     for (; heard.current < speech.segments.length; heard.current++) say(speech.segments[heard.current]);
   }, [speech.segments, say]);
 
-  useEffect(() => {
-    if (!choice) return;
-    const ctrl = new AbortController();
-    void treatmentFor(choice, ctrl.signal).then((steps) => {
-      if (!ctrl.signal.aborted) setPlayed({ of: choice, steps });
-    });
-    return () => ctrl.abort();
-  }, [choice]);
 
   // A pinch on a trackpad arrives as ctrl + wheel. Over the body it zooms the camera; anywhere else it
   // would zoom the whole page and push the stage off its edges, so the page itself never zooms.
@@ -227,7 +238,6 @@ export function Stage() {
     setTurns([]);
     setRoute(null);
     pick(null);
-    setPlayed(null);
     setPlaying(true);
     const plan = samplePlan(sampleScript, SAMPLE_PACE);
     timers.current = [
@@ -329,23 +339,16 @@ export function Stage() {
   // a see-through x-ray round it and the detailed pack stands solid in its place.
   const region = phase === "menu" || onBody ? null : regionFor(patient.side, patient.region);
   // Never the whole body in the take-home: it is in on the knee from the first moment.
-  const zoomed = !!region && regionOpen(phase, false);
+  const zoomed = !!region && regionOpen(phase, false) && (phase !== "live" || kneeOpen || findings.some((f) => f.pack === "knee"));
   // The 3D starts from what the MRI report names; from the live visit on, what the doctor says is added to
   // it and has the last word on a structure both name. Marks elsewhere on the body stand alone.
   const onProfile = phase === "profile";
   const shownFindings = useMemo(() => (phase === "menu" ? [] : onBody ? elsewhere : onProfile ? fromScan : mergeFindings(fromScan, findings)), [phase, onProfile, onBody, elsewhere, fromScan, findings]);
   // Around marks on the whole body: the structures the transcript route asked to keep, else the scan's own region.
   const bodyContext = route?.pack === "body" && route.context.length ? route.context : mriRead?.context.length ? mriRead.context : preRead?.context;
-  // The treatment's steps, once they are the ones of the choice that is up, and the picture of the step shown.
-  const treating = phase === "live" && part === "treatment" && !!region && !onBody && choice !== null;
-  const steps = treating && played?.of === choice ? played.steps : null;
-  // Only the steps that draw, take away or move something are animated (liveAnimation.ts).
-  const animIdx = useMemo(() => (steps ? animatedSteps(steps.steps) : []), [steps]);
-  const treatmentPicture = useMemo(() => (steps && animIdx.length ? pictureOf(steps.steps, animIdx[Math.min(stepAt, animIdx.length - 1)]) : null), [steps, animIdx, stepAt]);
-  // In the problem part a chapter step playing in the stage's knee is pictured the same way (no shapes: the chapters draw none).
-  const inProblem = phase === "live" && part === "problem" && !!region && !onBody;
-  const problemPicture = useMemo(() => (inProblem && problemShot?.shot.view === "stage" ? pictureOf(problemShot.steps, problemShot.shot.index) : null), [inProblem, problemShot]);
-  const picture = treatmentPicture ?? problemPicture;
+  // The step that is up, and what the stage's knee shows for it: the shapes drawn so far, what is lit, where the camera looks.
+  const shot = walk && walk.part === part && phase === "live" && !!region && !onBody ? walk.shots[walk.at] ?? null : null;
+  const picture = useMemo(() => (walk && shot?.view === "stage" ? pictureOf(walk.steps, shot.index) : null), [walk, shot]);
   // The problem to show, from what the visit calls damaged (the transcript route's marks and the MRI).
   const damagedIds = useMemo(() => shownFindings.filter((f) => f.pack === "knee" && f.kind === "damaged").map((f) => f.id), [shownFindings]);
   const problem = useMemo(() => problemAnimation(damagedIds), [damagedIds]);
@@ -416,143 +419,120 @@ export function Stage() {
     if (lookKey === null) return;
     if (stepMotion) bodyRef.current?.playMotion(stepMotion);
     else bodyRef.current?.setCameraView(lookKey ? lookKey.split(" ") : []);
-  }, [lookKey, stepMotion, stepAt, problemShot?.n]);
-  // The new ligament can be dragged once a reconstruction is up.
-  const canDrag = choice?.treatment === "acl-reconstruction";
-  // The draggable knee stands in the problem part when the problem is the ACL, and in the treatment part
-  // when the new ligament is shown holding.
-  // The live visit opens on the see-through body zooming in to the knee (captain, 2026-11-28), so the drag
-  // stands only while a step of the problem plays in it, or the new ligament is shown holding.
-  const dragOn = phase === "live" && !!region && !onBody && (part === "problem" ? problemShot?.shot.view === "drag" : view === "drag" && canDrag);
-  const kneeMode: KneeMode = part === "problem" ? "torn" : "graft";
+  }, [lookKey, stepMotion, walk?.n]);
+  // The live visit opens on the see-through body zooming in to the knee (captain, 2026-11-28); the knee drag
+  // stands only for a step that shows the shin, torn and giving way or held by the new ligament.
+  const dragOn = shot?.view === "drag";
+  const kneeMode: KneeMode = shot?.mode ?? (part === "problem" ? "torn" : "graft");
   const clearTimers = () => {
     animTimers.current.forEach((t) => window.clearTimeout(t));
     animTimers.current = [];
   };
-  // The problem: Vitor's chapters step by step, what the ACL does in the stage's knee, then the injury and
-  // the knee giving way in the torn drag with the ACL lit; or the stage's movement of the damaged structure
-  // when the visit is about something else.
-  const problemRun = useRef(0);
-  // The injury movement has ended with the ligament torn (or the knee never said so): after the same pause
-  // as between the other shots, what was waiting on it goes on. Only once, whichever of the two comes first.
-  const injuryDone = () => {
-    const next = injuryNext.current;
-    if (!next) return;
-    injuryNext.current = null;
-    clearTimers();
-    animTimers.current = [window.setTimeout(next, BETWEEN_SECONDS * 1000)];
-  };
-  // How it happened plays in the drag knee, which is up for it; `next` goes on once it has ended. It goes home
-  // with the chapter's sentences for what was told, or none: never with words of our own.
-  const startInjury = (next: () => void) => {
-    injuryNext.current = next;
+  // How it happened (D-032) plays in the drag knee, and goes home with the chapter's sentence for what was
+  // told, or with none: never with words of our own.
+  const playInjury = () => {
     setInjury((n) => n + 1);
     const mine = session.current;
     void howItHappened(triggerRef.current).then((steps) => { if (session.current === mine && steps.length) setHappened(steps); });
-    // A knee that never reports the end (it did not load) must not leave the visit waiting on it.
-    animTimers.current.push(window.setTimeout(injuryDone, INJURY_WAIT_SECONDS * 1000));
   };
+  // Shows shot `i` of the walk-through. The last one is where the part ends: the buttons to go on come back,
+  // and the knee stays as it is, to drag and to talk over.
+  const goTo = (i: number) => {
+    const w = walkRef.current;
+    const next = w?.shots[i];
+    if (!w || !next) return;
+    if (next.view === "drag") {
+      if (next.mode === "torn" && !currentRef.current) pinTo(ACL);
+      // How it happened tears the ACL itself (D-032); every other step of the drag pulls on the knee as it is.
+      if (next.injury) playInjury();
+      else setShowMove((n) => n + 1);
+    }
+    setScrubT(null);
+    setWalk({ ...w, at: i, n: w.n + 1 });
+    setAnim(i >= w.shots.length - 1 ? "done" : "playing");
+  };
+  const begin = (part: LivePart, steps: Step[], shots: Shot[]) => {
+    if (shots.length === 0) return setAnim("done");
+    walkRef.current = { part, steps, shots, at: 0, n: 0 };
+    goTo(0);
+  };
+  // The problem: Vitor's chapters step by step, what the ACL does in the stage's knee, then the injury and
+  // the knee giving way in the torn drag with the ACL lit; or the stage's movement of the damaged structure
+  // when the visit is about something else.
+  const run = useRef(0);
   const playProblem = () => {
     clearTimers();
-    injuryNext.current = null;
+    setKneeOpen(true);
     setAnim("playing");
-    setProblemShot(null);
+    setWalk(null);
+    const mine = ++run.current;
     if (problem.kind === "motion") {
       pinTo(problem.part);
       bodyRef.current?.playMotion(problem.motion);
       animTimers.current = [window.setTimeout(() => setAnim("done"), (motionSeconds(problem.motion) + BETWEEN_SECONDS) * 1000)];
       return;
     }
-    const run = ++problemRun.current;
     void problemSteps(triggerRef.current).then((all) => {
-      if (run !== problemRun.current) return;
-      const shots = problemShots(all);
-      const at = (i: number) => {
-        // An injury of a run that was stopped or started again can end late: it moves nothing on.
-        if (run !== problemRun.current) return;
-        const shot = shots[i];
-        // At the end the see-through knee comes back, live to what is said.
-        if (!shot) {
-          setProblemShot(null);
-          return setAnim("done");
-        }
-        if (shot.view === "drag") {
-          if (!currentRef.current) pinTo(ACL);
-          // How it happened tears the ACL itself (D-032); the shots after it pull on the torn knee.
-          if (shot.injury) startInjury(() => at(i + 1));
-          else setShowMove((n) => n + 1);
-        }
-        setProblemShot({ shot, steps: all, n: run * 100 + i });
-        if (!shot.injury) animTimers.current.push(window.setTimeout(() => at(i + 1), shot.seconds * 1000));
-      };
-      at(0);
+      if (mine === run.current) begin("problem", all, problemShots(all));
     });
   };
-  // Told out loud before or after the problem was shown, or asked for by hand: the injury alone in the drag
-  // knee, unless an animation is playing; then the see-through knee and the buttons are back as they were.
+  // Someone told how it happened (D-032). In the problem's walk-through that is the talk reaching its step,
+  // however far ahead it is: the walk goes there, as the doctor's words or 'Next step' would take it, and the
+  // step plays the injury; a walk already there or past it is left alone. With no walk-through going, the
+  // injury plays alone in the drag knee, which then stays up, as the last step of a walk-through does.
   const canInjure = phase === "live" && !!region && !onBody && part === "problem" && problem.kind === "drag";
   const toldRef = useRef(() => {});
   useEffect(() => {
     toldRef.current = () => {
-      if (!canInjure || anim === "playing") return;
+      if (!canInjure) return;
+      const w = walkRef.current;
+      if (anim === "playing") {
+        const to = w && w.part === "problem" ? w.shots.findIndex((s) => s.injury) : -1;
+        if (w && to > w.at) goTo(to);
+        return;
+      }
       clearTimers();
-      const run = ++problemRun.current;
+      run.current++;
+      setKneeOpen(true);
       const was = anim;
-      setAnim("playing");
-      if (!currentRef.current) pinTo(ACL);
-      setProblemShot({ shot: { index: 0, view: "drag", seconds: INJURY_WAIT_SECONDS, injury: true }, steps: [], n: run * 100 });
-      startInjury(() => {
-        if (run !== problemRun.current) return;
-        setProblemShot(null);
-        setAnim(was);
-      });
+      walkRef.current = { part: "problem", steps: [], shots: [{ index: 0, view: "drag", mode: "torn", injury: true }], at: 0, n: 0 };
+      goTo(0);
+      // The buttons stay as they were: told before the problem was shown, it is still to be shown.
+      setAnim(was);
     };
   });
-  // The treatment: what the doctor named, or the reconstruction, step by step in the stage's knee.
-  const playTreatment = () => {
+  // The treatment: the reconstruction, with the graft the doctor named, step by step in the stage's knee,
+  // then the new ligament holding in the drag.
+  const startTreatment = () => {
     clearTimers();
-    problemRun.current++;
-    injuryNext.current = null;
+    setKneeOpen(true);
     setPart("treatment");
     partRef.current = "treatment";
     setPicked(null);
-    setView("steps");
-    setStepAt(0);
     setAnim("playing");
-    if (!choiceRef.current) pick(treatmentToPlay(null));
+    setWalk(null);
+    const choice = treatmentToPlay(choiceRef.current);
+    if (choice.treatment !== choiceRef.current?.treatment || choice.variant !== choiceRef.current?.variant) pick(choice);
+    const mine = ++run.current;
+    void treatmentFor(choice).then((played) => {
+      const steps = played?.steps ?? [];
+      if (mine === run.current) begin("treatment", steps, treatmentShots(steps));
+    });
   };
   const backToProblem = () => {
     clearTimers();
+    run.current++;
     setPart("problem");
     partRef.current = "problem";
-    setView("steps");
+    setWalk(null);
     setAnim("done");
     bodyRef.current?.setCameraView([]);
   };
-  // Each animated step stays long enough for its shape to grow in; after the last, a reconstruction is shown
-  // holding in the same drag, then the treatment is done. Steps that did not load end it at once.
-  const treatmentPlaying = anim === "playing" && part === "treatment" && phase === "live";
-  const stepsMissing = treatmentPlaying && !!choice && played?.of === choice && !played.steps;
+  // The words of a sentence reach these through a ref: the sentence handler is made once.
+  const liveRef = useRef({ goTo, startTreatment });
   useEffect(() => {
-    if (!treatmentPlaying || view !== "steps" || (!steps && !stepsMissing)) return;
-    const id = window.setTimeout(() => {
-      if (steps && stepAt < animIdx.length - 1) setStepAt((n) => n + 1);
-      else if (steps && canDrag) {
-        setView("drag");
-        setShowMove((n) => n + 1);
-      } else setAnim("done");
-    }, stepsMissing ? 0 : STEP_ANIMATION_SECONDS * 1000);
-    return () => window.clearTimeout(id);
-  }, [treatmentPlaying, view, steps, stepsMissing, stepAt, animIdx.length, canDrag]);
-  useEffect(() => {
-    if (!treatmentPlaying || view !== "drag") return;
-    // After the new ligament has held, the stage's knee comes back with the finished reconstruction in it.
-    const id = window.setTimeout(() => {
-      setView("steps");
-      setAnim("done");
-    }, (SHOW_SECONDS + BETWEEN_SECONDS) * 1000);
-    return () => window.clearTimeout(id);
-  }, [treatmentPlaying, view]);
+    liveRef.current = { goTo, startTreatment };
+  });
 
   // The take-home's deck: the visit's own explanation first, then every topic tapped and question asked.
   // What the model did not write, the sample visit brings itself, labelled as a sample.
@@ -598,6 +578,8 @@ export function Stage() {
     if (!step) return;
     const act = actionFor(step);
     setBoard({ turn, explainer, waiting: null, step: at });
+    // What the patient hid on the slide before comes back: the next slide may be about just that.
+    setHiddenParts([]);
     frame(stepParts(explainer, at));
     // A step of the treatment is shown on the whole joint: what it drills, pulls through and fixes sits between the bones.
     if (turn === TREATMENT_TURN) setSpot([]);
@@ -718,9 +700,8 @@ export function Stage() {
     setFocus(null);
     setDraft("");
     clearTimers();
-    problemRun.current++;
-    injuryNext.current = null;
-    setProblemShot(null);
+    run.current++;
+    setWalk(null);
     setHiddenParts([]);
     triggerRef.current = null;
     setAnim("idle");
@@ -733,7 +714,6 @@ export function Stage() {
     causePlayed.current = "";
     setRoute(null);
     pick(null);
-    setPlayed(null);
     setHiddenGroups(SYSTEM_LOOK.hidden);
     clockRef.current = 0;
     setReturned(true);
@@ -749,9 +729,9 @@ export function Stage() {
     if (state.phase === "profile") {
       setPart("problem");
       partRef.current = "problem";
-      setProblemShot(null);
+      setWalk(null);
       setAnim("idle");
-      setView("steps");
+      setKneeOpen(false);
       pinTo(null);
     }
     if (speech.supported) speech.start();
@@ -811,6 +791,11 @@ export function Stage() {
     turnPage.current = go;
   });
   const onDeck = phase === "report";
+  // A knee structure can be taken out of the picture to see what is behind it, and all brought back: by the
+  // doctor in the visit, and by the patient on every slide of the take-home (captain, 2026-11-28).
+  const hides = phase === "live" || (onDeck && !allSlides);
+  // In the take-home the knee stands left of the middle: the name of a tapped part and "Show all" stand over it, not over the paper.
+  const kneeAt = onDeck && width > NARROW ? ({ "--knee-x": `${(0.5 + reportShift(width)) * 100}%` } as CSSProperties) : undefined;
   // A hand on the knee means "let me look": the whole knee comes back, so any part of it can be tapped. The
   // next slide shows its own structures alone again.
   const reveal = (e: { target: EventTarget }) => {
@@ -857,7 +842,7 @@ export function Stage() {
   }, [damagedId, healthy, phase]);
 
   return (
-    <main className={styles.stage} data-phase={phase} data-part={phase === "live" ? part : undefined} data-overview={allSlides || undefined} {...holdFrame} {...letLook}>
+    <main className={styles.stage} data-phase={phase} data-part={phase === "live" ? part : undefined} data-overview={allSlides || undefined} style={kneeAt} {...holdFrame} {...letLook}>
       <div className={styles.field} aria-hidden="true">
         <span className={styles.blobLight} />
         <span className={styles.blobDeep} />
@@ -883,13 +868,14 @@ export function Stage() {
         shift={phase === "report" && width > NARROW ? reportShift(width) : 0}
         // Pulled apart only while the doctor is there to say what it shows: never in the take-home (captain, 2026-11-28).
         apart={phase === "live" && zoomed ? apart : 0}
-        treatment={shownPicture || (phase === "live" && hiddenParts.length) ? { implants: shownPicture?.implants ?? [], gone: [...(shownPicture?.gone ?? []), ...(phase === "live" ? hiddenParts : [])] } : null}
+        treatment={shownPicture || (hides && hiddenParts.length) ? { implants: shownPicture?.implants ?? [], gone: [...(shownPicture?.gone ?? []), ...(hides ? hiddenParts : [])] } : null}
         nudge={phase === "profile" && nudge}
         anchors={anchors}
         onPick={(p) => {
           setPicked(p);
           // In the live visit a click on a knee structure makes it what the talk is about (D-025).
           if (phase === "live" && p?.pack === "knee") pinTo(p.id);
+          if (phase === "live" && p && (p.pack === "knee" || region?.bodyParts.includes(p.id))) setKneeOpen(true);
           if (p) taps.emit(p.id, p.label);
           // In the take-home a tap on a structure writes the question about it into the ask box; the patient sends it.
           if (p && phase === "report") setDraft(whatIs(p.label));
@@ -905,7 +891,8 @@ export function Stage() {
           current={kneeMode === "graft" && current === ACL ? null : current}
           show={showMove}
           injury={injury}
-          onInjuryDone={injuryDone}
+          scrub={scrubT}
+          onGrab={() => setScrubT(null)}
           shown={dragOn}
           onPick={(id) => {
             pinTo(id);
@@ -917,7 +904,8 @@ export function Stage() {
       <AnimatePresence>
         {phase === "live" && (
           <motion.div key="voice" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }}>
-            <VoiceBand bubbles={shownVisit.bubbles} error={speech.error} level={playing ? 0.5 : level} />
+            {/* Without a microphone the recorded visit takes over at once, so its failure is not shown. */}
+            <VoiceBand bubbles={shownVisit.bubbles} error={playing || noMic ? "" : speech.error} level={playing ? 0.5 : level} />
           </motion.div>
         )}
       </AnimatePresence>
@@ -956,9 +944,10 @@ export function Stage() {
             part={part}
             anim={anim}
             onShowProblem={playProblem}
-            onInjury={canInjure ? () => toldRef.current() : undefined}
-            onTreatment={playTreatment}
-            onReplay={part === "problem" ? playProblem : playTreatment}
+            onTreatment={startTreatment}
+            onReplay={part === "problem" ? playProblem : startTreatment}
+            onNextStep={walk && walk.part === part ? () => goTo(walk.at + 1) : undefined}
+            scrub={dragOn ? { t: scrubT, onT: setScrubT } : undefined}
             onProblem={backToProblem}
             onFinish={() => step("next")}
           />
@@ -1007,7 +996,7 @@ export function Stage() {
         <Glass className={styles.picked} role="status">
           <span className={styles.pickedSystem}>{named.group}</span>
           <strong>{named.label}</strong>
-          {phase === "live" && picked?.pack === "knee" && picked === named && (
+          {hides && picked?.pack === "knee" && picked === named && (
             <button
               type="button"
               className={styles.pickedHide}
@@ -1022,7 +1011,7 @@ export function Stage() {
           )}
         </Glass>
       )}
-      {phase === "live" && hiddenParts.length > 0 && (
+      {hides && hiddenParts.length > 0 && (
         <button type="button" className={styles.showAll} onClick={() => setHiddenParts([])}>Show all</button>
       )}
     </main>

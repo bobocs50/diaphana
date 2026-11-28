@@ -26,6 +26,10 @@
    left; whichever does not fit is cut with an ellipsis and has the whole text as its title. */
 .row:not(.tall) .label { flex: 0 1 auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .value { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: right; }
+/* A row of words only: the name and its smaller value stand on one baseline. Centred, each on its own
+   middle, they sat a pixel or two apart, and on a panel at an angle that read as crooked. */
+.plain { align-items: baseline; padding-top: 9px; padding-bottom: 9px; }
+.value { font-variant-numeric: tabular-nums; }
 /* What the card is about: a title line, bigger than a row and not filled like something to press */
 .lead { margin: 0; padding: 2px var(--space-3) var(--space-2); font-size: 22px; font-weight: var(--weight-regular); line-height: 1.2; letter-spacing: -.01em; color: var(--ink); }
 /* A row with a second line: the label over a quieter note */

@@ -28,17 +28,12 @@ export const SAMPLE_PATIENT: Patient = {
   drawing: true,
   sample: true,
   problems: [
-    { id: "pain", title: "Knee pain", detail: "Left knee, since a twist at football" },
-    { id: "unstable", title: "Knee gives way", detail: "Feels unstable on stairs" },
+    { id: "pain", title: "Knee pain", detail: "Since football" },
+    { id: "unstable", title: "Knee gives way", detail: "On stairs" },
   ],
   intake: [
     { label: "Age", value: "34" },
-    { label: "Height", value: "168 cm" },
     { label: "Sport", value: "Football" },
-  ],
-  visit: [
-    { label: "Reason", value: "MRI result talk" },
-    { label: "Region", value: "Left knee" },
   ],
 };
 
@@ -187,12 +182,7 @@ export const SPINE_PATIENT: Patient = {
   ],
   intake: [
     { label: "Age", value: "47" },
-    { label: "Height", value: "181 cm" },
     { label: "Work", value: "Warehouse" },
-  ],
-  visit: [
-    { label: "Reason", value: "MRI result talk" },
-    { label: "Region", value: "Lower back" },
   ],
 };
 
@@ -226,12 +216,7 @@ export const SCAN_KNEE_PATIENT: Patient = {
   ],
   intake: [
     { label: "Age", value: "29" },
-    { label: "Height", value: "176 cm" },
     { label: "Sport", value: "Skiing" },
-  ],
-  visit: [
-    { label: "Reason", value: "MRI result talk" },
-    { label: "Region", value: "Right knee" },
   ],
 };
 

@@ -80,7 +80,8 @@ type Driver =
   | { kind: "spring"; vel: Pose }
   | { kind: "show"; t: number }
   // How it happened (D-032): `t` runs from before 0, while the camera turns to the front, to past the end, while it turns back.
-  | { kind: "injury"; t: number; side: Vector3; done?: () => void }
+  // `held` is the mode the knee was in before it, which an injury cut short goes back to.
+  | { kind: "injury"; t: number; side: Vector3; held: KneeMode; done?: () => void }
   | { kind: "outside" };
 
 /** Seconds the camera takes to turn to the front before the injury movement, and back after it. */
@@ -253,6 +254,7 @@ export class KneeScene {
   }
 
   setMode(mode: KneeMode): void {
+    this.stopInjury();
     if (mode === this.mode) return;
     this.mode = mode;
     this.applyMode();
@@ -269,6 +271,7 @@ export class KneeScene {
 
   /** Plays "Show movement": the knee bends a little, the shin is pulled forward, held and let go. */
   showMovement(): void {
+    this.stopInjury();
     this.driver = { kind: "show", t: 0 };
   }
 
@@ -279,16 +282,36 @@ export class KneeScene {
    */
   showInjury(done?: () => void): void {
     this.cancelDrag();
+    const held = this.driver.kind === "injury" ? this.driver.held : this.mode;
     this.mode = "healthy";
     this.pose = { ...REST };
     this.applyMode();
     this.applyPose();
-    this.driver = { kind: "injury", t: -INJURY_TURN, side: this.camera.position.clone(), done };
+    this.driver = { kind: "injury", t: -INJURY_TURN, side: this.driver.kind === "injury" ? this.driver.side : this.camera.position.clone(), held, done };
+  }
+
+  /**
+   * An injury cut short by the next step, a pull or the slider leaves the knee in the mode it was asked for and
+   * seen from the side, not halfway through the tear: the mode is set from outside only when it changes.
+   */
+  private stopInjury(): void {
+    const d = this.driver;
+    if (d.kind !== "injury") return;
+    this.driver = { kind: "rest" };
+    this.camera.position.copy(d.side);
+    if (this.mode !== d.held) {
+      this.mode = d.held;
+      this.applyMode();
+    }
+    this.pose = { ...REST };
+    this.applyPose();
+    this.dirty = true;
   }
 
   /** Sets the pose from outside (a replay); null hands the knee back to the doctor, springing to rest. */
   setOutsidePose(pose: Pose | null): void {
     if (pose) {
+      this.stopInjury();
       this.driver = { kind: "outside" };
       this.pose = clampPose(pose);
       this.applyPose();
