@@ -82,7 +82,11 @@ The visit is never returned before the code is checked.
 
 `type` is one of `open`, `tap`, `why`, `simpler`, `next`, `listen`, `back`.
 
-`GET /api/visits/:id/events` returns the list in time order for the doctor.
+`POST /api/events` answers `202 { "ok": true }` at once and writes in the background, so a sleeping ClickHouse never holds up the patient.
+
+`GET /api/events?visitId=` returns `[{ "type": "", "detail": "", "at": "2026-11-28T16:06:34.710Z" }]` in time order for the doctor. (The server matches exact paths only, so the visit id goes in the query, not the path.)
+
+The phone number and the patient's name are not stored in ClickHouse.
 
 ## Trusted sources (Tavily)
 
