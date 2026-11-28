@@ -15,8 +15,9 @@ import * as voice from "./routes/voice.mjs";
 import * as events from "./routes/events.mjs";
 import * as mri from "./routes/mri.mjs";
 import * as sources from "./routes/sources.mjs";
+import * as assistant from "./routes/assistant.mjs";
 
-const MODULES = [f13, visits, live, voice, events, mri, sources];
+const MODULES = [f13, visits, live, voice, events, mri, sources, assistant];
 const ROUTES = Object.assign({}, ...MODULES.map((m) => m.routes));
 const health = () => Object.assign({ ok: true }, ...MODULES.map((m) => m.health()));
 
