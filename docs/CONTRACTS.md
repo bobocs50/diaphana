@@ -320,6 +320,7 @@ What happens next, as steps the 3D stage can play: chapter 3 of the visit (D-028
 }
 ```
 
+- A second pack, `pack=spine` (`server/treatments/spine.json`), holds one entry, `lumbar-exercise`: the two sourced steps of the lumbar demo, the same sentences and quotes the stage's lumbar entry shows (`web/src/body3d/spine/entry.ts`), with ids of `body.manifest.json`. It has no chapters and no other treatment. Whether the option is shown to a patient is not decided here.
 - Treatments today: `acl-reconstruction` (variants `hamstring`, `patellar-tendon`) and `acl-rehabilitation` (no variants). The doctor picks the treatment and the graft; the app never guesses one (D-028). Without `variant` the first one is played. An unknown treatment or variant is 404 `no_treatment`, an unknown pack 404 `no_pack`.
 - `steps` are in the order of the operation and hold only the chosen variant's steps. `tradeoffs` are what the patient weighs, not steps to animate: what each graft costs, what the trials found, where the evidence is weak.
 - `text` is one or two plain sentences and says only what its `claims` say. Each claim is a quote found on the page at `url`. Show the source next to the sentence, the way the doctor's sentences carry "from your visit".
@@ -466,7 +467,8 @@ def measure_side_view(front_svg: str, side_svg: str, anterior: str) -> dict | No
   "summary": { "have": [""], "next": [""], "watch": [""], "sections": [{ "from": 0, "to": 35, "title": "", "said": "", "partIds": ["anterior_cruciate_ligament"] }] },
   "diagrams": [{ "title": "", "request": "", "svg": "<svg ...>" }],
   "sources": [{ "title": "", "url": "https://..." }],
-  "cause": { "trigger": "turning", "text": "you planted your left foot to change direction and the knee gave out" }
+  "cause": { "trigger": "turning", "text": "you planted your left foot to change direction and the knee gave out" },
+  "discussedTreatments": [{ "treatment": "acl-rehabilitation" }, { "treatment": "acl-reconstruction", "variant": "hamstring" }]
 }
 ```
 
@@ -488,6 +490,10 @@ def measure_side_view(front_svg: str, side_svg: str, anterior: str) -> dict | No
 ```
 
 The page: `/patient/?visit=<visitId>` (`web/src/patient/`). Names of structures in the summary are links; a click lights the structure up on the 3D body (the atlas viewer, embedded with `?embed=1&parent=<origin>`, driven by `postMessage({ type: "body-focus", region, marks, focus })`) and on the F13 drawing.
+
+`discussedTreatments` lists the options the doctor explicitly discussed, in visit order (D-028). An omitted list or an older record reads back as `[]`. Omit the variant if the doctor did not name one. The server saves each treatment and variant pair once. It validates the entire list against the visit region's catalogue before saving. An unknown treatment or variant returns 400 and preserves any previous record.
+
+After unlock, `discussedTreatments` contains the corresponding catalogue scripts in order. Each uses the response shape of `GET /api/treatments?pack=…&treatment=…`, including `id`, `variant`, `steps`, `tradeoffs`, `claims` on each step, and `review` (D-029). For an unnamed graft, `variant` is null and only common steps and trade-offs are returned. A treatment removed from the catalogue is omitted on read. The knee regions use the `knee` catalogue. The `lumbar-spine` region uses the `spine` catalogue when available.
 
 ## Atlas embed
 
