@@ -3,7 +3,7 @@ import styles from "./SegmentBar.module.css";
 export type SegmentBarProps = {
   total: number;
   filled: number;
-  /** Amber is the unclear mark (docs/FRONTEND.md 4): status only. */
+  /** Amber is the unclear status (docs/FRONTEND.md 4): cards and rings only, never a mark on a drawing. */
   tone?: "white" | "unclear";
   /** What the bar counts, for screen readers: "points understood". */
   label: string;

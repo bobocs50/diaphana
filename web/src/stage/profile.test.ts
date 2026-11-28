@@ -39,6 +39,6 @@ describe("status colours", () => {
   it("are the mark tokens the cards use, so a ring and its card never disagree", () => {
     const css = readFileSync(new URL("../styles/tokens.css", import.meta.url), "utf8");
     expect(css).toContain(`--mark-understood: ${STATUS_COLOR.understood};`);
-    expect(css).toContain(`--mark-important: ${STATUS_COLOR.unclear};`);
+    expect(css).toContain(`--mark-unclear: ${STATUS_COLOR.unclear};`);
   });
 });

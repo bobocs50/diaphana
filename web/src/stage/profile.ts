@@ -27,7 +27,7 @@ export const STATUS_LABEL: Record<TopicStatus, string> = {
   "not-opened": "Not opened",
 };
 
-// The mark colours of docs/FRONTEND.md 4, for the rings; the cards read the same values from tokens.css
+// The status colours of docs/FRONTEND.md 4, for the rings; the cards read the same values from tokens.css
 // (profile.test.ts holds the two together). White is "not opened": no mark yet.
 export const STATUS_COLOR: Record<TopicStatus, string> = {
   understood: "#3ddc97",

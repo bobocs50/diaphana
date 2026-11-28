@@ -25,11 +25,12 @@
   --accent: #c9d2ff;
   --accent-alt: #a99cf5;
 
-  /* Marks and status only, never chrome */
+  /* Marks and status only, never chrome. Blue is the second mark: F13 already draws ligaments yellow (D-019).
+     Amber is a status for cards and rings, never a mark on the drawing. */
   --mark-damaged: #e23d2d;
-  --mark-important: #f5b82e;
+  --mark-important: #3b5bdb;
+  --mark-unclear: #f5b82e;
   --mark-understood: #3ddc97;
-  --mark-info: #3b5bdb;
 
   --font-sans: "Figtree", "Helvetica Neue", Helvetica, Arial, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
