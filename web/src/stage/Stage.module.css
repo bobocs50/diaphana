@@ -177,6 +177,9 @@
 .pickedHide:hover, .showAll:hover { color: var(--ink); }
 .showAll { position: absolute; left: 50%; top: 146px; z-index: 3; transform: translateX(-50%); padding: 4px 10px; border: 0; border-radius: var(--radius-pill); background: none; font-size: var(--text-mono); color: var(--ink-80); cursor: pointer; animation: appear var(--duration-slow) var(--ease) both; }
 
+/* In the take-home both stand over the knee, which is left of the middle there (Stage.tsx sets --knee-x) */
+.stage[data-phase="report"] :is(.picked, .showAll) { left: var(--knee-x, 50%); }
+
 .outlined:disabled { opacity: .4; cursor: default; }
 /* Show and hide chips: quiet outlines, a shown group in full ink, a hidden one stepped back */
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--space-3); }

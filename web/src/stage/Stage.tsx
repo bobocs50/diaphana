@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent, type CSSProperties } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Glass } from "../kit";
 import { ATLAS, KNEE_IDS, SYSTEM_LOOK, partOf, regionFor } from "../body3d/atlas";
@@ -501,6 +501,8 @@ export function Stage() {
     if (!step) return;
     const act = actionFor(step);
     setBoard({ turn, explainer, waiting: null, step: at });
+    // What the patient hid on the slide before comes back: the next slide may be about just that.
+    setHiddenParts([]);
     frame(stepParts(explainer, at));
     // A step of the treatment is shown on the whole joint: what it drills, pulls through and fixes sits between the bones.
     if (turn === TREATMENT_TURN) setSpot([]);
@@ -705,6 +707,11 @@ export function Stage() {
     turnPage.current = go;
   });
   const onDeck = phase === "report";
+  // A knee structure can be taken out of the picture to see what is behind it, and all brought back: by the
+  // doctor in the visit, and by the patient on every slide of the take-home (captain, 2026-11-28).
+  const hides = phase === "live" || (onDeck && !allSlides);
+  // In the take-home the knee stands left of the middle: the name of a tapped part and "Show all" stand over it, not over the paper.
+  const kneeAt = onDeck && width > NARROW ? ({ "--knee-x": `${(0.5 + reportShift(width)) * 100}%` } as CSSProperties) : undefined;
   // A hand on the knee means "let me look": the whole knee comes back, so any part of it can be tapped. The
   // next slide shows its own structures alone again.
   const reveal = (e: { target: EventTarget }) => {
@@ -751,7 +758,7 @@ export function Stage() {
   }, [damagedId, healthy, phase]);
 
   return (
-    <main className={styles.stage} data-phase={phase} data-part={phase === "live" ? part : undefined} data-overview={allSlides || undefined} {...holdFrame} {...letLook}>
+    <main className={styles.stage} data-phase={phase} data-part={phase === "live" ? part : undefined} data-overview={allSlides || undefined} style={kneeAt} {...holdFrame} {...letLook}>
       <div className={styles.field} aria-hidden="true">
         <span className={styles.blobLight} />
         <span className={styles.blobDeep} />
@@ -777,7 +784,7 @@ export function Stage() {
         shift={phase === "report" && width > NARROW ? reportShift(width) : 0}
         // Pulled apart only while the doctor is there to say what it shows: never in the take-home (captain, 2026-11-28).
         apart={phase === "live" && zoomed ? apart : 0}
-        treatment={shownPicture || (phase === "live" && hiddenParts.length) ? { implants: shownPicture?.implants ?? [], gone: [...(shownPicture?.gone ?? []), ...(phase === "live" ? hiddenParts : [])] } : null}
+        treatment={shownPicture || (hides && hiddenParts.length) ? { implants: shownPicture?.implants ?? [], gone: [...(shownPicture?.gone ?? []), ...(hides ? hiddenParts : [])] } : null}
         nudge={phase === "profile" && nudge}
         anchors={anchors}
         onPick={(p) => {
@@ -893,7 +900,7 @@ export function Stage() {
         <Glass className={styles.picked} role="status">
           <span className={styles.pickedSystem}>{named.group}</span>
           <strong>{named.label}</strong>
-          {phase === "live" && picked?.pack === "knee" && picked === named && (
+          {hides && picked?.pack === "knee" && picked === named && (
             <button
               type="button"
               className={styles.pickedHide}
@@ -908,7 +915,7 @@ export function Stage() {
           )}
         </Glass>
       )}
-      {phase === "live" && hiddenParts.length > 0 && (
+      {hides && hiddenParts.length > 0 && (
         <button type="button" className={styles.showAll} onClick={() => setHiddenParts([])}>Show all</button>
       )}
     </main>
