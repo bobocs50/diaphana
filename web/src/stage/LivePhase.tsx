@@ -57,17 +57,13 @@ export function LivePhase(p: LivePhaseProps) {
             exit={{ opacity: 0 }}
             transition={{ duration: 0.25 }}
           >
-            {p.anim === "playing" ? (
-              p.onNextStep ? <Pill tone="glass" onClick={p.onNextStep}>Next step</Pill> : null
-            ) : !played ? (
+            {/* No Next step and no Replay (D-040): the slider moves through the steps both ways and plays them again. */}
+            {p.anim === "playing" ? null : !played ? (
               <Pill tone="white" onClick={p.onShowProblem}>Show the problem</Pill>
+            ) : problem ? (
+              <Pill tone="white" onClick={p.onTreatment}>Next: treatment</Pill>
             ) : (
-              <>
-                <Pill tone="glass" onClick={p.onReplay}>Replay</Pill>
-                {problem
-                  ? <Pill tone="white" onClick={p.onTreatment}>Next: treatment</Pill>
-                  : <Pill tone="white" onClick={p.onFinish}>Finish visit</Pill>}
-              </>
+              <Pill tone="white" onClick={p.onFinish}>Finish visit</Pill>
             )}
           </motion.div>
         </AnimatePresence>
