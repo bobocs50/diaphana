@@ -33,12 +33,17 @@ export interface Region {
 }
 
 interface ManifestRow { id: string; label: string; group: string; source: string; sourceId?: string }
+/**
+ * Left out of the body on every phase (captain, 2026-11-28): the external genitals, and the vessels and the
+ * duct that run to them and would hang in the air without them. Chosen by the model's own system and names.
+ */
+export const leftOut = (part: { label: string; group: string }): boolean => part.group === "reproductive" || /penis|testi|urethra/i.test(part.label);
 const rows = (list: ManifestRow[], pack: PackId): Part[] => list.map((p) => ({ id: p.id, label: p.label, group: p.group, pack, source: p.source }));
 
 export const ATLAS = {
   bodyUrl,
   kneeUrl,
-  body: rows(bodyManifest as ManifestRow[], "body"),
+  body: rows(bodyManifest as ManifestRow[], "body").filter((p) => !leftOut(p)),
   knee: rows(kneeManifest as ManifestRow[], "knee"),
   regions: regionsJson as Record<string, Region>,
 };
@@ -58,7 +63,8 @@ const taken = new Set(bodyManifest.map((p) => (p as ManifestRow).id));
 export const FULL_BODY = {
   indexUrl: fullIndexUrl,
   chunkUrl: (listed: string) => fullChunks.get(listed.slice(listed.lastIndexOf("/") + 1)),
-  named: (mesh: { id: string; name: string; system: string }): { id: string; group: string } => {
+  named: (mesh: { id: string; name: string; system: string }): { id: string; group: string } | undefined => {
+    if (leftOut({ label: mesh.name, group: mesh.system })) return undefined;
     const known = bySource.get(mesh.id) ?? extras.get(mesh.id);
     if (known) return known;
     const slug = mesh.name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");

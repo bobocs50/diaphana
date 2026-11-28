@@ -2,6 +2,7 @@
 // Tell it whether the body is up, which region to open, what is marked; it reports taps and hovers.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useReducedMotion } from "motion/react";
+import type { Mesh, Object3D } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { FULL_BODY, ATLAS, partOf, type PackId, type Part, type Region } from "./atlas";
 import { loadBodyPack } from "./bodyPack";
@@ -170,6 +171,10 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
     for (const pack of ["body", "knee"] as const) {
       loader.load(pack === "body" ? ATLAS.bodyUrl : ATLAS.kneeUrl, (gltf) => {
         if (ctrl.signal.aborted) return;
+        // A mesh the stage does not list is not part of its body (atlas.ts: leftOut).
+        const unlisted: Object3D[] = [];
+        gltf.scene.traverse((o) => { if ((o as Mesh).isMesh && !GROUPS[pack].has(o.name)) unlisted.push(o); });
+        for (const o of unlisted) o.removeFromParent();
         scene.setAtlas(pack, gltf.scene, GROUPS[pack], REPLACEABLE);
         setSolid((n) => n + 1);
         // The light body is on screen; the full-detail one is fetched behind it and takes its place when it
