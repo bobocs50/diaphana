@@ -11,20 +11,26 @@ import { send } from "./lib/http.mjs";
 import * as f13 from "./routes/f13.mjs";
 import * as visits from "./routes/visits.mjs";
 import * as live from "./routes/live.mjs";
+import * as voice from "./routes/voice.mjs";
 
-const MODULES = [f13, visits, live];
+const MODULES = [f13, visits, live, voice];
 const ROUTES = Object.assign({}, ...MODULES.map((m) => m.routes));
 const health = () => Object.assign({ ok: true }, ...MODULES.map((m) => m.health()));
 
 const WEB = path.join(ROOT, "prototype");
+const LIVE = path.join(ROOT, "web", "src", "live"); // live mode page, served at /live/
 const PORT = Number(process.env.PORT || 8787);
 const HOST = process.env.HOST || "127.0.0.1";
 const TYPES = { ".html": "text/html; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml", ".js": "text/javascript", ".css": "text/css", ".png": "image/png" };
 
 async function staticFile(req, res, pathname) {
-  const rel = pathname === "/" ? "index.html" : decodeURIComponent(pathname).replace(/^\/+/, "");
-  const file = path.resolve(WEB, rel);
-  if (file !== WEB && !file.startsWith(WEB + path.sep)) return send(res, 403, "Forbidden", "text/plain");
+  if (pathname === "/live") { res.writeHead(302, { Location: "/live/" }); return res.end(); }
+  const live = pathname.startsWith("/live/");
+  const base = live ? LIVE : WEB;
+  const sub = live ? pathname.slice("/live".length) : pathname;
+  const rel = sub === "/" ? "index.html" : decodeURIComponent(sub).replace(/^\/+/, "");
+  const file = path.resolve(base, rel);
+  if (file !== base && !file.startsWith(base + path.sep)) return send(res, 403, "Forbidden", "text/plain");
   try { send(res, 200, await readFile(file), TYPES[path.extname(file)] || "application/octet-stream"); }
   catch { send(res, 404, "Not found", "text/plain"); }
 }
