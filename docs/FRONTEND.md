@@ -38,10 +38,11 @@ Project: diaphana (repo mmd-art/body-explained). Build the frontend for the knee
 Read first: AGENTS.md, docs/LANES.md, docs/CONTRACTS.md, docs/DESIGN.md, notes/HUMAN_ATLAS.md,
 frontend_references/README.md and its images 01, 03, 11, 12, 16-20.
 
-WHERE: inside frontend/ (the existing Vite + React viewer of the F13-to-3D lane). Reuse api/client.ts,
-viewer/AnatomyViewer.tsx and lib/sanitizeSvg.ts. Ask Artem before changing his files, and add a row to
-docs/LANES.md recording that the frontend lane now builds in frontend/. Do not edit prototype/,
-backend/, server/routes/live.mjs or web/src/live/.
+WHERE: branch philipp_ui, in web/ (already there: kit/ glass components, doctor/ board + marking,
+live/ screen + transcript, body3d/ particle heart). Keep building there; switch the case from heart to
+knee. Borrow from frontend/ (Artem's viewer: GLB loading, viewer/AnatomyViewer.tsx, lib/sanitizeSvg.ts)
+by importing or copying, without editing frontend/. Do not edit prototype/, backend/ or
+server/routes/live.mjs. Frontend code stays on philipp_ui; docs that others need also go to main.
 
 LOOK (equipped, refs 16-20): a saturated violet field (about #7b6fd0 to #9a8ff0, soft blurred blobs).
 Figtree for text, IBM Plex Mono for small labels. A white/lilac particle human. All patient data is SAMPLE
@@ -125,3 +126,14 @@ Never invent anatomy labels or medical facts.
 WORKING LOOP: small commits straight to main, `git pull --rebase` + scripts/gate.sh before each push,
 one-sentence subjects. Report: outcome, files changed, checks run, what was skipped.
 ```
+
+## 5. Build plan (steps; firstmate starts with step 1)
+
+| Step | What | Done when |
+|---|---|---|
+| 1 | **Stage + look.** Violet field, liquid-glass kit restyled to refs 16/20, the main page `/` (profile layout, sample "Maria · Left knee"), and the particle body with the assemble transition (refs 17-19). The body sampled from Human Atlas, rings around the knee. | `/` opens with the body assembling from particles into the full figure, cards slide in, knee rings glow; 60 fps on a laptop; reduced-motion falls back to a fade |
+| 2 | **Knee zoom.** Particles fly whole body -> knee, then cross-fade into the F13 knee GLB (frontend/public/sample/knee.glb + manifest) | "Start live visit" plays it without keys |
+| 3 | **Live room on the knee.** Switch web/live + doctor board from heart to knee; audio wave + transcript bar (Clio-style, mic-driven); topic cards fill from the sample transcript; freehand red circle marks parts in SVG and 3D; QR sheet | the knee demo runs end to end on sample data |
+| 4 | **Home + Ask in one space.** `/v/demo`: same stage, ask box, camera zooms into the asked part, glass caption answer, breadcrumb back out | one typed question zooms and answers (sample answer labelled sample until /api/live/answer exists) |
+| 5 | **MRI report entry.** On `/`: "I have my MRI report" -> paste text -> same flow | pasted sample report opens the marked knee |
+| 6 | **Wire the real APIs** as Vitor's lane ships them: /api/live/prompt, report source, /api/live/answer | sample fallbacks still work with no keys |
