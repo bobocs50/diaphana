@@ -59,7 +59,7 @@ The doctor does three things: **click** (what the talk is about), **talk** (the 
 
 | # | Step | Doctor does | Patient sees |
 |---|---|---|---|
-| 0 | How it happened (D-032, required) | Names or picks the trigger: turning, landing, contact, not known | The knee plays the injury movement and the ACL ends marked torn; the sentence for that trigger is pinned to the ACL |
+| 0 | How it happened (D-032, required) | Says out loud how it happened, or the patient does. The transcript picks the trigger (turning, landing, contact); there is no picker and no button | The knee plays the injury movement and the ACL ends marked torn; the sentence for that trigger is pinned to the ACL |
 | 1 | The problem | Opens the visit: patient data, the MRI and its AI pre-read (D-027) | Their data and scan beside a healthy 3D knee |
 | 2 | What is broken | Clicks the ACL and says what is wrong | The ACL turns red with the tear; the sentence is pinned to it |
 | 3 | What no longer works | Drags the shin: Healthy, then Torn | Healthy: the ligament pulls tight, the shin stops. Torn: the shin slides forward and twists |
