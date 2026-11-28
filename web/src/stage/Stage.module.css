@@ -34,20 +34,7 @@
 
 .body { position: absolute; inset: 0; z-index: 1; --body-fill: .74; }
 
-/* Menu phase (frontend_references/20): the body stands left, the glass list floats right */
-.menuPhase {
-  position: absolute; inset: 0; z-index: 2;
-  display: flex; align-items: center; justify-content: flex-end;
-  /* The body stands at 34% of the width (the scene's shift), so the card mirrors it at 66% */
-  padding: 0 max(var(--page-pad), calc(34% - 160px)) 0 var(--page-pad);
-  pointer-events: none;
-}
-.menuPhase > * { pointer-events: auto; }
-.wordmark { position: absolute; left: var(--page-pad); top: var(--space-5); display: flex; align-items: center; height: var(--pill-height); font-size: 1rem; font-weight: var(--weight-medium); letter-spacing: .01em; }
-.menu { width: min(320px, 100%); }
-/* The card fades and rises by itself: a fading wrapper would switch its backdrop blur off until the end */
-.menu > * { animation: rise var(--duration-slow) var(--ease-enter) both; }
-@keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+/* The home screen, the first phase, has its own sheet: Home.module.css */
 
 /* Every phase after the menu: pills and name on top, a column each side, the body between, a bar below */
 .phase {
@@ -174,7 +161,8 @@
   .stage { height: auto; min-height: 100dvh; overflow: visible; padding-bottom: 56px; --page-pad: 20px; }
   .field { position: fixed; }
   .body { inset: 132px 0 auto 0; height: 58vh; --body-fill: .9; }
-  .menuPhase { position: relative; min-height: 100dvh; align-items: flex-end; justify-content: center; padding: 0 var(--page-pad) 8vh; }
+  /* Home: the body stands between the words and the menu, so its box starts under the headline */
+  .stage[data-phase="menu"] .body { inset: 300px 0 auto 0; height: max(220px, calc(100dvh - 300px - 262px)); }
   .phase { position: relative; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; row-gap: var(--space-4); }
   .top { grid-template-columns: 1fr auto; }
   .heading { grid-column: 1 / -1; grid-row: 2; }

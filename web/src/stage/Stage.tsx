@@ -4,6 +4,7 @@ import { Glass } from "../kit";
 import { ATLAS, KNEE_IDS, kneeGroups, regionFor } from "../body3d/atlas";
 import { StageBody, type Anchor, type MarkKind, type Part, type Picked } from "../body3d/StageBody";
 import { answerFor, routeFindings, type RouteFindings } from "./api";
+import { HomeLight } from "./HomeLight";
 import { LivePhase } from "./LivePhase";
 import { INITIAL, reduce, regionOpen } from "./machine";
 import { ProfilePhase } from "./ProfilePhase";
@@ -12,6 +13,7 @@ import { SAMPLE_PATIENT, SAMPLE_SCRIPT } from "./sample";
 import { useListening } from "./useListening";
 import { VisitMenu } from "./VisitMenu";
 import { EMPTY_VISIT, findingsOf, sampleAnswer, transcriptOf, type Visit } from "./visit";
+import home from "./Home.module.css";
 import styles from "./Stage.module.css";
 
 /** The sample visit plays a little faster than it was spoken, so a demo does not wait. */
@@ -40,6 +42,8 @@ export function Stage() {
   const [alone, setAlone] = useState(false);
   const [look, setLook] = useState<Picked | null>(null);
   const [asking, setAsking] = useState(false);
+  // The home screen plays its opening once; after a visit it is simply there again.
+  const [returned, setReturned] = useState(false);
   const [date] = useState(() => new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }));
   const patient = SAMPLE_PATIENT;
   const speech = useListening("en-US");
@@ -115,6 +119,20 @@ export function Stage() {
   const region = phase === "menu" ? null : regionFor(patient.side, patient.region);
   const zoomed = !!region && regionOpen(phase, zoomedOut);
   const marks = useMemo(() => Object.fromEntries(findings.map((f) => [f.id, f.kind] as [string, MarkKind])), [findings]);
+  // On the home screen the case shows on the body before the visit starts: a ring on the knee it is about
+  // (D-017). Of the bones the region names, the kneecap is the one that sits on the joint itself.
+  const caseBone = phase === "menu" ? regionFor(patient.side, patient.region)?.bodyParts.find((id) => id.endsWith("_patella")) : undefined;
+  const caseAnchor: Anchor[] = caseBone
+    ? [{
+        key: "case", pack: "body", id: caseBone,
+        content: (
+          <div className={home.knee} data-live={state.menuRow === "case"}>
+            <i className={home.kneeRing} aria-hidden="true" />
+            <span className={home.kneeLabel}>{patient.caseLabel}</span>
+          </div>
+        ),
+      }]
+    : [];
   const anchors: Anchor[] = zoomed
     ? findings.map((f) => ({
         key: f.id, pack: "knee", id: f.id,
@@ -126,7 +144,7 @@ export function Stage() {
           </div>
         ),
       }))
-    : [];
+    : caseAnchor;
   // With something marked, only the marked structures and the bones around them stay: the rest would bury
   // them. The switches on the left bring any group back.
   const autoHidden = useMemo(() => (zoomed && findings.length > 0 ? GROUPS.map((g) => g.group).filter((g) => g !== CONTEXT_GROUP) : []), [zoomed, findings.length]);
@@ -170,10 +188,12 @@ export function Stage() {
     setChosenHidden(null);
     clockRef.current = 0;
     setSeconds(0);
+    setReturned(true);
     dispatch({ type: "close" });
   };
   const step = (type: "next" | "prev") => {
     leave();
+    setReturned(true);
     dispatch({ type });
   };
   const named = picked ?? hover;
@@ -184,6 +204,7 @@ export function Stage() {
         <span className={styles.blobLight} />
         <span className={styles.blobDeep} />
         <span className={styles.blobTop} />
+        <HomeLight on={phase === "menu"} />
       </div>
       <StageBody
         className={styles.body}
@@ -195,7 +216,7 @@ export function Stage() {
         keep={keep}
         only={alone && picked?.pack === "knee" ? [picked.id] : null}
         look={look ?? autoLook}
-        shift={phase === "menu" ? -0.16 : phase === "report" ? -0.1 : 0}
+        shift={phase === "report" ? -0.1 : 0}
         anchors={anchors}
         onPick={(p) => {
           setPicked(p);
@@ -209,6 +230,7 @@ export function Stage() {
             key="menu"
             patient={patient}
             focused={state.menuRow}
+            quick={returned}
             onFocus={(row) => dispatch({ type: "menu.focus", row })}
             onTake={(row) => dispatch({ type: "menu.take", row })}
           />
