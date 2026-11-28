@@ -1,5 +1,10 @@
 # Requirements
 
+<!--
+Status: register
+Checked against: cef12ea
+-->
+
 What the submission must do. Ids are permanent; never renumber.
 
 ## R1 — The experience is built on F13's vector model and benefits from embedding the graphics (live SVG, not a flat image)

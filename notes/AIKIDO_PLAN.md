@@ -10,7 +10,7 @@ Details: AIKIDO_FEATURES.md, SECURITY_PLAYBOOK.md, AIKIDO_COMPANY.md, AIKIDO_CHA
 ## From the team board (docs/JUDGING.md, docs/SIDETRACKS.md)
 - Aikido side prize this edition: **€1,000**, "most secure build".
 - Rules: submit by **Sun 14:00**; **public repo with README** (bobocs50/bigberlin is private now, so make it public before submitting); 2-min demo video; at least 4 partner technologies.
-- Aikido judging criteria: **still not found** in any session (Q-1).
+- Aikido judging criteria: **still not found** in any session (Q-006).
 
 ## VERIFIED on LinkedIn (see VERIFIED_WINS.md)
 - **Event date:** Big Berlin Hack is **Nov 28–29, 2026** (Aikido post).

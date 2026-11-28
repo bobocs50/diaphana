@@ -1,5 +1,10 @@
 # Contracts
 
+<!--
+Status: current - changes with the API
+Checked against: cef12ea
+-->
+
 What each step receives and returns. These are proposals so that four people can build in parallel; change them here first when something needs to change.
 
 All bodies are JSON. `level` is one of `kid`, `adult`, `senior`.

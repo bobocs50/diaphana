@@ -1,5 +1,10 @@
 # Aikido strategy: plant, find, fix (D-006)
 
+<!--
+Status: current - changes when the loop changes
+Checked against: cef12ea
+-->
+
 The winning point is not having the most secure repo. It is showing **many fixes, made with many Aikido tools, over the whole weekend**. So a "red" agent plants realistic security risks, Aikido finds them, and a "blue" agent fixes them with Aikido's own tools. Every round is a commit and a push, so the history tells the story.
 
 ## The loop (one round, ~20-40 min)

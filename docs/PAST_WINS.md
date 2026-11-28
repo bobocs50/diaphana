@@ -1,5 +1,10 @@
 # What won at Tech:Europe before
 
+<!--
+Status: snapshot
+Checked against: cef12ea
+-->
+
 Source: hackathons.techeurope.io (via the board). No published winners were found for Big Berlin Hack April 2026 or for any earlier Distil Labs challenge.
 
 **Key finding:** at Munich, June 2026, 1st place went to **GenieLM**, a solo build: a local Gemma 4B vision model plus a fine-tuned Qwen 4B in a playful macOS app. It beat our Counterflow (2nd), and it is exactly what the Distil track asks for.

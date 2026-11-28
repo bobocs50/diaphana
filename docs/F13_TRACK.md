@@ -1,5 +1,10 @@
 # F13 track
 
+<!--
+Status: current - changes when the plan moves
+Checked against: cef12ea
+-->
+
 ## The brief
 
 **One-liner:** Build the most fun experience on top of F13's unreleased model.

@@ -5,23 +5,23 @@ Status: current - the owner registry; changes when a note is added, renamed or c
 Checked against: 2026-11-27
 -->
 
-Big Berlin Hack, Nov 28–29 2026. Goal: win the Aikido side track ("most secure build").
+Big Berlin Hack, Nov 28–29 2026. Research for the F13 track and the Aikido side track. Our plan lives in docs/.
 Every note has one owner topic. VERIFIED = read on a page or in a repo; ASSERTED = agent knowledge or a search snippet, not checked.
 
 | Document | Owns | Does not own | Update when |
 |---|---|---|---|
+| [F13.md](F13.md) | F13 company, API, model options, limits | Our use of it (docs/F13_TRACK.md) | The API changes |
+| [AIKIDO_BODY_EXPLAINED.md](AIKIDO_BODY_EXPLAINED.md) | Aikido research applied to this app | The loop (docs/AIKIDO_STRATEGY.md) | A feature is tried |
 | [AIKIDO_PLAN.md](AIKIDO_PLAN.md) | **Start here.** The plan: verified facts, the bar to beat, the hour-0 setup, the loop, the pitch | Raw sources (the notes below) | A fact is verified or a step changes |
-| [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) | Unknowns and what settles each | Answers once settled (move them to the owner) | A question opens or is settled |
-| [TECTUM_WINNER.md](TECTUM_WINNER.md) | The previous Big Berlin Aikido winner: their proof, commits, gaps (VERIFIED) | Our plan | Your friend answers Q-5 or Q-6 |
+| [TECTUM_WINNER.md](TECTUM_WINNER.md) | The previous Big Berlin Aikido winner: their proof, commits, gaps (VERIFIED) | Our plan | Your friend answers Q-008 or Q-008 |
 | [VERIFIED_WINS.md](VERIFIED_WINS.md) | LinkedIn-verified Aikido wins (Berlin, Munich, London, Copenhagen) | Dashboard content (NOT FOUND) | New posts are found |
-| [EVENT.md](EVENT.md) | Event basics: dates, schedule, partners, prizes | Track details (behind login, Q-1) | The dashboard is read |
+| [EVENT.md](EVENT.md) | Event basics: dates, schedule, partners, prizes | Track details (behind login, Q-006) | The dashboard is read |
 | [AIKIDO_FEATURES.md](AIKIDO_FEATURES.md) | Setup and demo of Zen, the Claude Code plugin, Safe Chain, AutoFix, the pentest | Pricing (AIKIDO_PRODUCT) | A feature is tried for real |
 | [AIKIDO_PRODUCT.md](AIKIDO_PRODUCT.md) | Product overview, free-plan limits, CI, reports (ASSERTED) | Demo steps (AIKIDO_FEATURES) | Checked in a live account |
-| [AIKIDO_COMPANY.md](AIKIDO_COMPANY.md) | What Aikido cares about, pitch angles (ASSERTED) | Judging criteria (Q-1) | Aikido staff say otherwise |
+| [AIKIDO_COMPANY.md](AIKIDO_COMPANY.md) | What Aikido cares about, pitch angles (ASSERTED) | Judging criteria (Q-006) | Aikido staff say otherwise |
 | [AIKIDO_CHALLENGES.md](AIKIDO_CHALLENGES.md) | Other Aikido hackathon challenges (Copenhagen, Tectonic) | Big Berlin (TECTUM_WINNER, VERIFIED_WINS) | New challenges are found |
 | [SECURITY_PLAYBOOK.md](SECURITY_PLAYBOOK.md) | Hardening checklist, outside grades, pitch charts (ASSERTED) | Aikido specifics | A tool is run |
 | [TAVILY.md](TAVILY.md) | Tavily reference, Aikido + Tavily ideas | — | — |
-| AIKIDO_OLD_STRATEGY.md, AIKIDO_PAST_WINS.md, EVENT_WEB.md | First drafts, superseded by AIKIDO_PLAN / VERIFIED_WINS / EVENT | Anything current | Never; kept for history |
 
 ## Owned elsewhere (point, don't restate)
 | Topic | Owner |

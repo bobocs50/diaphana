@@ -1,5 +1,10 @@
 # Judging: Big Berlin Hack
 
+<!--
+Status: snapshot - organiser info
+Checked against: cef12ea
+-->
+
 
 Source: team game-plan board (screenshot). Names of individual judges were **not** on the board, so ask the organisers on site.
 

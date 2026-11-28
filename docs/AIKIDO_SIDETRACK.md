@@ -1,5 +1,10 @@
 # Aikido side track
 
+<!--
+Status: current - a row per fixed round
+Checked against: cef12ea
+-->
+
 Site: https://www.aikido.dev/ (security scanning: code, dependencies, secrets, with AI autofix).
 
 Strategy: docs/AIKIDO_STRATEGY.md (D-006).

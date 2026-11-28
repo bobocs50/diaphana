@@ -1,5 +1,10 @@
 # Platform constraints
 
+<!--
+Status: register
+Checked against: cef12ea
+-->
+
 Vendor facts. VERIFIED has a source link; ASSERTED does not yet.
 
 | Vendor | Fact | Status | Source |

@@ -1,5 +1,10 @@
 # Decisions
 
+<!--
+Status: register
+Checked against: cef12ea
+-->
+
 Settled choices. A decision without a recorded reason says so.
 
 ## D-001 — Enter the F13 track

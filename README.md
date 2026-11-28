@@ -65,3 +65,47 @@ More organs can be packed the same way by extending the group list in the tool.
 ## Not medical advice
 
 This is a hackathon project. The explanations are illustrative, are not checked by a clinician, and the tool does not diagnose.
+
+---
+
+<!-- harness:start -->
+## Harness
+
+How agents are kept safe in this repo.
+
+### Rules
+
+| Topic | Description |
+|---|---|
+| [AGENTS.md](AGENTS.md) | The working agreement every agent reads first |
+| [CLAUDE.md](CLAUDE.md) | Loads AGENTS.md into Claude Code |
+
+### Register
+
+| Topic | Description |
+|---|---|
+| [REQUIREMENTS.md](docs/REQUIREMENTS.md) | What the submission must do, so nobody drops a rule |
+| [DECISIONS.md](docs/DECISIONS.md) | Every settled choice with its reason, so it is not argued again |
+| [OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md) | What is still undecided and the exact step that settles it |
+| [PLATFORM_CONSTRAINTS.md](docs/PLATFORM_CONSTRAINTS.md) | Vendor facts marked checked or unchecked, so nobody builds on a guess |
+
+### Checks
+
+| Topic | Description |
+|---|---|
+| [boundary_check.py](scripts/boundary_check.py) | Fails on a cited id or doc path that does not exist, or a tracked secret |
+
+### Gate
+
+| Topic | Description |
+|---|---|
+| [gate.sh](scripts/gate.sh) | The free checks to run before every commit |
+
+### Docs
+
+| Topic | Description |
+|---|---|
+| [docs/README.md](docs/README.md) | The owner index: which doc owns which fact |
+| [OVERVIEW.md](docs/OVERVIEW.md) | The whole idea on one page and what it does not claim |
+| [PLANS.md](docs/PLANS.md) | Work that spans sessions and its log |
+<!-- harness:end -->

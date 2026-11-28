@@ -1,5 +1,10 @@
 # Open questions
 
+<!--
+Status: register
+Checked against: cef12ea
+-->
+
 Undecided things and the act that would settle them.
 
 ## Q-001 — How fast is F13 per diagram, and does it keep stable named <g> groups per part?
@@ -16,3 +21,20 @@ Settle: team picks one; demo script in docs/F13_TRACK.md assumes knee
 
 ## Q-005 — Aikido AutoFix and PR review need pull requests, but D-004 pushes straight to main. Use PRs for Aikido fixes only?
 Settle: team picks; see notes/AIKIDO_BODY_EXPLAINED.md. Also check in the dashboard whether PR review is on the free plan
+
+## Q-006 — What are this edition's Aikido side-track text, judging criteria and prize?
+Settles it: read the dashboard competition tab or the Hackathon Manual; ask Aikido on site
+Who: anyone on site · Opened: 2026-11-27 · Blocks: nothing
+
+## Q-007 — Can we get extra AutoFix credits or an AI pentest trial (free plan: 10 AutoFixes, no pentest)?
+Settles it: ask the Aikido booth Saturday morning
+Who: anyone on site · Opened: 2026-11-27 · Blocks: nothing
+
+## Q-008 — How do judges break a tie between teams at 0 open issues, and how is the "Top x%" benchmark computed?
+Settles it: ask Aikido on site
+Who: anyone on site · Opened: 2026-11-27 · Blocks: nothing
+
+## Q-009 — Does the F13 track come with credits, a key or a Discord channel?
+Known: notes/F13.md found no public mention
+Settles it: ask the F13 team on site
+Who: anyone on site · Opened: 2026-11-28 · Blocks: Q-001

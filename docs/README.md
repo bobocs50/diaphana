@@ -1,25 +1,47 @@
 # Docs index
 
+<!--
+Status: current - the owner registry; changes when a doc is added, renamed or changes responsibility
+Checked against: cef12ea
+-->
+
 Every fact has one owner; others point at it. When two disagree, the owner is right.
 
-## Register
+## 1. The product
 
 | Document | Owns | Does not own | Update when |
 |---|---|---|---|
-| [REQUIREMENTS.md](REQUIREMENTS.md) | What the submission must do (R1…) | Why we chose the idea | The track rules change |
-| [DECISIONS.md](DECISIONS.md) | Settled choices with their reason (D-001…) | Vendor facts | The team settles a choice |
-| [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) | Undecided things and how to settle them (Q-001…) | Settled choices | A question is opened or settled |
+| [OVERVIEW.md](OVERVIEW.md) | The whole idea on one page and the standing non-claims | Build order | The idea or a non-claim changes |
+| [F13_TRACK.md](F13_TRACK.md) | F13 brief, full workflow, build priority, demo script | Vendor facts | The plan moves |
+| [CONTRACTS.md](CONTRACTS.md) | Request and response shapes between screens and services | Vendor facts | An API changes |
+
+## 2. Register
+
+| Document | Owns | Does not own | Update when |
+|---|---|---|---|
+| [REQUIREMENTS.md](REQUIREMENTS.md) | What the submission must do | Why we chose the idea | The track rules change |
+| [DECISIONS.md](DECISIONS.md) | Settled choices with their reason | Vendor facts | The team settles a choice |
+| [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) | Undecided things and the act that settles each | Settled choices | A question opens or is settled |
 | [PLATFORM_CONSTRAINTS.md](PLATFORM_CONSTRAINTS.md) | Vendor facts, VERIFIED or ASSERTED | What we decided | A vendor fact is learned or checked |
-| [PLANS.md](PLANS.md) | The build plan and its log | Rules and decisions | A step moves |
+| [PLANS.md](PLANS.md) | Work that spans sessions and its log | Rules and decisions | A step moves |
 
-## Prep and research
+## 3. Aikido
 
 | Document | Owns | Does not own | Update when |
 |---|---|---|---|
-| [JUDGING.md](JUDGING.md) | Track brief, criteria, rules, schedule | Judge profiles | Organisers change the rules |
-| [F13_TRACK.md](F13_TRACK.md) | F13 brief, workflow, build priority, demo | Rules | The plan moves |
-| [AIKIDO_SIDETRACK.md](AIKIDO_SIDETRACK.md) | Aikido plan and findings log | Aikido research | A finding is fixed |
-| [CONTRACTS.md](CONTRACTS.md) | API shapes between screens and services | Vendor facts | An API changes |
-| [PAST_WINS.md](PAST_WINS.md) | Past Tech:Europe winners and patterns | Distil-specific events | — |
-| [SIDETRACKS.md](SIDETRACKS.md) | Side prizes and partner tech fit | Aikido detail (notes/) | A side prize is confirmed |
-| [../notes/](../notes/) | F13, Aikido, Tavily and event research | Our decisions | That research continues |
+| [AIKIDO_STRATEGY.md](AIKIDO_STRATEGY.md) | The plant-find-fix loop and tool rotation | Aikido research | The loop changes |
+| [AIKIDO_SIDETRACK.md](AIKIDO_SIDETRACK.md) | Our raw notes and the findings log | The loop | A round is fixed |
+
+## 4. Event
+
+| Document | Owns | Does not own | Update when |
+|---|---|---|---|
+| [JUDGING.md](JUDGING.md) | Rules, deadlines, schedule, final format | Track brief (F13_TRACK) | Organisers change the rules |
+| [SIDETRACKS.md](SIDETRACKS.md) | Side prizes and partner fit | Aikido detail | A side prize is confirmed |
+| [PAST_WINS.md](PAST_WINS.md) | Past Tech:Europe winners and patterns | Our plan | A new result is found |
+
+## 5. Research
+
+| Document | Owns | Does not own | Update when |
+|---|---|---|---|
+| [../notes/](../notes/README.md) | F13, Aikido, Tavily and event research | Our decisions | That research continues |
