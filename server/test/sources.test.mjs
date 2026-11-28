@@ -47,13 +47,14 @@ async function startApp() {
     res.writeHead(404); res.end("{}");
   });
   await new Promise((ok) => app.listen(0, ok));
+  const request = (path, options) => fetch(`http://localhost:${app.address().port}${path}`, options);
   const get = async (diagnosis, accept = "application/json") => {
     const q = diagnosis === undefined ? "" : `?diagnosis=${encodeURIComponent(diagnosis)}`;
-    const res = await fetch(`http://localhost:${app.address().port}/api/sources${q}`, { headers: { Accept: accept } });
+    const res = await request(`/api/sources${q}`, { headers: { Accept: accept } });
     const body = res.headers.get("content-type").startsWith("text/html") ? await res.text() : await res.json();
     return { status: res.status, body };
   };
-  return { mod, get, close: () => app.close() };
+  return { mod, get, request, close: () => app.close() };
 }
 const settle = () => new Promise((ok) => setTimeout(ok, 300));
 
@@ -136,6 +137,23 @@ test("escapes diagnosis, source title and link in HTML while preserving their JS
     assert.equal(invalid.status, 400);
     assert.ok(invalid.body.includes("Sources for &lt;acl&gt;"));
     assert.ok(!invalid.body.includes("<acl>"));
+  } finally {
+    close();
+  }
+});
+
+test("the retired sources click-through returns 404 and the source page links directly", async () => {
+  delete process.env.TAVILY_API_KEY;
+  const { get, request, close } = await startApp();
+  try {
+    const response = await request("/api/sources/open", { redirect: "manual" });
+    assert.equal(response.status, 404);
+    assert.equal(response.headers.get("location"), null);
+    await response.text();
+
+    const html = await get("partial ACL tear", "text/html");
+    assert.equal(html.status, 200);
+    assert.ok(html.body.includes('<a href="https://orthoinfo.aaos.org/en/diseases--conditions/anterior-cruciate-ligament-acl-injuries">'));
   } finally {
     close();
   }
