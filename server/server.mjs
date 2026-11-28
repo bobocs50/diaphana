@@ -20,15 +20,16 @@ const health = () => Object.assign({ ok: true }, ...MODULES.map((m) => m.health(
 
 const WEB = path.join(ROOT, "prototype");
 const LIVE = path.join(ROOT, "web", "src", "live"); // live mode page, served at /live/
+const MOUNTS = { "/live/": LIVE, "/body3d/": path.join(ROOT, "web", "src", "body3d"), "/anatomy/": path.join(ROOT, "frontend", "public", "anatomy") };
 const PORT = Number(process.env.PORT || 8787);
 const HOST = process.env.HOST || "127.0.0.1";
-const TYPES = { ".html": "text/html; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml", ".js": "text/javascript", ".css": "text/css", ".png": "image/png" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".png": "image/png", ".glb": "model/gltf-binary", ".md": "text/plain; charset=utf-8" };
 
 async function staticFile(req, res, pathname) {
-  if (pathname === "/live") { res.writeHead(302, { Location: "/live/" }); return res.end(); }
-  const live = pathname.startsWith("/live/");
-  const base = live ? LIVE : WEB;
-  const sub = live ? pathname.slice("/live".length) : pathname;
+  if (pathname === "/live" || pathname === "/body3d") { res.writeHead(302, { Location: pathname + "/" }); return res.end(); }
+  const mount = Object.keys(MOUNTS).find((m) => pathname.startsWith(m));
+  const base = mount ? MOUNTS[mount] : WEB;
+  const sub = mount ? pathname.slice(mount.length - 1) : pathname;
   const rel = sub === "/" ? "index.html" : decodeURIComponent(sub).replace(/^\/+/, "");
   const file = path.resolve(base, rel);
   if (file !== base && !file.startsWith(base + path.sep)) return send(res, 403, "Forbidden", "text/plain");

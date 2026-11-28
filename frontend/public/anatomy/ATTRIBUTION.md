@@ -16,3 +16,15 @@ Our changes, made by `tools/knee_atlas_pack.py`: the 48 surface models were read
 recoloured by group for readability, and packed into one GLB with one named mesh per structure.
 Muscles, vessels, nerves and fat are see-through so the joint stays visible. It shows one reference
 knee, not a patient's own scan.
+
+## body.glb, body.manifest.json, regions.json
+
+BodyParts3D 4.0, (c) The Database Center for Life Science, licensed under CC Attribution 4.0
+International (https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html), in the simplified form
+prepared by the human-atlas project (https://github.com/ashemag/human-atlas, MIT code).
+
+Our changes, made by `tools/body_atlas_pack.py`: skin, skeleton, heart, lungs and airways, digestive
+organs and kidneys were taken from the 2,234 meshes, reduced to about 187,000 triangles, recoloured by
+system, and packed into one GLB with one named mesh per structure. The skin is see-through. `regions.json`
+says where the detailed knee sits in this body: its size comes from bone sizes both models share, its
+position from the joint (top of tibia, head of fibula, bottom of femur). Adult male reference only.
