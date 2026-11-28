@@ -2,6 +2,8 @@
 
 Site: https://www.aikido.dev/ (security scanning: code, dependencies, secrets, with AI autofix).
 
+Strategy: docs/AIKIDO_STRATEGY.md (D-006).
+
 ## What to show (our notes)
 
 - Clean Aikido usage, and **constant** usage through the whole hackathon, not a one-off scan at the end.
@@ -22,5 +24,5 @@ Site: https://www.aikido.dev/ (security scanning: code, dependencies, secrets, w
 
 ## Findings log
 
-| Date | Finding | Severity | Fix | PR |
-|---|---|---|---|---|
+| Round | Planted risk | Aikido tool that found it | Fix | Commit / PR | Screenshot |
+|---|---|---|---|---|---|
