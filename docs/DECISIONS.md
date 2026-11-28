@@ -32,3 +32,8 @@ Source: user, 2026-11-28 · Decided: 2026-11-28
 ## D-007 — Push as often as possible: every small change is its own commit and push
 Rationale: "a lot of pushes if possible" (user, 2026-11-28)
 Source: user, 2026-11-28 · Decided: 2026-11-28
+
+## D-008 — Go into medical, not education: the win is a wow effect where nobody has the idea yet
+Rationale: "winning when you have wow effect in a place where there is no idea, that's why creative. that's why education is saturated and we are going into medical" (user, relaying what the F13 team said, 2026-11-28)
+Rejected: education / edtech: saturated, F13's own examples already cover it (notes/F13.md, animal-cell example)
+Source: user, 2026-11-28 · Decided: 2026-11-28

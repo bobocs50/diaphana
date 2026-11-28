@@ -9,6 +9,9 @@ Checked against: 39211b5
 Doctors explain once. Patients understand at their own pace, at their own level (D-003).
 For the hackathon: win the F13 track on creativity (70%) and a real problem (30%) (R1, R2), and the Aikido side track with many fixes over time (D-006).
 
+### 1.1 Why medical
+Judges reward a wow effect in a space nobody has thought of yet; creativity is 70% (R2). Education is saturated, so we take vector diagrams into the doctor-patient moment (D-008). Every demo choice should make a judge think "I never saw diagrams used this way".
+
 ## 2. The problem
 - A visit is short. The patient hears a diagnosis like "partial ACL tear" once, in jargon, and forgets most of it.
 - At home they search the web and get generic, scary or wrong pictures that do not show *their* problem.
