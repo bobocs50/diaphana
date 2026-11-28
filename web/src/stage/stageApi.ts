@@ -10,8 +10,8 @@
 //       Each play takes about 5 s and ends where it began; calling again starts over. Bend and drawer turn
 //       the camera to the side of the leg first and back afterwards, unless someone moved the camera. With
 //       reduced motion a play is one still picture of the furthest point. Nothing happens unless the knee is
-//       open (live visit, or the take-home zoomed in). The movements are illustrations, not measurements:
-//       whoever plays one shows "Illustration, movement exaggerated" beside it (D-028).
+//       open (live visit, or the take-home zoomed in). The movements are illustrations, not measurements
+//       (D-028); the screen does not say so (D-031).
 //
 //   stage.setExplode(0..1)                 Pulls the open knee apart: 0 assembled, 1 every structure on its
 //                                          own place of a flat sheet. Stops a movement. The stage puts it

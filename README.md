@@ -66,7 +66,7 @@ One page, one stage: the 3D body stays in the middle and the steps move around i
 6. **Visit code.** After the visit the doctor gets a code to hand to the patient.
 7. **Take home.** *Your visit*: the summary, the doctor's own words and the patient's questions as a chat beside the 3D knee, each answer sketched on a board next to it. From there the patient goes on in the Explore deck (`web/src/patient/`), board by board, with the body in 3D.
 
-Everything shown as an answer is either what was said in the visit or what the server returned for it; sample answers say that they are samples.
+Everything shown as an answer is either what was said in the visit or what the server returned for it. The screen carries no disclaimers, hints or sample labels (D-031); what is sample data is flagged in the code.
 
 ### Run it
 

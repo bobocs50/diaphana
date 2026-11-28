@@ -36,7 +36,7 @@ describe("the board of an answer", () => {
 
   it("says when the words are a sample: the doctor's own sentences", () => {
     const board = boardOfAnswer(sampleAnswer("What is the ACL?", said), "k");
-    expect(board).toMatchObject({ source: "sample", partIds: [ACL], headline: "From your visit" });
+    expect(board).toMatchObject({ source: "sample", partIds: [ACL], headline: "Your doctor said" });
     expect(board.steps.map((s) => s.text)).toEqual([`"${SAMPLE_SCRIPT[2].text}"`]);
   });
 });

@@ -37,7 +37,6 @@ export function LivePhase(p: LivePhaseProps) {
             title="Named in the visit"
             counter={p.visit.findings.length ? String(p.visit.findings.length) : undefined}
             rows={findingRows(p.visit.findings)}
-            empty="Nothing yet. It fills in as the doctor talks."
           />
         </Enter>
         <Enter from="left" order={2}>

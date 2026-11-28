@@ -636,7 +636,7 @@ export function Stage() {
           <motion.div key="voice" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }}>
             <VoiceBand
               bubbles={shownVisit.bubbles}
-              hint=""
+              error={speech.error}
               seconds={seconds}
               level={playing ? 0.5 : level}
               listening={speech.listening}

@@ -119,7 +119,7 @@ export function sampleAnswer(question: string, visit: Visit): Asked {
   if (said.length === 0) {
     return { question, head: "Not covered in this visit", body: "Your doctor did not talk about this. It is saved as a question for your next visit.", askDoctor: true, sample: true, lookAt, board: null, sources: [] };
   }
-  return { question, head: "From your visit", body: said.map((b) => `"${b.text}"`).join(" "), askDoctor: false, sample: true, lookAt, board: null, sources: [] };
+  return { question, head: "Your doctor said", body: said.map((b) => `"${b.text}"`).join(" "), askDoctor: false, sample: true, lookAt, board: null, sources: [] };
 }
 
 /** "Anterior cruciate ligament" inside a sentence; a name that starts with a level or an abbreviation ("L4-L5 disc") stays as it is. */

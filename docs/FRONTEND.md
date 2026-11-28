@@ -22,7 +22,7 @@ The doctor does three things: **click** (what the talk is about), **talk** (the 
 | 5 | Home | Presses Next | The same knee to explore: tap a part for the doctor's sentences in their language, replay the drags, ask more, see the whole visit |
 
 - Built: the drag (`web/src/body3d/kneeDrag/`, prototype branch `philipp_knee_drag`, carried to main by the 3D lane) and the treatment steps (branch `treatment-stage`, D-029).
-- Rules: a permanent label "Illustration, movement exaggerated"; no numbers; hand-written motion, never "AI-simulated" (D-028).
+- Rules: no numbers; hand-written motion, never "AI-simulated" (D-028). No label on screen says it is an illustration (D-031): the docs and whoever presents say so.
 - Dropped: the 2D marking stage, pen strokes, the `Show in 3D` handoff. The F13 drawing may stay as a take-home extra.
 - Open: an orthopaedist checks the three drags and the treatment steps (Q-018).
 
@@ -137,7 +137,7 @@ Two ways in (D-017): the doctor's live visit, or "I have my MRI report" in the P
 - **Right column**: big-number cards: "Understood 3 / 5" with segmented bar, "Questions 6", "Still unclear" listing the topic + an outlined `Explain` button, "Profile" (age, height, sport: sample).
 - **Bottom centre**: a white pill `Start live visit ●`; next to it a quiet glass pill `I have my MRI report`.
 - **First visit**: before any data, the liquid-glass menu (ref 20) floats right: header "New visit  1 / 2" faint mono, rows with icon + label + value: Patient · Maria (sample), Case · Left knee, **Doctor speaks · English**, **Patient reads · Polski**, `Try the demo instead ›`; the focused row is a solid white pill. The two languages are set here, at the start: *Doctor speaks* sets speech-to-text (`en-US`) and the `language` of `/api/live/prompt`; *Patient reads* sets `/api/live/translate` `to`, and the `language` of answers, summary and suggestions (D-019 demo: English → Polish). Both stay visible as small pills on the stage and can be changed any time.
-- Numbers are SAMPLE until Home logs real events; say so in the mono label.
+- Numbers are SAMPLE until Home logs real events: marked so in the data, not on screen (D-031).
 
 ### 3.2 Live (refs 01, 03, 06, Clio)
 1. **Enter**: pressing Start live visit dissolves the Profile cards (fade + 6 px drop, staggered 40 ms), the body stays. The right column becomes the profile cards only; the left column becomes an empty "Topics" list.
@@ -170,7 +170,7 @@ The middle of the visit follows the patient's questions. Each chapter keeps the 
 | 3 | What happens next? | Reconstruction: the torn ACL fades, a tunnel appears in femur and tibia, the graft slides in, screws or a button fix it, the knee bends stable. Or physio: the thigh and hamstring muscles glow, with a simple timeline | Picks `physio` or `reconstruction` (graft type if known) |
 
 How: the GLBs are fixed meshes with no joints, so three.js moves the lower leg (tibia, fibula, lower meniscus parts) as one group: a hinge rotation to bend, plus a small forward shift and inward twist when torn. The ACL is stretched between its two attachments, or shown as two frayed ends. Tunnels, graft and screws are simple shapes.
-Rules: a visible label "Illustration, movement exaggerated"; no millimetres or degrees on screen; nothing about this patient the doctor did not say; an orthopaedist checks the animations before the demo.
+Rules: no label on screen (D-031 replaced the visible "Illustration, movement exaggerated"); no millimetres or degrees on screen; nothing about this patient the doctor did not say; an orthopaedist checks the animations before the demo.
 Build order: chapters 1 and 2 fully, 3 as a simple version without movement, 0 if time is left. The 3D knee belongs to the 3D lane (request in LANES.md).
 
 ### 3.2c The doctor's pen drives the chapters (D-028)
@@ -328,11 +328,11 @@ The doctor speaks their language; the patient reads it live in theirs.
 |---|---|---|
 | Transcript or report → F13 request, marks, facts | `POST /api/live/prompt` (`source: transcript / report`) | Vitor's lane, not built: use `web/src/live/sample.ts` (labelled sample) |
 | Draw + 3D | `POST /api/plan` → `POST /api/jobs` → `GET /api/jobs/{id}` | Built on the Python backend; offline: `frontend/public/sample/knee.svg`, `knee.glb`, `knee.manifest.json` |
-| Patient answers | `POST /api/live/answer` | Not built: sample answers labelled sample |
+| Patient answers | `POST /api/live/answer` | Not built: sample answers, flagged `sample` in the data (not on screen, D-031) |
 | Phone code | `/api/verify/start`, `/api/verify/check` | Built |
 | Events (taps, questions) | `POST /api/events` | Not built: keep them in local state for the demo |
 
-Never invent anatomy labels or medical facts; every sample text is labelled sample. No real patient data.
+Never invent anatomy labels or medical facts; every sample text is flagged as sample in the data and code, never on screen (D-031). No real patient data.
 
 ## 10. Build steps (firstmate starts with step 1)
 
@@ -358,7 +358,7 @@ web/ already has kit/ (glass components), doctor/ (board + marking), live/ (scre
 body3d/ (particle heart): keep and reshape them; switch heart -> knee. Borrow from frontend/
 (Artem's viewer: GLB loading, sanitizeSvg) by importing or copying, without editing frontend/.
 Do not edit prototype/, backend/ or server/routes/live.mjs. Clio has no licence: re-implement.
-Never invent anatomy labels or medical facts; label every sample.
+Never invent anatomy labels or medical facts; flag every sample in the data and code. The screen carries no disclaimer, hint, sample or warning text (D-031).
 Commit small on philipp_ui with one-sentence subjects; `git pull --rebase` and scripts/gate.sh before
 each push. Report: outcome, files changed, checks run, what was skipped. Then wait for "next step".
 ```
