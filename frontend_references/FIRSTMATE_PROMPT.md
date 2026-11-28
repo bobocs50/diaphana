@@ -61,6 +61,22 @@ PAGES
    part involved and opens a new explanation board (a new F13 picture via /api/plan + /api/jobs) with
    plain-language text. Topic cards go Not started -> Understood, which feeds the main page.
 
+3) Ask (inside Home, ref 21: the equipped "Ask" flow). For patients with more questions.
+   - A pill bar top right: PROFILE · TRANSCRIPT · ASK · MENU (+ "Back to doctor's board").
+   - ASK opens a dark-glass box: "Ask your own question" (type or talk) + [1] Explain this more simply
+     [2] Show me an everyday example [3] Quiz me with a quick question; number keys, Esc closes.
+   - Each answer is a white card: the F13 diagram left, right the question as title, "About <part>" in
+     violet, the plain answer, and a small mono tag "FROM YOUR VISIT". Cards slide in sideways
+     (carousel); the new one is centred.
+   - Reuse the doctor's knee SVG for most answers and only highlight the part asked about (F13 keeps no
+     memory between requests, so a new drawing may look different). Request a new F13 picture only for a
+     new concept (e.g. everyday example). Show the text first, then draw the SVG in.
+   - Animate the F13 SVG with CSS only: lines draw themselves (stroke-dasharray/dashoffset, staggered by
+     part), labels fade in after, and the asked-about data-part pulses red/yellow.
+   - MAP: a row of card thumbnails ("Transcript", "Doctor, live", "You asked: …"), tap to jump.
+   - TRANSCRIPT: the visit split into time sections (0:00-0:13 "What the ACL is"), each with what the
+     doctor said and a mini thumbnail of the board at that moment.
+
 DONE WHEN: on a laptop with no keys, / plays the assemble transition, /live runs the knee demo end to end
 on the sample transcript and sample GLB, and /v/demo answers one typed question.
 Never invent anatomy labels or medical facts.
