@@ -1,6 +1,6 @@
 // The body as one React component: it loads the particle pack and the atlas packs and runs the scene.
 // Tell it whether the body is up, which region to open, what is marked; it reports taps and hovers.
-import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { useReducedMotion } from "motion/react";
 import type { Mesh, Object3D } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -11,8 +11,11 @@ import { leaderTo, spreadLabels } from "./labels";
 import type { ViewAngle } from "./cameraView";
 import type { ImplantAsk } from "./implants";
 import type { MotionName } from "./motions";
+import { ShinControls } from "./kneeDrag/ShinControls";
+import type { MovementMemory } from "./kneeDrag/movementShare";
 import { StageScene, type MarkKind, type Picked } from "./stageScene";
 import styles from "./StageBody.module.css";
+
 
 export type { MarkKind, Part, Picked, Region };
 
@@ -21,9 +24,13 @@ export interface Anchor extends Picked { key: string; content: ReactNode }
 /** What can be asked of the body from outside, beyond its props (see stage/stageApi.ts). */
 export interface StageBodyHandle {
   playMotion(name: MotionName): void;
-  /** Plays how it happened in the open knee and leaves the ACL torn (D-032): the take-home's replay of it. Nothing happens unless the knee is open. */
+  /**
+   * Plays how it happened in the open knee and leaves the ACL torn (D-032). In the live visit it goes through
+   * the shin's controls, so nothing happens unless `shinControls` is on; elsewhere (the take-home's replay) the
+   * scene plays it itself.
+   */
   playInjury(): void;
-  /** Puts the knee back as it was before the injury was played. */
+  /** Puts the knee back as it was before the injury was played outside the live visit. */
   endInjury(): void;
   setCompare(id: string, look: "healthy" | "yours" | null): void;
   isolate(ids: readonly string[] | null, fadeOthers?: boolean): void;
@@ -58,7 +65,7 @@ export interface StageBodyProps {
    * Structures to fly the camera onto together, as for an answer that names them, in `seconds`. A new `key`
    * flies again to the same ones; an empty list goes back to the open region.
    */
-  focus?: { parts: readonly Picked[]; key: number; seconds?: number } | null;
+  focus?: { parts: readonly Picked[]; key: number; seconds?: number; fill?: { tall: number; wide: number } } | null;
   /** How far the open region is pulled apart: 0 assembled, 1 every structure on its own. */
   apart?: number;
   /**
@@ -70,6 +77,8 @@ export interface StageBodyProps {
   nudge?: boolean;
   /** Everything but the background dust steps aside: another picture stands over the stage. */
   away?: boolean;
+  /** Shows the knee's own compare and replay controls in the live visit; off, because the stage brings its own knee there (D-036). */
+  shinControls?: boolean;
   /** true on the home screen: arriving there puts the camera back on the whole body, undoing any turn or zoom. */
   atHome?: boolean;
   /** Share of the width the picture moves right, to make room for a panel. */
@@ -126,12 +135,14 @@ function wantsFullBody(): boolean {
 /** The body meshes a detailed pack can stand in for, over all regions (regions.json). */
 const REPLACEABLE = new Set(Object.values(ATLAS.regions).flatMap((r) => r.bodyParts));
 
-export function StageBody({ formed, region = null, zoomed = false, marks, bodyMarks, bodyContext, hiddenGroups, keep, only = null, look = null, focus = null, atHome = false, shift = 0, apart = 0, treatment = null, nudge = false, away = false, anchors, onPick, onHover, className, ref }: StageBodyProps & { ref?: Ref<StageBodyHandle> }) {
+export function StageBody({ formed, region = null, zoomed = false, marks, bodyMarks, bodyContext, hiddenGroups, keep, only = null, look = null, focus = null, atHome = false, shift = 0, apart = 0, treatment = null, nudge = false, away = false, shinControls = false, anchors, onPick, onHover, className, ref }: StageBodyProps & { ref?: Ref<StageBodyHandle> }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const anchorsRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<StageScene | null>(null);
-  useImperativeHandle(ref, () => ({ playMotion: (name) => sceneRef.current?.playMotion(name), playInjury: () => sceneRef.current?.playInjury(), endInjury: () => sceneRef.current?.setShin(null), setCompare: (id, look) => sceneRef.current?.setCompare(id, look), isolate: (ids, fadeOthers) => sceneRef.current?.isolate(ids, fadeOthers), setCameraView: (ids, angle) => sceneRef.current?.setCameraView(ids, angle), pose: () => sceneRef.current?.pose ?? null, flyTo: (at, look, seconds) => sceneRef.current?.flyTo(at, look, seconds) }), []);
+  const [injury, setInjury] = useState(0);
+  const [live, setLive] = useState(false);
+  useImperativeHandle(ref, () => ({ playMotion: (name) => sceneRef.current?.playMotion(name), playInjury: () => { if (live) setInjury((n) => n + 1); else sceneRef.current?.playInjury(); }, endInjury: () => { if (!live) sceneRef.current?.setShin(null); }, setCompare: (id, look) => sceneRef.current?.setCompare(id, look), isolate: (ids, fadeOthers) => sceneRef.current?.isolate(ids, fadeOthers), setCameraView: (ids, angle) => sceneRef.current?.setCameraView(ids, angle), pose: () => sceneRef.current?.pose ?? null, flyTo: (at, look, seconds) => sceneRef.current?.flyTo(at, look, seconds) }), [live]);
   const pickRef = useRef(onPick);
   const hoverRef = useRef(onHover);
   useEffect(() => {
@@ -140,6 +151,17 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
   });
   const reduced = useReducedMotion() ?? false;
   const [webgl] = useState(hasWebGL);
+  const side = (region?.scale[0] ?? 1) < 0 ? "right" : "left";
+  const memory = useMemo<MovementMemory>(() => ({mode:"healthy",events:[]}), [side, atHome]);
+  useEffect(() => {
+    const stage = hostRef.current?.closest<HTMLElement>("[data-phase]");
+    if (!stage) return;
+    const sync = () => setLive(stage.dataset.phase === "live");
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(stage, { attributes:true, attributeFilter:["data-phase"] });
+    return () => observer.disconnect();
+  }, []);
   const [ready, setReady] = useState(false);
   const [solid, setSolid] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -261,8 +283,8 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
   }, [lookKey, solid]);
   const focusKey = JSON.stringify(focus);
   useEffect(() => {
-    const on = JSON.parse(focusKey) as { parts: Picked[]; seconds?: number } | null;
-    if (on) sceneRef.current?.focusOn(on.parts, on.seconds);
+    const on = JSON.parse(focusKey) as { parts: Picked[]; seconds?: number; fill?: { tall: number; wide: number } } | null;
+    if (on) sceneRef.current?.focusOn(on.parts, on.seconds, on.fill);
   }, [focusKey, solid]);
   useEffect(() => {
     if (atHome) sceneRef.current?.goHome();
@@ -287,6 +309,7 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
 
   const cls = [styles.host, className].filter(Boolean).join(" ");
   if (!webgl) return <div className={cls}><p className={styles.note}>This browser cannot show the 3D body.</p></div>;
+
   return (
     <div ref={hostRef} className={cls}>
       <canvas ref={canvasRef} className={styles.canvas} aria-label="The human body in 3D. Drag to turn it, pinch or scroll to zoom, tap a structure to see its name." role="img" />
@@ -295,6 +318,9 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
           <div key={a.key} data-pack={a.pack} data-id={a.id} className={styles.anchor}>{a.content}</div>
         ))}
       </div>
+      {shinControls && live && zoomed && apart === 0 && region?.pack === "knee" && (marks?.anterior_cruciate_ligament === "damaged" || injury > 0) && solid > 0 && sceneRef.current &&
+        <ShinControls scene={sceneRef.current} memory={memory} side={side} injury={injury} treating={!!treatment} implants={treatment?.implants ?? []}
+          fixed={treatment?.implants.some(a => a.kind === "graft") === true && treatment.implants.some(a => a.kind === "screw" || a.kind === "button")}/>}
       {error && <p className={styles.note}>The 3D body did not load ({error}).</p>}
     </div>
   );

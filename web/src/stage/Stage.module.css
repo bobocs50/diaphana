@@ -224,8 +224,5 @@
   .markerLabel { animation-name: appear; }
 }
 
-/* The line that stands under an AI pre-read: quiet, but always there (D-027). */
-.preReadNotice { margin: 0; padding: 10px 16px 14px; font-size: 12px; line-height: 1.45; opacity: 0.72; }
-
 /* While the deck's overview is open the knee is out of the picture */
 .stage[data-overview] .body { opacity: 0; transition: opacity 500ms var(--ease-enter); }
