@@ -1,6 +1,6 @@
 // The body as one React component: it loads the particle pack and the atlas packs and runs the scene.
 // Tell it whether the body is up, which region to open, what is marked; it reports taps and hovers.
-import { lazy, Suspense, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
+import { lazy, Suspense, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { useReducedMotion } from "motion/react";
 import type { Mesh, Object3D } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -8,6 +8,7 @@ import { FULL_BODY, ATLAS, partOf, type PackId, type Part, type Region } from ".
 import { loadBodyPack } from "./bodyPack";
 import { loadFullBody } from "./fullBody";
 import { leaderTo, spreadLabels } from "./labels";
+import type { MovementMemory } from "./kneeDrag/replayLink";
 import type { MotionName } from "./motions";
 import { SceneStand } from "./SceneStand";
 import { StageScene, type MarkKind, type Picked } from "./stageScene";
@@ -114,7 +115,9 @@ function wantsFullBody(): boolean {
 const REPLACEABLE = new Set(Object.values(ATLAS.regions).flatMap((r) => r.bodyParts));
 
 export function StageBody({ formed, region = null, zoomed = false, marks, bodyMarks, bodyContext, hiddenGroups, keep, only = null, look = null, focus = null, stand = null, atHome = false, shift = 0, apart = 0, nudge = false, anchors, onPick, onHover, className, ref }: StageBodyProps & { ref?: Ref<StageBodyHandle> }) {
-  const [lessonOpen, setLessonOpen] = useState<"injury" | "treatment" | null>(null);
+  const [lessonOpen, setLessonOpen] = useState<"injury" | "movement" | "treatment" | null>(null);
+  const kneeSide = region?.pack === "knee" ? (region.scale[0] < 0 ? "right" : "left") : null;
+  const recording = useMemo<MovementMemory>(() => ({ mode: "healthy", events: [] }), [kneeSide]);
   const dialog = useRef<HTMLDialogElement>(null);
   const hasAcl = !!zoomed && region?.pack === "knee" && marks?.anterior_cruciate_ligament === "damaged";
   useEffect(() => {
@@ -282,13 +285,14 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
       {hasAcl && region && <>
         <div className={styles.aclButton}>
           <button type="button" onClick={() => setLessonOpen("injury")}>Explore an ACL tear</button>
+          <button type="button" onClick={() => setLessonOpen("movement")}>Compare knee movement</button>
           <button type="button" onClick={() => setLessonOpen("treatment")}>Discuss treatment</button>
           <button type="button" disabled={!webgl || !solid} onClick={() => sceneRef.current?.playMotion("anterior-drawer")}>Show shin movement</button>
           <small>Illustration, movement exaggerated.</small>
         </div>
         <dialog ref={dialog} className={styles.aclDialog} aria-label="ACL injury and treatment illustrations" onClose={() => setLessonOpen(null)}>
           {lessonOpen && <><button type="button" autoFocus className={styles.closeLesson} onClick={() => dialog.current?.close()}>Back to visit</button>
-            <Suspense fallback={<p>Loading the illustration…</p>}><AclLesson startOnTreatment={lessonOpen === "treatment"} side={region.scale[0] < 0 ? "right" : "left"} modelUrl={ATLAS.kneeUrl} modelScale={region.scale[2]} /></Suspense></>}
+            <Suspense fallback={<p>Loading the illustration…</p>}><AclLesson initialChapter={lessonOpen === "movement" ? "motion" : lessonOpen === "treatment" ? "options" : "tear"} recording={atHome ? undefined : recording} side={region.scale[0] < 0 ? "right" : "left"} modelUrl={ATLAS.kneeUrl} modelScale={region.scale[2]} /></Suspense></>}
         </dialog>
       </>}
       {!webgl && <p className={styles.note}>This browser cannot show the 3D body.</p>}

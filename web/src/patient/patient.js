@@ -68,6 +68,7 @@ function show(r) {
   $("#aclLinks").hidden = !(side && complete);
   if (side && complete) {
     lesson.href = "/atlas/acl.html?side=" + side;
+    $("#aclMovement").href = lesson.href + "&chapter=motion";
     $("#aclTreatment").href = lesson.href + "&chapter=treatment";
   }
   $("#marks").innerHTML = "";
