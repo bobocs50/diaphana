@@ -1,4 +1,4 @@
-"""Gemini planner: a question about the body in, a plan of 1-4 pictures for F13 Espresso out (D-010)."""
+"""Gemini planner: a question about the body in, a plan of 1-4 pictures for F13 Espresso out (D-014)."""
 from __future__ import annotations
 
 import json

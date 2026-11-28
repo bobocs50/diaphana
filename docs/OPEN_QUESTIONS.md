@@ -39,3 +39,17 @@ Who: anyone on site · Opened: 2026-11-27 · Blocks: nothing
 Known: notes/F13.md found no public mention
 Settles it: ask the F13 team on site
 Who: anyone on site · Opened: 2026-11-28 · Blocks: Q-001
+
+## Q-010 — Which speech-to-text runs the live transcript: Gradium, the browser's Web Speech API, or another?
+Known: notes/ say Gradium speech-to-text is cloud; the equipped reference uses Chrome speech ("Chrome sends your voice to Google")
+Settles it: test Gradium STT latency on site; fall back to Web Speech API for the demo
+Who: team · Opened: 2026-11-28 · Blocks: nothing (D-010 works with either)
+
+## Q-011 — Which demo diagnoses can the 3D body actually show?
+Known: human-atlas has no cruciate ligaments and no menisci, so the ACL example lights up nothing in 3D; the heart (chambers, valves, coronary arteries) and the bones are all there (PLATFORM_CONSTRAINTS.md). `prototype/heart.json` currently packs the heart only.
+Settles it: pick the three or four demo diagnoses and search each structure name in `atlas.json` before building on it
+Who: team · Opened: 2026-11-28 · Blocks: the live demo script
+
+## Q-012 — How fast does Aikido rescan after a push, and can agents list findings without the dashboard (MCP or CLI)?
+Settles it: after the owner connects Aikido (issue #10, Step 0), push one plant, time until it shows in the feed; try `/aikido:setup` and `aikido-api-client` and see what each returns
+Who: Aikido side track · Opened: 2026-11-28 · Blocks: batch size for D-011

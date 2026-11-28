@@ -1,4 +1,4 @@
-// Mirrors docs/CONTRACTS.md "Pictures and 3D pipeline" (D-010); change both together.
+// Mirrors docs/CONTRACTS.md "Pictures and 3D pipeline" (D-014); change both together.
 
 export type PictureKind = "diagram" | "drawing" | "chart" | "map";
 export const PICTURE_KINDS: PictureKind[] = ["diagram", "drawing", "chart", "map"];

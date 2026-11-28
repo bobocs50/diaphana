@@ -1,4 +1,4 @@
-"""Demo CLI for the pictures-to-3D pipeline (D-010), using the same runner as the API.
+"""Demo CLI for the pictures-to-3D pipeline (D-014), using the same runner as the API.
 
   backend/.venv/bin/python scripts/demo.py "explain a torn ACL"
   backend/.venv/bin/python scripts/demo.py --only-f13 "the human heart, labelled"

@@ -26,7 +26,7 @@ Then open http://localhost:8787. The server has no dependencies to install (Node
 
 It is a clickable reference for the flow and the look. The stage has three views. **Diagram** is a real F13 drawing: every part is its own named shape, so it can be tapped and marked. **3D body** is real anatomy (see credits below). **Both** shows them side by side: marking a part in one marks it in the other, matched by part name. Drag to rotate, tap a part, use X-ray to see the valves inside the 3D body and Explode to pull the parts apart. The rest is still sample data: the texts are prewritten, any six digits pass the code step, and the voice is the browser's own. No partner service is connected yet.
 
-## Pictures to 3D pipeline (D-010)
+## Pictures to 3D pipeline (D-014)
 
 Type anything about the human body. Gemini plans the pictures that explain it, F13 Espresso draws each one as an SVG, and anatomy pictures are inflated into a 3D model in which every body part is its own named, clickable mesh.
 
@@ -52,7 +52,7 @@ cd ../frontend && npm install
 
 | Variable | What it is |
 |---|---|
-| `ESPRESSO_API_KEY` | F13 Espresso key (lasts 48 hours). `F13_API_KEY` is read as a fallback (D-011). Without it the F13 client runs in mock mode and returns the two fixture SVGs, marked as sample data |
+| `ESPRESSO_API_KEY` | F13 Espresso key (lasts 48 hours). `F13_API_KEY` is read as a fallback (D-015). Without it the F13 client runs in mock mode and returns the two fixture SVGs, marked as sample data |
 | `GEMINI_API_KEY` | Gemini key. Without it the planner returns a one-picture sample plan, marked as sample data |
 | `GEMINI_MODEL` | Required with a Gemini key. `.env.example` has the Flash model id current on 2026-11-28 |
 
@@ -100,7 +100,7 @@ Part names come from the picture itself: F13 names each part in the SVG, and tha
 |---|---|---|
 | F13 | Generates every diagram as vector graphics | Connected: live through `server/server.mjs` and `backend/app/f13.py`, with saved drawings as fallback |
 | Gemini | Plans the pictures that explain a question (`backend/app/planner.py`); later also the three explanation levels | Connected for planning |
-| Vonage | Sends the phone code that opens the patient's link | Not connected |
+| Vonage | Sends the phone code that opens the patient's link | Connected in `server/server.mjs` (send and check); not yet tried on a real phone |
 | ClickHouse | Stores visits and every patient tap and question | Not connected |
 | Tavily | Finds trusted patient sources for each explanation | Not connected |
 | Gradium | Reads the explanation aloud | Not connected |

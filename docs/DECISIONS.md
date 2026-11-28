@@ -42,10 +42,26 @@ Source: user, 2026-11-28 · Decided: 2026-11-28
 Rationale: "doctor explaining live to the dashboard, where he can draw around the problems in the svg, then it generates 3d where he can show an example how it looks like, and other side information in the dashboard. and then exploration mode when you take it home" (user, 2026-11-28)
 Source: user, 2026-11-28 · Decided: 2026-11-28 · Look: frontend_references/ (equipped room and board)
 
-## D-010 — The pictures-to-3D MVP is a Python service (FastAPI) with a Vite + React viewer: Gemini plans the pictures, F13 Espresso draws them, svg2mesh inflates anatomy into a GLB with one named mesh per part
+## D-010 — Live mode runs on the transcript: doctor speaks → live transcript → LLM writes the F13 prompt → F13 SVG → 3D view built from the SVG parts
+Rationale: "transcripts to svg (generated prompt for f13 from the live transcript) > then create 3d" (user, 2026-11-28)
+Source: user, 2026-11-28 · Decided: 2026-11-28 · Supersedes: the typed diagnosis form as the main input (the form stays as fallback)
+
+## D-011 — Aikido target: 100+ fixed findings in 24h, stretch 200+; a red agent plants, a blue agent fixes, through Aikido's MCP, CLI and dashboard
+Rationale: "we have 24h, around 100+ fixed would be perfect" and "agent would all the fixes and other agent makes mistakes", fixing "on the dashboard as well, or if we can access through cli" , then "or if possible we do 200+" (user, 2026-11-28). Scales D-006 from 10 rounds to ~10 batches of ~10. Plan: docs/AIKIDO_STRATEGY.md
+Source: user, 2026-11-28 · Decided: 2026-11-28
+
+## D-012 — Four lanes with one owner each: frontend and Aikido (Philipp), F13 to 3D (Artem), transcript to F13 request (Vitor), keys and accounts (Amina)
+Rationale: "everyone wants to split the tasks … push everything so each takes their piece and works within it … a doc with everyone's responsibilities, so that our Claudes read it and each works on its own task" (user, 2026-11-28, translated)
+Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: LANES.md
+
+## D-013 — Amina's agent runs the Aikido plant/fix loop overnight in the real app code on main, stretch 300+ fixes
+Rationale: user chose "Amina runs the loop", "Real app code", "main" (2026-11-28), over a sandbox folder. Clashes with D-012 lanes (plants touch server/ and web/ owned by other lanes); guarded by the rules in issue #10: demo must run after every fix, no plant open over 60 min, stop planting Sunday 07:00.
+Source: user, 2026-11-28 · Decided: 2026-11-28
+
+## D-014 — The pictures-to-3D MVP is a Python service (FastAPI) with a Vite + React viewer: Gemini plans the pictures, F13 Espresso draws them, svg2mesh inflates anatomy into a GLB with one named mesh per part
 Rationale: build brief pasted by the user, 2026-11-28. Clash: ARCHITECTURE.md 2.2 names a Node server and human-atlas for 3D; the brief is the more recent instruction, so it wins for this pipeline
 Source: user, 2026-11-28 · Decided: 2026-11-28 · Shapes: CONTRACTS.md "Pictures and 3D pipeline"
 
-## D-011 — The F13 key is read from ESPRESSO_API_KEY, falling back to F13_API_KEY
+## D-015 — The F13 key is read from ESPRESSO_API_KEY, falling back to F13_API_KEY
 Rationale: the brief names ESPRESSO_API_KEY, .env.example already had F13_API_KEY; both work so nobody's .env breaks
 Source: user brief, 2026-11-28 · Decided: 2026-11-28

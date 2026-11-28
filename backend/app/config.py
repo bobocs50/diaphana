@@ -1,4 +1,4 @@
-"""Settings for the pictures-to-3D service (D-010), read once from the repo-root .env and the environment."""
+"""Settings for the pictures-to-3D service (D-014), read once from the repo-root .env and the environment."""
 from __future__ import annotations
 
 import os
@@ -58,7 +58,7 @@ def load_settings(env: Mapping[str, str] | None = None, *, dotenv_path: Path | N
         env = os.environ
     origins = tuple(o.strip() for o in _get(env, "CORS_ORIGINS").split(",") if o.strip())
     return Settings(
-        espresso_api_key=_get(env, "ESPRESSO_API_KEY") or _get(env, "F13_API_KEY"),  # (D-011)
+        espresso_api_key=_get(env, "ESPRESSO_API_KEY") or _get(env, "F13_API_KEY"),  # (D-015)
         gemini_api_key=_get(env, "GEMINI_API_KEY"),
         gemini_model=_get(env, "GEMINI_MODEL"),
         out_dir=Path(_get(env, "OUT_DIR") or REPO_ROOT / "out"),

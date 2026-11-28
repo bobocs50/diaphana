@@ -85,6 +85,7 @@ svg.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;strok
 .gpill[aria-pressed="true"]{background:var(--stage-fg);color:#0B1A1E;border-color:transparent;font-weight:600}
 .gpill[disabled],.stage .seg button[disabled]{opacity:.4;cursor:not-allowed}
 .credit{color:var(--stage-muted);font-size:.72rem}
+.err{color:var(--mark);font-size:.9rem}
 .f13{position:absolute;inset:0}
 .f13 svg{width:100%;height:100%;display:block;overflow:visible}
 .f13 [data-part],.f13 [data-label]{cursor:pointer}
@@ -223,6 +224,7 @@ svg.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;strok
         <div class="block" style="gap:4px"><span class="eyebrow">Dr. Weber, cardiology</span><h2>New explanation</h2></div>
         <div class="rows">
           <div class="row"><label for="patientName">Patient</label><input class="field" id="patientName" value="Helga" autocomplete="off"></div>
+          <div class="row" id="phoneRow" hidden><label for="patientPhone">Mobile</label><input class="field" id="patientPhone" type="tel" inputmode="tel" placeholder="+49 and the number" autocomplete="off"></div>
           <div class="row"><label for="dx">Diagnosis</label>
             <select class="field" id="dx">
               <option value="af">Atrial fibrillation</option>
@@ -244,6 +246,7 @@ svg.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;strok
           <div class="preview"><b id="prevHead"></b><span id="prevBody"></span></div>
         </div>
         <div class="actions"><button type="button" class="pill primary" id="sendBtn" disabled><svg class="ic" viewBox="0 0 24 24"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg><span id="sendLabel">Send to Helga</span></button></div>
+        <p class="err" id="sendErr" hidden></p>
         <div class="block" id="sentBlock" hidden>
           <div class="divider"></div>
           <p><b>Link sent.</b> <span id="sentText"></span></p>
@@ -267,6 +270,7 @@ svg.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;strok
             <input id="c1" inputmode="numeric" maxlength="1" aria-label="Digit 1"><input id="c2" inputmode="numeric" maxlength="1" aria-label="Digit 2"><input id="c3" inputmode="numeric" maxlength="1" aria-label="Digit 3"><input id="c4" inputmode="numeric" maxlength="1" aria-label="Digit 4"><input id="c5" inputmode="numeric" maxlength="1" aria-label="Digit 5"><input id="c6" inputmode="numeric" maxlength="1" aria-label="Digit 6">
           </div>
           <div class="actions"><button type="button" class="pill primary" id="unlockBtn" disabled>Open my explanation</button><button type="button" class="pill" id="demoCode">Use the demo code</button></div>
+          <p class="err" id="codeErr" hidden></p>
         </div>
       </div>
 
@@ -733,7 +737,7 @@ function render(){
   $("#prevHead").textContent=d[state.docLevel].head; $("#prevBody").textContent=d[state.docLevel].body;
   $("#sendLabel").textContent=state.sent?"Sent":"Send to "+name;
   $("#sendBtn").disabled=state.sent || ids.length===0;
-  $("#genBtn").disabled=state.sent; $("#dx").disabled=state.sent; $("#patientName").disabled=state.sent;
+  $("#genBtn").disabled=state.sent; $("#dx").disabled=state.sent; $("#patientName").disabled=state.sent; $("#patientPhone").disabled=state.sent;
   $("#sentBlock").hidden=!state.sent;
   $("#sentText").textContent=name+" opens it with a 6-digit code sent to their phone.";
   $("#openAsBtn").textContent="Open as "+name;
@@ -827,7 +831,28 @@ $("#markChips").addEventListener("click",function(e){
   if(b.dataset.unmark) delete state.marked[b.dataset.unmark];
   render();
 });
-$("#sendBtn").addEventListener("click",function(){state.sent=true;state.patLevel=state.docLevel;state.selected=null;render()});
+var LIVE={vonage:false};
+function postJson(url,body){
+  return fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}).then(function(r){
+    return r.json().catch(function(){return {}}).then(function(j){return {ok:r.ok,status:r.status,body:j}});
+  });
+}
+function showErr(sel,msg){var e=$(sel); e.textContent=msg||""; e.hidden=!msg}
+$("#sendBtn").addEventListener("click",function(){
+  function done(){state.sent=true;state.patLevel=state.docLevel;state.selected=null;render()}
+  if(!LIVE.vonage){done();return}
+  // live: the server stores the visit and Vonage texts the code to the patient
+  var phone=($("#patientPhone").value||"").trim(), btn=$("#sendBtn");
+  if(!/^\+?[0-9 ()\-]{8,20}$/.test(phone)){showErr("#sendErr","Enter the patient's mobile number with the country code, for example +49.");return}
+  showErr("#sendErr",""); btn.disabled=true;
+  postJson("api/visits",{patientName:pname(),phone:phone,diagnosis:DX[state.dx].name,level:state.docLevel,marked:markedIds()}).then(function(r){
+    if(!r.ok) throw new Error((r.body.error && r.body.error.message)||"The visit could not be saved.");
+    state.visitId=r.body.visitId; return postJson("api/verify/start",{visitId:state.visitId});
+  }).then(function(r){
+    if(!r.ok) throw new Error((r.body.error && r.body.error.message)||"The code could not be sent.");
+    done();
+  }).catch(function(e){showErr("#sendErr",e.message);btn.disabled=false});
+});
 $("#openAsBtn").addEventListener("click",function(){setRole("patient")});
 
 // code gate
@@ -835,14 +860,24 @@ var codeInputs=$$("#code input");
 function codeFull(){return codeInputs.every(function(i){return /^\d$/.test(i.value)})}
 codeInputs.forEach(function(inp,idx){
   inp.addEventListener("input",function(){inp.value=inp.value.replace(/\D/g,"").slice(0,1);if(inp.value&&codeInputs[idx+1])codeInputs[idx+1].focus();$("#unlockBtn").disabled=!codeFull()});
-  inp.addEventListener("keydown",function(e){if(e.key==="Backspace"&&!inp.value&&codeInputs[idx-1])codeInputs[idx-1].focus();if(e.key==="Enter"&&codeFull())unlock()});
+  inp.addEventListener("keydown",function(e){if(e.key==="Backspace"&&!inp.value&&codeInputs[idx-1])codeInputs[idx-1].focus();if(e.key==="Enter"&&codeFull())tryUnlock()});
 });
 $("#demoCode").addEventListener("click",function(){
   var digits="417296".split("");
   digits.forEach(function(dg,i){setTimeout(function(){codeInputs[i].value=dg;if(i===5)$("#unlockBtn").disabled=false},i*110)});
 });
 function unlock(){state.unlocked=true;logEvent("Opened the link");render();drawAnim();refreshDiagram(true)}
-$("#unlockBtn").addEventListener("click",unlock);
+function tryUnlock(){
+  if(!(LIVE.vonage && state.visitId)){unlock();return}
+  var code=codeInputs.map(function(i){return i.value}).join(""), btn=$("#unlockBtn");
+  btn.disabled=true; showErr("#codeErr","");
+  postJson("api/verify/check",{visitId:state.visitId,code:code}).then(function(r){
+    if(r.ok && r.body.ok){unlock();return}
+    showErr("#codeErr",r.status===429?"Too many tries. Ask your doctor to send a new code.":"That code is not right. Check the text message and try again.");
+    btn.disabled=false;
+  }).catch(function(){showErr("#codeErr","The code could not be checked. Try again.");btn.disabled=false});
+}
+$("#unlockBtn").addEventListener("click",tryUnlock);
 
 // patient actions
 $("#patLevel").addEventListener("click",function(e){var b=e.target.closest("button");if(!b)return;if(b.dataset.level!==state.patLevel){state.patLevel=b.dataset.level;logEvent("Switched to the "+({kid:"child",adult:"adult",senior:"senior"})[state.patLevel]+" version");clearAnswer();render();if(state.view==="heart")drawAnim()}});
@@ -870,6 +905,7 @@ refreshDiagram(false);
 ["af","mi","mr"].forEach(function(k){loadF13(DX[k].whyF)});
 if(window.fetch) fetch("api/health").then(function(r){return r.ok?r.json():null}).then(function(j){
   if(j && j.f13){F13.live=true;$("#modeTag").textContent="Live F13 drawings"}
+  if(j && j.vonage){LIVE.vonage=true;$("#phoneRow").hidden=false;$("#demoCode").hidden=true}
 }).catch(function(){});
 init3d().then(function(ok){
   G3.ready=ok;

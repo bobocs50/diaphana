@@ -1,4 +1,4 @@
-"""In-memory job queue: one asyncio task per picture, F13 draws, svg2mesh inflates (D-010).
+"""In-memory job queue: one asyncio task per picture, F13 draws, svg2mesh inflates (D-014).
 
 The drawer, builder and planner are injected so the API, the demo CLI and the tests share
 this one runner while swapping the real vendor clients for fakes.

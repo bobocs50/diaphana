@@ -1,4 +1,4 @@
-"""HTTP API for the pictures-to-3D pipeline (D-010). Shapes: docs/CONTRACTS.md.
+"""HTTP API for the pictures-to-3D pipeline (D-014). Shapes: docs/CONTRACTS.md.
 
 Run: cd backend && .venv/bin/python -m uvicorn app.main:app --port 8000
 """

@@ -32,6 +32,27 @@ The winning point is not having the most secure repo. It is showing **many fixes
 
 Also show at least once: IDE plugin flagging before commit, CLI in a local pre-push, ignoring a false positive *with a reason*, and a rescan showing the issue closed.
 
+## Scale: 100+ fixes in 24h, stretch 200+ (D-011)
+
+~10 batches of ~10 findings, one batch every ~2h, for 100. For 200+, batches of ~20 with a second red agent and four blue agents, only if the rescan time measured after the connect allows it. A red agent plants a batch (one commit per plant), Aikido scans, two or three blue agents fix in parallel (one commit per fix, citing the Aikido finding), a logger adds the rows.
+
+| Source | Target | Note |
+|---|---|---|
+| Dependency CVEs (SCA) | 30–40 | Pin older versions; each bump is a fix |
+| SAST (injection, XSS, traversal, weak crypto, eval, redirects) | 25–30 | Spread over server, tools, frontend |
+| Secrets (fake test-format keys) | 10 | One per file type |
+| IaC / container / workflow | 10 | Dockerfile, compose, GitHub workflow permissions |
+| Zen runtime blocks | 10 | Blocked attack + hardening fix |
+| Hygiene (types, zod, limits, CORS, rate limit) | 10–15 | Real app hardening, not plants |
+
+How agents reach Aikido, in order of preference:
+1. **Aikido MCP in Claude Code** (`/plugin install aikido@claude-plugins-official`, `/aikido:setup`): agents scan their own code and fix inline.
+2. **CLI** `@aikidosec/ci-api-client` with `AIKIDO_CI_TOKEN`: trigger scans and gate on results. Whether it lists individual issues is unverified (Q-012).
+3. **Dashboard** (human): triage, ignore with reason, AutoFix PRs (~10 on free plan), screenshots, the Trends chart for the pitch.
+
+Rescan timing per push is unverified (Q-012); measure it after the connect and size batches to it.
+Pitch honestly: say which findings were planted and which were real hardening.
+
 ## Rules
 
 - Planted risks are realistic but harmless: fake keys only, nothing deployed while a plant is open, never real patient data.

@@ -1,4 +1,4 @@
-"""SVG -> (GLB bytes, [Part]) behind the ModelBuilder seam (D-010)."""
+"""SVG -> (GLB bytes, [Part]) behind the ModelBuilder seam (D-014)."""
 from __future__ import annotations
 
 from dataclasses import dataclass

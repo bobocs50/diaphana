@@ -1,4 +1,4 @@
-"""Write one GLB per picture: one node per part, named exactly as the manifest says (D-010).
+"""Write one GLB per picture: one node per part, named exactly as the manifest says (D-014).
 
 Hand-written rather than through trimesh so that each part stays ONE node with ONE primitive,
 keeps its analytic normals, and can carry per-vertex colours when the SVG painted the part in

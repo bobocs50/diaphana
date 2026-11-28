@@ -1,4 +1,4 @@
-"""F13 Espresso client: one request in words, one SVG back (D-010). Vendor shapes: docs/F13_ESPRESSO_API.md."""
+"""F13 Espresso client: one request in words, one SVG back (D-014). Vendor shapes: docs/F13_ESPRESSO_API.md."""
 from __future__ import annotations
 
 import asyncio

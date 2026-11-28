@@ -16,8 +16,20 @@ Vendor facts. VERIFIED has a source link; ASSERTED does not yet.
 | F13 | 120 requests/min per key, 600 per workspace, 30 s timeout | VERIFIED | https://docs.f13.com |
 | F13 | Edits via `parentAssetId` only on models that support it; `f13-illustrative` does not | VERIFIED | https://docs.f13.com |
 | F13 | ~1.8 s and ~3 cents per image (docs example values) | ASSERTED | https://docs.f13.com |
+| F13 | **Hackathon endpoint is Espresso:** `POST /chat/completions` at `https://ls-espresso-openai-yezmxbhcwq-ew.a.run.app/v1`, model `espresso`, bearer key, one JSON answer, no streaming; call it from the server only | VERIFIED | F13 Espresso API guide (hackathon PDF, 27 Nov) and our own calls through `server/server.mjs` |
+| F13 | Espresso takes words and returns one SVG. Nothing is remembered and there is no image input, so a picture cannot be edited, only requested again in other words | VERIFIED | Espresso guide, "Limits" |
+| F13 | Espresso diagrams arrive with named groups: `data-part="left-atrium"`, labels as `data-label`. The names follow the words of the request (knee test returned `anterior-cruciate-ligament`, `medial-meniscus`) | VERIFIED | `samples/heart-labelled.svg`, `samples/knee-labelled.svg` |
+| F13 | Espresso measured on 28 Nov: about 1 to 3 s per picture over 8 pictures, one took 20 s. Limit 2 requests per second per email; allow up to 300 s; a key lasts 48 h | VERIFIED | our calls with `tools/f13_draw.mjs`; Espresso guide |
+| F13 | Espresso options: `labels` and `language` (55 codes) for drawings, `photo` for drawings and diagrams | VERIFIED | Espresso guide, "Request" |
+| Aikido | MCP (`@aikidosec/mcp`, Claude Code `/aikido:setup`) can list issues, ignore/snooze with a reason, adjust severity, scan local paths and dependencies, run Deep Review (1 credit each). No AutoFix PRs, no PR gating, no Zen events. Some tools are off until an admin enables them | VERIFIED | https://help.aikido.dev/ai-and-dev-tools/aikido-mcp/using-aikido-mcp |
+| Aikido | CLI `@aikidosec/ci-api-client` / CI API (`X-AIK-API-SECRET`): start a branch/commit scan and gate on it; returns counts, not an issue list | VERIFIED | https://help.aikido.dev/pr-and-release-gating/cli-for-pr-and-release-gating/aikido-ci-api |
+| Aikido | REST API (OAuth2 client credentials, admin creates them): issues list/ignore/snooze/solve, scans, dependency AutoFix PRs, PR checks (GitHub), Zen apps and events | VERIFIED | https://apidocs.aikido.dev |
+| Aikido | AutoFix via REST for SAST/IaC, exact paths, and free-plan limits on each endpoint | ASSERTED | not yet seen; check on first call |
+| human-atlas | Bones and the heart are there in detail; there are no cruciate ligaments and no menisci (searched the names in `atlas.json`) | VERIFIED | `public/models/atlas.json` in human-atlas |
 | Aikido | Free plan: 2 users, 10 repos, 10 AutoFixes/month; PR Security Review from Basic plan up | VERIFIED | https://www.aikido.dev/pricing |
 | human-atlas | 2,234 meshes, 15 systems, 3,432 named concepts; code MIT | VERIFIED | https://github.com/ashemag/human-atlas |
 | BodyParts3D | Anatomy data CC BY 4.0, attribution required | VERIFIED | https://github.com/ashemag/human-atlas |
+
+**Clash to resolve:** the rows about `api.f13.com` (`POST /v1/generations`, streaming, the `diagram` frame, `parentAssetId` edits) describe a different API from the one our hackathon key works on. Our key was issued for Espresso and every call we made went to Espresso. Build against the Espresso rows.
 
 Further F13 detail: notes/F13.md. Aikido: notes/AIKIDO_*.md.

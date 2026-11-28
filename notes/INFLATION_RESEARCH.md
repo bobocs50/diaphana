@@ -1,7 +1,7 @@
 # Inflation research: what the literature says about our SVG-to-3D step (fetched 2026-11-28)
 
 <!--
-Status: snapshot - research 2026-11-28, for the svg2mesh inflation step (D-010)
+Status: snapshot - research 2026-11-28, for the svg2mesh inflation step (D-014)
 Checked against: 501b9b8
 -->
 
