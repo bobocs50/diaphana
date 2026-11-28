@@ -1,12 +1,13 @@
-// The explainer board that stands in the 3D scene beside the knee: one answer, or one topic of the visit,
-// drawn the way a surgeon sketches it at the desk: a headline, two to four boxes joined by arrows, and the
-// knee drawing with the structure in question circled. Every word on it comes from the server's answer or
-// summary, or from the doctor's own sentences; nothing is written here (R3).
+// The slides of the take-home's deck: one answer, or one topic of the visit, drawn the way a surgeon
+// sketches it at the desk: a headline, then two to four boxes joined by arrows that are drawn one after
+// another, a slide each, and the knee drawing with the structure in question circled. While a box is on
+// its slide, the 3D shows what it is about. Every word comes from the server's answer or summary, or from
+// the doctor's own sentences; nothing is written here (R3).
 import { KNEE_IDS } from "../body3d/atlas";
 import { findingsFromText } from "../body3d/findings.js";
-import type { MotionName } from "../body3d/motions";
+import { motionSeconds, type MotionName } from "../body3d/motions";
 import { kneeIdFor } from "./sketch";
-import type { Topic } from "./summary";
+import type { Digest, Topic } from "./summary";
 import type { Asked, BoardStep, Bubble } from "./visit";
 
 /** Where a board's words came from; the board says so at its foot. */
@@ -15,8 +16,9 @@ export type BoardSource = "answer" | "sample" | "summary" | "doctor";
 export interface Explainer {
   /** A new key is a new board: it draws itself again. */
   key: string;
-  /** The small label over the headline: the patient's question, or the topic. */
-  tag: string;
+  /** What was asked: the patient's question, or the name of the topic they tapped. */
+  title: string;
+  /** The handwritten line at the top of the board. */
   headline: string;
   steps: BoardStep[];
   /** The structures the board is about: the first is circled on the drawing, all are lit in 3D. */
@@ -26,8 +28,8 @@ export interface Explainer {
 }
 
 export const MAX_STEPS = 4;
-/** The board's size on the page in pixels; in the scene it is scaled to the room the camera left for it. */
-export const BOARD = { width: 500, height: 386 };
+/** A slide's size in its own pixels; on the page it is scaled to the room the deck has. */
+export const BOARD = { width: 520, height: 430 };
 
 /** Sentences of a text, each with its closing mark and any closing quote. */
 export function sentencesOf(text: string): string[] {
@@ -45,28 +47,19 @@ const knee = (ids: readonly string[]) => [...new Set(ids.filter((id) => KNEE_IDS
 const boxOf = (text: string): BoardStep => ({ text, partIds: findingsFromText(text, KNEE_IDS).map((f) => f.id) });
 
 /**
- * The fixed movement of the knee that shows what a box is about, if the stage has one (stageApi.ts, D-028):
- * the shin sliding forward for the anterior cruciate ligament, the load on a meniscus, the knee bending for
- * a box that is only about its bones. Each is an illustration, and is labelled so where it is played.
- */
-export function motionFor(partIds: readonly string[]): { name: MotionName; label: string } | null {
-  if (partIds.includes("anterior_cruciate_ligament")) return { name: "anterior-drawer", label: "Show the shin sliding forward" };
-  if (partIds.some((id) => id.endsWith("_meniscus"))) return { name: "meniscus-load", label: "Show the meniscus under load" };
-  if (partIds.some((id) => id === "femur" || id === "tibia" || id === "patella")) return { name: "knee-bend", label: "Show the knee bending" };
-  return null;
-}
-
-/**
  * The board of an answer. The route's own steps when it drew them; otherwise the answer's sentences, one a
  * box (docs/CONTRACTS.md "Answer a patient's question": "the page then splits head and body itself").
  */
 export function boardOfAnswer(asked: Asked, key: string): Explainer {
-  const steps = asked.board
-    ? asked.board.steps.slice(0, MAX_STEPS).map((s) => ({ text: s.text, partIds: knee(s.partIds) }))
-    : boxes(sentencesOf(asked.body)).map(boxOf);
+  // An answer the visit could not settle is one slide: what the answer says, and to ask the doctor.
+  const steps = asked.askDoctor
+    ? [boxOf(asked.body)]
+    : asked.board
+      ? asked.board.steps.slice(0, MAX_STEPS).map((s) => ({ text: s.text, partIds: knee(s.partIds) }))
+      : boxes(sentencesOf(asked.body)).map(boxOf);
   return {
     key,
-    tag: asked.question,
+    title: asked.question,
     headline: asked.board?.headline || asked.head,
     steps,
     partIds: knee([...asked.lookAt, ...steps.flatMap((s) => s.partIds)]),
@@ -83,7 +76,7 @@ export function boardOfTopic(topic: Topic, words: readonly Bubble[], fromSummary
   const lines = fromSummary ? sentencesOf(topic.said) : words.map((b) => `"${b.text}"`);
   return {
     key,
-    tag: fromSummary ? "From your visit" : "Your doctor said",
+    title: topic.title,
     headline: topic.title,
     steps: boxes(lines.length ? lines : sentencesOf(topic.said)).map(boxOf),
     partIds: knee(topic.partIds),
@@ -100,4 +93,59 @@ export function partsOnDrawing(svg: string): Map<string, string[]> {
     if (id && !out.get(id)?.includes(m[1])) out.set(id, [...(out.get(id) ?? []), m[1]]);
   }
   return out;
+}
+
+/** What the 3D does while a box is told: one of the knee's fixed movements, and the damaged structure shown healthy or as it is. */
+export interface StepAction { motion: MotionName | null; compare: "healthy" | "yours" | null }
+
+// The words that call for a movement or a look, read from the box's own sentence and nothing else. A
+// sentence that says none of them moves nothing: the 3D then only shows the structures the box is about.
+const SLIDES_FORWARD = /\b(slid(e|es|ing)|slip(s|ping)?|shift(s|ing)?|mov(e|es|ing)) forward\b|\bgiv(e|es|ing) way\b|\bunstable\b|\binstability\b|\bbuckl\w*/i;
+const UNDER_LOAD = /\b(load\w*|weight|press\w*|cushion\w*|shock|absorb\w*)\b/i;
+const MENISCUS = /\bmenisc\w*/i;
+const BENDS = /\b(bend(s|ing)?|bent|flex\w*|straighten\w*)\b/i;
+const AS_IT_IS = /\b(torn|tears?|ruptur\w*|damaged?|injur\w*)\b/i;
+const HEALTHY = /\b(healthy|intact|normal(ly)?)\b/i;
+
+/**
+ * The 3D for one box, from its own words: "keeps the shin bone from sliding forward" plays the shin sliding
+ * forward, a meniscus under load is pressed, a knee that bends is bent; "torn" shows the damaged structure
+ * as it is and "healthy" as a healthy one looks. The movements are illustrations and are labelled so (D-028).
+ */
+export function actionFor(step: BoardStep): StepAction {
+  const text = step.text;
+  const meniscus = MENISCUS.test(text) || step.partIds.some((id) => id.endsWith("_meniscus"));
+  const motion: MotionName | null = SLIDES_FORWARD.test(text) ? "anterior-drawer" : meniscus && UNDER_LOAD.test(text) ? "meniscus-load" : BENDS.test(text) ? "knee-bend" : null;
+  return { motion, compare: AS_IT_IS.test(text) ? "yours" : HEALTHY.test(text) ? "healthy" : null };
+}
+
+/** The pen draws a box in about this long. */
+export const DRAW_SECONDS = 1.5;
+
+/**
+ * How long a box has the board before the next one is drawn: the time to draw it and to read its sentence,
+ * or, if longer, the time its movement takes to play after the camera has arrived.
+ */
+export function stepSeconds(step: BoardStep, glideSeconds: number): number {
+  const read = Math.min(7, Math.max(2.4, step.text.length * 0.055));
+  const motion = actionFor(step).motion;
+  return Math.max(DRAW_SECONDS + read, motion ? glideSeconds + motionSeconds(motion) + 0.6 : 0);
+}
+
+/** The structures the 3D shows alone while a box is told: the box's own, or the board's when it names none. */
+export function stepParts(explainer: Explainer, at: number): string[] {
+  const own = explainer.steps[at]?.partIds ?? [];
+  return own.length ? own : explainer.partIds;
+}
+
+/**
+ * The visit's own explanation as one board: its topics, one a box, in the order they were spoken. The
+ * summary's restatement of each, or, when there is no summary, the doctor's own sentences. null for a
+ * visit with no topic to draw.
+ */
+export function boardOfVisit(digest: Digest, key: string): Explainer | null {
+  const own = digest.source !== "summary";
+  const steps = digest.topics.slice(0, MAX_STEPS).map((t) => ({ text: own ? `"${t.said}"` : t.said, partIds: knee(t.partIds) }));
+  if (steps.length === 0) return null;
+  return { key, title: "Your doctor, in the visit", headline: "Your visit", steps, partIds: knee(steps.flatMap((s) => s.partIds)), source: own ? "doctor" : "summary", askDoctor: false };
 }

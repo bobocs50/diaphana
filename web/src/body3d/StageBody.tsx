@@ -10,7 +10,6 @@ import { loadFullBody } from "./fullBody";
 import { leaderTo, spreadLabels } from "./labels";
 import type { ViewAngle } from "./cameraView";
 import type { MotionName } from "./motions";
-import { SceneStand } from "./SceneStand";
 import { StageScene, type MarkKind, type Picked } from "./stageScene";
 import styles from "./StageBody.module.css";
 
@@ -51,9 +50,7 @@ export interface StageBodyProps {
    * Structures to fly the camera onto together, as for an answer that names them, in `seconds`. A new `key`
    * flies again to the same ones; an empty list goes back to the open region.
    */
-  focus?: { parts: readonly Picked[]; key: number; seconds?: number; /** Leave room beside them for a board this many times as wide as it is tall. */ beside?: number } | null;
-  /** A board that stands in the scene where the last `focus` left room for it: its content, and how wide that is on the page in pixels. */
-  stand?: { content: ReactNode; width: number } | null;
+  focus?: { parts: readonly Picked[]; key: number; seconds?: number } | null;
   /** How far the open region is pulled apart: 0 assembled, 1 every structure on its own. */
   apart?: number;
   /** Draw the eye to the region: its structures glow softly, in and out, while this is on. */
@@ -114,7 +111,7 @@ function wantsFullBody(): boolean {
 /** The body meshes a detailed pack can stand in for, over all regions (regions.json). */
 const REPLACEABLE = new Set(Object.values(ATLAS.regions).flatMap((r) => r.bodyParts));
 
-export function StageBody({ formed, region = null, zoomed = false, marks, bodyMarks, bodyContext, hiddenGroups, keep, only = null, look = null, focus = null, stand = null, atHome = false, shift = 0, apart = 0, nudge = false, anchors, onPick, onHover, className, ref }: StageBodyProps & { ref?: Ref<StageBodyHandle> }) {
+export function StageBody({ formed, region = null, zoomed = false, marks, bodyMarks, bodyContext, hiddenGroups, keep, only = null, look = null, focus = null, atHome = false, shift = 0, apart = 0, nudge = false, anchors, onPick, onHover, className, ref }: StageBodyProps & { ref?: Ref<StageBodyHandle> }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const anchorsRef = useRef<HTMLDivElement>(null);
@@ -129,8 +126,6 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
   const reduced = useReducedMotion() ?? false;
   const [webgl] = useState(hasWebGL);
   const [ready, setReady] = useState(false);
-  // The running scene, for a layer that has to line up with its camera (SceneStand).
-  const [running, setRunning] = useState<StageScene | null>(null);
   const [solid, setSolid] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
@@ -189,7 +184,6 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
       .then((pack) => {
         scene.setPack(pack);
         setReady(true);
-        setRunning(scene);
       })
       .catch(fail("the body points did not load"));
     const loader = new GLTFLoader();
@@ -215,7 +209,6 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
       sceneRef.current = null;
       if (window.__stageScene === scene) delete window.__stageScene;
       setReady(false);
-      setRunning(null);
       setSolid(0);
     };
   }, [webgl]);
@@ -253,8 +246,8 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
   }, [lookKey, solid]);
   const focusKey = JSON.stringify(focus);
   useEffect(() => {
-    const on = JSON.parse(focusKey) as { parts: Picked[]; seconds?: number; beside?: number } | null;
-    if (on) sceneRef.current?.focusOn(on.parts, on.seconds, on.beside);
+    const on = JSON.parse(focusKey) as { parts: Picked[]; seconds?: number } | null;
+    if (on) sceneRef.current?.focusOn(on.parts, on.seconds);
   }, [focusKey, solid]);
   useEffect(() => {
     if (atHome) sceneRef.current?.goHome();
@@ -279,7 +272,6 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
           <div key={a.key} data-pack={a.pack} data-id={a.id} className={styles.anchor}>{a.content}</div>
         ))}
       </div>
-      {stand && <SceneStand scene={running} width={stand.width}>{stand.content}</SceneStand>}
       {error && <p className={styles.note}>The 3D body did not load ({error}).</p>}
     </div>
   );

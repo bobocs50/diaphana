@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import kneeDrawing from "../../../samples/knee-labelled.svg?raw";
 import { boardFrom } from "./api";
-import { MAX_STEPS, boardOfAnswer, boardOfTopic, partsOnDrawing, sentencesOf } from "./board";
+import { DRAW_SECONDS, MAX_STEPS, actionFor, boardOfAnswer, boardOfTopic, partsOnDrawing, sentencesOf, stepParts, stepSeconds } from "./board";
 import { SAMPLE_SCRIPT } from "./sample";
 import { EMPTY_VISIT, diagnosisOf, findingsOf, sampleAnswer, suggestionsFor, transcriptOf, whatIs, type Asked, type Visit } from "./visit";
 
@@ -20,7 +20,7 @@ describe("sentences", () => {
 describe("the board of an answer", () => {
   it("draws the route's own steps, with the structures each is about", () => {
     const board = boardOfAnswer(answer({ lookAt: [ACL], board: { headline: "Your ACL", steps: [{ text: "It is a band.", partIds: [ACL] }, { text: "It is torn.", partIds: ["tibia", "not_a_part"] }] } }), "k");
-    expect(board).toMatchObject({ key: "k", tag: "Will it heal by itself?", headline: "Your ACL", source: "answer", askDoctor: false });
+    expect(board).toMatchObject({ key: "k", title: "Will it heal by itself?", headline: "Your ACL", source: "answer", askDoctor: false });
     expect(board.steps).toEqual([{ text: "It is a band.", partIds: [ACL] }, { text: "It is torn.", partIds: ["tibia"] }]);
     expect(board.partIds).toEqual([ACL, "tibia"]);
   });
@@ -45,7 +45,7 @@ describe("the board of a topic", () => {
   const topic = { key: "t", title: "What the ACL is", said: "It is a band. It keeps the shin bone in place.", partIds: [ACL], from: 8, to: 15 };
 
   it("draws the summary's restatement, or the doctor's own words when there is no summary", () => {
-    expect(boardOfTopic(topic, bubbles.slice(2, 4), true, "k")).toMatchObject({ headline: "What the ACL is", source: "summary", steps: [{ text: "It is a band." }, { text: "It keeps the shin bone in place." }], partIds: [ACL] });
+    expect(boardOfTopic(topic, bubbles.slice(2, 4), true, "k")).toMatchObject({ title: "What the ACL is", headline: "What the ACL is", source: "summary", steps: [{ text: "It is a band." }, { text: "It keeps the shin bone in place." }], partIds: [ACL] });
     const own = boardOfTopic(topic, bubbles.slice(2, 4), false, "k");
     expect(own.source).toBe("doctor");
     expect(own.steps.map((s) => s.text)).toEqual(bubbles.slice(2, 4).map((b) => `"${b.text}"`));
@@ -86,5 +86,39 @@ describe("where the patient starts", () => {
     expect(diagnosisOf(said)).toBe("Anterior cruciate ligament");
     expect(diagnosisOf({ ...said, findings: findingsOf(transcriptOf(bubbles), [{ id: ACL, kind: "damaged", note: "complete tear" }]) })).toBe("Anterior cruciate ligament, complete tear");
     expect(diagnosisOf(EMPTY_VISIT)).toBe("");
+  });
+});
+
+describe("what the 3D does while a box is told", () => {
+  const step = (text: string, partIds: string[] = []) => ({ text, partIds });
+
+  it("plays a movement only when the box's own words call for it", () => {
+    expect(actionFor(step("It keeps the shin bone from sliding forward.", [ACL, "tibia"])).motion).toBe("anterior-drawer");
+    expect(actionFor(step("Without it the knee can give way when you turn.")).motion).toBe("anterior-drawer");
+    expect(actionFor(step("The meniscus is a cushion that takes the load.", ["medial_meniscus"])).motion).toBe("meniscus-load");
+    expect(actionFor(step("It takes the load.", ["lateral_meniscus"])).motion).toBe("meniscus-load");
+    expect(actionFor(step("The knee bends and straightens here.")).motion).toBe("knee-bend");
+    // A structure alone moves nothing, and neither does load without a meniscus.
+    expect(actionFor(step("The ACL is a band inside the knee.", [ACL])).motion).toBeNull();
+    expect(actionFor(step("The bone takes the load.", ["tibia"])).motion).toBeNull();
+  });
+
+  it("shows the damaged structure as it is or as a healthy one looks, by the same words", () => {
+    expect(actionFor(step("In your left knee it is completely torn.", [ACL])).compare).toBe("yours");
+    expect(actionFor(step("A healthy ligament is one tight band.")).compare).toBe("healthy");
+    expect(actionFor(step("Yours is torn; a healthy one is not.")).compare).toBe("yours");
+    expect(actionFor(step("The ACL is a band inside the knee.")).compare).toBeNull();
+  });
+
+  it("gives a box time to be drawn and read, and a movement time to play", () => {
+    expect(stepSeconds(step("Short."), 1.2)).toBeCloseTo(DRAW_SECONDS + 2.4, 6);
+    expect(stepSeconds(step("x".repeat(400)), 1.2)).toBeCloseTo(DRAW_SECONDS + 7, 6);
+    expect(stepSeconds(step("It keeps the shin bone from sliding forward."), 1.2)).toBeGreaterThan(1.2 + 4.8);
+  });
+
+  it("shows a box's own structures, or the board's when the box names none", () => {
+    const board = boardOfAnswer(answer({ lookAt: [ACL], board: { headline: "H", steps: [{ text: "One.", partIds: ["tibia"] }, { text: "Two.", partIds: [] }] } }), "k");
+    expect(stepParts(board, 0)).toEqual(["tibia"]);
+    expect(stepParts(board, 1)).toEqual([ACL, "tibia"]);
   });
 });

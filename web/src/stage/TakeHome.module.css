@@ -1,0 +1,110 @@
+/* The take-home report: the body on the left two thirds, the take-home's page on the right
+   (frontend_references/21 for the ask box). Colours come from styles/tokens.css only. */
+
+/* Doubled on purpose: it has to win over Stage.module.css `.phase` whichever file the bundler emits last. */
+.report.report { grid-template-columns: minmax(0, 2fr) minmax(340px, 1fr); }
+.report.report > header { grid-column: 1 / -1; }
+
+.home { grid-column: 2; grid-row: 2 / 4; display: flex; flex-direction: column; gap: var(--space-2); min-height: 0; pointer-events: auto; }
+.home :where(h3, p, ul, ol) { margin: 0; padding: 0; list-style: none; }
+
+/* The take-home's two pages as one small control under the name: the open page its lit side */
+.tabs { display: inline-flex; gap: 2px; margin-top: var(--space-2); padding: 3px; border-radius: var(--radius-pill); background: var(--glass-fill); box-shadow: var(--button-quiet-shadow), inset 0 0 0 1px var(--glass-edge); }
+.tabs button { min-width: 86px; height: 28px; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-pill); background: transparent; font-family: var(--font-sans); font-size: 13px; font-weight: var(--weight-medium); color: var(--muted); white-space: nowrap; cursor: pointer; transition: background-color var(--duration-fast) var(--ease), color var(--duration-fast) var(--ease), transform var(--duration-fast) var(--ease-enter); }
+.tabs button[aria-selected="true"] { background: var(--primary-fill); color: var(--primary-ink); box-shadow: var(--glass-row-shadow); }
+
+/* The stage's one card style: the soft lilac glass of the home menu (captain, 2026-11-28) */
+.panel {
+  display: flex; flex-direction: column; flex: 1; min-height: 0;
+  border-radius: var(--glass-radius);
+  background: var(--soft-fill);
+  box-shadow: inset 0 0 0 1px var(--soft-edge), var(--glass-shadow-panel);
+  backdrop-filter: blur(24px) saturate(1.25); -webkit-backdrop-filter: blur(24px) saturate(1.25);
+  color: var(--soft-ink);
+  overflow: hidden;
+}
+.page { display: flex; flex-direction: column; gap: var(--space-4); flex: 1; min-height: 0; padding: var(--space-5) var(--space-5) var(--space-4); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--soft-edge) transparent; animation: arrive 320ms var(--ease-enter) both; }
+@keyframes arrive { from { opacity: 0; transform: translateY(7px); } }
+
+.kicker { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); font-size: var(--text-label); font-weight: var(--weight-medium); line-height: 1.3; }
+.label, .tag, .time, .topic span {
+  font-family: var(--font-mono); font-size: var(--text-mono); font-weight: var(--weight-medium);
+  letter-spacing: var(--eyebrow-tracking); text-transform: uppercase; color: var(--soft-muted);
+}
+.tag { flex: none; }
+.block { display: flex; flex-direction: column; gap: 6px; }
+.rows { display: flex; flex-direction: column; gap: 4px; font-size: var(--text-body); line-height: 1.45; }
+/* The first thing the summary says is the one to read */
+.rows[data-lead] li:first-child, .lead { font-size: 21px; line-height: 1.26; letter-spacing: -.012em; text-wrap: pretty; }
+.text { font-size: var(--text-label); line-height: 1.5; color: var(--soft-ink-80); text-wrap: pretty; }
+.fine { font-size: 12.5px; line-height: 1.4; color: var(--soft-muted); }
+
+/* What the doctor marked, under the summary's first line: a dot in the mark's colour, the name, the doctor's word */
+.findings { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.findings li { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); min-height: 26px; padding: 3px 10px 3px 8px; border-radius: var(--radius); background: color-mix(in srgb, var(--pill-white) 60%, transparent); font-size: 13px; line-height: 1.35; }
+.findings li::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--mark-important); }
+.findings li[data-kind="damaged"]::before { background: var(--mark-damaged); }
+.findings span { color: var(--soft-muted); }
+.fact { font-size: var(--text-label); font-weight: var(--weight-medium); line-height: 1.35; }
+.links { display: flex; flex-direction: column; gap: 6px; font-size: var(--text-label); line-height: 1.4; }
+.links a { color: var(--accent); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent); text-underline-offset: 3px; }
+
+/* The visit's topics: chips that are drawn on the deck when tapped */
+.topics { display: flex; flex-wrap: wrap; gap: 6px; }
+.topic {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  min-height: 30px; max-width: 100%; padding: 4px 12px;
+  border: 1px solid var(--soft-edge); border-radius: var(--radius-pill); background: color-mix(in srgb, var(--pill-white) 46%, transparent);
+  font-family: var(--font-sans); font-size: 13px; line-height: 1.25; color: var(--soft-ink); text-align: left;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease), border-color var(--duration-fast) var(--ease), transform var(--duration-fast) var(--ease-enter);
+}
+.topic span { font-variant-numeric: tabular-nums; }
+
+.spoken { display: flex; flex-direction: column; gap: var(--space-2); }
+.spoken li { display: flex; align-items: baseline; gap: var(--space-3); font-size: var(--text-body); line-height: 1.45; color: var(--soft-ink); }
+.time { flex: none; min-width: 30px; font-variant-numeric: tabular-nums; }
+
+/* Waiting for the model: the words shimmer (a sweep, as for any work of unknown length) */
+.waiting {
+  background: linear-gradient(100deg, var(--soft-muted) 30%, var(--soft-ink) 50%, var(--soft-muted) 70%) 0 0 / 220% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: sweep 2.4s linear infinite;
+}
+@keyframes sweep { from { background-position: 110% 0; } to { background-position: -110% 0; } }
+
+/* Explore: the deck on the right, as large as its side allows, and the ask box right under it. The side is
+   wider than for the visit's page: a slide is a picture to read. */
+.report.report[data-tab="explore"] { grid-template-columns: minmax(0, 1fr) min(46%, 620px); }
+.deck { grid-column: 2; grid-row: 2 / 4; display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-3); min-height: 0; container-type: size; pointer-events: none; }
+/* As wide as the side, or as wide as its height allows with the open ask box under it (238 px). The slide
+   itself keeps its own pixels and is scaled into this box (ReportPhase sets --k). */
+.slot { position: relative; flex: none; width: min(100cqw, (100cqh - 238px) * 520 / 430); aspect-ratio: 520 / 430; pointer-events: auto; }
+.slide { position: absolute; left: 0; top: 0; transform: scale(var(--k, 1)); transform-origin: 0 0; }
+.under { display: flex; flex-direction: column; gap: var(--space-2); width: min(100cqw, (100cqh - 238px) * 520 / 430); pointer-events: auto; }
+
+.note { padding: 0 var(--space-2); font-size: 12.5px; line-height: 1.4; color: var(--ink-80); text-shadow: var(--text-lift); }
+
+:is(.topic, .tabs button):active { transform: scale(var(--press-scale)); }
+:is(.topic, .tabs button):focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) {
+  .topic:hover { background: color-mix(in srgb, var(--pill-white) 82%, transparent); border-color: var(--accent); color: var(--soft-ink); }
+  .links a:hover { text-decoration-color: var(--accent); }
+  .tabs button:not([aria-selected="true"]):hover { color: var(--ink); background: color-mix(in srgb, var(--pill-white) 50%, transparent); }
+}
+
+/* Narrow screens: one column, the page or the deck under the body */
+@media (max-width: 900px) {
+  .report.report, .report.report[data-tab="explore"] { grid-template-columns: minmax(0, 1fr); }
+  .home { grid-column: 1; grid-row: auto; margin-top: 56vh; }
+  .page { max-height: none; overflow: visible; }
+  .deck { grid-column: 1; grid-row: auto; align-items: stretch; margin-top: 56vh; container-type: inline-size; }
+  .slot, .under { width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page { animation-name: appear; }
+  @keyframes appear { from { opacity: 0; } }
+  /* A sweep cannot be shortened to nothing without strobing, so the waiting words are plain */
+  .waiting { animation: none; background: none; color: var(--soft-muted); }
+}

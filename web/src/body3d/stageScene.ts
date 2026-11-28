@@ -15,7 +15,7 @@ import type { BodyPack } from "./bodyPack";
 import type { FullBody } from "./fullBody";
 import { pullApart, type ApartPiece } from "./apart";
 import { viewDirection, type ViewAngle } from "./cameraView";
-import { besidePose, focusPose, type FocusInput, type Stand } from "./focusPose";
+import { focusPose } from "./focusPose";
 import { MOTIONS, jointSide, motionFrame, motionSeconds, type JointSide, type MotionFrame, type MotionName } from "./motions";
 import { bodyOpacity, frameMarks, glide, isInner, kneeOpacity, swapShares } from "./visibility";
 import { ASSEMBLE_SECONDS, DELAY_SHARE, bodyFlight, columnOf, dust, mulberry32, type Column } from "./particles";
@@ -245,8 +245,6 @@ export class StageScene {
   private solid = 0;
   private home: Pose = { at: new Vector3(0, 0.86, 5), look: new Vector3(0, 0.86, 0) };
   private flight: { from: Pose; to: Pose; t: number; seconds: number } | null = null;
-  /** Where a board stands beside what the camera last flew onto, when room was left for one. */
-  private standing: Stand | null = null;
   private atHome = true;
   private reduced: boolean;
   private time = 0;
@@ -501,7 +499,6 @@ export class StageScene {
       box: [...box.min.toArray(), ...box.max.toArray()], region: null, from: viewDirection(angle, Math.sign(region.focus[0]) || 1),
       farthest: this.regionDepth(region), tan: Math.tan((FOV * Math.PI) / 360), aspect: this.camera.aspect, free: this.free,
     });
-    this.standing = null;
     // The picture is now the caller's, as after focusOn.
     this.framed = false;
     this.fly({ at: new Vector3().fromArray(pose.at), look: new Vector3().fromArray(pose.look) }, false, seconds);
@@ -795,10 +792,9 @@ export class StageScene {
   /**
    * Flies the camera onto a few structures together, in `seconds`: near enough that they are the picture,
    * and from their own side of the open region when they lie off its middle (focusPose.ts). An empty list
-   * goes back to the framing of the open region. For an answer that names structures. With `beside` (a
-   * board's width over its height) room is left for a board beside them: `stand` then says where it stands.
+   * goes back to the framing of the open region. For an answer that names structures.
    */
-  focusOn(picked: readonly Picked[], seconds = FLIGHT_SECONDS, beside?: number): void {
+  focusOn(picked: readonly Picked[], seconds = FLIGHT_SECONDS): void {
     // Pulled apart, the sheet is the picture; the camera does not go looking for pieces of it.
     if (this.apartGoal > 0 || this.apart > 0) return;
     this.roots.knee?.updateMatrixWorld(true);
@@ -809,30 +805,19 @@ export class StageScene {
     }
     const region = this.region && this.zoomed ? this.region : null;
     const whole = region ? this.regionPose(region) : null;
-    this.standing = null;
-    // A board stands beside the whole open region, with whatever was named in it: the joint stays the picture's other half.
-    if (region && beside) box.union(new Box3().setFromCenterAndSize(new Vector3().fromArray(region.focus), new Vector3().setScalar(region.radius)));
     if (box.isEmpty()) {
       if (whole) this.fly(whole, false, seconds);
       return;
     }
     const off = whole ? whole.at.clone().sub(whole.look) : this.camera.position.clone().sub(this.controls.target);
-    const input: FocusInput = {
+    const pose = focusPose({
       box: [...box.min.toArray(), ...box.max.toArray()], region, from: off.clone().normalize().toArray(), farthest: off.length(),
       tan: Math.tan((FOV * Math.PI) / 360), aspect: this.camera.aspect, free: this.free,
-    };
-    const room = beside ? besidePose(input, beside) : null;
-    this.standing = room?.stand ?? null;
-    const pose = room?.camera ?? focusPose(input);
+    });
     // The picture is now the caller's: a panel changing its width must not pull the camera back to the region.
     this.framed = false;
     this.fly({ at: new Vector3().fromArray(pose.at), look: new Vector3().fromArray(pose.look) }, false, seconds);
   }
-
-  /** Where the board stands that the last `focusOn` left room for, or null. */
-  get stand(): Stand | null { return this.standing; }
-  /** The camera the picture is taken with, for a layer that has to line up with it. Read only. */
-  get lens(): PerspectiveCamera { return this.camera; }
 
   /** Moves the picture sideways by a share of the canvas width, so a panel can stand beside the body. */
   setShift(share: number): void {

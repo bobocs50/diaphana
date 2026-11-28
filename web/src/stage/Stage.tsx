@@ -6,8 +6,8 @@ import { StageBody, type Anchor, type MarkKind, type Part, type Picked, type Sta
 import { useSpeech } from "../live/useSpeech";
 import { useMicLevel } from "./useMicLevel";
 import { answerFor, routeFindings, sourcesFor, type RouteFindings } from "./api";
-import { BOARD, boardOfAnswer, boardOfTopic, type Explainer } from "./board";
-import { ExplainerBoard } from "./ExplainerBoard";
+import { actionFor, boardOfAnswer, boardOfTopic, boardOfVisit, stepParts, stepSeconds, type Explainer } from "./board";
+import type { Deck } from "./ReportPhase";
 import { HomeLight } from "./HomeLight";
 import { LivePhase } from "./LivePhase";
 import { loadMriCase, readMri, type MriCase, type MriRead } from "./mri";
@@ -18,13 +18,13 @@ import { ProfilePhase } from "./ProfilePhase";
 import { ReportPhase } from "./ReportPhase";
 import { SAMPLE_PATIENT, SAMPLE_SCRIPT, SAMPLE_VISIT_CODE } from "./sample";
 import { StageApiContext, createTapHub, type StageApi } from "./stageApi";
-import { segmentsOf, wordsOf, type Topic } from "./summary";
+import { digestOf, segmentsOf, wordsOf, type Topic } from "./summary";
 import { useSummary } from "./useSummary";
 import { EMPTY_SKETCH, linkMarks, sketchReduce, withSketch, type Sketch, type SketchAction } from "./sketch";
 import { VisitMenu } from "./VisitMenu";
 import { VoiceBand } from "./VoiceBand";
-import { EMPTY_VISIT, diagnosisOf, findingsOf, mergeFindings, sampleAnswer, samplePlan, transcriptOf, whatIs, type Asked, type Finding, type Source, type Visit } from "./visit";
-import type { Turn } from "./VisitChat";
+import { EMPTY_VISIT, diagnosisOf, findingsOf, mergeFindings, sampleAnswer, samplePlan, suggestionsFor, transcriptOf, whatIs, type Asked, type Finding, type Source, type Visit } from "./visit";
+import type { Tab } from "./TakeHome";
 import home from "./Home.module.css";
 import styles from "./Stage.module.css";
 // The F13 knee drawing the team drew on 28 Nov, read from samples/ so there is one copy (vite.config.ts allows '..').
@@ -35,19 +35,20 @@ const SAMPLE_PACE = 0.55;
 const GROUPS = kneeGroups();
 /** A flight to a board takes this long: unhurried, and over before the pen has finished (docs/FRONTEND.md 4, camera 900-1800 ms). */
 const GLIDE_SECONDS = 1.2;
-/** The report stands its chat in the right third; the picture moves left by half of that, into the middle of what is free. */
-const REPORT_SHIFT = -0.17;
-const NARROW = "(max-width: 900px)";
-const BESIDE = BOARD.width / BOARD.height;
-const NONE: string[] = [];
+/** Below this width the stage is one column and nothing stands beside the body. */
+const NARROW = 900;
 /**
- * The structures to light for a board. A bone lit solid hides the joint it holds, so the bones a board names
- * are lit only when it names nothing else.
+ * How far the picture moves left in the take-home, as a share of the stage's width: into the middle of what
+ * the right column leaves free. The column's width is TakeHome.module.css's: a third of the row for the
+ * visit's page, wider for the deck.
  */
-const spotOf = (ids: readonly string[]) => {
-  const soft = ids.filter((id) => partOf("knee", id)?.group !== "bone");
-  return soft.length ? soft : [...ids];
-};
+function reportShift(width: number, tab: Tab): number {
+  const row = width - 2 * 56 - 28;
+  const column = tab === "explore" ? Math.min(0.46 * row, 620) : Math.max(340, row / 3);
+  return -(column + 56 + 12) / (2 * width);
+}
+/** One explanation in the deck: the visit's own, a topic of it, or an answer to a question. */
+interface Turn { id: number; kind: "visit" | "topic" | "asked"; explainer: Explainer }
 /** The whole body's systems, by the pack's own group names, with how many structures each has. */
 const SYSTEMS = [...new Set(ATLAS.body.map((p) => p.group))].map((group) => ({ group, parts: ATLAS.body.filter((p) => p.group === group) }));
 
@@ -61,7 +62,8 @@ export function Stage() {
   const [visitId] = useState(() => `stage-${crypto.randomUUID()}`);
   const [seconds, setSeconds] = useState(0);
   const [playing, setPlaying] = useState(false);
-  const [zoomedOut, setZoomedOut] = useState(false);
+  // The take-home's page: the summary and what was said stand before the whole body, Explore goes into the knee.
+  const [tab, setTab] = useState<Tab>("visit");
   // The groups the user has switched off. Only the switches change this: a finding never does.
   const [hiddenGroups, setHiddenGroups] = useState<string[]>(SYSTEM_LOOK.hidden);
   const [picked, setPicked] = useState<Part | null>(null);
@@ -76,15 +78,16 @@ export function Stage() {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [pending, setPending] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
-  // The explainer board in the scene: which turn it draws (null with `waiting` while an answer is on its way).
-  const [board, setBoard] = useState<{ turn: number | null; explainer: Explainer | null; waiting: string | null } | null>(null);
-  // Where the camera was sent for the board, and the structures lit for it.
+  // The slide the deck shows: which turn it draws (null with `waiting` while an answer is on its way), which
+  // of its boxes is being told, and whether it goes on to the next one by itself.
+  const [board, setBoard] = useState<{ turn: number | null; explainer: Explainer | null; waiting: string | null; step: number; playing: boolean } | null>(null);
+  // The damaged structure shown as a healthy one looks, instead of as it is: only a box of a board asks for it.
+  const [healthy, setHealthy] = useState(false);
+  // Where the camera was sent for the slide, and the structures the knee shows alone for it.
   const [focus, setFocus] = useState<{ parts: Picked[]; key: number; seconds: number; beside?: number } | null>(null);
   const [spot, setSpot] = useState<string[]>([]);
-  // The patient has turned or zoomed the knee by hand since the camera last framed it.
-  const [moved, setMoved] = useState(false);
   const [sources, setSources] = useState<Source[]>([]);
-  const [narrow, setNarrow] = useState(() => window.matchMedia(NARROW).matches);
+  const [width, setWidth] = useState(() => window.innerWidth);
   // Counts the report's sessions, so an answer that comes back after the patient has left is dropped.
   const session = useRef(0);
   const serial = useRef(0);
@@ -204,10 +207,9 @@ export function Stage() {
   const segments = useMemo(() => segmentsOf(visit.bubbles), [visit.bubbles]);
   const { loading: summaryLoading, summary } = useSummary(phase === "report", { visitId, transcript, region: `${patient.side}-${patient.region}`, segments });
   useEffect(() => {
-    const media = window.matchMedia(NARROW);
-    const on = () => setNarrow(media.matches);
-    media.addEventListener("change", on);
-    return () => media.removeEventListener("change", on);
+    const on = () => setWidth(window.innerWidth);
+    window.addEventListener("resize", on);
+    return () => window.removeEventListener("resize", on);
   }, []);
   const shownVisit = useMemo<Visit>(() => ({ ...visit, findings: mergeFindings(mriRead?.findings ?? [], findings) }), [visit, mriRead, findings]);
 
@@ -231,14 +233,12 @@ export function Stage() {
   // Only the menu shows the whole solid person. From the profile on the region is what matters: the body is
   // a see-through x-ray round it and the detailed pack stands solid in its place.
   const region = phase === "menu" || onBody ? null : regionFor(patient.side, patient.region);
-  const zoomed = !!region && regionOpen(phase, zoomedOut);
+  const zoomed = !!region && regionOpen(phase, tab !== "explore");
   // The 3D starts from what the MRI report names; from the live visit on, what the doctor says is added to
   // it and has the last word on a structure both name. Marks elsewhere on the body stand alone.
   const onProfile = phase === "profile";
   const shownFindings = useMemo(() => (phase === "menu" ? [] : onProfile ? (mriRead?.findings ?? []) : onBody ? elsewhere : mergeFindings(mriRead?.findings ?? [], findings)), [phase, onProfile, onBody, elsewhere, mriRead, findings]);
-  // What a board is about is lit too, in the colour of a part worth pointing at; the doctor's own mark on it stays.
-  const lit = phase === "report" ? spot : NONE;
-  const marks = useMemo(() => ({ ...Object.fromEntries(lit.map((id) => [id, "important"] as [string, MarkKind])), ...Object.fromEntries(shownFindings.filter((f) => f.pack === "knee").map((f) => [f.id, f.kind] as [string, MarkKind])) }), [shownFindings, lit]);
+  const marks = useMemo(() => Object.fromEntries(shownFindings.filter((f) => f.pack === "knee").map((f) => [f.id, f.kind] as [string, MarkKind])), [shownFindings]);
   const bodyMarks = useMemo(() => Object.fromEntries(elsewhere.map((f) => [f.id, f.kind] as [string, MarkKind])), [elsewhere]);
   // While the menu's "Case" row is focused, the case shows on the body: a ring on the knee it is about
   // (D-017), and nothing else. Of the bones the region names, the kneecap is the one that sits on the joint.
@@ -246,8 +246,8 @@ export function Stage() {
   const caseAnchor: Anchor[] = caseBone
     ? [{ key: "case", pack: "body", id: caseBone, content: <i className={home.kneeRing} aria-hidden="true" /> }]
     : [];
-  // A label stands beside each mark, except while a board is up: the board names what it is about.
-  const anchors: Anchor[] = phase === "report" && board
+  // A label stands beside each mark, except beside the deck: the slide names what it is about.
+  const anchors: Anchor[] = phase === "report" && tab === "explore"
     ? []
     : zoomed || onBody
     ? shownFindings.map((f) => ({
@@ -270,82 +270,154 @@ export function Stage() {
   const lastMarked = shownFindings.length ? shownFindings[shownFindings.length - 1].id : null;
   const autoLook: Picked | null = zoomed && lastMarked && !onBody ? { pack: "knee", id: lastMarked } : null;
 
-  // The camera steps aside so the knee keeps the left of the picture and a board has the right; with no
-  // board it goes back to the knee alone. The pulled-apart knee closes first: the scene does not fly while it is open.
-  const frame = (ids: readonly string[], beside: boolean) => {
-    const next = { parts: ids.map((id) => ({ pack: "knee" as const, id })), key: ++serial.current, seconds: GLIDE_SECONDS, ...(beside ? { beside: BESIDE } : {}) };
-    setZoomedOut(false);
-    setMoved(false);
-    setSpot(spotOf(ids));
-    if (apart > 0) {
-      setApart(0);
-      window.setTimeout(() => setFocus(next), 600);
-    } else setFocus(next);
+  // The take-home's deck: the visit's own explanation first, then every topic tapped and question asked.
+  const digest = useMemo(() => digestOf(summary, shownVisit), [summary, shownVisit]);
+  const deck = useMemo<Turn[]>(() => {
+    const own = boardOfVisit(digest, `visit-${digest.source}`);
+    return own ? [{ id: 0, kind: "visit", explainer: own }, ...turns] : turns;
+  }, [digest, turns]);
+  // The camera goes to the structures a slide is about and the knee shows them alone; with none named it
+  // shows the whole knee.
+  const frame = (ids: readonly string[]) => {
+    setTab("explore");
+    setSpot([...ids]);
+    setFocus({ parts: ids.map((id) => ({ pack: "knee" as const, id })), key: ++serial.current, seconds: GLIDE_SECONDS });
   };
-  // Whether a board is wanted right now: an answer that arrives after the patient sent the board away stays in the chat.
-  const showing = useRef(false);
-  const drawTurn = (t: Turn) => {
-    showing.current = true;
-    const explainer = t.kind === "asked" ? boardOfAnswer(t.asked, `turn-${t.id}`) : boardOfTopic(t.topic, t.words, summary !== null, `turn-${t.id}`);
-    setBoard({ turn: t.id, explainer, waiting: null });
-    frame(explainer.partIds, true);
+  const moving = useRef(0);
+  const damagedId = shownFindings.find((f) => f.kind === "damaged" && f.pack === "knee")?.id;
+  // One box of an explanation is told: its slide draws it, the camera goes to what it is about and the knee
+  // shows that alone, and what its own words call for is shown: a movement of the knee, the damaged
+  // structure healthy or as it is (board.ts, actionFor).
+  const tell = (turn: number, explainer: Explainer, at: number, playing: boolean) => {
+    const step = explainer.steps[at];
+    if (!step) return;
+    const act = actionFor(step);
+    setBoard({ turn, explainer, waiting: null, step: at, playing });
+    frame(stepParts(explainer, at));
+    setHealthy(act.compare === "healthy");
+    window.clearTimeout(moving.current);
+    // The movement starts when the camera has arrived, so it is seen from where the slide sent it.
+    if (act.motion) moving.current = window.setTimeout(() => api.playMotion(act.motion!), GLIDE_SECONDS * 1000 + 200);
   };
-  const dismiss = () => {
-    showing.current = false;
-    setBoard(null);
-    setSpot([]);
+  // The deck goes on by itself through one explanation: when a box has had its time the next one is drawn;
+  // after the last it rests, and the patient goes on to the next explanation by hand.
+  const told = board?.explainer ? `${board.explainer.key}:${board.step}:${board.playing}` : "";
+  const next = useRef<() => void>(() => undefined);
+  useEffect(() => {
+    next.current = () => {
+      if (!board?.explainer || board.turn === null) return;
+      if (board.step + 1 < board.explainer.steps.length) tell(board.turn, board.explainer, board.step + 1, true);
+      else setBoard({ ...board, playing: false });
+    };
+  });
+  const lasts = board?.explainer?.steps[board.step] ? stepSeconds(board.explainer.steps[board.step], GLIDE_SECONDS) : 0;
+  useEffect(() => {
+    if (phase !== "report" || !told || !told.endsWith(":true")) return;
+    const id = window.setTimeout(() => next.current(), lasts * 1000);
+    return () => window.clearTimeout(id);
+  }, [told, lasts, phase]);
+  const toStep = (at: number) => {
+    if (board?.explainer && board.turn !== null) tell(board.turn, board.explainer, Math.min(Math.max(0, at), board.explainer.steps.length - 1), false);
   };
-  const backToKnee = () => {
-    dismiss();
-    frame([], false);
+  // One slide back or on, through every explanation of the deck.
+  const go = (by: number) => {
+    const here = deck.findIndex((t) => t.id === board?.turn);
+    if (!board?.explainer || here < 0) return;
+    const at = board.step + by;
+    if (at >= 0 && at < board.explainer.steps.length) return tell(deck[here].id, board.explainer, at, false);
+    const other = deck[here + by];
+    if (other) tell(other.id, other.explainer, by > 0 ? 0 : other.explainer.steps.length - 1, false);
+  };
+  const pause = (paused: boolean) => {
+    if (!board?.explainer || board.turn === null) return;
+    // Going on from the last box starts the explanation over.
+    if (!paused && board.step >= board.explainer.steps.length - 1) return tell(board.turn, board.explainer, 0, true);
+    setBoard({ ...board, playing: !paused });
+  };
+  // What the deck shows, for the slide and its controls.
+  const before = deck.slice(0, Math.max(0, deck.findIndex((t) => t.id === board?.turn))).reduce((n, t) => n + t.explainer.steps.length, 0);
+  const shown: Deck = {
+    explainer: board?.explainer ?? null,
+    step: board?.step ?? 0,
+    waitingFor: board?.waiting ?? null,
+    at: board?.explainer && board.turn !== null
+      ? { at: before + board.step + 1, total: deck.reduce((n, t) => n + t.explainer.steps.length, 0), playing: board.playing, seconds: lasts, illustration: actionFor(board.explainer.steps[board.step] ?? { text: "", partIds: [] }).motion !== null }
+      : null,
   };
 
-  const ask = (question: string) => {
+  const ask = (question: string, title = question) => {
     if (pending !== null) return;
     const mine = session.current;
     // Until the route exists or answers: only the doctor's own sentences, labelled as a sample.
     const fallback = sampleAnswer(question, shownVisit);
     const lookingAt = spot[0] ?? null;
-    showing.current = true;
-    setPending(question);
-    setBoard({ turn: null, explainer: null, waiting: question });
-    frame(fallback.lookAt, true);
+    window.clearTimeout(moving.current);
+    setPending(title);
+    setBoard({ turn: null, explainer: null, waiting: title, step: 0, playing: false });
+    setHealthy(false);
+    frame(fallback.lookAt);
     void answerFor(visitId, question, lookingAt).then((live) => {
       if (session.current !== mine) return;
-      // The route names the structure its answer is about; only a knee structure of the manifest is lit.
+      // The route names the structure its answer is about; only a knee structure of the manifest is shown for it.
       const lookAt = [...new Set([...(live && KNEE_IDS.has(live.partId) ? [live.partId] : []), ...fallback.lookAt])];
-      const linked = [...(live?.sources ?? []), ...sources].filter((x, i, all) => all.findIndex((y) => y.url === x.url) === i).slice(0, 3);
-      const asked: Asked = live ? { question, head: live.head, body: live.body, askDoctor: live.askDoctor, sample: false, lookAt, board: live.board, sources: linked } : { ...fallback, sources: linked };
-      const turn: Turn = { kind: "asked", id: ++serial.current, asked };
+      const asked: Asked = { ...(live ? { head: live.head, body: live.body, askDoctor: live.askDoctor, sample: false, board: live.board, sources: live.sources } : fallback), question: title, lookAt };
+      const id = ++serial.current;
+      const turn: Turn = { id, kind: "asked", explainer: boardOfAnswer(asked, `turn-${id}`) };
       setVisit((v) => ({ ...v, asked: [...v.asked, asked] }));
       setTurns((all) => [...all, turn]);
       setPending(null);
-      if (!showing.current) return;
-      const explainer = boardOfAnswer(asked, `turn-${turn.id}`);
-      setBoard({ turn: turn.id, explainer, waiting: null });
-      setSpot(spotOf(explainer.partIds));
+      // The newest explanation opens: its first slide is drawn at once.
+      tell(turn.id, turn.explainer, 0, true);
     });
   };
-  // A topic of the visit: the doctor's own words from that part go into the chat, and the board draws it.
+  // A topic of the visit, tapped on its page: Explore opens and the deck draws it.
   const openTopic = (topic: Topic) => {
-    const had = turns.find((t) => t.kind === "topic" && t.topic.key === topic.key);
-    const turn: Turn = had ?? { kind: "topic", id: ++serial.current, topic, words: wordsOf(topic, visit.bubbles) };
+    const had = turns.find((t) => t.kind === "topic" && t.explainer.key === `topic-${topic.key}`);
+    const turn: Turn = had ?? { id: ++serial.current, kind: "topic", explainer: boardOfTopic(topic, wordsOf(topic, visit.bubbles), summary !== null, `topic-${topic.key}`) };
     if (!had) setTurns((all) => [...all, turn]);
-    drawTurn(turn);
+    tell(turn.id, turn.explainer, 0, true);
   };
+  // The other page of the take-home. Explore opens on the deck where it was left, or on the visit's own
+  // explanation; away from it the knee closes and the body stands whole again.
+  const toTab = (to: Tab) => {
+    if (to === "explore") {
+      const left = deck.find((t) => t.id === board?.turn) ?? deck[0];
+      if (left && pending === null) return tell(left.id, left.explainer, left.id === board?.turn ? board.step : 0, true);
+    } else {
+      window.clearTimeout(moving.current);
+      setFocus(null);
+      setSpot([]);
+      setHealthy(false);
+      if (board) setBoard({ ...board, playing: false });
+    }
+    setTab(to);
+  };
+  // What the ask box offers: about the slide that is up when there is one, else the questions the visit suggests.
+  const offers = useMemo(() => {
+    const sentence = board?.explainer?.steps[board.step]?.text;
+    const part = partOf("knee", spot[0] ?? "")?.label;
+    const about = [
+      ...(sentence ? [{ label: "Explain this step more simply", question: `Explain this more simply: ${sentence}`.slice(0, 500) }] : []),
+      ...(part ? [{ label: "What is this part?", question: whatIs(part) }] : []),
+    ];
+    const rest = suggestionsFor(shownVisit).filter((q) => !about.some((o) => o.question === q)).map((q) => ({ label: q, question: q }));
+    return [...about, ...rest].slice(0, 3);
+  }, [board, spot, shownVisit]);
+
   const leave = () => {
     speech.stop();
     stopSample();
     setApart(0);
     setPicked(null);
     session.current++;
-    showing.current = false;
+    window.clearTimeout(moving.current);
     setPending(null);
     setBoard(null);
     setSpot([]);
+    setHealthy(false);
     setFocus(null);
-    setMoved(false);
     setDraft("");
+    setTab("visit");
   };
   const close = () => {
     leave();
@@ -354,7 +426,6 @@ export function Stage() {
     setSources([]);
     setRoute(null);
     setSketches([]);
-    setZoomedOut(false);
     setHiddenGroups(SYSTEM_LOOK.hidden);
     clockRef.current = 0;
     setSeconds(0);
@@ -397,29 +468,36 @@ export function Stage() {
     },
   };
 
-  // In the take-home a hand on the knee means "let me look": the board steps away, and Escape goes back to the knee.
-  const away = phase === "report" && (board !== null || moved);
-  const grabbed = (e: { target: EventTarget }) => {
-    if (!(e.target instanceof HTMLCanvasElement)) return;
-    if (board) dismiss();
-    if (!moved) setMoved(true);
-  };
-  const letGo = phase === "report" ? { onPointerDownCapture: grabbed, onWheelCapture: grabbed } : {};
-  const back = useRef(backToKnee);
+  // The arrow keys go through the deck, unless someone is typing or on a control that uses them.
+  const turnPage = useRef(go);
   useEffect(() => {
-    back.current = backToKnee;
+    turnPage.current = go;
   });
+  const onDeck = phase === "report" && tab === "explore";
+  // A hand on the knee means "let me look": the whole knee comes back, so any part of it can be tapped. The
+  // next slide shows its own structures alone again.
+  const reveal = (e: { target: EventTarget }) => {
+    if (e.target instanceof HTMLCanvasElement && spot.length) setSpot([]);
+  };
+  const letLook = onDeck ? { onPointerDownCapture: reveal } : {};
   useEffect(() => {
-    if (!away) return;
+    if (!onDeck) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") back.current();
+      if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && !(e.target as HTMLElement).closest("input, textarea, [role='tablist']")) turnPage.current(e.key === "ArrowRight" ? 1 : -1);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [away]);
+  }, [onDeck]);
+  // The damaged structure as a healthy one looks, for as long as a slide asks for it and the knee is open.
+  useEffect(() => {
+    if (!damagedId || phase !== "report") return;
+    const body = bodyRef.current;
+    body?.setCompare(damagedId, healthy ? "healthy" : null);
+    return () => body?.setCompare(damagedId, null);
+  }, [damagedId, healthy, phase]);
 
   return (
-    <main className={styles.stage} data-phase={phase} {...holdFrame} {...letGo}>
+    <main className={styles.stage} data-phase={phase} {...holdFrame} {...letLook}>
       <div className={styles.field} aria-hidden="true">
         <span className={styles.blobLight} />
         <span className={styles.blobDeep} />
@@ -439,16 +517,9 @@ export function Stage() {
         keep={keep}
         look={autoLook}
         focus={phase === "report" ? focus : null}
-        stand={phase === "report" ? {
-          width: BOARD.width,
-          content: (
-            <AnimatePresence>
-              {board && <ExplainerBoard key="board" explainer={board.explainer} waitingFor={board.waiting} drawing={kneeDrawing} mirrored={patient.side === "left"} onMotion={api.playMotion} />}
-            </AnimatePresence>
-          ),
-        } : null}
+        only={phase === "report" && zoomed && spot.length ? spot : null}
         atHome={phase === "menu"}
-        shift={phase === "report" && !narrow ? REPORT_SHIFT : 0}
+        shift={phase === "report" && width > NARROW ? reportShift(width, tab) : 0}
         // Pulled apart only while the doctor is there to say what it shows: never in the take-home (captain, 2026-11-28).
         apart={phase === "live" && zoomed ? apart : 0}
         nudge={phase === "profile" && nudge}
@@ -457,7 +528,7 @@ export function Stage() {
           setPicked(p);
           if (p) taps.emit(p.id, p.label);
           // In the take-home a tap on a structure writes the question about it into the ask box; the patient sends it.
-          if (p && phase === "report") setDraft(whatIs(p.label));
+          if (p && phase === "report" && tab === "explore") setDraft(whatIs(p.label));
         }}
         onHover={setHover}
       />
@@ -552,19 +623,22 @@ export function Stage() {
             patient={patient}
             visit={shownVisit}
             date={date}
-            summary={summary}
+            digest={digest}
             summaryLoading={summaryLoading}
             sources={sources}
-            turns={turns}
-            pending={pending}
+            tab={tab}
+            deck={shown}
+            busy={pending !== null}
+            offers={offers}
             draft={draft}
-            onBoard={board?.turn ?? null}
-            away={away}
+            drawing={kneeDrawing}
+            onTab={toTab}
             onDraft={setDraft}
             onAsk={ask}
             onTopic={openTopic}
-            onSketch={drawTurn}
-            onBack={backToKnee}
+            onGo={go}
+            onStep={toStep}
+            onPause={pause}
             onPrev={() => step("prev")}
             onClose={close}
           />
