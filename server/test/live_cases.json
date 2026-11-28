@@ -1,85 +1,186 @@
 {
-  "note": "Sample texts written for testing, not real patients or real reports. Part names in expect are the data-part ids F13 emitted on 28 Nov (server/test/fixtures/knee_f13_parts.json). Run: node server/test/live_eval.mjs",
+  "note": "Sample texts written for testing, not real patients or real reports. Ids in expect are ids of the anatomy pack manifests (frontend/public/anatomy/knee.manifest.json, body.manifest.json). Run: node server/test/live_eval.mjs",
   "cases": [
     {
       "id": "acl-partial",
-      "source": "transcript",
+      "region": "left-knee",
       "level": "adult",
       "language": "en",
       "text": "So, I have your MRI here. The good news is the bones look fine, no fracture. What we see is that the front cruciate ligament in your left knee is partly torn, so some fibres are still holding. The menisci look okay. For a partial tear like this we usually start with physiotherapy and see how stable the knee feels.",
-      "expect": { "marked": ["anterior-cruciate-ligament"], "notMarked": ["posterior-cruciate-ligament", "medial-meniscus", "lateral-meniscus"], "view": "anterior" }
+      "expect": {
+        "marked": [
+          "anterior_cruciate_ligament"
+        ],
+        "notMarked": [
+          "posterior_cruciate_ligament",
+          "medial_meniscus",
+          "lateral_meniscus"
+        ]
+      }
     },
     {
       "id": "acl-complete",
-      "source": "transcript",
+      "region": "left-knee",
       "level": "adult",
       "language": "en",
       "text": "Unfortunately the anterior cruciate ligament is completely torn, it's ruptured right through. The back cruciate ligament is fine. Because you want to get back to football, I would recommend a reconstruction, where we replace the ligament with a graft. We'd plan that in a few weeks once the swelling is down.",
-      "expect": { "marked": ["anterior-cruciate-ligament"], "notMarked": ["posterior-cruciate-ligament"], "view": "anterior" }
+      "expect": {
+        "marked": [
+          "anterior_cruciate_ligament"
+        ],
+        "notMarked": [
+          "posterior_cruciate_ligament"
+        ]
+      }
     },
     {
       "id": "medial-meniscus",
-      "source": "transcript",
+      "region": "left-knee",
       "level": "adult",
       "language": "en",
       "text": "The ligaments are all intact. The problem is on the inner side: there's a tear in the medial meniscus, in the back part of it. That's the cushion between the thigh bone and the shin bone. That explains the catching and the pain when you twist.",
-      "expect": { "marked": ["medial-meniscus"], "notMarked": ["lateral-meniscus", "anterior-cruciate-ligament", "medial-collateral-ligament"], "view": "anterior" }
+      "expect": {
+        "marked": [
+          "medial_meniscus"
+        ],
+        "notMarked": [
+          "lateral_meniscus",
+          "anterior_cruciate_ligament",
+          "tibial_collateral_ligament"
+        ]
+      }
     },
     {
       "id": "lateral-meniscus",
-      "source": "transcript",
+      "region": "left-knee",
       "level": "senior",
       "language": "en",
       "text": "Your scan shows a small tear in the lateral meniscus, that's the cartilage cushion on the outer side of the knee. The inner meniscus is fine and so are the ligaments.",
-      "expect": { "marked": ["lateral-meniscus"], "notMarked": ["medial-meniscus", "anterior-cruciate-ligament"], "view": "anterior" }
+      "expect": {
+        "marked": [
+          "lateral_meniscus"
+        ],
+        "notMarked": [
+          "medial_meniscus",
+          "anterior_cruciate_ligament"
+        ]
+      }
     },
     {
       "id": "mcl-sprain",
-      "source": "transcript",
+      "region": "left-knee",
       "level": "adult",
       "language": "en",
       "text": "You've sprained the medial collateral ligament, the band on the inside of the knee. It's a grade two sprain, so stretched and partly torn. The cruciate ligaments and the menisci are intact. This one normally heals well with a brace and physio, no surgery.",
-      "expect": { "marked": ["medial-collateral-ligament"], "notMarked": ["lateral-collateral-ligament", "anterior-cruciate-ligament", "medial-meniscus"], "view": "anterior" }
+      "expect": {
+        "marked": [
+          "tibial_collateral_ligament"
+        ],
+        "notMarked": [
+          "fibular_collateral_ligament",
+          "anterior_cruciate_ligament",
+          "medial_meniscus"
+        ]
+      }
     },
     {
       "id": "acl-plus-meniscus",
-      "source": "transcript",
+      "region": "left-knee",
       "level": "adult",
       "language": "en",
       "text": "There are two things here. The ACL is torn, and there is also a tear of the medial meniscus, which often happens together with this kind of twisting injury. The lateral meniscus and the PCL look normal. We'll talk about fixing both in one operation.",
-      "expect": { "marked": ["anterior-cruciate-ligament", "medial-meniscus"], "notMarked": ["lateral-meniscus", "posterior-cruciate-ligament"], "view": "anterior" }
+      "expect": {
+        "marked": [
+          "anterior_cruciate_ligament",
+          "medial_meniscus"
+        ],
+        "notMarked": [
+          "lateral_meniscus",
+          "posterior_cruciate_ligament"
+        ]
+      }
     },
     {
       "id": "normal-mri",
-      "source": "transcript",
+      "region": "left-knee",
       "level": "adult",
       "language": "en",
       "text": "I've looked at the MRI carefully and everything is normal. The ligaments are intact, the menisci are intact, the cartilage looks healthy and there's no bone bruise. The pain is most likely from overuse, so we'll start with rest and strengthening.",
-      "expect": { "marked": [], "notMarked": ["anterior-cruciate-ligament", "posterior-cruciate-ligament", "medial-collateral-ligament", "lateral-collateral-ligament", "medial-meniscus", "lateral-meniscus", "articular-cartilage"], "view": "anterior" }
+      "expect": {
+        "marked": [],
+        "notMarked": [
+          "anterior_cruciate_ligament",
+          "posterior_cruciate_ligament",
+          "tibial_collateral_ligament",
+          "fibular_collateral_ligament",
+          "medial_meniscus",
+          "lateral_meniscus",
+          "femoral_cartilage"
+        ]
+      }
     },
     {
       "id": "report-terse",
-      "source": "report",
+      "region": "left-knee",
       "level": "adult",
       "language": "en",
       "text": "MRI LEFT KNEE. Clinical: twisting injury, instability. Findings: Complete rupture of the ACL with bone bruise of the lateral femoral condyle. PCL intact. MCL and LCL intact. Medial and lateral menisci intact. Small joint effusion. Impression: Complete ACL tear.",
-      "expect": { "marked": ["anterior-cruciate-ligament"], "notMarked": ["posterior-cruciate-ligament", "medial-collateral-ligament", "lateral-collateral-ligament", "medial-meniscus", "lateral-meniscus"], "view": "anterior" }
+      "expect": {
+        "marked": [
+          "anterior_cruciate_ligament"
+        ],
+        "notMarked": [
+          "posterior_cruciate_ligament",
+          "tibial_collateral_ligament",
+          "fibular_collateral_ligament",
+          "medial_meniscus",
+          "lateral_meniscus"
+        ]
+      }
     },
     {
       "id": "de-meniscus",
-      "source": "transcript",
+      "region": "left-knee",
       "level": "adult",
       "language": "de",
       "text": "Also, auf dem MRT sieht man einen Riss im Innenmeniskus, im hinteren Teil. Die Kreuzbänder und die Seitenbänder sind intakt. Wir versuchen es erst mit Physiotherapie.",
-      "expect": { "marked": ["medial-meniscus"], "notMarked": ["lateral-meniscus", "anterior-cruciate-ligament", "posterior-cruciate-ligament"], "view": "anterior" }
+      "expect": {
+        "marked": [
+          "medial_meniscus"
+        ],
+        "notMarked": [
+          "lateral_meniscus",
+          "anterior_cruciate_ligament",
+          "posterior_cruciate_ligament"
+        ]
+      }
     },
     {
       "id": "off-topic",
-      "source": "transcript",
+      "region": "left-knee",
       "level": "adult",
       "language": "en",
       "text": "Before we start, did you find parking alright? The garage on the corner is usually full on Mondays. Anyway, how was your holiday in Portugal?",
-      "expect": { "marked": [], "notMarked": [], "offTopic": true }
+      "expect": {
+        "marked": [],
+        "notMarked": []
+      }
+    },
+    {
+      "id": "lumbar-l4-l5",
+      "region": "lumbar-spine",
+      "level": "adult",
+      "language": "en",
+      "text": "Looking at your scan of the lower back, the bones themselves are fine. The disc between L4 and L5 has slipped out a little, that is a herniated disc, and it is pressing on a nerve. The disc below it, L5-S1, looks normal. We start with physiotherapy and pain relief.",
+      "expect": {
+        "marked": [
+          "intervertebral_disk_of_fourth_lumbar_vertebra"
+        ],
+        "notMarked": [
+          "intervertebral_disk_of_fifth_lumbar_vertebra",
+          "fifth_lumbar_vertebra"
+        ]
+      }
     }
   ]
 }
