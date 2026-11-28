@@ -34,17 +34,28 @@ export const transcriptOf = (bubbles: readonly Bubble[]) => bubbles.map((b) => b
 export const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 
 /**
- * The structures the transcript names, by the plain rules of body3d/findings.js (no model, no network):
- * "torn", "ruptured"... mark the problem itself, anything else named is a part worth pointing at.
- * `notes` are the doctor's own short words per structure, when the transcript route supplied them.
+ * The structures the transcript names. The plain rules of body3d/findings.js answer at once (no model, no
+ * network): "torn", "ruptured"... mark the problem itself, anything else named is a part worth pointing
+ * at. When the transcript route has answered, its marks have the last word: its kind, its short note, and
+ * any structure the rules missed. Ids outside the knee pack's manifest are dropped, and every label is the
+ * manifest's own.
  */
-export function findingsOf(transcript: string, notes: Readonly<Record<string, string>> = {}): Finding[] {
-  return findingsFromText(transcript, KNEE_IDS).map((f) => ({
+export function findingsOf(transcript: string, route: readonly { id: string; kind: Finding["kind"]; note: string }[] = []): Finding[] {
+  const out: Finding[] = findingsFromText(transcript, KNEE_IDS).map((f) => ({
     id: f.id,
     label: partOf("knee", f.id)?.label ?? f.id,
     kind: f.kind === "damaged" ? "damaged" : "important",
-    note: notes[f.id] ?? "",
+    note: "",
   }));
+  for (const m of route) {
+    const part = partOf("knee", m.id);
+    if (!part) continue;
+    const at = out.findIndex((f) => f.id === m.id);
+    const merged: Finding = { id: m.id, label: part.label, kind: m.kind, note: m.note };
+    if (at >= 0) out[at] = merged;
+    else out.push(merged);
+  }
+  return out;
 }
 
 const STOP = new Set(["what", "when", "where", "which", "will", "with", "does", "have", "this", "that", "from", "your", "about", "need", "should", "could", "would", "long", "until", "again", "itself", "myself", "them", "they", "there", "then", "than", "into", "more"]);

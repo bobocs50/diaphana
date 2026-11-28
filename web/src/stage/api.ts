@@ -1,54 +1,66 @@
 // The stage's calls to the server. Each one is optional: without the route the stage still works on the
-// plain rules of body3d/findings.js and on labelled samples (docs/CONTRACTS.md, docs/FRONTEND.md 9).
+// plain rules of body3d/findings.js and on labelled samples (docs/CONTRACTS.md).
 
+export interface RouteMark { id: string; kind: "damaged" | "important"; note: string }
+
+/** What POST /api/live/prompt found in the transcript so far (docs/CONTRACTS.md "Transcript to the structures to point at"). */
 export interface RouteFindings {
-  /** The doctor's own short words per knee structure id ("partial tear"). */
-  notes: Record<string, string>;
+  marks: RouteMark[];
   facts: { head: string; body: string }[];
+  /** The structures to keep visible, faded, around the marks. */
+  context: string[];
+  /** "gemini", or "sample" when the server has no key and used its word rules. */
+  source: string;
 }
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
-/**
- * POST /api/live/prompt. The route's shape is moving (marks with `id` on the proposed one, `partId` on
- * the built one), so both are read; ids are normalised to the manifest's underscores. null when it fails.
- */
-export async function routeFindings(transcript: string, signal?: AbortSignal): Promise<RouteFindings | null> {
+/** Reads the route's answer defensively: a field of the wrong kind is dropped, never passed on. */
+export function parseRouteFindings(json: unknown): RouteFindings {
+  const j = (json ?? {}) as Record<string, unknown>;
+  const list = (v: unknown) => (Array.isArray(v) ? (v as Record<string, unknown>[]) : []);
+  return {
+    marks: list(j.marks).filter((m) => str(m?.id)).map((m) => ({ id: str(m.id), kind: m.kind === "important" ? "important" : "damaged", note: str(m.note) })),
+    facts: list(j.facts).map((f) => ({ head: str(f?.head), body: str(f?.body) })).filter((f) => f.head),
+    context: (Array.isArray(j.context) ? j.context : []).filter((id): id is string => typeof id === "string"),
+    source: str(j.source),
+  };
+}
+
+/** null when the route is not reachable or fails: the stage then works on the plain rules alone. */
+export async function routeFindings(visitId: string, transcript: string, region: string, signal?: AbortSignal): Promise<RouteFindings | null> {
   try {
     const res = await fetch("/api/live/prompt", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ visitId: "", transcript, level: "adult", language: "en" }),
+      body: JSON.stringify({ visitId, transcript, region, level: "adult", language: "en" }),
       signal,
     });
-    if (!res.ok) return null;
-    const j = (await res.json()) as { marks?: unknown; facts?: unknown };
-    const notes: Record<string, string> = {};
-    for (const m of Array.isArray(j.marks) ? (j.marks as Record<string, unknown>[]) : []) {
-      const id = str(m?.id) || str(m?.partId);
-      if (id && str(m?.note)) notes[id.toLowerCase().replace(/[^a-z0-9]+/g, "_")] = str(m.note);
-    }
-    const facts = (Array.isArray(j.facts) ? (j.facts as Record<string, unknown>[]) : []).map((f) => ({ head: str(f?.head), body: str(f?.body) })).filter((f) => f.head);
-    return { notes, facts };
+    return res.ok ? parseRouteFindings(await res.json()) : null;
   } catch {
     return null;
   }
 }
 
-export interface AnswerJson { head: string; body: string; askDoctor: boolean }
+export interface AnswerJson { head: string; body: string; askDoctor: boolean; /** The structure the answer is about, by its manifest id, or "". */ partId: string }
 
-/** POST /api/live/answer; null when the route is not built or fails, so the caller falls back to the sample. */
-export async function answerFor(question: string, transcript: string, signal?: AbortSignal): Promise<AnswerJson | null> {
+/**
+ * POST /api/live/answer, grounded on the server in what the prompt route was told for this visit id.
+ * null when the route is not reachable, has no key or does not know the visit: the caller then falls back
+ * to the labelled sample.
+ */
+export async function answerFor(visitId: string, question: string, signal?: AbortSignal): Promise<AnswerJson | null> {
   try {
     const res = await fetch("/api/live/answer", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ visitId: "", question, partId: null, level: "adult", language: "en", transcript }),
+      body: JSON.stringify({ visitId, question, partId: null, level: "adult", language: "en" }),
       signal,
     });
     if (!res.ok) return null;
     const j = (await res.json()) as Partial<AnswerJson>;
-    return typeof j.body === "string" && j.body ? { head: String(j.head ?? ""), body: j.body, askDoctor: j.askDoctor === true } : null;
+    const partId = typeof j.partId === "string" && j.partId !== "none" ? j.partId : "";
+    return typeof j.body === "string" && j.body ? { head: String(j.head ?? ""), body: j.body, askDoctor: j.askDoctor === true, partId } : null;
   } catch {
     return null;
   }

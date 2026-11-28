@@ -185,6 +185,8 @@ export class StageScene {
   private marks = new Map<string, MarkKind>();
   private hiddenGroups = new Set<string>();
   private only: Set<string> | null = null;
+  /** Knee structures that stay although their group is hidden: the context the transcript route names. */
+  private keep = new Set<string>();
   private hover: Picked | null = null;
   private colors: Record<MarkKind | "hover", Color> = { damaged: new Color("#e23d2d"), important: new Color("#3b5bdb"), hover: new Color("#c9d2ff") };
   private formed = false;
@@ -362,9 +364,10 @@ export class StageScene {
   }
 
   /** Groups to leave out, by the packs' own group names ("muscle", "skeletal"...), and optionally the only knee structures to show. */
-  setShown(hiddenGroups: readonly string[], only: readonly string[] | null): void {
+  setShown(hiddenGroups: readonly string[], only: readonly string[] | null, keep: readonly string[] = []): void {
     this.hiddenGroups = new Set(hiddenGroups);
     this.only = only ? new Set(only) : null;
+    this.keep = new Set(keep);
     this.applyRegion();
   }
 
@@ -488,7 +491,7 @@ export class StageScene {
       if (!region) want = 0;
       else if (this.only) want = this.only.has(id) ? 1 : 0.03;
       else if (mark) want = 1;
-      else if (this.hiddenGroups.has(p.group)) want = 0;
+      else if (this.hiddenGroups.has(p.group) && !this.keep.has(id)) want = 0;
       else if (p.group === "bone") want = inner ? 0.28 : 0.9;
       else if (p.group === "cartilage") want = inner ? 0.45 : 0.9;
       // Beyond focus.js: the bands and tendons in front would hide a problem inside the joint, so they thin out too.

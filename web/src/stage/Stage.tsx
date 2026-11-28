@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { AnimatePresence } from "motion/react";
 import { Glass } from "../kit";
-import { ATLAS, kneeGroups, regionFor } from "../body3d/atlas";
+import { ATLAS, KNEE_IDS, kneeGroups, regionFor } from "../body3d/atlas";
 import { StageBody, type Anchor, type MarkKind, type Part, type Picked } from "../body3d/StageBody";
 import { useSpeech } from "../live/useSpeech";
-import { answerFor, routeFindings } from "./api";
+import { answerFor, routeFindings, type RouteFindings } from "./api";
 import { LivePhase } from "./LivePhase";
 import { INITIAL, reduce, regionOpen } from "./machine";
 import { ProfilePhase } from "./ProfilePhase";
@@ -27,7 +27,9 @@ const SYSTEMS = [...new Set(ATLAS.body.map((p) => p.group))].map((group) => ({ g
 export function Stage() {
   const [state, dispatch] = useReducer(reduce, INITIAL);
   const [visit, setVisit] = useState<Visit>(EMPTY_VISIT);
-  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [route, setRoute] = useState<RouteFindings | null>(null);
+  // One id per stage session, so the server can ground answers in what it was told about this visit.
+  const [visitId] = useState(() => `stage-${crypto.randomUUID()}`);
   const [seconds, setSeconds] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [zoomedOut, setZoomedOut] = useState(false);
@@ -77,7 +79,7 @@ export function Stage() {
     clockRef.current = 0;
     setSeconds(0);
     setVisit(EMPTY_VISIT);
-    setNotes({});
+    setRoute(null);
     setPlaying(true);
     const end = SAMPLE_SCRIPT[SAMPLE_SCRIPT.length - 1].at + 3;
     timers.current = [
@@ -87,17 +89,17 @@ export function Stage() {
   };
   useEffect(() => stopSample, [stopSample]);
 
-  // What the doctor has said so far is read by the plain rules at once; the transcript route, when it is
-  // there, adds the doctor's short note per structure and the plain-word facts.
+  // What the doctor has said so far is read by the plain rules at once; the transcript route, when it
+  // answers (a few seconds later), has the last word on the marks and adds the plain-word facts.
   const transcript = transcriptOf(visit.bubbles);
-  const findings = useMemo(() => findingsOf(transcript, notes), [transcript, notes]);
+  const findings = useMemo(() => findingsOf(transcript, route?.marks), [transcript, route]);
   useEffect(() => {
     if (!transcript || phase !== "live") return;
     const ctrl = new AbortController();
     const id = window.setTimeout(() => {
-      void routeFindings(transcript, ctrl.signal).then((r) => {
+      void routeFindings(visitId, transcript, `${patient.side}-${patient.region}`, ctrl.signal).then((r) => {
         if (!r || ctrl.signal.aborted) return;
-        setNotes(r.notes);
+        setRoute(r);
         setVisit((v) => ({ ...v, facts: r.facts }));
       });
     }, 600);
@@ -105,7 +107,7 @@ export function Stage() {
       window.clearTimeout(id);
       ctrl.abort();
     };
-  }, [transcript, phase]);
+  }, [transcript, phase, visitId, patient.side, patient.region]);
   const shownVisit = useMemo<Visit>(() => ({ ...visit, findings }), [visit, findings]);
 
   // From the profile on, the case's region matters: the body turns into an x-ray around the knee. The live
@@ -128,6 +130,8 @@ export function Stage() {
   // With something marked, only the marked structures and the bones around them stay: the rest would bury
   // them. The switches on the left bring any group back.
   const autoHidden = useMemo(() => (zoomed && findings.length > 0 ? GROUPS.map((g) => g.group).filter((g) => g !== CONTEXT_GROUP) : []), [zoomed, findings.length]);
+  // The route says which structures to keep around the marks; they stay even when their group is hidden.
+  const keep = route?.context;
   const hiddenGroups = chosenHidden ?? autoHidden;
   const groups = useMemo(() => (zoomed ? GROUPS : SYSTEMS).map((g) => ({ group: g.group, count: g.parts.length, shown: !hiddenGroups.includes(g.group) })), [hiddenGroups, zoomed]);
   const toggleGroup = (group: string) => setChosenHidden(hiddenGroups.includes(group) ? hiddenGroups.filter((g) => g !== group) : [...hiddenGroups, group]);
@@ -137,9 +141,10 @@ export function Stage() {
 
   const ask = (question: string) => {
     setAsking(true);
-    void answerFor(question, transcript).then((live) => {
+    void answerFor(visitId, question).then((live) => {
       const fallback = sampleAnswer(question, shownVisit);
-      const asked = live ? { ...fallback, ...live, sample: false } : fallback;
+      // The route names the structure its answer is about; only a knee structure of the manifest is flown to.
+      const asked = live ? { ...fallback, head: live.head, body: live.body, askDoctor: live.askDoctor, sample: false, lookAt: KNEE_IDS.has(live.partId) ? [live.partId] : fallback.lookAt } : fallback;
       setVisit((v) => ({ ...v, asked: [...v.asked, asked] }));
       // The camera goes to what the question is about, when the knee is open and names it.
       if (asked.lookAt[0]) {
@@ -160,7 +165,7 @@ export function Stage() {
   const close = () => {
     leave();
     setVisit(EMPTY_VISIT);
-    setNotes({});
+    setRoute(null);
     setZoomedOut(false);
     setChosenHidden(null);
     clockRef.current = 0;
@@ -187,6 +192,7 @@ export function Stage() {
         zoomed={zoomed}
         marks={marks}
         hiddenGroups={hiddenGroups}
+        keep={keep}
         only={alone && picked?.pack === "knee" ? [picked.id] : null}
         look={look ?? autoLook}
         shift={phase === "menu" ? -0.16 : phase === "report" ? -0.1 : 0}

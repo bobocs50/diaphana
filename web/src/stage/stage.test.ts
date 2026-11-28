@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ATLAS, KNEE_IDS, kneeGroups, partOf, regionFor } from "../body3d/atlas";
+import { parseRouteFindings } from "./api";
 import { INITIAL, menuCounter, reduce, regionOpen, type StageAction } from "./machine";
 import { SAMPLE_PATIENT, SAMPLE_SCRIPT } from "./sample";
 import { EMPTY_VISIT, clock, findingsOf, reportText, sampleAnswer, transcriptOf, type Visit } from "./visit";
@@ -37,8 +38,22 @@ describe("the visit", () => {
     expect(findings).toEqual([{ id: "anterior_cruciate_ligament", label: "Anterior cruciate ligament", kind: "damaged", note: "" }]);
   });
 
-  it("adds the doctor's own note when the transcript route gave one", () => {
-    expect(findingsOf(transcript, { anterior_cruciate_ligament: "partial tear" })[0].note).toBe("partial tear");
+  it("gives the transcript route the last word: its note, its kind, and structures the rules missed", () => {
+    const route = [
+      { id: "anterior_cruciate_ligament", kind: "damaged" as const, note: "partly torn" },
+      { id: "patella", kind: "important" as const, note: "" },
+      { id: "not_in_the_manifest", kind: "damaged" as const, note: "made up" },
+    ];
+    expect(findingsOf(transcript, route)).toEqual([
+      { id: "anterior_cruciate_ligament", label: "Anterior cruciate ligament", kind: "damaged", note: "partly torn" },
+      { id: "patella", label: "Patella", kind: "important", note: "" },
+    ]);
+  });
+
+  it("reads the route's answer defensively", () => {
+    const r = parseRouteFindings({ marks: [{ id: "patella", kind: "nonsense", note: 3 }, { label: "no id" }], facts: [{ head: "", body: "x" }, { head: "A", body: "b" }], context: ["femur", 4], source: "sample" });
+    expect(r).toEqual({ marks: [{ id: "patella", kind: "damaged", note: "" }], facts: [{ head: "A", body: "b" }], context: ["femur"], source: "sample" });
+    expect(parseRouteFindings(null)).toEqual({ marks: [], facts: [], context: [], source: "" });
   });
 
   it("answers only with the doctor's own sentences, and sends the rest to the next visit", () => {
@@ -50,7 +65,7 @@ describe("the visit", () => {
   });
 
   it("writes a report from what was said, with the open questions at the end", () => {
-    const visit: Visit = { ...said, findings: findingsOf(transcript, { anterior_cruciate_ligament: "partial tear" }), asked: [sampleAnswer("Do I need surgery?", said)] };
+    const visit: Visit = { ...said, findings: findingsOf(transcript, [{ id: "anterior_cruciate_ligament", kind: "damaged", note: "partial tear" }]), asked: [sampleAnswer("Do I need surgery?", said)] };
     const text = reportText(SAMPLE_PATIENT, visit, "28 Nov 2026");
     expect(text).toContain("SAMPLE DATA");
     expect(text).toContain("- Anterior cruciate ligament (the problem): partial tear");

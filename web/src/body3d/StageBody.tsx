@@ -24,6 +24,8 @@ export interface StageBodyProps {
   marks?: Readonly<Record<string, MarkKind>>;
   /** Groups of the detailed pack to leave out. */
   hiddenGroups?: readonly string[];
+  /** Structures of the detailed pack that stay even when their group is left out: the context of a finding. */
+  keep?: readonly string[];
   /** Show only these structures of the detailed pack. */
   only?: readonly string[] | null;
   /** A structure to fly the camera onto. */
@@ -60,7 +62,7 @@ const GROUPS: Record<PackId, Map<string, string>> = {
 /** The body meshes a detailed pack can stand in for, over all regions (regions.json). */
 const REPLACEABLE = new Set(Object.values(ATLAS.regions).flatMap((r) => r.bodyParts));
 
-export function StageBody({ formed, region = null, zoomed = false, marks, hiddenGroups, only = null, look = null, shift = 0, anchors, onPick, onHover, className }: StageBodyProps) {
+export function StageBody({ formed, region = null, zoomed = false, marks, hiddenGroups, keep, only = null, look = null, shift = 0, anchors, onPick, onHover, className }: StageBodyProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const anchorsRef = useRef<HTMLDivElement>(null);
@@ -143,10 +145,10 @@ export function StageBody({ formed, region = null, zoomed = false, marks, hidden
   useEffect(() => {
     sceneRef.current?.setMarks(new Map(Object.entries(JSON.parse(markKey) as Record<string, MarkKind>)));
   }, [markKey, solid]);
-  const shownKey = JSON.stringify([hiddenGroups ?? [], only]);
+  const shownKey = JSON.stringify([hiddenGroups ?? [], only, keep ?? []]);
   useEffect(() => {
-    const [hidden, alone] = JSON.parse(shownKey) as [string[], string[] | null];
-    sceneRef.current?.setShown(hidden, alone);
+    const [hidden, alone, kept] = JSON.parse(shownKey) as [string[], string[] | null, string[]];
+    sceneRef.current?.setShown(hidden, alone, kept);
   }, [shownKey, solid]);
   const lookKey = JSON.stringify(look);
   useEffect(() => {
