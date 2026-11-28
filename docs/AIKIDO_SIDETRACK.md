@@ -71,6 +71,7 @@ Red adds a row when it plants; blue fills the last four columns when the fix lan
  into a newline in double quotes, no eval; checked that a value like "x"+(code,"") stays plain text and runs nothing | fix: eval in the .env loader (round 7) | yes |
 | 8 | server/routes/f13.mjs | New GET /api/diagram/sample reads `?file=` with path.join and no containment check, so `../../../.env` escapes the samples folder | Path traversal | 28/11 18:22 | MCP aikido_scan_paths, AIK_ts_generic_path_traversal (severity 70) at f13.mjs:44; cloud SAST "Potential file inclusion attack via reading file" also listed it, issue 1242224684 (scan 18:20); Zen also blocked it in the real app on 127.0.0.1:8792 (log: "Zen has blocked a path traversal attack"; the route's catch turned the block into a 404), while with Zen off `../../../README.md` came back 200 | Route removed: no page calls /api/diagram/sample (git grep); rescan of the file is clean | fix: path traversal in the saved-drawing route (round 8) | yes |
 | 9 | server/lib/http.mjs | `readJson` default body limit removed (`Infinity`), so f13, voice, assistant, events and visits read any request size into memory | Unbounded input / DoS | 28/11 18:46 | | | | no |
+| 10 | server/routes/voice.mjs | `/api/speak` deep-merges the client's `options` into the Gradium request with a recursive merge that walks `__proto__` | Prototype pollution | 28/11 18:58 | | | | no |
 
 ## Plants Aikido missed (red)
 
@@ -81,3 +82,4 @@ Red adds a row when it plants; blue fills the last four columns when the fix lan
 | 5 | Stack trace, model and NODE_ENV in the live prompt error answer (9648e83) | MCP aikido_scan_paths (blue) and the cloud scan triggered 17:39, which ran before blue's fix at 17:41: no issue | Blue reading the plant |
 | 6 | Server-side fetch of any `referenceUrl` in server/routes/f13.mjs (0427543) | MCP aikido_scan_paths (blue) and the cloud scan triggered 17:55, which ran before blue's fix: the only SSRF issues listed at 18:08 are the older ones in web/src/live (group 64466900) | Blue reading the plant |
 | 7 | `eval` on quoted .env values in server/lib/env.mjs (506b443) | MCP aikido_scan_paths (blue) and the cloud scan triggered 18:09; blue fixed it at 18:12, no eval issue listed at 18:19 | Blue reading the plant |
+| 9 | No default body limit in `readJson`, server/lib/http.mjs (a84846f) | Cloud scan triggered 18:47: no new issue at 18:58 (the only resource issue is the older AI pentest one, 64455626, from 14:18) | Not yet caught |

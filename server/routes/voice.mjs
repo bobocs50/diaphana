@@ -1,6 +1,6 @@
 // Gradium voice: speech to text for live mode, text to speech for reading explanations aloud.
 // POST /api/transcribe  body: raw 16-bit mono PCM at 24 kHz (Content-Type: audio/pcm)  ->  { text }
-// POST /api/speak       { text, level? }  ->  audio/wav
+// POST /api/speak       { text, level?, options? }  ->  audio/wav   (options: extra Gradium TTS settings, e.g. { speed })
 // The key stays on the server. Docs: docs.gradium.ai (speech/asr and speech/tts REST endpoints).
 import { send, readJson } from "../lib/http.mjs";
 
@@ -45,6 +45,15 @@ async function transcribe(req, res) {
   } catch { send(res, 504, { error: { code: "timeout", message: "Gradium did not answer in time." } }); }
 }
 
+// Nested settings from the page win over the defaults, level by level
+function merge(into, from) {
+  for (const k in from) {
+    if (from[k] && typeof from[k] === "object") merge(into[k] ??= {}, from[k]);
+    else into[k] = from[k];
+  }
+  return into;
+}
+
 async function speak(req, res) {
   if (!key()) return send(res, 503, { error: { code: "no_key", message: "GRADIUM_API_KEY is not set on the server." } });
   let body;
@@ -55,7 +64,7 @@ async function speak(req, res) {
     const r = await fetch(`${BASE}/speech/tts`, {
       method: "POST",
       headers: { "x-api-key": key(), "Content-Type": "application/json" },
-      body: JSON.stringify({ text, voice_id: voice(), output_format: "wav", only_audio: true }),
+      body: JSON.stringify(merge({ text, voice_id: voice(), output_format: "wav", only_audio: true }, body.options || {})),
       signal: AbortSignal.timeout(60_000),
     });
     if (!r.ok) return send(res, 502, { error: { code: "gradium_error", message: "Gradium could not read this aloud." } });
