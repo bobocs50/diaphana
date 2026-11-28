@@ -10,6 +10,7 @@ import { loadFullBody } from "./fullBody";
 import { leaderTo, spreadLabels } from "./labels";
 import type { ViewAngle } from "./cameraView";
 import type { TibiaModel } from "./tibia/model";
+import type { LumbarPlayback } from "./spine/motion";
 import type { ImplantAsk } from "./implants";
 import type { MotionName } from "./motions";
 import { ShinControls } from "./kneeDrag/ShinControls";
@@ -47,6 +48,7 @@ export interface StageBodyProps {
   /** true assembles the body, false dissolves it. */
   formed: boolean;
   tibia?: { model: TibiaModel; time: number } | null;
+  lumbar?: LumbarPlayback | null;
   /** The region that matters: the body turns into an x-ray around it and the detailed pack stands in it. */
   region?: Region | null;
   /** Fly the camera into the region. */
@@ -151,7 +153,7 @@ export function StageBody(props: StageBodyProps & { ref?: Ref<StageBodyHandle> }
   );
 }
 
-function StageBodyInner({ formed, tibia, region = null, zoomed = false, marks, bodyMarks, bodyContext, hiddenGroups, keep, only = null, look = null, focus = null, atHome = false, shift = 0, apart = 0, treatment = null, nudge = false, away = false, shinControls = false, anchors, onPick, onHover, className, ref }: StageBodyProps & { ref?: Ref<StageBodyHandle> }) {
+function StageBodyInner({ formed, tibia, lumbar = null, region = null, zoomed = false, marks, bodyMarks, bodyContext, hiddenGroups, keep, only = null, look = null, focus = null, atHome = false, shift = 0, apart = 0, treatment = null, nudge = false, away = false, shinControls = false, anchors, onPick, onHover, className, ref }: StageBodyProps & { ref?: Ref<StageBodyHandle> }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const anchorsRef = useRef<HTMLDivElement>(null);
@@ -328,6 +330,9 @@ function StageBodyInner({ formed, tibia, region = null, zoomed = false, marks, b
   useEffect(() => {
     sceneRef.current?.setTibiaFracture(tibia?.model ?? null, tibia?.time ?? 0);
   }, [tibia?.model, tibia?.time, webgl]);
+  useEffect(() => {
+    sceneRef.current?.setLumbarPlayback(lumbar);
+  }, [lumbar, webgl]);
 
   const cls = [styles.host, className].filter(Boolean).join(" ");
   if (!webgl) return <div className={cls}><p className={styles.note}>This browser cannot show the 3D body.</p></div>;

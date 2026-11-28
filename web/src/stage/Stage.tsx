@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent, type CSSProperties } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Glass } from "../kit";
+import { Glass, Pill } from "../kit";
 import { ATLAS, KNEE_IDS, SYSTEM_LOOK, partOf, regionFor } from "../body3d/atlas";
 import type { KneeMode } from "../body3d/kneeDrag/drag";
 import { StageBody, type Anchor, type MarkKind, type Part, type Picked, type StageBodyHandle } from "../body3d/StageBody";
-import { lumbarContext, spineBoard, spineFindings } from "../body3d/spine/entry";
+import { lumbarContext, spineBoard, spineBoardMotion, spineFindings, spineMotionFor } from "../body3d/spine/entry";
+import { herniatedDisc, type LumbarPlayback } from "../body3d/spine/motion";
 import { useSpeech } from "../live/useSpeech";
 import { useMicLevel } from "./useMicLevel";
 import { answerFor, routeFindings, type RouteFindings } from "./api";
@@ -96,6 +97,7 @@ export function Stage() {
   // which of its boxes is the newest on it.
   // `step` is the box the slide has come to; which boxes share its slide is the deck's to say (board.ts, presentationsOf).
   const [board, setBoard] = useState<{ turn: number | null; explainer: Explainer | null; waiting: string | null; step: number } | null>(null);
+  const [overview, setOverview] = useState(false);
   // The damaged structure shown as a healthy one looks, instead of as it is: only a box of a board asks for it.
   const [healthy, setHealthy] = useState(false);
   // Where the camera was sent for the slide, and the structures the knee shows alone for it.
@@ -154,6 +156,7 @@ export function Stage() {
     setCurrent(id);
   };
   const [spineDemo] = useState(() => new URLSearchParams(window.location.search).get("demo") === "spine");
+  const [spineReplay, setSpineReplay] = useState(0);
   const patient = spineDemo ? SPINE_PATIENT : SAMPLE_PATIENT;
   const speech = useSpeech("en-US");
   const level = useMicLevel(speech.listening);
@@ -341,7 +344,7 @@ export function Stage() {
   // put something into the knee: the tunnels, the graft, the screw and the button. Nothing is written here.
   // It is the treatment the doctor chose in the visit; only the sample visit, whose doctor shows the
   // reconstruction (sample.ts), has one without a choice. A real visit that named none gets no such slides.
-  const told = spineDemo ? null : choice ?? (sampleOn ? DEMO_TREATMENT : null);
+  const told = choice ?? (sampleOn ? DEMO_TREATMENT : null);
   const [scripted, setScript] = useState<{ of: Choice; steps: Played | null } | null>(null);
   useEffect(() => {
     if (phase !== "report" || !told) return;
@@ -352,7 +355,7 @@ export function Stage() {
     return () => ctrl.abort();
   }, [phase, told]);
   const script = scripted?.of === told ? scripted.steps : null;
-  const chapters = useMemo(() => (script ? chaptersOfTreatment(script, `treatment-${script.id}`) : []), [script]);
+  const chapters = useMemo(() => (script && !spineDemo ? chaptersOfTreatment(script, `treatment-${script.id}`) : []), [script, spineDemo]);
   // What the knee shows for a treatment slide: everything the script has drawn and taken away up to that step.
   const chapterUp = phase === "report" && board && board.turn !== null && board.turn < 0 ? chapters[-board.turn - 1] ?? null : null;
   const stepUp = chapterUp ? chapterUp.at[Math.min(board!.step, chapterUp.at.length - 1)] : null;
@@ -363,9 +366,14 @@ export function Stage() {
   const marks = useMemo(() => ({ ...Object.fromEntries((shownPicture?.lit ?? []).map((id) => [id, "important"] as [string, MarkKind])), ...Object.fromEntries(shownFindings.filter((f) => f.pack === "knee").map((f) => [f.id, f.kind] as [string, MarkKind])), ...(phase === "live" && current ? { [current]: "damaged" as MarkKind } : {}) }), [shownFindings, shownPicture, phase, current]);
   const spineLiveStep = spineDemo && phase === "live" && walk ? walk.steps[walk.shots[walk.at].index] : null;
   const spineClaim = spineLiveStep?.claims[0];
+  const spineReportMotion = spineDemo && phase === "report" && !overview && board
+    ? spineBoardMotion(board.explainer?.key, board.step, script) : null;
+  const spineMotion = spineMotionFor(spineLiveStep) ?? spineReportMotion;
   const spineSpot = spineDemo && phase === "report" ? board?.explainer?.steps[board.step]?.partIds : spineLiveStep?.partIds;
   const bodyFindings = spineDemo ? spineFindings.filter((f) => !spineSpot?.length || spineSpot.includes(f.id)) : elsewhere;
-  const bodyMarks = Object.fromEntries(bodyFindings.map((f) => [f.id, f.kind]));
+  const bodyMarks = Object.fromEntries(bodyFindings.map((f) => [
+    f.id, f.id === herniatedDisc && spineMotion ? "important" : f.kind,
+  ] as const));
   // While the menu's "Case" row is focused, the case shows on the body: a ring on the knee it is about
   // (D-017), and nothing else. Of the bones the region names, the kneecap is the one that sits on the joint.
   const caseBone = phase === "menu" && state.menuRow === "case" ? regionFor(patient.side, patient.region)?.bodyParts.find((id) => id.endsWith("_patella")) : undefined;
@@ -373,7 +381,7 @@ export function Stage() {
     ? [{ key: "case", pack: "body", id: caseBone, content: <i className={home.kneeRing} aria-hidden="true" /> }]
     : [];
   // A label stands beside each mark, except beside the deck: the slide names what it is about.
-  const anchors: Anchor[] = phase === "report"
+  const anchors: Anchor[] = phase === "report" || spineMotion
     ? []
     : zoomed || onBody
     ? (spineDemo ? bodyFindings : shownFindings).map((f) => ({
@@ -529,7 +537,7 @@ export function Stage() {
     const { index, within } = timelineAt(t, w.shots.length);
     if (index !== w.at) goTo(index, true);
     setTimeT(t);
-    setScrubT(w.shots[index].view === "drag" ? within : null);
+    setScrubT(w.shots[index].view === "drag" || spineDemo ? within : null);
   };
   // The words of a sentence reach these through a ref: the sentence handler is made once.
   const liveRef = useRef({ goTo, startTreatment });
@@ -545,8 +553,8 @@ export function Stage() {
   const modelOn = route?.source === "gemini" || summary !== null;
   const deck = useMemo<Turn[]>(() => {
     if (spineDemo) return capDeck([
-      { id: VISIT_TURN, kind: "visit", explainer: spineBoard(false) },
-      ...(choice?.treatment === "lumbar-exercise" ? [{ id: TREATMENT_TURN, kind: "treatment" as const, explainer: spineBoard(true) }] : []),
+      { id: VISIT_TURN, kind: "visit", explainer: spineBoard() },
+      ...(script ? [{ id: TREATMENT_TURN, kind: "treatment" as const, explainer: spineBoard(script) }] : []),
       ...turns,
     ]);
     const own = boardOfVisit(digest, `visit-${digest.source}`);
@@ -558,13 +566,12 @@ export function Stage() {
       ...turns,
     ];
     return capDeck(all);
-  }, [digest, turns, chapters, spineDemo, choice]);
+  }, [digest, turns, chapters, spineDemo, script]);
   // The deck as presentations (captain, 2026-11-28): the visit with its treatment is one, each question
   // one of its own; each counts its own slides.
   const presentations = useMemo(() => presentationsOf(deck), [deck]);
   const groups = useMemo(() => presentations.map((p) => ({ key: p.key, label: p.main ? "Your visit" : `You asked: ${p.slides[0].turn.explainer.title}`, slides: p.slides.map((x) => ({ explainer: x.turn.explainer, from: x.from, to: x.to })) })), [presentations]);
   // The overview of the deck: all its explanations as cards, the knee out of the picture meanwhile.
-  const [overview, setOverview] = useState(false);
   const allSlides = overview && phase === "report";
   // The camera goes to the structures a slide is about and the knee shows them alone; with none named it
   // shows the whole knee.
@@ -851,6 +858,15 @@ export function Stage() {
     return () => body?.setCompare(damagedId, null);
   }, [damagedId, healthy, phase]);
 
+  const lumbar = useMemo<LumbarPlayback | null>(() => {
+    if (!spineMotion) return null;
+    return {
+      motion: spineMotion,
+      key: phase === "report" ? `report:${board?.turn}:${board?.step}:${spineReplay}` : `live:${run.current}:${walk?.n}`,
+      progress: phase === "live" ? scrubT : null,
+    };
+  }, [spineMotion, phase, board?.turn, board?.step, spineReplay, walk, scrubT]);
+
   return (
     <main className={styles.stage} data-phase={phase} data-part={phase === "live" ? part : undefined} data-overview={allSlides || undefined} style={kneeAt} {...holdFrame} {...letLook}>
       <div className={styles.field} aria-hidden="true">
@@ -861,6 +877,7 @@ export function Stage() {
       </div>
       <StageBody
         ref={bodyRef}
+        lumbar={lumbar}
         className={dragOn ? `${styles.body} ${styles.bodyAway}` : styles.body}
         away={dragOn}
         formed
@@ -996,6 +1013,11 @@ export function Stage() {
         )}
       </AnimatePresence>
       </StageApiContext>
+      {spineReportMotion && (
+        <Pill className={styles.spineReplay} tone="glass" onClick={() => setSpineReplay((n) => n + 1)}>
+          Replay movement
+        </Pill>
+      )}
       {named && phase !== "menu" && !allSlides && (
         <Glass className={styles.picked} role="status">
           <span className={styles.pickedSystem}>{named.group}</span>

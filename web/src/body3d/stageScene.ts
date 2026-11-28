@@ -25,6 +25,7 @@ import type { KneeMode, Pose as ShinPose } from "./kneeDrag/drag";
 import { fractureMeshes } from "./tibia/meshes";
 import type { TibiaModel } from "./tibia/model";
 import { Implants } from "./implantMeshes";
+import { LUMBAR_SECONDS, herniatedDisc, lumbarDisc, lumbarFrame, lumbarIllustration, lumbarLevels, lumbarRotation, lumbarVertebra, type LumbarPlayback } from "./spine/motion";
 import type { ImplantAsk } from "./implants";
 import { ASSEMBLE_SECONDS, DELAY_SHARE, bodyFlight, columnOf, dust, dustBehind, mulberry32, type Column } from "./particles";
 
@@ -320,6 +321,9 @@ export class StageScene {
   }
 
   private fracture: { model: TibiaModel; art: ReturnType<typeof fractureMeshes> } | null = null;
+  private lumbar: { playback: LumbarPlayback; started: number | null } | null = null;
+  private lumbarArt: ReturnType<typeof lumbarIllustration> | null = null;
+  private lumbarBent = false;
   private implants: Implants | null = null;
   private implantAsks: ImplantAsk[] = [];
   /** Structures of the open region a treatment has taken away: gone whatever their mark says. */
@@ -933,6 +937,59 @@ export class StageScene {
     this.fracture?.art.update(time);
   }
 
+  setLumbarPlayback(playback: LumbarPlayback | null): void {
+    if (!playback) {
+      this.lumbar = null;
+      this.poseLumbar(0);
+      if (this.lumbarArt) this.lumbarArt.root.visible = false;
+      return;
+    }
+    if (this.lumbar?.playback.key === playback.key) {
+      this.lumbar.playback = playback;
+    } else {
+      this.lumbar = { playback, started: null };
+    }
+  }
+
+  private poseLumbar(bend: number): void {
+    if (!bend && !this.lumbarBent) return;
+    this.lumbarBent = bend !== 0;
+    const chain = new Matrix4();
+    const placePiece = (id: string, transform: Matrix4) => {
+      const rest = this.bodyParts.get(id)?.mesh;
+      const piece = this.singles.get(id)?.mesh;
+      if (!rest || !piece) return;
+      piece.matrix.copy(transform).multiply(rest.matrixWorld);
+      piece.matrixWorldNeedsUpdate = true;
+    };
+    for (let level = lumbarLevels.length - 1; level >= 0; level--) {
+      const disc = lumbarDisc(level);
+      const mesh = this.bodyParts.get(disc)?.mesh;
+      if (!mesh) continue;
+      const center = new Box3().setFromObject(mesh).getCenter(new Vector3());
+      placePiece(disc, chain.clone().multiply(lumbarRotation(center, bend / 2)));
+      chain.multiply(lumbarRotation(center, bend));
+      placePiece(lumbarVertebra(level), chain);
+    }
+  }
+
+  private advanceLumbar(now: number): void {
+    const active = this.lumbar;
+    if (!active || this.solid < 0.95) return;
+    const disc = this.bodyParts.get(herniatedDisc)?.mesh;
+    if (!disc || !this.singles.has(herniatedDisc)) return;
+    if (!this.lumbarArt) {
+      this.lumbarArt = lumbarIllustration(new Box3().setFromObject(disc));
+      this.scene.add(this.lumbarArt.root);
+    }
+    active.started ??= now;
+    const { motion, progress } = active.playback;
+    const frame = lumbarFrame(motion, progress ?? (now - active.started) / 1000 / LUMBAR_SECONDS);
+    this.lumbarArt.root.visible = true;
+    this.lumbarArt.pose(frame, motion, this.solid * this.opacity * (1 - this.away));
+    this.poseLumbar(frame.bend);
+  }
+
   /**
    * Marks anywhere on the whole body, with the bones the route names around them (D-026). The body turns
    * into a ghost, the marked structures stand solid in their mark colour, and the camera frames them.
@@ -1139,6 +1196,7 @@ export class StageScene {
     (this.glow?.material as MeshStandardMaterial | undefined)?.dispose();
     for (const single of this.singles.values()) single.material.dispose();
     this.fracture?.art.dispose();
+    this.lumbarArt?.dispose();
     this.implants?.dispose();
     this.ground.geometry.dispose();
     (this.ground.material as MeshBasicMaterial).map?.dispose();
@@ -1606,6 +1664,7 @@ export class StageScene {
     for (const p of this.systems.values()) {
       p.level = this.shown(p, dt) * aside * this.solid * this.opacity * (1 - this.away);
       if (this.fracture) p.level *= .065;
+      if (this.lumbar) p.level *= .2;
       this.draw(p);
       this.uncull(p, bent);
     }
@@ -1630,6 +1689,7 @@ export class StageScene {
         this.singles.delete(id);
       }
     }
+    this.advanceLumbar(now);
     this.showGlow();
     this.renderer.render(this.scene, this.camera);
     this.frames++;

@@ -2,11 +2,11 @@
 // the 3D knee shows for the step that is up (D-028 chapter 3, D-029). The steps are written by hand from
 // public sources and come from GET /api/treatments (docs/CONTRACTS.md "Treatment scripts"); nothing here
 // writes a medical sentence. Pure functions, so they can be tested.
-import { KNEE_IDS, partOf } from "../body3d/atlas";
+import { KNEE_IDS, partOf, type PackId } from "../body3d/atlas";
 import type { ImplantAsk } from "../body3d/implants";
 import type { MotionName } from "../body3d/motions";
 
-export type TreatmentId = "acl-reconstruction" | "acl-rehabilitation" | "tibial-nail" | "lumbar-exercise";
+export type TreatmentId = "acl-reconstruction" | "acl-rehabilitation" | "tibial-nail" | "lumbar-microdiscectomy";
 export type GraftId = "hamstring" | "patellar-tendon";
 
 /** What the doctor chose, by button or by saying it. `heard` is the sentence that said it, when one did. */
@@ -87,7 +87,7 @@ function claimsOf(json: unknown): Claim[] {
   });
 }
 
-function stepsOf(json: unknown): Step[] {
+function stepsOf(json: unknown, model: PackId): Step[] {
   return list(json).flatMap((s) => {
     const o = obj(s), text = str(o.text).trim(), claims = claimsOf(o.claims);
     // A sentence with no source is never shown (D-029).
@@ -96,7 +96,7 @@ function stepsOf(json: unknown): Step[] {
     return [{
       id: str(o.id),
       text,
-      partIds: list(o.partIds).map(str).filter((id) => KNEE_IDS.has(id)),
+      partIds: list(o.partIds).map(str).filter((id) => partOf(model, id) !== null),
       actions: list(o.actions).map((a) => obj(a) as unknown as Action).filter((a) => typeof a.do === "string"),
       claims,
       variant: str(o.variant) || null,
@@ -106,10 +106,10 @@ function stepsOf(json: unknown): Step[] {
 }
 
 /** One treatment as GET /api/treatments answers it. null when it has no step that can be shown. */
-export function parsePlayed(json: unknown): Played | null {
-  const o = obj(json), steps = stepsOf(o.steps);
+export function parsePlayed(json: unknown, model: PackId = "knee"): Played | null {
+  const o = obj(json), steps = stepsOf(o.steps, model);
   if (steps.length === 0) return null;
-  return { id: str(o.id), kind: str(o.kind), title: str(o.title), summary: str(o.summary), reviewed: obj(o.review).status === "reviewed", steps, tradeoffs: stepsOf(o.tradeoffs) };
+  return { id: str(o.id), kind: str(o.kind), title: str(o.title), summary: str(o.summary), reviewed: obj(o.review).status === "reviewed", steps, tradeoffs: stepsOf(o.tradeoffs, model) };
 }
 
 /**
@@ -123,10 +123,11 @@ export function stepsFor(played: Played, choice: Choice): Played {
 
 export async function treatmentFor(choice: Choice, signal?: AbortSignal): Promise<Played | null> {
   try {
-    const query = new URLSearchParams({ pack: "knee", treatment: choice.treatment, ...(choice.variant ? { variant: choice.variant } : {}) });
+    const spine = choice.treatment === "lumbar-microdiscectomy";
+    const query = new URLSearchParams({ pack: spine ? "spine" : "knee", treatment: choice.treatment, ...(choice.variant ? { variant: choice.variant } : {}) });
     const res = await fetch(`/api/treatments?${query}`, { signal });
     if (!res.ok) return null;
-    const played = parsePlayed(await res.json());
+    const played = parsePlayed(await res.json(), spine ? "body" : "knee");
     return played && stepsFor(played, choice);
   } catch {
     return null;

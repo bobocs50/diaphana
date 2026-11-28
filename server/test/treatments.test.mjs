@@ -126,8 +126,15 @@ test("the spine pack holds the lumbar demo's two steps, each on a quote, with id
     for (const id of s.partIds) assert.ok(body.has(id), id);
     assert.doesNotMatch(s.text, /\d\s*(mm|°|%|degrees|percent)/i);
   }
-  // No second treatment and no procedure: only what the stage's lumbar entry already shows.
-  assert.deepEqual(spine.treatments.map((t) => t.id), ["lumbar-exercise"]);
-  assert.equal(play(spine, "microdiscectomy", null), null);
+});
+
+test("the spine pack plays fragment removal and a bend from sourced steps", () => {
+  const played = play(library("spine"), "lumbar-microdiscectomy", null);
+  assert.deepEqual(played.steps.map((s) => s.actions[0].motion), ["remove", "bend"]);
+  const body = manifest("body");
+  for (const step of played.steps) {
+    assert.ok(step.partIds.length && step.partIds.every((id) => body.has(id)));
+    assert.ok(step.claims.every((claim) => claim.quote && claim.publisher && claim.url.startsWith("https://")));
+  }
 });
 

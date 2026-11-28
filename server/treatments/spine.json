@@ -3,7 +3,7 @@
   "pack": "spine",
   "review": {
     "status": "unreviewed",
-    "note": "The two steps of the lumbar demo, moved here unchanged from web/src/body3d/spine/entry.ts with their quotes. No clinician has checked them yet (Q-018). An optional illustration of what a clinician may suggest, never advice for one patient (R3)."
+    "note": "The lumbar demo shows treatment mechanisms as illustrations (R3). The scripts await clinical review (Q-018)."
   },
   "mechanisms": [
     "focus",
@@ -31,6 +31,18 @@
       "title": "Low back pain and sciatica, recommendation 1.2.2",
       "year": 2016,
       "url": "https://www.nice.org.uk/guidance/ng59/chapter/Recommendations#non-pharmacological-interventions"
+    },
+    "lumbar-microdiscectomy": {
+      "publisher": "Truumees et al.",
+      "title": "Lumbar Microdiscectomy",
+      "year": 2016,
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6145613/"
+    },
+    "lumbar-flexion": {
+      "publisher": "Nagel et al.",
+      "title": "Quantification of continuous in vivo flexion-extension kinematics and intervertebral strains",
+      "year": 2014,
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC3960416/"
     }
   },
   "chapters": [],
@@ -67,6 +79,30 @@
               "quote": "Take people's specific needs, preferences and capabilities into account"
             }
           ]
+        }
+      ],
+      "tradeoffs": []
+    },
+    {
+      "id": "lumbar-microdiscectomy",
+      "kind": "surgical",
+      "title": "How microdiscectomy works",
+      "summary": "Disc fragment removal and a schematic bend.",
+      "variants": [],
+      "steps": [
+        {
+          "id": "fragment",
+          "text": "During a microdiscectomy, the surgeon can remove the disc fragment pressing on a nearby nerve.",
+          "partIds": ["intervertebral_disk_of_third_lumbar_vertebra"],
+          "actions": [{ "do": "move", "motion": "remove" }],
+          "claims": [{ "source": "lumbar-microdiscectomy", "quote": "removing loose disc fragments" }]
+        },
+        {
+          "id": "bend",
+          "text": "The model bends and returns upright with the remaining disc in place.",
+          "partIds": ["intervertebral_disk_of_third_lumbar_vertebra"],
+          "actions": [{ "do": "flex", "motion": "bend" }],
+          "claims": [{ "source": "lumbar-flexion", "quote": "Healthy subjects performed lumbar flexion" }]
         }
       ],
       "tradeoffs": []
