@@ -83,6 +83,7 @@ Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: FRONTEND.md
 (The id before this one is skipped here: branch mvp-pictures-3d uses it.)
 
 ## D-020 — The partner technologies are Vonage (phone code), Aikido, Gemini and ClickHouse, on top of F13; Tavily and Gradium are out
+(Its "Tavily and Gradium are out" no longer holds: see D-023.)
 Rationale: R4 asks for at least 4 partner technologies; the team picked these four on 28/11 (user, 2026-11-28)
 Rejected: Tavily (trusted sources) and Gradium (read aloud); reason not recorded
 Source: user, 2026-11-28 · Decided: 2026-11-28
@@ -92,3 +93,8 @@ Rationale: "both seems like the way to go" (Vitor, 2026-11-28). Two scans openin
 Rejected: knee only (the region would never change); lumbar spine only (the visit demo is built on the knee)
 Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: CONTRACTS.md "MRI intake"
 (The id before this one is left for the frontend lane's entry on leaving the F13 track.)
+
+## D-023 — Tavily and Gradium are back in as partner technologies, next to Vonage, Aikido, Gemini and ClickHouse on top of F13
+Rationale: Gradium already runs on main (speech to text and read aloud in live mode, b84789b), and Amina takes Tavily sources and a patient voice assistant (user, 2026-11-28). The Open Innovation judging gives a bonus for partner technology (docs/JUDGING.md).
+Rejected: keeping D-020's four (it left out a partner the code already uses)
+Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: LANES.md section 2
