@@ -9,9 +9,12 @@ const canvas = $("#gl"), renderer = new T.WebGLRenderer({ canvas, antialias: tru
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
 renderer.outputEncoding = T.sRGBEncoding;
 const scene = new T.Scene(), camera = new T.PerspectiveCamera(32, 1, 0.01, 50);
-scene.add(new T.HemisphereLight(0xffffff, 0x334050, 0.9));
-const key = new T.DirectionalLight(0xffffff, 0.75); key.position.set(1.5, 3, 2.5); scene.add(key);
-const rim = new T.DirectionalLight(0x9db8ff, 0.35); rim.position.set(-2, 1, -2); scene.add(rim);
+// Lighting after human-atlas's scene, scaled to this three.js version's light units
+scene.add(new T.HemisphereLight(0xffffff, 0xa7acb2, 0.85));
+const key = new T.DirectionalLight(0xfffaf4, 0.9); key.position.set(-2, 4, 3); scene.add(key);
+const rim = new T.DirectionalLight(0xe9f0ff, 0.6); rim.position.set(2, 2, -3); scene.add(rim);
+const floor = new T.Mesh(new T.CircleGeometry(0.7, 96), new T.MeshStandardMaterial({ color: 0xe6e8e9, roughness: 1 }));
+floor.rotation.x = -Math.PI / 2; floor.position.y = -0.002; scene.add(floor);
 const controls = new T.OrbitControls(camera, canvas);
 controls.enableDamping = true; controls.dampingFactor = 0.08; controls.enablePan = false; controls.minDistance = 0.12; controls.maxDistance = 6;
 
@@ -19,7 +22,19 @@ const HOME = { target: new T.Vector3(0, 0.88, 0), pos: new T.Vector3(0.9, 1.1, 3
 camera.position.copy(HOME.pos); controls.target.copy(HOME.target);
 
 const RED = new T.Color("#ff4d52"), AMBER = new T.Color("#f5a623"), BLACK = new T.Color(0);
-let body = null, knee = null, regions = null, kneeInfo = {}, state = "body", marked = new Map(), region = null;
+let body = null, knee = null, regions = null, kneeInfo = {}, bodyInfo = {}, state = "body", marked = new Map(), region = null;
+// layer switches group the body's systems the way a doctor peels the body back
+const LAYER_OF = { integumentary: "integumentary", muscular: "muscular", arterial: "vessels", venous: "vessels", nervous: "vessels",
+  cardiac: "organs", respiratory: "organs", digestive: "organs", urinary: "organs", skeletal: "skeletal" };
+const layerOn = { integumentary: false, muscular: true, vessels: true, organs: true, skeletal: true };
+let hidden = new Set();
+function bodyTarget(m) {
+  const base = m.material.userData.base, layer = LAYER_OF[bodyInfo[m.name]?.group] || "organs";
+  if (!layerOn[layer] || hidden.has(m.name)) return 0;
+  if (state !== "focus") return base;
+  return layer === "skeletal" ? 0.14 : layer === "integumentary" ? 0.02 : 0.05;
+}
+function refreshBody() { eachMesh(body, (m) => { const t = bodyTarget(m); m.visible = true; m.material.depthWrite = t >= 0.99; fadeTo(m.material, t); }); }
 const fades = []; // { mat, target }
 let fly = null;   // { from, to, fromT, toT, t0, dur }
 
@@ -35,11 +50,12 @@ function prep(root) {
 }
 function fadeTo(mat, target) { fades.push({ mat, target }); }
 
-Promise.all([load(BASE + "body.glb"), load(BASE + "knee.glb"), fetch(BASE + "regions.json").then((r) => r.json()), fetch(BASE + "knee.manifest.json").then((r) => r.json())])
-  .then(([b, k, reg, km]) => {
+Promise.all([load(BASE + "body.glb"), load(BASE + "knee.glb"), fetch(BASE + "regions.json").then((r) => r.json()), fetch(BASE + "knee.manifest.json").then((r) => r.json()), fetch(BASE + "body.manifest.json").then((r) => r.json())])
+  .then(([b, k, reg, km, bm]) => {
     body = b.scene; knee = k.scene; regions = reg;
-    km.forEach((p) => (kneeInfo[p.id] = p));
+    km.forEach((p) => (kneeInfo[p.id] = p)); bm.forEach((p) => (bodyInfo[p.id] = p));
     prep(body); prep(knee);
+    eachMesh(body, (m) => { const t = bodyTarget(m); m.material.opacity = t; m.material.depthWrite = t >= 0.99; m.material.visible = t > 0.005; });
     knee.visible = false; eachMesh(knee, (m) => { m.material.opacity = 0; });
     scene.add(body); scene.add(knee);
     $("#focusBtn").disabled = false; $("#status").textContent = "Drag to turn the body. Enter findings and show the diagnosis.";
@@ -74,8 +90,7 @@ function show(text) {
     fadeTo(mat, target);
   });
   // the rest of the body steps back; the bones the knee pack replaces disappear
-  const hide = new Set(region.bodyParts);
-  eachMesh(body, (m) => fadeTo(m.material, hide.has(m.name) ? 0 : Math.min(m.material.userData.base, m.material.userData.base > 0.5 ? 0.07 : 0.03)));
+  hidden = new Set(region.bodyParts); state = "focus"; refreshBody();
   const focus = new T.Vector3().fromArray(region.focus), dir = new T.Vector3(side === "right" ? -0.35 : 0.35, 0.15, 1).normalize();
   flyTo(focus.clone().add(dir.multiplyScalar(region.radius * 3.4)), focus);
   state = "focus"; $("#backBtn").disabled = false;
@@ -84,9 +99,9 @@ function show(text) {
 
 function reset() {
   if (!body) return;
-  eachMesh(body, (m) => { m.material.depthWrite = m.material.userData.base >= 0.99; fadeTo(m.material, m.material.userData.base); });
+  hidden = new Set(); state = "body"; refreshBody();
   eachMesh(knee, (m) => fadeTo(m.material, 0));
-  marked = new Map(); state = "body"; $("#found").innerHTML = ""; $("#backBtn").disabled = true;
+  marked = new Map(); $("#found").innerHTML = ""; $("#backBtn").disabled = true;
   flyTo(HOME.pos.clone(), HOME.target.clone());
   $("#status").textContent = "Drag to turn the body. Enter findings and show the diagnosis.";
 }
@@ -106,6 +121,7 @@ function frame(now) {
   for (let i = fades.length - 1; i >= 0; i--) {
     const f = fades[i], d = f.target - f.mat.opacity;
     if (Math.abs(d) < 0.01) { f.mat.opacity = f.target; fades.splice(i, 1); } else f.mat.opacity += d * 0.08;
+    f.mat.visible = f.mat.opacity > 0.005;
   }
   if (knee && state === "body" && !fades.length && knee.visible && knee.children.length) {
     let any = false; eachMesh(knee, (m) => { if (m.material.opacity > 0.01) any = true; }); if (!any) knee.visible = false;
@@ -134,6 +150,7 @@ function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 
 $("#focusBtn").addEventListener("click", () => show($("#text").value));
 $("#backBtn").addEventListener("click", reset);
+document.querySelectorAll("[data-layer]").forEach((c) => c.addEventListener("change", () => { layerOn[c.dataset.layer] = c.checked; if (body) refreshBody(); }));
 document.querySelectorAll("[data-case]").forEach((b) => b.addEventListener("click", () => { $("#text").value = b.dataset.case; show(b.dataset.case); }));
 window.bodyFocus = { show, reset };
 addEventListener("message", (e) => { if (e.origin === location.origin && e.data?.type === "body-focus") e.data.text ? show(e.data.text) : reset(); });

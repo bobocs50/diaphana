@@ -3,9 +3,7 @@
 import { send, readJson } from "../lib/http.mjs";
 
 const F13_URL = "https://ls-espresso-openai-yezmxbhcwq-ew.a.run.app/v1/chat/completions";
-// Shared hack key so teammates without a .env can still draw during the event
-const ESPRESSO_TEAM_KEY = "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";
-const f13Key = () => process.env.F13_API_KEY || process.env.ESPRESSO_API_KEY || ESPRESSO_TEAM_KEY;
+const f13Key = () => process.env.F13_API_KEY || process.env.ESPRESSO_API_KEY;
 
 async function diagram(req, res) {
   if (!f13Key()) return send(res, 503, { error: { code: "no_key", message: "F13_API_KEY is not set on the server." } });
