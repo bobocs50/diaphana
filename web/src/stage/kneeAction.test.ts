@@ -31,6 +31,19 @@ describe("what the knee does while a slide is up", () => {
     expect(kneeActionFor(box("Over the following weeks the graft heals."), operation(["mark", "flex"]))).toMatchObject({ motion: "knee-bend" });
   });
 
+  it("shows the menisci from above with the thigh bone and the kneecap lifted off them, and lit", () => {
+    const act = kneeActionFor(box("The menisci are two C-shaped pads of cartilage.", ["medial_meniscus", "lateral_meniscus"]));
+    expect(act).toMatchObject({ angle: "above", named: ["medial_meniscus", "lateral_meniscus"], lit: ["medial_meniscus", "lateral_meniscus"], motion: null });
+    expect(act.lifted).toEqual(expect.arrayContaining(["femur", "patella"]));
+    expect(act.lifted).not.toContain("tibia");
+    expect(act.lifted).not.toContain("medial_meniscus");
+  });
+
+  it("lights what the slide is about and never a bone, and nothing on a step of the operation, which has its own picture", () => {
+    expect(kneeActionFor(box("It runs from the thigh bone to the shin bone.", [ACL])).lit).toEqual([ACL]);
+    expect(kneeActionFor(box("A tunnel is drilled in the thigh bone.", ["femur"]), operation(["add_pin"])).lit).toEqual([]);
+  });
+
   it("gives every slide of the sample visit something to show", () => {
     const acts = SAMPLE_VISIT.summary.sections.slice(0, 3).map((s) => kneeActionFor(box(s.said, s.partIds)));
     expect(acts.every((a) => a.named.length > 0)).toBe(true);

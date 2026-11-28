@@ -199,6 +199,10 @@ interface Outgoing { mesh: Mesh; material: MeshStandardMaterial }
 interface Incoming { systems: Map<string, Mesh>; pieces: Map<string, Mesh>; parts: Map<string, { mesh: Mesh; group: string }>; warm: Mesh[]; warmed: Mesh | null }
 /** How much of a system stays when a region matters: the body turns into a soft x-ray around it. */
 const XRAY = 0.11;
+/** How much of the body's soft layers is left while the camera is in on a joint that an isolate shows inside its person. */
+const AROUND_NEAR = 0.12;
+const smooth = (t: number) => { const c = Math.min(1, Math.max(0, t)); return c * c * (3 - 2 * c); };
+const TINT_AT = new Vector3();
 /** How solid a bone stays while a treatment's shapes are drawn in it: enough to read as bone, see-through enough for what is inside. */
 const IMPLANT_BONE = 0.5;
 
@@ -1542,6 +1546,12 @@ export class StageScene {
     this.advanceImplants(dt, hush);
     // Pulled apart, every piece of the region shows itself whole, and the body round it is gone.
     const aside = this.region ? 1 - this.apart : 1;
+    // An isolate that keeps the body (the take-home) shows the joint clear inside its person: while the
+    // camera is in on the joint the body's soft layers step back, so nothing lies over what is shown, and
+    // the skeleton stays, so the leg still runs on; drawn back, the whole see-through person is there
+    // (captain, 2026-11-28).
+    const around = this.isolated?.body && this.region ? AROUND_NEAR + (1 - AROUND_NEAR) * smooth((this.camera.position.distanceTo(TINT_AT.fromArray(this.region.focus)) / this.regionDepth(this.region) - 1.15) / 1.1) : 1;
+    const veil = (group: string) => (group === "skeletal" ? 1 : around);
     const bent = this.leg.bent;
     for (const pack of ["body", "knee"] as const) {
       for (const [id, p] of this.pieces[pack]) {
@@ -1550,7 +1560,7 @@ export class StageScene {
         const bends = pack === "knee" && (this.soft?.covers(id) || (!!this.shin && id === "anterior_cruciate_ligament"));
         const across = drawerAcl ? 0 : pack === "knee" && jointSide(id, p.group) === "across" ? acrossShare(id, p.group, hush, !!bends) : 1;
         const shown = this.shown(p, dt);
-        const want = pack === "knee" ? (p.want === 0 ? shown : shown + (1 - shown) * this.apart) * across : shown * aside;
+        const want = pack === "knee" ? (p.want === 0 ? shown : shown + (1 - shown) * this.apart) * across : shown * aside * veil(p.group);
         p.level = want * this.solid * this.opacity * (1 - this.away);
         if (this.fracture) p.level *= pack === "knee" || id === "left_tibia" ? 0 : .14;
         const hovered = this.hover?.pack === pack && this.hover.id === id;
@@ -1603,8 +1613,8 @@ export class StageScene {
     }
     // After the pieces know whether they are seen: a hidden one is not bent.
     this.soft?.sync();
-    for (const p of this.systems.values()) {
-      p.level = this.shown(p, dt) * aside * this.solid * this.opacity * (1 - this.away);
+    for (const [group, p] of this.systems) {
+      p.level = this.shown(p, dt) * aside * veil(group) * this.solid * this.opacity * (1 - this.away);
       if (this.fracture) p.level *= .065;
       this.draw(p);
       this.uncull(p, bent);
