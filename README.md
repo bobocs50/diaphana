@@ -143,11 +143,11 @@ Part names come from the picture itself: F13 names each part in the SVG, and tha
 |---|---|---|
 | F13 | Generates every diagram as vector graphics | Connected: live through `server/server.mjs` and `backend/app/f13.py`, with saved drawings as fallback |
 | Gemini | Plans the pictures that explain a question (`backend/app/planner.py`); later also the three explanation levels | Connected for planning |
-| Vonage | Sends the phone code that opens the patient's link | Connected in `server/server.mjs` (send and check); not yet tried on a real phone |
+| Vonage | Sends the phone code that opens the patient's link | Connected in `server/routes/visits.mjs` (Verify v2 send, check and resend); the whole flow passed on a real phone on 28/11 |
 | ClickHouse | Stores visits and every patient tap and question, so the doctor sees what the patient explored | Connected in `server/routes/events.mjs` over ClickHouse's HTTP interface, tested against the live service; the doctor's screen that shows it is not built yet |
 | Tavily | Finds trusted patient pages for a diagnosis, only from an agreed list of medical sites | Connected in `server/routes/sources.mjs` (`GET /api/sources?diagnosis=`), checked against the live service for both demo cases; the two demo cases are looked up at server start and cached, so the stage never waits on a search |
-| Gradium | Turns the doctor's speech into the live transcript and reads explanations aloud | Connected in `server/routes/voice.mjs` (`/api/transcribe`, `/api/speak`), used by live mode |
-| Aikido | Security scan of this repository | Not connected |
+| Gradium | Turns the doctor's speech into the live transcript and reads explanations aloud | Connected in `server/routes/voice.mjs` (`/api/transcribe`, `/api/speak`), used by live mode and by the patient's ask-out-loud button (`POST /api/assistant`, CONTRACTS.md "Ask out loud") |
+| Aikido | Security scan of this repository | Connected: the team's Aikido workspace scans this repository; every finding and every planted test risk is logged in docs/AIKIDO_SIDETRACK.md |
 
 ### What ClickHouse stores (D-020)
 
