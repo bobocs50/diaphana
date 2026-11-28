@@ -11,7 +11,7 @@ const realFetch = globalThis.fetch;
 globalThis.fetch = async (url, init = {}) => {
   const u = new URL(String(url));
   if (u.hostname !== "api.gradium.ai") return realFetch(url, init);
-  fake.gradium.push({ path: u.pathname, query: Object.fromEntries(u.searchParams), body: init.body });
+  fake.gradium.push({ path: u.pathname, query: Object.fromEntries(u.searchParams), body: init.body, type: (init.headers || {})["Content-Type"] });
   if (u.pathname === "/api/speech/asr") return new Response('{"type":"text","text":"Will it heal"}\n{"type":"text","text":"by itself?"}\n', { status: 200 });
   if (u.pathname === "/api/speech/tts") return new Response(Buffer.from("RIFFfakewav"), { status: 200 });
   return new Response("", { status: 404 });
@@ -145,5 +145,7 @@ test("the spoken round trip: transcribe, ask, speak, all against fakes", async (
   assert.equal(s.headers.get("content-type"), "audio/wav");
   const tts = fake.gradium.find((g) => g.path === "/api/speech/tts");
   assert.equal(JSON.parse(tts.body).text, a.speech);
-  assert.equal(fake.gradium.filter((g) => g.path === "/api/speech/asr").length, 1);
+  const asr = fake.gradium.filter((g) => g.path === "/api/speech/asr");
+  assert.equal(asr.length, 1);
+  assert.equal(asr[0].type, "application/octet-stream", "Gradium stops after one frame on audio/pcm");
 });

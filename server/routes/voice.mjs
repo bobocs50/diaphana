@@ -29,7 +29,8 @@ async function transcribe(req, res) {
   try {
     const r = await fetch(`${BASE}/speech/asr?${q}`, {
       method: "POST",
-      headers: { "x-api-key": key(), "Content-Type": "audio/pcm" },
+      // Gradium reads one 80 ms frame and stops when this says audio/pcm (tried live, 28/11)
+      headers: { "x-api-key": key(), "Content-Type": "application/octet-stream" },
       body: audio,
       signal: AbortSignal.timeout(30_000),
     });
