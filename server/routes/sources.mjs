@@ -12,6 +12,8 @@ export const SITES = [
   "www.niams.nih.gov",
   "www.healthdirect.gov.au",
 ];
+// Cleveland Clinic also returns booking pages under /services/; only its /health/ pages explain a condition.
+const PATHS = { "my.clevelandclinic.org": "/health/" };
 const MAX = 5;
 const PER_SITE = 2;
 
@@ -45,6 +47,7 @@ function pick(results) {
     let u;
     try { u = new URL(r.url); } catch { continue; }
     if (u.protocol !== "https:" || !SITES.includes(u.hostname) || /\.pdf$/i.test(u.pathname)) continue;
+    if (PATHS[u.hostname] && !u.pathname.startsWith(PATHS[u.hostname])) continue;
     const n = perSite.get(u.hostname) || 0;
     if (n >= PER_SITE) continue;
     perSite.set(u.hostname, n + 1);

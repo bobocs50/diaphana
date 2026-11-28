@@ -70,7 +70,7 @@ test("warms both demo cases at start with one basic search each, limited to the 
   }
 });
 
-test("returns only https pages on the exact agreed hosts, no PDFs, at most two per site and five in all", async () => {
+test("returns only https pages on the exact agreed hosts, no PDFs, Cleveland Clinic /health/ only, at most two per site and five in all", async () => {
   const { get, close } = await startApp();
   await settle();
   fakeTavily.results = [
@@ -88,7 +88,10 @@ test("returns only https pages on the exact agreed hosts, no PDFs, at most two p
     page("https://orthoinfo.aaos.org/o"),
     page("https://my.clevelandclinic.org/c"),
   ];
-  const r = await get("meniscus tear");
+  const r0 = await get("meniscus tear");
+  fakeTavily.results = [page("https://my.clevelandclinic.org/services/book"), page("https://my.clevelandclinic.org/health/diseases/1-x")];
+  assert.deepEqual((await get("knee pain")).body, [{ title: "A page", url: "https://my.clevelandclinic.org/health/diseases/1-x" }]);
+  const r = r0;
   close();
   assert.equal(r.status, 200);
   assert.deepEqual(r.body, [
