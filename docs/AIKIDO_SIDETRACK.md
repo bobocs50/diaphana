@@ -32,6 +32,7 @@ Strategy: docs/AIKIDO_STRATEGY.md (D-006).
 | Round | Planted risk | Aikido tool that found it | Fix | Commit / PR | Screenshot |
 |---|---|---|---|---|---|
 | real | starlette 0.38.6 resolved from fastapi>=0.115 (AIKIDO-2026-10923 critical, CVE-2026-48710 high) | Cloud SCA scan, issue group 64466853 | Fix: fastapi>=0.165 and an explicit starlette>=1.6 floor; 234 backend tests pass on fastapi 0.165.0 / starlette 1.10.0 (Python 3.12, one file at a time); MCP aikido_oss_dependency_scan clean | fix: starlette critical via aikido sca | |
+| real | matplotlib>=3.8 floor (AIKIDO-2026-10536 high) | Cloud SCA scan, issue group 64466855 | Fix: floor raised to 3.10.9; tests pass on 3.11.2; MCP oss scan clean | fix: matplotlib via aikido sca | |
 
 ## Plants (red agent, issue #10)
 
