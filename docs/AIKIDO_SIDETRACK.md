@@ -56,6 +56,32 @@ Strategy: docs/AIKIDO_STRATEGY.md (D-006).
 | real | File reads in server/routes/live.mjs:25, record.mjs:47 and :58, atlas/scripts/validate-atlas.mjs:7, atlas/scripts/optimize-anatomy.mjs:8 | Cloud SAST, group 64474561 (high 70): issues 1242128959, 1242179022, 1242179026, 1242074044, 1242074041 | Ignore with reason via MCP: live.mjs reads only the constants knee and body; record.mjs checks visitId against ^[\\w-]{1,64}$ before every read and write; the atlas scripts are offline tools that read the developer argv | no code change | yes (ignored) |
 | real | atlas/ dev tooling: powershell-utils 0.1.0 (75) and minimatch 10.2.6 (70), both transitive under the shadcn CLI | Cloud SCA, issues 1242072011 and 1242071389 | Ignore with reason via MCP: powershell-utils runs only on Windows or WSL to open a browser; minimatch only matches the developer own globs in ts-morph; neither is in the built viewer. The cloud rescan at 18:36 closed the react-server-dom-webpack, vite and MCP SDK issues and round 8 (1242224684) | no code change | yes (ignored) |
 
+## Red status (every 3 hours)
+
+28/11 20:07. 13 plants since 17:05, all fixed by blue, none open, none open longer than 60 minutes. Gate green and the app starts after every plant.
+
+| Category | Rounds | Aikido saw it? |
+|---|---|---|
+| Secrets | 1 | MCP scan_paths only; the cloud secrets scan missed it |
+| Dependencies | 2 | Yes, cloud SCA |
+| CORS | 3 | No |
+| IaC / container | 4 | Yes, cloud IaC |
+| Error leak | 5 | No |
+| SSRF | 6 | No |
+| eval | 7 | No |
+| Path traversal | 8 | Yes, MCP, cloud SAST and Zen at runtime |
+| Unbounded input | 9 | No |
+| Prototype pollution | 10 | No |
+| XSS (reflected, server side) | 11 | No |
+| Open redirect | 12 | No |
+| Weak randomness | 13 | No |
+
+Aikido flagged 4 of 13 (3 in the cloud scans). Blue found the other 9 by reading the diff. Still to plant: command injection, CI workflow, licence, typosquat (dry run only). SQL injection waits, because the ClickHouse files are coordinator-owned.
+
+### Draft comment for issue #10 (not posted, for Amina to approve)
+
+> Red, status at 28/11 20:07: 13 plants on main since 17:05, one per category, each fixed by blue within the hour; nothing is open. Aikido flagged 4 of them: the old dompurify (SCA), the root Dockerfile (IaC), the path traversal (SAST, plus Zen blocking it live) and the fake OpenAI key (MCP scan only, the cloud secrets scan missed it). It did not flag wildcard CORS, the stack trace leak, SSRF, eval, the missing body limit, prototype pollution, a reflected XSS in a server-built page, an open redirect or Math.random share ids; blue caught those by reading. Full table in docs/AIKIDO_SIDETRACK.md.
+
 ## Plants (red agent, issue #10)
 
 Red adds a row when it plants; blue fills the last four columns when the fix lands. Every plant is fake and harmless (fake test-format keys only).
@@ -96,3 +122,4 @@ Rounds 1 to 12 are closed. Manual review found the round 11 HTML escaping gap an
 
 Across the logged rounds, MCP caught rounds 1, 4 and 8, Cloud SCA caught round 2, and Cloud SAST and Zen also caught round 8. The logged misses were rounds 3, 5, 6, 7, 9, 10 and 11. The cloud feed missed round 1, which the local MCP scan caught.
 | 12 | Open redirect through GET /api/sources/open?url=, server/routes/sources.mjs (760c9f0) | MCP aikido_scan_paths (blue) and the cloud scan triggered 19:32: no redirect issue at 19:47 | Blue reading the plant (fixed in a52e5d4) |
+| 13 | Drawing share ids from `Math.random`, server/routes/f13.mjs (41b9ca4) | MCP aikido_scan_paths (blue) and the cloud scan triggered 19:48: no randomness or crypto issue at 20:07 | Blue reading the plant (fixed in e51be5f) |
