@@ -75,6 +75,7 @@ async function assistant(req, res) {
     askDoctor: Boolean(a.askDoctor),
     sources: mergeSources(a.sources, found.status === "fulfilled" ? found.value : []),
     speech: speechFor(a.head, a.body, a.askDoctor),
+    ...(a.board ? { board: a.board } : {}),
   });
 }
 

@@ -1,7 +1,8 @@
 import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { ArrowDown, ArrowUp, CornerDownLeft } from "lucide-react";
+import { ArrowDown, ArrowUp, CornerDownLeft, Mic, Square } from "lucide-react";
 import { LIGHT, lightProps } from "../kit";
 import styles from "./AskPalette.module.css";
+import { useTakeHomeVoice } from "./useTakeHomeVoice";
 
 /** A question offered under the ask box: what it says there, and what is asked when it is taken. */
 export interface Offer { label: string; question: string }
@@ -15,20 +16,28 @@ export type AskPaletteProps = {
   onDraft: (text: string) => void;
   /** Ask; `title` is what the slides call the question when that is shorter than what is asked. */
   onAsk: (question: string, title?: string) => void;
+  onAskVoice: (question: string, signal: AbortSignal) => Promise<string>;
 };
 
 // The one ask box of the take-home, at the foot of the stage (frontend_references/21: the ask palette). At
 // rest it is one line. With the keyboard in it, it opens upwards, so the box itself stays where it is: up
 // to three numbered questions to take with the arrow keys or a tap, and the keys that work here. Whatever
 // is asked is answered on the slides, never in here.
-export function AskPalette({ draft, busy, offers, onDraft, onAsk }: AskPaletteProps) {
+export function AskPalette({ draft, busy, offers, onDraft, onAsk, onAskVoice }: AskPaletteProps) {
   const field = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   // The offer the arrow keys are on; -1 while the patient's own words are what Enter sends.
   const [chosen, setChosen] = useState(-1);
+  const voice = useTakeHomeVoice((question, signal) => {
+    onDraft("");
+    setChosen(-1);
+    return onAskVoice(question, signal);
+  });
+  const voiceBusy = voice.phase !== "idle";
+  const recording = voice.phase === "recording";
 
   const take = (o: Offer) => {
-    if (busy) return;
+    if (busy || voiceBusy) return;
     onAsk(o.question, o.label);
     onDraft("");
     setChosen(-1);
@@ -36,7 +45,7 @@ export function AskPalette({ draft, busy, offers, onDraft, onAsk }: AskPalettePr
   };
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (busy) return;
+    if (busy || voiceBusy) return;
     if (chosen >= 0 && offers[chosen]) return take(offers[chosen]);
     const q = draft.trim();
     if (!q) return;
@@ -63,7 +72,6 @@ export function AskPalette({ draft, busy, offers, onDraft, onAsk }: AskPalettePr
       {...lightProps}
       data-open={open}
       onSubmit={submit}
-      onFocus={() => setOpen(true)}
       onBlur={(e) => {
         if (e.currentTarget.contains(e.relatedTarget)) return;
         setOpen(false);
@@ -82,7 +90,7 @@ export function AskPalette({ draft, busy, offers, onDraft, onAsk }: AskPalettePr
             {offers.map((o, i) => (
               <li key={o.label} id={`ask-offer-${i}`} role="option" aria-selected={chosen === i}>
                 {/* The keyboard stays in the box: a tap takes the offer without taking the keyboard away first */}
-                <button type="button" tabIndex={-1} disabled={busy} onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => setChosen(i)} onClick={() => take(o)}>
+                <button type="button" tabIndex={-1} disabled={busy || voiceBusy} onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => setChosen(i)} onClick={() => take(o)}>
                   <span className={styles.number}>[{i + 1}]</span>
                   {o.label}
                 </button>
@@ -94,6 +102,7 @@ export function AskPalette({ draft, busy, offers, onDraft, onAsk }: AskPalettePr
       <div className={styles.row}>
         <input
           ref={field}
+          onFocus={() => setOpen(true)}
           value={draft}
           onChange={(e) => {
             onDraft(e.target.value);
@@ -108,9 +117,21 @@ export function AskPalette({ draft, busy, offers, onDraft, onAsk }: AskPalettePr
           role="combobox"
           aria-autocomplete="none"
           enterKeyHint="send"
+          disabled={voiceBusy}
         />
-        <button type="submit" className={styles.send} disabled={busy || (!draft.trim() && chosen < 0)} aria-label="Ask"><ArrowUp size={16} strokeWidth={2.2} aria-hidden="true" /></button>
+        <button
+          type="button"
+          className={`${styles.send} ${styles.voice}`}
+          aria-label={recording ? "Stop and send voice question" : "Ask out loud"}
+          aria-pressed={recording}
+          disabled={busy || (voiceBusy && !recording)}
+          onClick={() => { setOpen(false); setChosen(-1); void voice.toggle(); }}
+        >
+          {recording ? <Square size={15} aria-hidden="true" /> : <Mic size={17} aria-hidden="true" />}
+        </button>
+        <button type="submit" className={styles.send} disabled={busy || voiceBusy || (!draft.trim() && chosen < 0)} aria-label="Ask"><ArrowUp size={16} strokeWidth={2.2} aria-hidden="true" /></button>
       </div>
+      {voice.note && <p className={styles.voiceNote} role="status">{voice.note}</p>}
     </form>
   );
 }

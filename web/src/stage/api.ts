@@ -104,6 +104,7 @@ export interface AnswerJson {
   /** The answer drawn step by step, when the route did (2 to 4 steps); null when it left the board out. */
   board: { headline: string; steps: BoardStep[] } | null;
   sources: Source[];
+  speech?: string;
 }
 
 /** http(s) pages only: a link in the chat is opened by the patient. */
@@ -132,14 +133,20 @@ const ANSWER_MS = 20_000;
  * null when the route is not reachable, has no key or does not know the visit: the caller then falls back
  * to the labelled sample.
  */
-export async function answerFor(visitId: string, question: string, partId: string | null = null): Promise<AnswerJson | null> {
+export async function answerFor(visitId: string, question: string, partId: string | null = null, voiceSignal?: AbortSignal): Promise<AnswerJson | null> {
   try {
-    const res = await post("/api/live/answer", { visitId, question, partId, level: "adult", language: "en" }, AbortSignal.timeout(ANSWER_MS));
+    const timeout = AbortSignal.timeout(ANSWER_MS);
+    const res = await post(voiceSignal ? "/api/assistant" : "/api/live/answer", { visitId, question, partId, level: "adult", language: "en" },
+      voiceSignal ? AbortSignal.any([voiceSignal, timeout]) : timeout);
     if (!res.ok) return null;
     const j = (await res.json()) as Record<string, unknown>;
     const part = str(j.partId);
     const body = str(j.body);
-    return body ? { head: str(j.head), body, askDoctor: j.askDoctor === true, partId: part === "none" ? "" : part, board: j.askDoctor === true ? null : boardFrom(j.board), sources: sourcesFrom(j.sources) } : null;
+    return body ? {
+      head: str(j.head), body, askDoctor: j.askDoctor === true, partId: part === "none" ? "" : part,
+      board: j.askDoctor === true ? null : boardFrom(j.board), sources: sourcesFrom(j.sources),
+      ...(voiceSignal ? { speech: str(j.speech) } : {}),
+    } : null;
   } catch {
     return null;
   }
