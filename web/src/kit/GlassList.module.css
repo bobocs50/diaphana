@@ -1,0 +1,35 @@
+/* What a list that only tells changes on the menu's sheet (GlassMenu.module.css): it fills its column, and
+   its rows are not buttons. Nothing in it moves: a card in a scrolling column that lifted was cut at its
+   top edge (captain, 2026-11-28). */
+.list { width: 100%; transition: box-shadow 200ms var(--ease); }
+/* The light the glass catches under the pointer: a soft round highlight where the pointer is (GlassList
+   writes --light-x and --light-y), behind the text, faded in and out. */
+.list::after {
+  content: "";
+  position: absolute; inset: 0; z-index: -1;
+  border-radius: inherit;
+  background: radial-gradient(220px circle at var(--light-x, 50%) var(--light-y, 0%), rgba(255, 255, 255, .5) 0%, rgba(255, 255, 255, .18) 45%, transparent 75%);
+  opacity: 0;
+  transition: opacity 200ms var(--ease);
+  pointer-events: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .list:hover::after { opacity: 1; }
+  /* A row under the pointer says so with its text only: the quiet value comes up to full ink */
+  .row:hover .value, .row:hover .note { color: var(--ink); }
+}
+.rows { display: flex; flex-direction: column; gap: 2px; }
+.row { cursor: default; }
+.row:active { transform: none; }
+.value, .note { transition: color 200ms var(--ease); }
+/* What the card is about: a title line, bigger than a row and not filled like something to press */
+.lead { margin: 0; padding: 2px var(--space-3) var(--space-2); font-size: 22px; font-weight: var(--weight-regular); line-height: 1.2; letter-spacing: -.01em; color: var(--ink); }
+/* A row with a second line: the label over a quieter note */
+.tall { align-items: flex-start; padding-top: 9px; padding-bottom: 9px; }
+.tall > :first-child:not(:only-child) { margin-top: 2px; }
+.note { display: block; margin-top: 3px; font-size: 13px; line-height: 1.3; letter-spacing: 0; color: var(--muted); }
+
+/* Reduced motion: no light that follows, only the edge changes (palette.css) */
+@media (prefers-reduced-motion: reduce) {
+  .list::after { display: none; }
+}

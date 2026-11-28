@@ -1,0 +1,73 @@
+/* Lilac air, second half: the colours that were written into the module sheets for white ink on a violet
+   field, set right for indigo ink on a lilac field. The selectors match the class stems of the CSS modules
+   and are tripled only to win over them; each rule belongs in the sheet named in its comment and moves
+   there when that sheet is next worked on. Tokens are in tokens.css. */
+html, body { color-scheme: light; }
+
+/* Stage.module.css .blob*, Home.module.css .shaft: violet blobs and an ink-coloured beam */
+:root:root:root [class*="_blobLight_"] { background: radial-gradient(circle, var(--blob-a) 0%, transparent 68%); }
+:root:root:root [class*="_blobDeep_"] { background: radial-gradient(circle, var(--blob-b) 0%, transparent 70%); }
+:root:root:root [class*="_blobTop_"] { background: radial-gradient(circle, var(--blob-c) 0%, transparent 70%); }
+:root:root:root [class*="_shaft_"] { background: radial-gradient(50% 100% at 50% 0%, rgba(255, 255, 255, .75) 0%, rgba(255, 255, 255, .22) 48%, transparent 100%); }
+
+/* DataCard.module.css .card: PRIMARY = white card, ink text, soft shadow, no blur */
+:root:root:root [class*="_card_"] {
+  background: var(--card-fill);
+  box-shadow: inset 0 0 0 1px var(--card-edge), var(--shadow-card);
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+:root:root:root [class*="_card_"][class*="_selected_"],
+:root:root:root button[class*="_card_"]:hover { box-shadow: inset 0 0 0 1.5px var(--accent), var(--shadow-card); }
+
+/* SECONDARY = translucent violet glass. Which surfaces are secondary: the visit meta card, the MRI frame card,
+   the show/hide switches, empty (dashed) cards, older transcript lines, the home menu. */
+:root:root:root section[aria-label="Patient"] > :nth-child(2) [class*="_card_"],
+:root:root:root section[aria-label="MRI"] [class*="_card_"],
+:root:root:root [class*="_card_"]:has([role="switch"]),
+:root:root:root [class*="_card_"][class*="_dashed_"],
+:root:root:root [class*="_menu_"][class*="_glass_"],
+:root:root:root [class*="_picked_"][class*="_glass_"] {
+  --ink: var(--soft-ink); --ink-80: var(--soft-ink-80); --muted: var(--soft-muted);
+  color: var(--ink);
+  background: var(--soft-fill);
+  box-shadow: inset 0 0 0 1px var(--soft-edge), var(--soft-shadow);
+  backdrop-filter: blur(20px) saturate(1.25); -webkit-backdrop-filter: blur(20px) saturate(1.25);
+  outline: 0;
+}
+:root:root:root [class*="_card_"][class*="_dashed_"] { outline: 1px dashed var(--soft-edge); box-shadow: none; }
+/* GlassList.module.css .list: under the pointer the glass card's edge and shadow grow a little stronger.
+   It stands here because the rule above sets the card's shadow from this sheet. */
+@media (hover: hover) and (pointer: fine) {
+  :root:root:root [class*="_list_"][class*="_glass_"]:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 46%, transparent), 0 12px 30px rgba(50, 36, 130, .12); }
+}
+
+/* Stage.module.css .markerLabel, .leader: the callout on the body is a white card with an ink leader */
+:root:root:root [class*="_markerLabel_"] {
+  background: rgba(255, 255, 255, .96);
+  box-shadow: inset 0 0 0 1px var(--card-edge), 0 8px 24px rgba(40, 28, 120, .22);
+  --ink: var(--card-ink); --ink-80: var(--card-ink-80); color: var(--ink);
+}
+:root:root:root [class*="_leader_"] { background: var(--card-ink); }
+:root:root:root [class*="_leader_"]::before { box-shadow: 0 0 0 2px #fff, 0 0 0 3px rgba(26, 22, 56, .25); }
+
+/* Pill.module.css: the one primary action, and the quiet glass pill */
+:root:root:root [class*="_pill_"][class*="_white_"] { background: var(--primary-fill); color: var(--primary-ink); box-shadow: var(--primary-shadow); }
+:root:root:root [class*="_pill_"][class*="_glass_"] { background: var(--glass-fill); color: var(--ink); box-shadow: var(--button-quiet-shadow), inset 0 0 0 1px var(--glass-edge); }
+
+/* Stage.module.css .switch, .outlined, .chip; SegmentBar.module.css .segment: white-alpha lines become ink-alpha */
+:root:root:root [class*="_switch_"] { background: color-mix(in srgb, var(--ink) 24%, transparent); }
+:root:root:root [class*="_switch_"]::after { background: #fff; }
+:root:root:root [aria-checked="true"] [class*="_switch_"] { background: var(--switch-on); }
+:root:root:root [aria-checked="true"] [class*="_switch_"]::after { background: var(--switch-knob-on); }
+:root:root:root [class*="_outlined_"], :root:root:root [class*="_chip_"] { border-color: color-mix(in srgb, currentColor 38%, transparent); }
+:root:root:root [class*="_segment_"] { background: color-mix(in srgb, var(--ink) 18%, transparent); }
+
+/* Mri.module.css .frame: the scan stays on near-black, so its two labels keep white ink */
+:root:root:root [class*="_frame_"] { --ink: #fff; --ink-80: rgba(255, 255, 255, .86); --muted: rgba(255, 255, 255, .74); }
+
+/* Ribbon.module.css .doctor, .patient */
+:root:root:root [class*="_ribbon_"] [class*="_doctor_"] { stroke: var(--ribbon); filter: none; }
+:root:root:root [class*="_ribbon_"] [class*="_patient_"] { stroke: var(--ribbon-2); }
+
+/* GlassMenu.module.css .focused .value: it mixed the row's ink down to 64 %, which is 2.5:1 on a violet row */
+:root:root:root [class*="_focused_"] [class*="_value_"] { color: color-mix(in srgb, var(--live-ink) 86%, transparent); }

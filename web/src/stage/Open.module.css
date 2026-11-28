@@ -1,0 +1,41 @@
+/* The hand-over between the visit and the take-home: one glass sheet on the right of the body, first the
+   doctor's (the visit code), then the patient's (the box to enter it). Colours come from styles/tokens.css. */
+/* Wider than the column it stands in: it reaches towards the body, as the home menu does */
+.slot { grid-column: 3; grid-row: 2; align-self: center; justify-self: end; width: 340px; max-width: calc(100vw - 2 * var(--page-pad)); pointer-events: auto; }
+.slot :where(h2, p) { margin: 0; }
+
+/* The stage's one card style: the soft lilac glass of the home menu */
+.sheet {
+  display: flex; flex-direction: column; gap: var(--space-3);
+  padding: var(--space-5);
+  border-radius: var(--glass-radius);
+  background: var(--soft-fill);
+  box-shadow: inset 0 0 0 1px var(--soft-edge), var(--glass-shadow-panel);
+  backdrop-filter: blur(24px) saturate(1.25); -webkit-backdrop-filter: blur(24px) saturate(1.25);
+  color: var(--soft-ink);
+}
+.eyebrow { display: flex; justify-content: space-between; gap: var(--space-3); font-family: var(--font-mono); font-size: var(--text-mono); font-weight: var(--weight-medium); letter-spacing: var(--eyebrow-tracking); text-transform: uppercase; color: var(--soft-muted); }
+.title { font-size: 28px; font-weight: var(--weight-regular); line-height: 1.1; letter-spacing: -.02em; }
+.text { font-size: var(--text-label); line-height: 1.5; color: var(--soft-ink-80); text-wrap: pretty; }
+/* The code itself: large, evenly spaced digits, the one thing on the sheet to read out */
+.code { font-family: var(--font-mono); font-size: 40px; font-weight: var(--weight-medium); line-height: 1.1; letter-spacing: .08em; font-variant-numeric: tabular-nums; }
+.action { align-self: flex-start; margin-top: var(--space-2); }
+
+.row { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-1); }
+.input {
+  flex: 1; min-width: 0; height: var(--pill-height); padding: 0 var(--space-4);
+  border: 0; border-radius: var(--radius); background: var(--pill-white);
+  box-shadow: inset 0 0 0 1px var(--card-edge), var(--shadow-card);
+  font-family: var(--font-mono); font-size: 20px; font-weight: var(--weight-medium); letter-spacing: .12em; font-variant-numeric: tabular-nums; color: var(--on-solid);
+  outline: none;
+  transition: box-shadow var(--duration-fast) var(--ease);
+}
+.input::placeholder { color: var(--faint); }
+.input:focus-visible { box-shadow: inset 0 0 0 1.5px var(--accent), var(--shadow-card); }
+.input[aria-invalid="true"] { box-shadow: inset 0 0 0 1.5px var(--mark-damaged), var(--shadow-card); }
+/* Always one line tall, so the sheet does not jump when a wrong code is said to be wrong */
+.wrong { min-height: 1.5em; font-size: 13px; line-height: 1.5; color: var(--mark-damaged); }
+
+@media (max-width: 900px) {
+  .slot { grid-column: 1; grid-row: auto; justify-self: stretch; width: auto; max-width: none; margin-top: 56vh; }
+}

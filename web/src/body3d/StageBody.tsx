@@ -1,17 +1,29 @@
 // The body as one React component: it loads the particle pack and the atlas packs and runs the scene.
 // Tell it whether the body is up, which region to open, what is marked; it reports taps and hovers.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
 import { useReducedMotion } from "motion/react";
+import type { Mesh, Object3D } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { ATLAS, partOf, type PackId, type Part, type Region } from "./atlas";
+import { FULL_BODY, ATLAS, partOf, type PackId, type Part, type Region } from "./atlas";
 import { loadBodyPack } from "./bodyPack";
+import { loadFullBody } from "./fullBody";
+import { leaderTo, spreadLabels } from "./labels";
+import type { MotionName } from "./motions";
+import { SceneStand } from "./SceneStand";
 import { StageScene, type MarkKind, type Picked } from "./stageScene";
 import styles from "./StageBody.module.css";
+
+const AclLesson = lazy(() => import("./AclLesson"));
 
 export type { MarkKind, Part, Picked, Region };
 
 /** Something that follows a structure on screen: a label. */
 export interface Anchor extends Picked { key: string; content: ReactNode }
+/** What can be asked of the body from outside, beyond its props (see stage/stageApi.ts). */
+export interface StageBodyHandle {
+  playMotion(name: MotionName): void;
+  setCompare(id: string, look: "healthy" | "yours" | null): void;
+}
 
 export interface StageBodyProps {
   /** true assembles the body, false dissolves it. */
@@ -22,9 +34,9 @@ export interface StageBodyProps {
   zoomed?: boolean;
   /** The doctor's marks on the detailed pack: mesh name -> kind. */
   marks?: Readonly<Record<string, MarkKind>>;
-  /** Marks anywhere on the whole body: mesh name -> kind. While there are any, the camera frames them instead of the region. */
+  /** Marks anywhere on the whole body, by mesh name, for a visit that is not about a region (D-026). */
   bodyMarks?: Readonly<Record<string, MarkKind>>;
-  /** Whole-body structures to keep visible around the body marks. */
+  /** The bones the route names around those marks. */
   bodyContext?: readonly string[];
   /** Groups of the detailed pack to leave out. */
   hiddenGroups?: readonly string[];
@@ -34,6 +46,19 @@ export interface StageBodyProps {
   only?: readonly string[] | null;
   /** A structure to fly the camera onto. */
   look?: Picked | null;
+  /**
+   * Structures to fly the camera onto together, as for an answer that names them, in `seconds`. A new `key`
+   * flies again to the same ones; an empty list goes back to the open region.
+   */
+  focus?: { parts: readonly Picked[]; key: number; seconds?: number; /** Leave room beside them for a board this many times as wide as it is tall. */ beside?: number } | null;
+  /** A board that stands in the scene where the last `focus` left room for it: its content, and how wide that is on the page in pixels. */
+  stand?: { content: ReactNode; width: number } | null;
+  /** How far the open region is pulled apart: 0 assembled, 1 every structure on its own. */
+  apart?: number;
+  /** Draw the eye to the region: its structures glow softly, in and out, while this is on. */
+  nudge?: boolean;
+  /** true on the home screen: arriving there puts the camera back on the whole body, undoing any turn or zoom. */
+  atHome?: boolean;
   /** Share of the width the picture moves right, to make room for a panel. */
   shift?: number;
   anchors?: readonly Anchor[];
@@ -63,14 +88,44 @@ const GROUPS: Record<PackId, Map<string, string>> = {
   knee: new Map(ATLAS.knee.map((p) => [p.id, p.group])),
 };
 
+/**
+ * The free middle of the stage in the host's pixels: between whatever carries `data-keeps-clear` on its left
+ * and on its right (the phase's panels). Labels and the framing of a region keep to it.
+ */
+function freeMiddle(host: HTMLElement): { left: number; right: number } {
+  const r = host.getBoundingClientRect();
+  let left = 0, right = r.width;
+  for (const el of Array.from(document.querySelectorAll("[data-keeps-clear]"))) {
+    const b = el.getBoundingClientRect();
+    if (!b.width || !b.height) continue;
+    if (b.left + b.width / 2 < r.left + r.width / 2) left = Math.max(left, b.right - r.left);
+    else right = Math.min(right, b.left - r.left);
+  }
+  return { left: left + 12, right: right - 12 };
+}
+
+/** Six times the triangles and 33 MB to fetch: not for a browser that asked to save data, or a device short of memory. */
+function wantsFullBody(): boolean {
+  const nav = navigator as Navigator & { connection?: { saveData?: boolean }; deviceMemory?: number };
+  return !nav.connection?.saveData && (nav.deviceMemory ?? 8) >= 4;
+}
+
 /** The body meshes a detailed pack can stand in for, over all regions (regions.json). */
 const REPLACEABLE = new Set(Object.values(ATLAS.regions).flatMap((r) => r.bodyParts));
 
-export function StageBody({ formed, region = null, zoomed = false, marks, bodyMarks, bodyContext, hiddenGroups, keep, only = null, look = null, shift = 0, anchors, onPick, onHover, className }: StageBodyProps) {
+export function StageBody({ formed, region = null, zoomed = false, marks, bodyMarks, bodyContext, hiddenGroups, keep, only = null, look = null, focus = null, stand = null, atHome = false, shift = 0, apart = 0, nudge = false, anchors, onPick, onHover, className, ref }: StageBodyProps & { ref?: Ref<StageBodyHandle> }) {
+  const [lessonOpen, setLessonOpen] = useState<"injury" | "treatment" | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const hasAcl = !!zoomed && region?.pack === "knee" && marks?.anterior_cruciate_ligament === "damaged";
+  useEffect(() => {
+    if (lessonOpen && hasAcl) dialog.current?.showModal();
+    else { dialog.current?.close(); setLessonOpen(null); }
+  }, [lessonOpen, hasAcl]);
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const anchorsRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<StageScene | null>(null);
+  useImperativeHandle(ref, () => ({ playMotion: (name) => sceneRef.current?.playMotion(name), setCompare: (id, look) => sceneRef.current?.setCompare(id, look) }), []);
   const pickRef = useRef(onPick);
   const hoverRef = useRef(onHover);
   useEffect(() => {
@@ -80,6 +135,8 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
   const reduced = useReducedMotion() ?? false;
   const [webgl] = useState(hasWebGL);
   const [ready, setReady] = useState(false);
+  // The running scene, for a layer that has to line up with its camera (SceneStand).
+  const [running, setRunning] = useState<StageScene | null>(null);
   const [solid, setSolid] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
@@ -92,18 +149,43 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
     window.__stageScene = scene;
     // The mark colours live in the CSS tokens, so a new palette drops in without touching the scene.
     const css = getComputedStyle(host);
-    scene.setColors(css.getPropertyValue("--mark-damaged").trim(), css.getPropertyValue("--mark-important").trim(), css.getPropertyValue("--accent").trim(), css.getPropertyValue("--field").trim());
+    const token = (name: string) => css.getPropertyValue(name).trim();
+    scene.setColors(token("--mark-damaged"), token("--mark-important"), token("--accent"), token("--particle"), token("--particle-far"));
     scene.onPick = (p) => pickRef.current?.(p ? partOf(p.pack, p.id) : null);
     scene.onHover = (p) => hoverRef.current?.(p ? partOf(p.pack, p.id) : null);
     // Anchors move every frame, so they are placed straight on the DOM instead of through React state.
+    let area: { left: number; right: number } | null = null;
     scene.onFrame = () => {
       const box = anchorsRef.current;
       if (!box) return;
+      const shown: { el: HTMLElement; x: number; y: number; w: number; h: number }[] = [];
       for (const el of Array.from(box.children) as HTMLElement[]) {
         const at = scene.project({ pack: el.dataset.pack as PackId, id: el.dataset.id ?? "" });
         el.style.visibility = at ? "visible" : "hidden";
-        if (at) el.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
+        if (!at) continue;
+        el.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
+        const label = el.firstElementChild as HTMLElement | null;
+        shown.push({ el, x: at.x, y: at.y, w: label?.offsetWidth ?? 0, h: label?.offsetHeight ?? 0 });
       }
+      // What stands at the sides of the stage is measured now and then, not every frame: it only moves
+      // when the phase or the window changes.
+      if (scene.frames % 20 === 0 || !area) {
+        area = freeMiddle(host);
+        scene.setFree((area.right - area.left) / Math.max(1, host.clientWidth));
+      }
+      // A label keeps to the free middle, and marks that lie close together do not get theirs on top of each other.
+      const places = spreadLabels(shown, area);
+      shown.forEach(({ el, w, h }, i) => {
+        const dx = Math.round(places[i].dx), dy = Math.round(places[i].dy);
+        const key = `${dx},${dy},${w},${h}`;
+        if (el.dataset.at === key) return;
+        el.dataset.at = key;
+        const line = leaderTo({ dx, dy }, w, h);
+        el.style.setProperty("--dx", `${dx}px`);
+        el.style.setProperty("--dy", `${dy}px`);
+        el.style.setProperty("--len", `${line.len.toFixed(1)}px`);
+        el.style.setProperty("--ang", `${line.ang.toFixed(2)}deg`);
+      });
     };
     const fail = (what: string) => () => {
       if (!ctrl.signal.aborted) setError(what);
@@ -113,14 +195,24 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
       .then((pack) => {
         scene.setPack(pack);
         setReady(true);
+        setRunning(scene);
       })
       .catch(fail("the body points did not load"));
     const loader = new GLTFLoader();
     for (const pack of ["body", "knee"] as const) {
       loader.load(pack === "body" ? ATLAS.bodyUrl : ATLAS.kneeUrl, (gltf) => {
         if (ctrl.signal.aborted) return;
+        // A mesh the stage does not list is not part of its body (atlas.ts: leftOut).
+        const unlisted: Object3D[] = [];
+        gltf.scene.traverse((o) => { if ((o as Mesh).isMesh && !GROUPS[pack].has(o.name)) unlisted.push(o); });
+        for (const o of unlisted) o.removeFromParent();
         scene.setAtlas(pack, gltf.scene, GROUPS[pack], REPLACEABLE);
         setSolid((n) => n + 1);
+        // The light body is on screen; the full-detail one is fetched behind it and takes its place when it
+        // is whole. If it does not come, nothing is missing: the light body is a complete body.
+        if (pack === "body" && wantsFullBody()) {
+          loadFullBody(FULL_BODY, REPLACEABLE, ctrl.signal).then((full) => { if (!ctrl.signal.aborted) scene.setFullBody(full); }).catch(() => undefined);
+        }
       }, undefined, fail(`the ${pack} model did not load`));
     }
     return () => {
@@ -129,6 +221,7 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
       sceneRef.current = null;
       if (window.__stageScene === scene) delete window.__stageScene;
       setReady(false);
+      setRunning(null);
       setSolid(0);
     };
   }, [webgl]);
@@ -151,9 +244,9 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
   }, [markKey, solid]);
   const bodyKey = JSON.stringify([bodyMarks ?? {}, bodyContext ?? []]);
   useEffect(() => {
-    const [on, around] = JSON.parse(bodyKey) as [Record<string, MarkKind>, string[]];
-    sceneRef.current?.setBodyFocus(new Map(Object.entries(on)), around);
-  }, [bodyKey, solid]);
+    const [onBody, around] = JSON.parse(bodyKey) as [Record<string, MarkKind>, string[]];
+    sceneRef.current?.setBodyFocus(new Map(Object.entries(onBody)), around);
+  }, [bodyKey, regionKey, solid]);
   const shownKey = JSON.stringify([hiddenGroups ?? [], only, keep ?? []]);
   useEffect(() => {
     const [hidden, alone, kept] = JSON.parse(shownKey) as [string[], string[] | null, string[]];
@@ -164,20 +257,48 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
     const at = JSON.parse(lookKey) as Picked | null;
     if (at) sceneRef.current?.lookAt(at);
   }, [lookKey, solid]);
+  const focusKey = JSON.stringify(focus);
+  useEffect(() => {
+    const on = JSON.parse(focusKey) as { parts: Picked[]; seconds?: number; beside?: number } | null;
+    if (on) sceneRef.current?.focusOn(on.parts, on.seconds, on.beside);
+  }, [focusKey, solid]);
+  useEffect(() => {
+    if (atHome) sceneRef.current?.goHome();
+  }, [atHome]);
   useEffect(() => {
     sceneRef.current?.setShift(shift);
   }, [shift, ready]);
+  useEffect(() => {
+    sceneRef.current?.setExplode(apart);
+  }, [apart, ready]);
+  useEffect(() => {
+    sceneRef.current?.setNudge(nudge);
+  }, [nudge, ready]);
 
   const cls = [styles.host, className].filter(Boolean).join(" ");
-  if (!webgl) return <div className={cls}><p className={styles.note}>This browser cannot show the 3D body.</p></div>;
+
   return (
     <div ref={hostRef} className={cls}>
+      {hasAcl && region && <>
+        <div className={styles.aclButton}>
+          <button type="button" onClick={() => setLessonOpen("injury")}>Explore an ACL tear</button>
+          <button type="button" onClick={() => setLessonOpen("treatment")}>Discuss treatment</button>
+          <button type="button" disabled={!webgl || !solid} onClick={() => sceneRef.current?.playMotion("anterior-drawer")}>Show shin movement</button>
+          <small>Illustration, movement exaggerated.</small>
+        </div>
+        <dialog ref={dialog} className={styles.aclDialog} aria-label="ACL injury and treatment illustrations" onClose={() => setLessonOpen(null)}>
+          {lessonOpen && <><button type="button" autoFocus className={styles.closeLesson} onClick={() => dialog.current?.close()}>Back to visit</button>
+            <Suspense fallback={<p>Loading the illustration…</p>}><AclLesson startOnTreatment={lessonOpen === "treatment"} side={region.scale[0] < 0 ? "right" : "left"} modelUrl={ATLAS.kneeUrl} modelScale={region.scale[2]} /></Suspense></>}
+        </dialog>
+      </>}
+      {!webgl && <p className={styles.note}>This browser cannot show the 3D body.</p>}
       <canvas ref={canvasRef} className={styles.canvas} aria-label="The human body in 3D. Drag to turn it, pinch or scroll to zoom, tap a structure to see its name." role="img" />
       <div ref={anchorsRef} className={styles.anchors}>
         {anchors?.map((a) => (
           <div key={a.key} data-pack={a.pack} data-id={a.id} className={styles.anchor}>{a.content}</div>
         ))}
       </div>
+      {stand && <SceneStand scene={running} width={stand.width}>{stand.content}</SceneStand>}
       {error && <p className={styles.note}>The 3D body did not load ({error}).</p>}
     </div>
   );

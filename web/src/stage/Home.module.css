@@ -1,0 +1,126 @@
+/* The home screen (frontend_references/12, 20): one line left, the body in the middle in its own
+   light, the visit menu right. Every colour is a token from styles/tokens.css, so a new palette drops in. */
+
+/* ---- The light the body stands in. It sits in the field, behind the body, and leaves with the menu. ---- */
+.light { position: absolute; inset: 0; opacity: 0; transition: opacity 600ms var(--ease); }
+.light[data-on="true"] { opacity: 1; }
+.light > * { position: absolute; }
+
+/* Darker towards the edges, so the middle of the stage is where the eye lands (frontend_references/01) */
+.vignette {
+  inset: 0;
+  background:
+    radial-gradient(120% 88% at 50% 44%, transparent 34%, color-mix(in srgb, var(--blob-deep) 58%, transparent) 100%),
+    linear-gradient(180deg, transparent 62%, color-mix(in srgb, var(--blob-deep) 34%, transparent) 100%);
+  animation: lightIn 1400ms var(--ease-enter) both;
+}
+/* A soft beam from above, starting off the top edge so no edge of it shows (frontend_references/11) */
+.shaft {
+  left: 50%; top: -12%;
+  width: min(78vh, 60vw); height: 100%;
+  background: radial-gradient(50% 100% at 50% 0%, color-mix(in srgb, var(--ink) 24%, transparent) 0%, color-mix(in srgb, var(--blob-light) 18%, transparent) 48%, transparent 100%);
+  translate: -50% 0;
+  filter: blur(24px);
+  animation: lightIn 1800ms var(--ease-enter) 120ms both;
+}
+/* Glass only shows with something behind it to blur: a little light where the menu floats (docs/DESIGN.md 5.1) */
+.bloom {
+  left: 78%; top: 50%;
+  width: min(60vh, 40vw); aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--blob-light) 46%, transparent) 0%, transparent 100%);
+  translate: -50% -50%;
+  animation: lightIn 1600ms var(--ease-enter) 400ms both;
+}
+/* The glow behind the body (many-minions notch reference 01): lighter violet, never white, or the pale
+   bones would sink into it */
+.halo {
+  left: 50%; top: 45%;
+  width: min(92vh, 64vw); aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--field-top) 78%, transparent) 0%, color-mix(in srgb, var(--blob-light) 34%, transparent) 46%, transparent 100%);
+  translate: -50% -50%;
+  animation: haloIn 1600ms var(--ease-enter) both, breathe 16s var(--ease) 1600ms infinite alternate;
+}
+/* The floor: rings spreading from where the body stands, the near half clearer than the far half */
+.floor {
+  left: 50%; top: var(--floor-y, 87%);
+  width: min(118vh, 86vw); aspect-ratio: 5 / 1;
+  translate: -50% -50%;
+  -webkit-mask-image: linear-gradient(180deg, transparent 4%, #000 62%);
+  mask-image: linear-gradient(180deg, transparent 4%, #000 62%);
+}
+.floor i { position: absolute; left: 50%; top: 50%; aspect-ratio: 5 / 1; border-radius: 50%; translate: -50% -50%; animation: ringIn 1100ms var(--ease-enter) both; }
+.floor i:nth-child(1) { width: 34%; border: 1px solid color-mix(in srgb, var(--ink) 34%, transparent); animation-delay: 500ms; }
+.floor i:nth-child(2) { width: 62%; border: 1px solid color-mix(in srgb, var(--ink) 18%, transparent); animation-delay: 640ms; }
+.floor i:nth-child(3) { width: 100%; border: 1px dashed color-mix(in srgb, var(--ink) 16%, transparent); animation-delay: 780ms; }
+
+@keyframes lightIn { from { opacity: 0; } }
+@keyframes haloIn { from { opacity: 0; scale: .84; } }
+@keyframes breathe { to { scale: 1.06; opacity: .82; } }
+@keyframes ringIn { from { opacity: 0; scale: .7; } }
+
+/* ---- The words and the menu, on top of the body ---- */
+.home {
+  position: absolute; inset: 0; z-index: 2;
+  display: grid;
+  /* The middle column is the body's: nothing is laid out there. The body is as tall as its share of the
+     stage, so its width follows the stage's height, not its width: about 0.29 of it from hand to hand */
+  grid-template-columns: minmax(0, 1fr) clamp(220px, 34vh, 420px) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  padding: var(--space-5) var(--page-pad) var(--space-6);
+  /* The body can be turned from anywhere on the stage; only the menu takes the pointer */
+  pointer-events: none;
+}
+.home h1 { margin: 0; }
+/* How the words arrive: one after another, each from a little below, on the compositor so the 3D scene
+   setting itself up cannot stall them. Longer than a card's entrance: this is the first thing anyone sees */
+.arrive { animation: arrive 560ms var(--ease-enter) var(--wait, 0ms) backwards; }
+@keyframes arrive { from { opacity: 0; transform: translateY(var(--lift, 12px)); } }
+/* Coming back from a visit is not an opening: the same order, in a third of the time */
+.home[data-quick="true"] .arrive { animation-delay: calc(var(--wait, 0ms) * .3); animation-duration: var(--duration-slow); }
+.home[data-quick="true"] .menu > * { animation-delay: 60ms; animation-duration: var(--duration-slow); }
+.wordmark { grid-column: 1 / -1; display: flex; align-items: center; height: var(--pill-height); font-size: 1rem; font-weight: var(--weight-medium); letter-spacing: .01em; }
+
+/* A container, so the headline can be sized to the column it has and never reach into the body's */
+.hero { grid-column: 1; grid-row: 2; align-self: center; padding-bottom: 5vh; container-type: inline-size; }
+/* Stated, not shouted: one light weight, tight tracking, the size does the work (frontend_references/12, 13) */
+.headline {
+  /* The longer line is 9.6 em wide: at 10 % of the column per em it always fits */
+  font-size: clamp(1.5rem, 10cqi, 4.75rem);
+  font-weight: var(--weight-light);
+  line-height: 1.08;
+  letter-spacing: -.032em;
+  text-shadow: var(--text-lift);
+}
+.line { display: block; white-space: nowrap; }
+/* The first sentence sets up the second: it steps back a little (frontend_references/16, the two-tone title) */
+.line:first-child { color: var(--ink-80); }
+.side { grid-column: 3; grid-row: 2; align-self: center; justify-self: center; width: min(320px, 100%); pointer-events: auto; }
+/* The card fades and rises by itself: a fading wrapper would switch its backdrop blur off until the end */
+.menu > * { animation: rise 560ms var(--ease-enter) 480ms backwards; }
+@keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+
+/* ---- The case on the body: a ring on the knee the visit is about, there while the menu's "Case" row is
+   focused. The scene shows an anchor once its structure is on screen and solid; the ring fades in ---- */
+.kneeRing { position: absolute; left: -8px; top: -8px; width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--ink), 0 0 14px color-mix(in srgb, var(--ink) 55%, transparent); animation: lightIn var(--duration-slow) var(--ease) backwards; }
+.kneeRing::after { content: ""; position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--ink); animation: ping 2.8s var(--ease-enter) infinite; }
+@keyframes ping { from { opacity: .8; scale: 1; } to { opacity: 0; scale: 3.2; } }
+
+/* Narrow screens: the words on top, the body under them, the menu at the bottom */
+@media (max-width: 900px) {
+  /* The stage keeps 56 px free under its last piece; with it this is one screen and nothing scrolls */
+  .home { position: relative; min-height: calc(100dvh - 56px); display: flex; flex-direction: column; padding: var(--space-5) var(--page-pad) var(--space-2); }
+  /* Stretched: a container has no width of its own to centre */
+  .hero { align-self: stretch; padding-bottom: 0; margin-top: var(--space-4); }
+  .shaft, .floor, .bloom { display: none; }
+  .side { margin-top: auto; align-self: center; }
+  .halo { top: 52%; width: 120vw; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Fades only, all at once: nothing rises and nothing waits its turn */
+  .arrive, .menu > *, .floor i { animation: lightIn var(--duration-slow) var(--ease) backwards !important; }
+  /* A near-zero duration would strobe a looping animation, so these are off altogether */
+  .halo, .kneeRing::after { animation: none; }
+}

@@ -3,7 +3,6 @@
 import { KNEE_IDS, partOf, type PackId } from "../body3d/atlas";
 import { findingsFromText } from "../body3d/findings.js";
 import type { Fact } from "../live/types";
-import type { Patient } from "./profile";
 
 export interface Bubble { id: number; at: number; text: string }
 
@@ -16,11 +15,28 @@ export interface Finding {
   /** The manifest's label; never a name of our own. */
   label: string;
   kind: "damaged" | "important";
-  /** The doctor's own words for it ("partial tear"), when the transcript route gave them. */
+  /** The doctor's own words for it ("complete tear"), when the transcript route gave them. */
   note: string;
 }
 
-export interface Asked { question: string; head: string; body: string; askDoctor: boolean; sample: boolean; /** Knee structures the question names. */ lookAt: string[] }
+/** A page to read on, from the agreed medical sites (docs/CONTRACTS.md "Trusted sources"). */
+export interface Source { title: string; url: string; /** A fixed stand-in list, not a live search. */ sample: boolean }
+
+/** One box of an explainer board: one plain sentence, and the structures it is about. */
+export interface BoardStep { text: string; partIds: string[] }
+
+export interface Asked {
+  question: string;
+  head: string;
+  body: string;
+  askDoctor: boolean;
+  sample: boolean;
+  /** Knee structures the answer is about: the one the route names, then the ones the question names. */
+  lookAt: string[];
+  /** The answer as the route drew it step by step, when it did (docs/CONTRACTS.md "Answer a patient's question"). */
+  board: { headline: string; steps: BoardStep[] } | null;
+  sources: Source[];
+}
 
 export interface Visit {
   bubbles: Bubble[];
@@ -30,6 +46,22 @@ export interface Visit {
 }
 
 export const EMPTY_VISIT: Visit = { bubbles: [], findings: [], facts: [], asked: [] };
+
+/** Two lists of findings as one: a structure both name appears once, with the later list's word on it. */
+export function mergeFindings(first: readonly Finding[], later: readonly Finding[]): Finding[] {
+  const out = first.filter((f) => !later.some((l) => l.id === f.id));
+  return [...out, ...later];
+}
+
+/**
+ * When each sentence of a sample visit is spoken after Play is pressed, and when the playback is over.
+ * Every sentence is in it exactly once: a sample plays through one time and stops.
+ */
+export function samplePlan(script: readonly { at: number; text: string }[], pace: number): { lines: { at: number; text: string; afterMs: number }[]; endMs: number } {
+  const lines = script.map((l) => ({ ...l, afterMs: Math.round(l.at * 1000 * pace) }));
+  const last = lines.length ? lines[lines.length - 1].at : 0;
+  return { lines, endMs: Math.round((last + 3) * 1000 * pace) };
+}
 
 export const transcriptOf = (bubbles: readonly Bubble[]) => bubbles.map((b) => b.text).join(" ");
 
@@ -83,31 +115,40 @@ export function sampleAnswer(question: string, visit: Visit): Asked {
   const said = visit.bubbles.filter((b) => findingsFromText(b.text, KNEE_IDS).some((f) => ids.has(f.id)) || words.some((w) => new RegExp(`\\b${w}`, "i").test(b.text)));
   const lookAt = named.map((f) => f.id);
   if (said.length === 0) {
-    return { question, head: "Not covered in this visit", body: "Your doctor did not talk about this. It is saved as a question for your next visit.", askDoctor: true, sample: true, lookAt };
+    return { question, head: "Not covered in this visit", body: "Your doctor did not talk about this. It is saved as a question for your next visit.", askDoctor: true, sample: true, lookAt, board: null, sources: [] };
   }
-  return { question, head: "From your visit", body: said.map((b) => `"${b.text}"`).join(" "), askDoctor: false, sample: true, lookAt };
+  return { question, head: "From your visit", body: said.map((b) => `"${b.text}"`).join(" "), askDoctor: false, sample: true, lookAt, board: null, sources: [] };
 }
 
-/** The take-home report as plain text, for copy and download. */
-export function reportText(patient: Patient, visit: Visit, date: string): string {
-  const lines = [`Visit report: ${patient.name}, ${patient.caseLabel}`, date, patient.sample ? "SAMPLE DATA" : "", ""];
-  if (visit.findings.length) {
-    lines.push("What your doctor pointed at");
-    for (const f of visit.findings) lines.push(`- ${f.label}${f.kind === "damaged" ? " (the problem)" : ""}${f.note ? `: ${f.note}` : ""}`);
-    lines.push("");
-  }
-  if (visit.facts.length) {
-    lines.push("In plain words");
-    for (const f of visit.facts) lines.push(`- ${f.head}${f.body ? `. ${f.body}` : ""}`);
-    lines.push("");
-  }
-  lines.push("What your doctor said");
-  for (const b of visit.bubbles) lines.push(`${clock(b.at)}  ${b.text}`);
-  const open = visit.asked.filter((a) => a.askDoctor);
-  if (open.length) {
-    lines.push("", "Questions for your next visit");
-    for (const a of open) lines.push(`- ${a.question}`);
-  }
-  lines.push("", "This report repeats what was said in the visit. It is not medical advice.");
-  return lines.filter((l, i) => l !== "" || lines[i - 1] !== "").join("\n");
+/** "Anterior cruciate ligament" inside a sentence; a name that starts with a level or an abbreviation ("L4-L5 disc") stays as it is. */
+const inSentence = (label: string) => (/^[A-Z][a-z]/.test(label) ? label[0].toLowerCase() + label.slice(1) : label);
+
+/** The question a tap on a structure puts into the ask box, by the manifest's own label. */
+export const whatIs = (label: string) => `What is the ${inSentence(label)}?`;
+
+/**
+ * Two or three questions to start from, built from what this visit marked: the questions patients really
+ * have (docs/FRONTEND.md 3.4). They are only questions; every answer comes from the visit. One that was
+ * asked goes away.
+ */
+export function suggestionsFor(visit: Visit): string[] {
+  if (visit.bubbles.length === 0) return [];
+  const main = visit.findings.find((f) => f.kind === "damaged") ?? visit.findings[0];
+  const out = [...(main ? [whatIs(main.label)] : []), ...(main?.kind === "damaged" ? ["Will it heal by itself?"] : []), "What happens next?"];
+  return out.filter((q) => !visit.asked.some((a) => a.question === q)).slice(0, 3);
 }
+
+/**
+ * What to look up on the agreed medical sites for this visit: the structure the doctor called damaged, with
+ * the doctor's own word for what is wrong with it. Empty when the visit names no problem: nothing is looked up.
+ */
+export function diagnosisOf(visit: Visit): string {
+  const main = visit.findings.find((f) => f.kind === "damaged");
+  return main ? [main.label, main.note].filter(Boolean).join(", ") : "";
+}
+
+/** What someone typed as a visit code, as its digits: at most six, whatever spaces or dashes came with them. */
+export const codeDigits = (typed: string) => typed.replace(/\D/g, "").slice(0, 6);
+
+/** Whether a typed code opens the visit: all six digits, the same as the visit's own. */
+export const codeOpens = (typed: string, code: string) => /^\d{6}$/.test(code) && codeDigits(typed) === code && typed.replace(/\D/g, "").length === 6;

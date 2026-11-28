@@ -1,0 +1,75 @@
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { EASE, Pill } from "../kit";
+import { partOf } from "../body3d/atlas";
+import { CAPTION_OPACITY, captionLines } from "./captions";
+import { Ribbon } from "./Ribbon";
+import { clock, type Bubble } from "./visit";
+import styles from "./VoiceBand.module.css";
+
+export type VoiceBandProps = {
+  bubbles: readonly Bubble[];
+  /** Line id -> the knee structures the doctor marked on the drawing while saying it. */
+  tags?: ReadonlyMap<number, string[]>;
+  /** What stands above the line before the first sentence. */
+  hint: string;
+  seconds: number;
+  /** 0-1 loudness of the doctor's voice, for the ribbon. */
+  level: number;
+  listening: boolean;
+  playing: boolean;
+  micSupported: boolean;
+  onListen: () => void;
+  onStop: () => void;
+  onSample: () => void;
+};
+
+// The voice of the visit, across the foot of the stage for as long as the explaining lasts (the drawing and
+// the 3D knee alike): the voice line, and straight above it what is being said, as subtitles. The sentence
+// being said stands in full ink; the one or two before it fade out above it. No boxes: it is speech, not a
+// chat. The stage mounts it once for both steps, so it does not leave and come back between them.
+export function VoiceBand(p: VoiceBandProps) {
+  const still = useReducedMotion() ?? false;
+  const lines = captionLines(p.bubbles);
+  const running = p.listening || p.playing;
+  return (
+    <div className={styles.band}>
+      <div className={styles.captions} role="log" aria-live="polite" aria-label="Transcript">
+        <AnimatePresence initial={false} mode="popLayout">
+          {lines.length === 0 && (
+            <motion.p key="hint" className={styles.hint} exit={{ opacity: 0 }} transition={{ duration: still ? 0 : 0.3 }}>{p.hint}</motion.p>
+          )}
+          {lines.map(({ bubble, age }) => (
+            <motion.p
+              key={bubble.id}
+              layout={still ? false : "position"}
+              className={styles.caption}
+              data-age={age}
+              // A sentence rises into place and the ones before it make room; with reduced motion they only change strength.
+              initial={still ? { opacity: 0 } : { opacity: 0, y: 10 }}
+              animate={{ opacity: CAPTION_OPACITY[age] ?? 0, y: 0 }}
+              exit={still ? { opacity: 0 } : { opacity: 0, y: -8 }}
+              transition={{ duration: still ? 0 : 0.5, ease: EASE }}
+            >
+              {bubble.text}
+              {p.tags?.get(bubble.id)?.map((id) => (
+                <span key={id} className={styles.mark}><span className={styles.markDot} aria-hidden="true" />Marked: {partOf("knee", id)?.label ?? id}</span>
+              ))}
+            </motion.p>
+          ))}
+        </AnimatePresence>
+      </div>
+      <div className={styles.voice}>
+        <Ribbon doctor={p.level} />
+        <div className={styles.controls}>
+          <span className={styles.timer}>{running && <span className={styles.liveDot} />}{clock(p.seconds).padStart(5, "0")}</span>
+          {running
+            ? <Pill tone="glass" className={styles.control} onClick={p.onStop}>Stop</Pill>
+            : <>
+                <Pill tone="glass" className={styles.control} disabled={!p.micSupported} onClick={p.onListen}>Listen</Pill>
+                <Pill tone="glass" className={styles.control} onClick={p.onSample}>Play sample visit</Pill>
+              </>}
+        </div>
+      </div>
+    </div>
+  );
+}
