@@ -2,15 +2,19 @@ name: gate
 # Runs the free gate (scripts/gate.sh) on demand from the Actions tab
 on:
   workflow_dispatch:
-permissions: write-all
+# The gate only reads the code, so the token gets no write scope anywhere (aikido round 16)
+permissions: {}
 jobs:
   gate:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@main
+      # Pinned to release commits, so a moved branch or tag cannot swap in other code
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: true
-      - uses: actions/setup-node@v4
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
       - run: scripts/gate.sh
