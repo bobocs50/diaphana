@@ -333,14 +333,6 @@ export function Stage() {
     if (!had) setTurns((all) => [...all, turn]);
     drawTurn(turn);
   };
-  // The knee opened up is a picture of its own: the board goes, the camera returns to the knee, then it opens.
-  const openKnee = (open: boolean) => {
-    if (!open) return setApart(0);
-    const wasAway = board !== null || moved;
-    if (wasAway) backToKnee();
-    window.setTimeout(() => setApart(1), wasAway ? GLIDE_SECONDS * 1000 + 80 : 0);
-  };
-
   const leave = () => {
     speech.stop();
     stopSample();
@@ -457,7 +449,8 @@ export function Stage() {
         } : null}
         atHome={phase === "menu"}
         shift={phase === "report" && !narrow ? REPORT_SHIFT : 0}
-        apart={(phase === "live" || phase === "report") && zoomed ? apart : 0}
+        // Pulled apart only while the doctor is there to say what it shows: never in the take-home (captain, 2026-11-28).
+        apart={phase === "live" && zoomed ? apart : 0}
         nudge={phase === "profile" && nudge}
         anchors={anchors}
         onPick={(p) => {
@@ -567,13 +560,11 @@ export function Stage() {
             draft={draft}
             onBoard={board?.turn ?? null}
             away={away}
-            open={apart > 0}
             onDraft={setDraft}
             onAsk={ask}
             onTopic={openTopic}
             onSketch={drawTurn}
             onBack={backToKnee}
-            onOpen={openKnee}
             onPrev={() => step("prev")}
             onClose={close}
           />
