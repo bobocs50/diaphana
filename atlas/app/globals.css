@@ -105,3 +105,10 @@ h1 .edition{font-family:inherit;font-weight:500;font-size:10px;letter-spacing:.0
 .body-label-pin,.body-label{position:absolute;top:0;left:0;z-index:2;pointer-events:none}
 .body-label-pin{width:8px;height:8px;border-radius:50%;background:#234351;border:1px solid #fff}
 .body-label{max-width:min(240px,calc(100% - 16px));padding:8px 10px;border-radius:5px;background:#234351;color:#fff;font-size:13px;line-height:1.4;overflow-wrap:anywhere}
+
+.visit-replay {position:absolute; z-index:10; left:50%; bottom:max(1rem,env(safe-area-inset-bottom)); transform:translateX(-50%); display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:.4rem .7rem; width:max-content; max-width:94%; padding:.65rem .9rem; border-radius:1rem; background:#fff; color:#28233e; text-align:center;}
+.visit-replay button {min-height:44px; border:1px solid #b9b1d1; border-radius:1.5rem; padding:.35rem .8rem; cursor:pointer;}
+.visit-replay small {width:100%;}
+
+.visit-replay [role="group"] {display:flex; flex-wrap:wrap; justify-content:center; gap:.25rem;}
+.visit-replay button[aria-pressed="true"] {background:#5043a3; color:white;}

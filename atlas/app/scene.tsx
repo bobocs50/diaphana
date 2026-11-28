@@ -1,4 +1,4 @@
-import {useEffect,useRef} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import * as T from 'three';
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
 import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -6,10 +6,15 @@ import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {createExplosionLayout} from './explosion-layout';
 import {decodeModelResponse} from './model-download';
+import {attachMovement,sharedMovement} from "./visitMovement";
+import {MODES,MODE_LABEL,type KneeMode} from "../../web/src/body3d/kneeDrag/drag";
 import {PointerTap} from './pointer-tap';
 import {SYSTEMS,type Atlas,type BodyLabel,type CaseMark,type SceneState} from './anatomy';
 interface Props {atlas:Atlas;state:SceneState;onSelect:(id:string,region:string|null)=>void;onProgress:(n:number)=>void;onError:(s:string)=>void}
 export default function AnatomyScene({atlas,state,onSelect,onProgress,onError}:Props){
+ const shared=useMemo(()=>sharedMovement(new URL(location.href)),[]);
+ const replayButton=useRef<HTMLButtonElement>(null), motionRef=useRef<ReturnType<typeof attachMovement>>(null);
+ const [motionMode,setMotionMode]=useState<KneeMode|null>(null);
  const host=useRef<HTMLDivElement>(null),latest=useRef(state),select=useRef(onSelect);
  const labelPin=useRef<HTMLSpanElement>(null),labelText=useRef<HTMLDivElement>(null);
  latest.current=state;select.current=onSelect;
@@ -64,6 +69,8 @@ export default function AnatomyScene({atlas,state,onSelect,onProgress,onError}:P
   // ---- Body Explained: a patient's case. The body steps back, the detailed pack of the region takes its place,
   // and the structures named in the findings glow red. Data: /anatomy/regions.json and /anatomy/<pack>.glb.
   const caseRoot=new T.Group();scene.add(caseRoot);
+  let movement:ReturnType<typeof attachMovement>=null;
+  const replayCase=shared ? {region:shared.region,marks:shared.marks} : null;
   let regions:Record<string,{pack:string;scale:number[];position:number[];focus:number[];radius:number;bodyParts:string[]}>|null=null;
   const packs=new Map<string,Promise<T.Group>>(),packInfo=new Map<string,Record<string,{group:string;label:string}>>();
   let caseKey='',caseRegion:string|null=null,caseMeshes:T.Mesh[]=[],caseMarks=new Map<string,CaseMark['kind']>(),caseAmount=0,caseTarget=0,hiddenParts=new Set<number>();
@@ -90,6 +97,19 @@ export default function AnatomyScene({atlas,state,onSelect,onProgress,onError}:P
      m.color.copy(mark?markColors[mark]:m.userData.color);
      m.userData.target=mark==='suggested'?.42:mark?1:grp==='bone'?(inner?.3:.92):grp==='cartilage'?(inner?.45:.9):grp==='muscle'||grp==='fat'?.05:grp==='vessel'||grp==='nerve'?.14:m.userData.base;
      m.depthWrite=m.userData.target>=.99;});
+    if(shared?.events && replayButton.current) {
+     movement?.dispose();
+     movement=attachMovement(renderer.domElement,camera,controls,g,caseMeshes,id=>info[id]?.group??"",shared.events,replayButton.current,shared.fixation,mode=>{
+      setMotionMode(mode);
+      const acl=caseMeshes.find(m=>m.name==="anterior_cruciate_ligament");
+      if(!acl)return;
+      const material=acl.material as T.MeshStandardMaterial;
+      material.userData.target=mode==="graft"?0:1;
+      if(mode==="torn")caseMarks.set(acl.name,"damaged");else caseMarks.delete(acl.name);
+      material.color.copy(mode==="torn"?markColors.damaged:material.userData.color);
+     });
+     motionRef.current=movement;
+    }
     caseRegion=c.region;caseTarget=1;dirty=true;});
    const focus=new T.Vector3().fromArray(r.focus),side=c.region.startsWith('left')?1:-1;
    flyTo({target:focus,pos:focus.clone().add(new T.Vector3(.35*side,.12,1).normalize().multiplyScalar(r.radius*3.6))});
@@ -209,7 +229,8 @@ export default function AnatomyScene({atlas,state,onSelect,onProgress,onError}:P
     }else if(lastIsolate){camera.clearViewOffset();fit(s.view,amount);}
     lastIsolate=isolateKey;
    }
-   applyCase(s.case);
+   applyCase(replayCase ?? s.case);
+   movement?.update(dt);
    if(fly){fly.t=Math.min(1,fly.t+dt/1.5);const e=fly.t<.5?4*fly.t**3:1-(-2*fly.t+2)**3/2;camera.position.lerpVectors(fly.from,fly.to,e);controls.target.lerpVectors(fly.fromT,fly.toT,e);if(fly.t>=1)fly=null;dirty=true;}
    if(Math.abs(caseAmount-caseTarget)>.001){caseAmount=T.MathUtils.damp(caseAmount,caseTarget,4,dt);if(Math.abs(caseAmount-caseTarget)<.002)caseAmount=caseTarget;
     mats.forEach((m,k)=>{const sm=m as T.MeshStandardMaterial,base=bodyOpacity.get(k)??1,t=T.MathUtils.lerp(base,k==='skeletal'?.12:.04,caseAmount);sm.opacity=t;sm.transparent=t<.99||k==='integumentary';sm.depthWrite=t>=.99;sm.needsUpdate=true;});dirty=true;}
@@ -222,9 +243,12 @@ export default function AnatomyScene({atlas,state,onSelect,onProgress,onError}:P
 
   };animate();
   const contextLost=(e:Event)=>{e.preventDefault();onError('The 3D session was paused by your device. Reload to continue.');};renderer.domElement.addEventListener('webglcontextlost',contextLost);
-  return()=>{disposed=true;abort.abort();cancelAnimationFrame(frame);observer.disconnect();controls.dispose();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());scene.traverse(o=>{if(o instanceof T.Mesh&&!geometries.includes(o.geometry)){o.geometry.dispose();const ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(m=>m.dispose());}});env.dispose();partTexture.dispose();selectionTexture.dispose();markerGeometry.dispose();markerMaterial.dispose();hover.remove();renderer.dispose();renderer.domElement.remove();};
+  return()=>{disposed=true;motionRef.current=null;movement?.dispose();abort.abort();cancelAnimationFrame(frame);observer.disconnect();controls.dispose();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());scene.traverse(o=>{if(o instanceof T.Mesh&&!geometries.includes(o.geometry)){o.geometry.dispose();const ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(m=>m.dispose());}});env.dispose();partTexture.dispose();selectionTexture.dispose();markerGeometry.dispose();markerMaterial.dispose();hover.remove();renderer.dispose();renderer.domElement.remove();};
  },[atlas]);
  return <div className="scene" ref={host}>
+  {shared && <div className="visit-replay" aria-label="Recorded knee movement">
+   {shared.events ? <><div role="group" aria-label="Compare ligaments">{MODES.map(m=><button key={m} type="button" disabled={!motionMode} aria-pressed={motionMode===m} onClick={()=>motionRef.current?.select(m)}>{MODE_LABEL[m]}</button>)}</div><button type="button" ref={replayButton} disabled={!motionMode}>Replay doctor’s movement</button><small>Drag the shin to try it. Movement is exaggerated.</small></> : <small>This replay link is incomplete.</small>}
+  </div>}
   <span className="body-label-pin" ref={labelPin} aria-hidden="true" hidden/>
   <div className="body-label" ref={labelText} role="status" hidden>{state.label?.text}</div>
  </div>;

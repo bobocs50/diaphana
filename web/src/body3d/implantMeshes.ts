@@ -1,3 +1,4 @@
+import { aclWeights, alongLine, weightedGeometry } from "./kneeDrag/skin";
 // The shapes of a reconstruction as three.js meshes in the open knee (implants.ts says where they go).
 // Each one fades in and grows into place: a tunnel lengthens, the graft is pulled through from the shin
 // bone's side, a screw turns in, a button lands. They are drawn through the bone, because a tunnel inside a
@@ -46,6 +47,9 @@ function approach(value: number, goal: number, step: number): number {
 }
 
 export class Implants {
+  private readonly movingGraft: ReturnType<typeof weightedGeometry>;
+  moveShin(matrix: Matrix4) { this.movingGraft.move(matrix); }
+
   private readonly items = new Map<string, Item>();
   private readonly holders: Object3D[] = [];
   private readonly geometries: BufferGeometry[] = [];
@@ -94,6 +98,9 @@ export class Implants {
       mesh.scale.set(grow, plan.button.radius * 0.28, grow);
     });
     const tube = new TubeGeometry(new CatmullRomCurve3(plan.graft.line.map(v)), GRAFT_SEGMENTS, plan.graft.radius, GRAFT_SIDES, false);
+    // Control points run from the tibial tunnel to the femoral tunnel (D-029).
+    const weights = aclWeights(alongLine(tube.getAttribute("position").array, plan.tunnel.femur.from, plan.tunnel.tibia.from));
+    this.movingGraft = weightedGeometry(tube, weights);
     // The tube's faces are stored along its length, so drawing the first part of them draws the graft part-way through.
     this.add("graft", "graft", across, tube, () => (grow) => tube.setDrawRange(0, Math.round(grow * GRAFT_SEGMENTS) * GRAFT_SIDES * 6));
   }

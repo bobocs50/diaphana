@@ -20,6 +20,8 @@ export type ProfilePhaseProps = {
   onNext: () => void;
 };
 
+const ICON = { size: 16, strokeWidth: 1.8 } as const;
+
 /** A plain row: what it is on the left, its value on the right, a hairline above every row but the first. */
 const fact = (row: { label: string; value: string }, i: number) => ({ id: row.label, label: row.label, value: row.value, apart: i > 0 });
 

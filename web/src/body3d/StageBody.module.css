@@ -18,3 +18,10 @@
 /* Anchors follow a structure of the body: the scene writes their place every frame */
 .anchors { position: absolute; inset: 0; pointer-events: none; }
 .anchor { position: absolute; left: 0; top: 0; visibility: hidden; will-change: transform; }
+
+.shinControls { position:absolute; z-index:2; bottom:clamp(6.2rem,14vh,9rem); left:50%; transform:translateX(-50%); width:max-content; max-width:min(34rem,48%); padding:.65rem .85rem; border:1px solid var(--line-strong); border-radius:1rem; background:#f7f5ffef; color:#231d42; text-align:center; font:500 .9rem/1.35 var(--font-sans,system-ui); }
+.modes { display:flex; flex-wrap:wrap; justify-content:center; gap:.35rem; }
+.modes + .modes, .shinControls strong + .modes { margin-top:.35rem; }
+.modes button, .modes a { display:inline-flex; align-items:center; min-height:2.5rem; padding:.35rem .7rem; border:1px solid #c9c3dd; border-radius:1.5rem; background:white; color:inherit; font:inherit; cursor:pointer; }
+.modes button[aria-pressed="true"] { background:#5043a3; color:white; }
+@media(max-width:900px){ .shinControls { bottom:.25rem; max-width:94%; } }

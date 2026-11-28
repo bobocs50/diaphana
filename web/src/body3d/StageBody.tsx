@@ -1,6 +1,6 @@
 // The body as one React component: it loads the particle pack and the atlas packs and runs the scene.
 // Tell it whether the body is up, which region to open, what is marked; it reports taps and hovers.
-import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { useReducedMotion } from "motion/react";
 import type { Mesh, Object3D } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -11,8 +11,11 @@ import { leaderTo, spreadLabels } from "./labels";
 import type { ViewAngle } from "./cameraView";
 import type { ImplantAsk } from "./implants";
 import type { MotionName } from "./motions";
+import { ShinControls } from "./kneeDrag/ShinControls";
+import type { MovementMemory } from "./kneeDrag/movementShare";
 import { StageScene, type MarkKind, type Picked } from "./stageScene";
 import styles from "./StageBody.module.css";
+
 
 export type { MarkKind, Part, Picked, Region };
 
@@ -134,6 +137,18 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
   });
   const reduced = useReducedMotion() ?? false;
   const [webgl] = useState(hasWebGL);
+  const [live, setLive] = useState(false);
+  const side = (region?.scale[0] ?? 1) < 0 ? "right" : "left";
+  const memory = useMemo<MovementMemory>(() => ({mode:"healthy",events:[]}), [side, atHome]);
+  useEffect(() => {
+    const stage = hostRef.current?.closest<HTMLElement>("[data-phase]");
+    if (!stage) return;
+    const sync = () => setLive(stage.dataset.phase === "live");
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(stage, { attributes:true, attributeFilter:["data-phase"] });
+    return () => observer.disconnect();
+  }, []);
   const [ready, setReady] = useState(false);
   const [solid, setSolid] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -278,6 +293,7 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
 
   const cls = [styles.host, className].filter(Boolean).join(" ");
   if (!webgl) return <div className={cls}><p className={styles.note}>This browser cannot show the 3D body.</p></div>;
+
   return (
     <div ref={hostRef} className={cls}>
       <canvas ref={canvasRef} className={styles.canvas} aria-label="The human body in 3D. Drag to turn it, pinch or scroll to zoom, tap a structure to see its name." role="img" />
@@ -286,6 +302,9 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
           <div key={a.key} data-pack={a.pack} data-id={a.id} className={styles.anchor}>{a.content}</div>
         ))}
       </div>
+      {live && zoomed && apart === 0 && region?.pack === "knee" && marks?.anterior_cruciate_ligament === "damaged" && solid > 0 && sceneRef.current &&
+        <ShinControls scene={sceneRef.current} memory={memory} side={side} treating={!!treatment} implants={treatment?.implants ?? []}
+          fixed={treatment?.implants.some(a => a.kind === "graft") === true && treatment.implants.some(a => a.kind === "screw" || a.kind === "button")}/>}
       {error && <p className={styles.note}>The 3D body did not load ({error}).</p>}
     </div>
   );
