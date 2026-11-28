@@ -1,4 +1,4 @@
-/* The home screen (frontend_references/12, 20): the headline left, the body in the middle in its own
+/* The home screen (frontend_references/12, 20): one line left, the body in the middle in its own
    light, the visit menu right. Every colour is a token from styles/tokens.css, so a new palette drops in. */
 
 /* ---- The light the body stands in. It sits in the field, behind the body, and leaves with the menu. ---- */
@@ -64,14 +64,15 @@
 .home {
   position: absolute; inset: 0; z-index: 2;
   display: grid;
-  /* The middle column is the body's: nothing is laid out there */
-  grid-template-columns: minmax(0, 1fr) clamp(220px, 21vw, 330px) minmax(0, 1fr);
+  /* The middle column is the body's: nothing is laid out there. The body is as tall as its share of the
+     stage, so its width follows the stage's height, not its width: about 0.29 of it from hand to hand */
+  grid-template-columns: minmax(0, 1fr) clamp(220px, 34vh, 420px) minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   padding: var(--space-5) var(--page-pad) var(--space-6);
   /* The body can be turned from anywhere on the stage; only the menu takes the pointer */
   pointer-events: none;
 }
-.home :is(h1, p, ol) { margin: 0; }
+.home h1 { margin: 0; }
 /* How the words arrive: one after another, each from a little below, on the compositor so the 3D scene
    setting itself up cannot stall them. Longer than a card's entrance: this is the first thing anyone sees */
 .arrive { animation: arrive 560ms var(--ease-enter) var(--wait, 0ms) backwards; }
@@ -81,77 +82,38 @@
 .home[data-quick="true"] .menu > * { animation-delay: 60ms; animation-duration: var(--duration-slow); }
 .wordmark { grid-column: 1 / -1; display: flex; align-items: center; height: var(--pill-height); font-size: 1rem; font-weight: var(--weight-medium); letter-spacing: .01em; }
 
-.hero { grid-column: 1; grid-row: 2; align-self: center; padding-bottom: 5vh; }
-.eyebrow {
-  display: flex; align-items: center; gap: var(--space-3);
-  font-family: var(--font-mono); font-size: var(--text-mono); font-weight: var(--weight-medium);
-  letter-spacing: var(--eyebrow-tracking); text-transform: uppercase;
-  color: var(--ink-80);
-}
-.eyebrow::before { content: ""; width: 22px; height: 1px; background: var(--line-strong); }
+/* A container, so the headline can be sized to the column it has and never reach into the body's */
+.hero { grid-column: 1; grid-row: 2; align-self: center; padding-bottom: 5vh; container-type: inline-size; }
 /* Stated, not shouted: one light weight, tight tracking, the size does the work (frontend_references/12, 13) */
 .headline {
-  margin-top: var(--space-4) !important;
-  font-size: clamp(2.25rem, 4.8vw, 4.75rem);
+  /* The longer line is 9.6 em wide: at 10 % of the column per em it always fits */
+  font-size: clamp(1.5rem, 10cqi, 4.75rem);
   font-weight: var(--weight-light);
-  line-height: 1.02;
+  line-height: 1.08;
   letter-spacing: -.032em;
   text-shadow: var(--text-lift);
 }
 .line { display: block; white-space: nowrap; }
-.lede { max-width: 26.5rem; margin-top: var(--space-5) !important; font-size: var(--text-card); line-height: 1.5; letter-spacing: -.01em; color: var(--ink-80); text-shadow: var(--text-lift); }
-/* The three steps of a visit, as quiet as a caption (frontend_references/05, 12 "Surfaces") */
-.steps { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin-top: var(--space-6) !important; padding: 0; list-style: none; font-size: var(--text-label); color: var(--ink); }
-.steps li { display: flex; align-items: baseline; gap: var(--space-2); }
-.steps li + li { padding-left: var(--space-4); border-left: 1px solid var(--line-strong); }
-.stepNo { font-family: var(--font-mono); font-size: var(--text-mono); font-variant-numeric: tabular-nums; letter-spacing: var(--eyebrow-tracking); color: var(--muted); }
-
-.side { grid-column: 3; grid-row: 2; align-self: center; justify-self: center; display: flex; flex-direction: column; gap: var(--space-3); width: min(320px, 100%); pointer-events: auto; }
+/* The first sentence sets up the second: it steps back a little (frontend_references/16, the two-tone title) */
+.line:first-child { color: var(--ink-80); }
+.side { grid-column: 3; grid-row: 2; align-self: center; justify-self: center; width: min(320px, 100%); pointer-events: auto; }
 /* The card fades and rises by itself: a fading wrapper would switch its backdrop blur off until the end */
-.menu > * { animation: rise 560ms var(--ease-enter) 700ms backwards; }
+.menu > * { animation: rise 560ms var(--ease-enter) 480ms backwards; }
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
-/* The keys the menu answers to (frontend_references/01 "Choose", 08 "Place") */
-/* Its left edge is the menu's own text edge: the card's inset plus a row's */
-.hints { display: flex; gap: var(--space-4); padding: 0 calc(var(--space-2) + var(--space-3)); font-family: var(--font-mono); font-size: var(--text-mono); letter-spacing: var(--eyebrow-tracking); text-transform: uppercase; color: var(--ink-80); }
-.hints span { display: inline-flex; align-items: center; gap: 6px; }
-.hints kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--line-strong); font: inherit; letter-spacing: 0; color: var(--ink); }
-/* A finger has no arrow keys */
-@media (hover: none) { .hints { display: none; } }
 
-/* ---- The case on the body: a ring on the knee the visit is about, tied to the menu's "Case" row ---- */
-.knee { position: absolute; left: 0; top: 0; opacity: 0; transition: opacity 600ms var(--ease); }
-/* The scene hides an anchor until its structure is on screen and solid; this follows it with a fade */
-div[style*="visibility: visible"] > .knee { opacity: 1; }
-.kneeRing { position: absolute; left: -8px; top: -8px; width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--ink), 0 0 14px color-mix(in srgb, var(--ink) 55%, transparent); }
+/* ---- The case on the body: a ring on the knee the visit is about, there while the menu's "Case" row is
+   focused. The scene shows an anchor once its structure is on screen and solid; the ring fades in ---- */
+.kneeRing { position: absolute; left: -8px; top: -8px; width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--ink), 0 0 14px color-mix(in srgb, var(--ink) 55%, transparent); animation: lightIn var(--duration-slow) var(--ease) backwards; }
 .kneeRing::after { content: ""; position: absolute; inset: 0; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--ink); animation: ping 2.8s var(--ease-enter) infinite; }
 @keyframes ping { from { opacity: .8; scale: 1; } to { opacity: 0; scale: 3.2; } }
-.kneeLabel {
-  position: absolute; left: 14px; top: 0;
-  display: flex; align-items: center; gap: var(--space-2);
-  translate: 0 -50%;
-  font-family: var(--font-mono); font-size: var(--text-mono); font-weight: var(--weight-medium);
-  letter-spacing: var(--eyebrow-tracking); text-transform: uppercase; white-space: nowrap;
-  color: var(--ink-80); text-shadow: var(--text-lift);
-  transition: color var(--duration-base) var(--ease);
-}
-.kneeLabel::before { content: ""; width: 40px; height: 1px; background: var(--line-strong); transition: width var(--duration-slow) var(--ease-enter), background-color var(--duration-base) var(--ease); }
-.knee[data-live="true"] .kneeLabel { color: var(--ink); }
-.knee[data-live="true"] .kneeLabel::before { width: 56px; background: var(--ink); }
-
-/* A narrow column: the steps stand under each other, where a wrapped row would leave a rule hanging */
-@media (max-width: 1180px) {
-  .steps { flex-direction: column; }
-  .steps li + li { padding-left: 0; border-left: 0; }
-}
 
 /* Narrow screens: the words on top, the body under them, the menu at the bottom */
 @media (max-width: 900px) {
   /* The stage keeps 56 px free under its last piece; with it this is one screen and nothing scrolls */
   .home { position: relative; min-height: calc(100dvh - 56px); display: flex; flex-direction: column; padding: var(--space-5) var(--page-pad) var(--space-2); }
-  .hero { padding-bottom: 0; margin-top: var(--space-4); }
-  .headline { font-size: clamp(2rem, 9.4vw, 3rem); }
-  .lede { margin-top: var(--space-4) !important; font-size: var(--text-body); }
-  .steps, .shaft, .floor, .bloom { display: none; }
+  /* Stretched: a container has no width of its own to centre */
+  .hero { align-self: stretch; padding-bottom: 0; margin-top: var(--space-4); }
+  .shaft, .floor, .bloom { display: none; }
   .side { margin-top: auto; align-self: center; }
   .halo { top: 52%; width: 120vw; }
 }

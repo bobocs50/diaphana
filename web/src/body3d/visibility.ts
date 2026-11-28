@@ -44,6 +44,31 @@ export function kneeOpacity(v: VisibilityInput): number {
   return v.base;
 }
 
+/**
+ * A structure of the whole body while marks stand on it (D-026): the marked ones solid, the bones the route
+ * names around them see-through, everything else a ghost. The rule of the transcript lane's live page
+ * (web/src/live/scene3d.js, paint).
+ */
+export function bodyOpacity(v: { base: number; marked: boolean; context: boolean; anyMarked: boolean }): number {
+  if (v.marked) return 1;
+  if (v.context) return v.anyMarked ? 0.4 : 0.95;
+  return Math.min(v.base, 0.04);
+}
+
+/**
+ * Where to look for marks that have no region of their own: the box around them, seen from the front and
+ * a little from their own side of the body, far enough for a wrist as for a shoulder to fill the view.
+ * Boxes are [min x, y, z, max x, y, z] in metres.
+ */
+export function frameMarks(boxes: readonly number[][]): { at: number[]; look: number[] } | null {
+  if (boxes.length === 0) return null;
+  const lo = [0, 1, 2].map((k) => Math.min(...boxes.map((b) => b[k]))), hi = [0, 1, 2].map((k) => Math.max(...boxes.map((b) => b[k + 3])));
+  const look = lo.map((v, k) => (v + hi[k]) / 2);
+  const radius = Math.max(0.07, Math.hypot(...hi.map((v, k) => v - lo[k])) / 2);
+  const dir = [look[0] >= 0 ? 0.45 : -0.45, 0.15, 1], len = Math.hypot(...dir);
+  return { look, at: look.map((v, k) => v + (dir[k] / len) * radius * 4.6) };
+}
+
 /** Whether a mark lies inside the joint, by the pack's own ids. */
 export function isInner(ids: Iterable<string>): boolean {
   for (const id of ids) if (/cruciate|menisc|cartilage/.test(id)) return true;

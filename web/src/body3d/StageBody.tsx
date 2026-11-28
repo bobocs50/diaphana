@@ -22,6 +22,10 @@ export interface StageBodyProps {
   zoomed?: boolean;
   /** The doctor's marks on the detailed pack: mesh name -> kind. */
   marks?: Readonly<Record<string, MarkKind>>;
+  /** Marks anywhere on the whole body, by mesh name, for a visit that is not about a region (D-026). */
+  bodyMarks?: Readonly<Record<string, MarkKind>>;
+  /** The bones the route names around those marks. */
+  bodyContext?: readonly string[];
   /** Groups of the detailed pack to leave out. */
   hiddenGroups?: readonly string[];
   /** Structures of the detailed pack that stay even when their group is left out: the context of a finding. */
@@ -30,6 +34,8 @@ export interface StageBodyProps {
   only?: readonly string[] | null;
   /** A structure to fly the camera onto. */
   look?: Picked | null;
+  /** true on the home screen: arriving there puts the camera back on the whole body, undoing any turn or zoom. */
+  atHome?: boolean;
   /** Share of the width the picture moves right, to make room for a panel. */
   shift?: number;
   anchors?: readonly Anchor[];
@@ -62,7 +68,7 @@ const GROUPS: Record<PackId, Map<string, string>> = {
 /** The body meshes a detailed pack can stand in for, over all regions (regions.json). */
 const REPLACEABLE = new Set(Object.values(ATLAS.regions).flatMap((r) => r.bodyParts));
 
-export function StageBody({ formed, region = null, zoomed = false, marks, hiddenGroups, keep, only = null, look = null, shift = 0, anchors, onPick, onHover, className }: StageBodyProps) {
+export function StageBody({ formed, region = null, zoomed = false, marks, bodyMarks, bodyContext, hiddenGroups, keep, only = null, look = null, atHome = false, shift = 0, anchors, onPick, onHover, className }: StageBodyProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const anchorsRef = useRef<HTMLDivElement>(null);
@@ -145,6 +151,11 @@ export function StageBody({ formed, region = null, zoomed = false, marks, hidden
   useEffect(() => {
     sceneRef.current?.setMarks(new Map(Object.entries(JSON.parse(markKey) as Record<string, MarkKind>)));
   }, [markKey, solid]);
+  const bodyKey = JSON.stringify([bodyMarks ?? {}, bodyContext ?? []]);
+  useEffect(() => {
+    const [onBody, around] = JSON.parse(bodyKey) as [Record<string, MarkKind>, string[]];
+    sceneRef.current?.setBodyMarks(new Map(Object.entries(onBody)), around);
+  }, [bodyKey, regionKey, solid]);
   const shownKey = JSON.stringify([hiddenGroups ?? [], only, keep ?? []]);
   useEffect(() => {
     const [hidden, alone, kept] = JSON.parse(shownKey) as [string[], string[] | null, string[]];
@@ -155,6 +166,9 @@ export function StageBody({ formed, region = null, zoomed = false, marks, hidden
     const at = JSON.parse(lookKey) as Picked | null;
     if (at) sceneRef.current?.lookAt(at);
   }, [lookKey, solid]);
+  useEffect(() => {
+    if (atHome) sceneRef.current?.goHome();
+  }, [atHome]);
   useEffect(() => {
     sceneRef.current?.setShift(shift);
   }, [shift, ready]);

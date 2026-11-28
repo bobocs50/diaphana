@@ -8,13 +8,9 @@ import styles from "./Home.module.css";
 
 const ICON = { size: 16, strokeWidth: 1.7 } as const;
 
-// What diaphana does, said the way the README says it and held to what is built (docs/FRONTEND.md
-// "Redirect" 2): the doctor talks, the named structures are marked on the body, the patient gets a report.
-// No medical claim and no number. The lines are broken by hand so each one can arrive on its own.
-const HEADLINE = ["What the doctor", "says, shown", "on the body."] as const;
-const LEDE = "diaphana listens during the visit, marks what the doctor names on a 3D body, and turns the talk into a report the patient takes home.";
-/** The phases after this screen, by the names their own buttons use. */
-const STEPS = ["Profile", "Live visit", "Take-home report"] as const;
+// The team's own line, from the top of the README: nothing is said here that the README does not say.
+// One sentence a line, so each can arrive on its own. No other words on this screen (decided by Philipp).
+const HEADLINE = ["Doctors explain once.", "Patients see through."] as const;
 
 function isRow(id: string): id is MenuRow {
   return (MENU_ROWS as readonly string[]).includes(id);
@@ -38,8 +34,8 @@ export type VisitMenuProps = {
   onTake: (row: MenuRow) => void;
 };
 
-// The first thing on the stage (docs/FRONTEND.md 3.1 "First visit", frontend_references/12 and 20): what
-// diaphana does on the left, the body in the middle, the menu that starts a visit on the right.
+// The first thing on the stage (docs/FRONTEND.md 3.1 "First visit", frontend_references/12 and 20): one
+// line on the left, the body in the middle, the menu that starts a visit on the right.
 export function VisitMenu({ patient, focused, quick = false, onFocus, onTake }: VisitMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
   // The keyboard works without a click first: Enter takes the focused row straight away.
@@ -54,20 +50,12 @@ export function VisitMenu({ patient, focused, quick = false, onFocus, onTake }: 
   return (
     <div className={styles.home} ref={ref} data-quick={quick}>
       <motion.div className={styles.wordmark} {...LEAVE}><span {...arrive(0, 0)}>diaphana</span></motion.div>
-      <motion.section className={styles.hero} aria-label="What diaphana does" {...LEAVE}>
-        {/* The focus of the build: orthopaedics, the knee first (D-017) */}
-        <p {...arrive(100, 8, styles.eyebrow)}>Orthopaedics · Knee demo</p>
+      <motion.section className={styles.hero} {...LEAVE}>
         <h1 className={styles.headline}>
           {HEADLINE.map((line, i) => (
-            <span key={line} {...arrive(180 + i * 90, 20, styles.line)}>{line} </span>
+            <span key={line} {...arrive(180 + i * 110, 20, styles.line)}>{line} </span>
           ))}
         </h1>
-        <p {...arrive(500, 12, styles.lede)}>{LEDE}</p>
-        <ol {...arrive(600, 12, styles.steps)} aria-label="The steps of a visit">
-          {STEPS.map((step, i) => (
-            <li key={step}><span className={styles.stepNo} aria-hidden="true">{String(i + 1).padStart(2, "0")}</span>{step}</li>
-          ))}
-        </ol>
       </motion.section>
       <div className={styles.side}>
         <div className={styles.menu}>
@@ -80,12 +68,6 @@ export function VisitMenu({ patient, focused, quick = false, onFocus, onTake }: 
             onActivate={(id) => isRow(id) && onTake(id)}
           />
         </div>
-        <motion.div {...LEAVE}>
-          <p {...arrive(900, 6, styles.hints)}>
-            <span><kbd>↑</kbd><kbd>↓</kbd>Choose</span>
-            <span><kbd>↵</kbd>Open</span>
-          </p>
-        </motion.div>
       </div>
     </div>
   );

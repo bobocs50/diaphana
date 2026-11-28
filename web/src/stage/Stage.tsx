@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react";
 import { AnimatePresence } from "motion/react";
 import { Glass } from "../kit";
-import { ATLAS, KNEE_IDS, kneeGroups, regionFor } from "../body3d/atlas";
+import { ATLAS, KNEE_IDS, kneeGroups, partOf, regionFor } from "../body3d/atlas";
 import { StageBody, type Anchor, type MarkKind, type Part, type Picked } from "../body3d/StageBody";
 import { useSpeech } from "../live/useSpeech";
 import { useMicLevel } from "./useMicLevel";
@@ -19,7 +19,7 @@ import { segmentsOf } from "./slides";
 import { useSummary } from "./useSummary";
 import { EMPTY_SKETCH, linkMarks, sketchReduce, withSketch, type Sketch, type SketchAction } from "./sketch";
 import { VisitMenu } from "./VisitMenu";
-import { EMPTY_VISIT, findingsOf, mergeFindings, sampleAnswer, samplePlan, transcriptOf, type Visit } from "./visit";
+import { EMPTY_VISIT, findingsOf, mergeFindings, sampleAnswer, samplePlan, transcriptOf, type Finding, type Visit } from "./visit";
 import home from "./Home.module.css";
 import styles from "./Stage.module.css";
 // The F13 knee drawing the team drew on 28 Nov, read from samples/ so there is one copy (vite.config.ts allows '..').
@@ -168,26 +168,29 @@ export function Stage() {
 
   // From the profile on, the case's region matters: the body turns into an x-ray around the knee. The live
   // visit also flies the camera in at once; what the doctor names is then marked inside the knee.
-  const region = phase === "menu" ? null : regionFor(patient.side, patient.region);
+  // The transcript route may answer for the whole body instead of the case's region, when the doctor's words
+  // point somewhere else (D-026): its marks are then on the body pack and there is no region to open.
+  const elsewhere = useMemo<Finding[]>(() => {
+    if (route?.pack !== "body" || (phase !== "live" && phase !== "report")) return [];
+    return route.marks.flatMap((m) => {
+      const part = partOf("body", m.id);
+      return part ? [{ id: m.id, label: part.label, kind: m.kind, note: m.note }] : [];
+    });
+  }, [route, phase]);
+  const onBody = elsewhere.length > 0;
+  const region = phase === "menu" || onBody ? null : regionFor(patient.side, patient.region);
   const zoomed = !!region && regionOpen(phase, zoomedOut);
+  const bodyMarks = useMemo(() => Object.fromEntries(elsewhere.map((f) => [f.id, f.kind] as [string, MarkKind])), [elsewhere]);
   // The 3D starts from what the MRI report names; from the live visit on, what the doctor says is added to
   // it and has the last word on a structure both name.
   const onProfile = phase === "profile";
   const shownFindings = useMemo(() => (phase === "menu" ? [] : onProfile ? (mriRead?.findings ?? []) : mergeFindings(mriRead?.findings ?? [], findings)), [phase, onProfile, mriRead, findings]);
   const marks = useMemo(() => Object.fromEntries(shownFindings.map((f) => [f.id, f.kind] as [string, MarkKind])), [shownFindings]);
-  // On the home screen the case shows on the body before the visit starts: a ring on the knee it is about
-  // (D-017). Of the bones the region names, the kneecap is the one that sits on the joint itself.
-  const caseBone = phase === "menu" ? regionFor(patient.side, patient.region)?.bodyParts.find((id) => id.endsWith("_patella")) : undefined;
+  // While the menu's "Case" row is focused, the case shows on the body: a ring on the knee it is about
+  // (D-017), and nothing else. Of the bones the region names, the kneecap is the one that sits on the joint.
+  const caseBone = phase === "menu" && state.menuRow === "case" ? regionFor(patient.side, patient.region)?.bodyParts.find((id) => id.endsWith("_patella")) : undefined;
   const caseAnchor: Anchor[] = caseBone
-    ? [{
-        key: "case", pack: "body", id: caseBone,
-        content: (
-          <div className={home.knee} data-live={state.menuRow === "case"}>
-            <i className={home.kneeRing} aria-hidden="true" />
-            <span className={home.kneeLabel}>{patient.caseLabel}</span>
-          </div>
-        ),
-      }]
+    ? [{ key: "case", pack: "body", id: caseBone, content: <i className={home.kneeRing} aria-hidden="true" /> }]
     : [];
   // On a slide of the report the structure it is about is joined to the board by one line, and the board
   // names it; everywhere else a label stands beside each mark. A marked structure comes first, since
@@ -198,9 +201,9 @@ export function Stage() {
     ? [{ key: slidePart, pack: "knee", id: slidePart, content: <SlidePointer kind={marks[slidePart] === "damaged" || marks[slidePart] === "important" ? marks[slidePart] : "noted"} /> }]
     : onSlide && zoomed
       ? []
-      : zoomed
-    ? shownFindings.map((f) => ({
-        key: f.id, pack: "knee", id: f.id,
+      : zoomed || onBody
+    ? (onBody ? elsewhere : shownFindings).map((f) => ({
+        key: f.id, pack: onBody ? "body" : "knee", id: f.id,
         content: (
           <div className={styles.markerLabel} data-kind={f.kind}>
             <strong>{f.label}</strong>
@@ -277,9 +280,31 @@ export function Stage() {
   }, []);
   const toLive = useCallback(() => turn("next"), [turn]);
   const named = picked ?? hover;
+  // On the home screen the body keeps its place between the words and the menu: it turns, it does not
+  // zoom. A scroll or a second finger over the canvas is held back here, before the scene hears of it.
+  const finger = useRef<number | null>(null);
+  const holdFrame = phase !== "menu" ? {} : {
+    onWheelCapture: (e: ReactWheelEvent<HTMLElement>) => {
+      if (e.target instanceof HTMLCanvasElement) e.stopPropagation();
+    },
+    onPointerDownCapture: (e: ReactPointerEvent<HTMLElement>) => {
+      if (e.pointerType !== "touch" || !(e.target instanceof HTMLCanvasElement)) return;
+      if (finger.current === null) finger.current = e.pointerId;
+      else if (finger.current !== e.pointerId) e.stopPropagation();
+    },
+    onPointerMoveCapture: (e: ReactPointerEvent<HTMLElement>) => {
+      if (e.pointerType === "touch" && finger.current !== null && finger.current !== e.pointerId) e.stopPropagation();
+    },
+    onPointerUpCapture: (e: ReactPointerEvent<HTMLElement>) => {
+      if (finger.current === e.pointerId) finger.current = null;
+    },
+    onPointerCancelCapture: (e: ReactPointerEvent<HTMLElement>) => {
+      if (finger.current === e.pointerId) finger.current = null;
+    },
+  };
 
   return (
-    <main className={styles.stage} data-phase={phase}>
+    <main className={styles.stage} data-phase={phase} {...holdFrame}>
       <div className={styles.field} aria-hidden="true">
         <span className={styles.blobLight} />
         <span className={styles.blobDeep} />
@@ -292,10 +317,13 @@ export function Stage() {
         region={region}
         zoomed={zoomed}
         marks={marks}
+        bodyMarks={bodyMarks}
+        bodyContext={onBody ? route?.context : undefined}
         hiddenGroups={hiddenGroups}
         keep={keep}
         only={alone && picked?.pack === "knee" ? [picked.id] : null}
         look={look ?? slideLook ?? autoLook}
+        atHome={phase === "menu"}
         shift={phase === "report" ? -0.1 : 0}
         anchors={anchors}
         onPick={(p) => {
@@ -355,7 +383,8 @@ export function Stage() {
           <LivePhase
             key="live"
             patient={patient}
-            visit={shownVisit}
+            visit={onBody ? { ...shownVisit, findings: elsewhere } : shownVisit}
+            shownIn={zoomed ? "knee" : "body"}
             tags={tags}
             groups={groups}
             onGroup={toggleGroup}

@@ -6,6 +6,10 @@ export interface RouteMark { id: string; kind: "damaged" | "important"; note: st
 
 /** What POST /api/live/prompt found in the transcript so far (docs/CONTRACTS.md "Transcript to the structures to point at"). */
 export interface RouteFindings {
+  /** Where the marks are: a region of regions.json, "body" for anywhere on the whole body (D-026), or "" when nothing was named. Read from the answer: it can differ from what was asked. */
+  region: string;
+  /** The manifest the ids come from: "knee" or "body". */
+  pack: string;
   marks: RouteMark[];
   facts: { head: string; body: string }[];
   /** The structures to keep visible, faded, around the marks. */
@@ -21,6 +25,8 @@ export function parseRouteFindings(json: unknown): RouteFindings {
   const j = (json ?? {}) as Record<string, unknown>;
   const list = (v: unknown) => (Array.isArray(v) ? (v as Record<string, unknown>[]) : []);
   return {
+    region: str(j.region),
+    pack: str(j.pack),
     marks: list(j.marks).filter((m) => str(m?.id)).map((m) => ({ id: str(m.id), kind: m.kind === "important" ? "important" : "damaged", note: str(m.note) })),
     facts: list(j.facts).map((f) => ({ head: str(f?.head), body: str(f?.body) })).filter((f) => f.head),
     context: (Array.isArray(j.context) ? j.context : []).filter((id): id is string => typeof id === "string"),

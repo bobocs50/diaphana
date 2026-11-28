@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { glide, isInner, kneeOpacity, type VisibilityInput } from "./visibility";
+import { bodyOpacity, frameMarks, glide, isInner, kneeOpacity, type VisibilityInput } from "./visibility";
 
 const GROUPS = ["bone", "cartilage", "meniscus", "ligament", "tendon", "muscle", "vessel", "nerve", "fat"];
 const at = (over: Partial<VisibilityInput>): VisibilityInput => ({ group: "ligament", base: 1, region: true, marked: false, focused: false, inner: false, hidden: false, kept: false, alone: null, ...over });
@@ -57,5 +57,26 @@ describe("glide", () => {
     const ratios = d.slice(1).map((v, i) => v / d[i]);
     for (const r of ratios) expect(r).toBeCloseTo(ratios[0], 5);
     expect(d[2]).toBeCloseTo(Math.sqrt(d[0] * d[4]), 5);
+  });
+});
+
+describe("marks anywhere on the body (D-026)", () => {
+  it("draws the marked structure solid, the bones around it see-through and the rest as a ghost", () => {
+    expect(bodyOpacity({ base: 1, marked: true, context: false, anyMarked: true })).toBe(1);
+    expect(bodyOpacity({ base: 1, marked: false, context: true, anyMarked: true })).toBe(0.4);
+    expect(bodyOpacity({ base: 1, marked: false, context: false, anyMarked: true })).toBeLessThan(0.05);
+    expect(bodyOpacity({ base: 0.02, marked: false, context: false, anyMarked: true })).toBe(0.02);
+  });
+
+  it("frames the marks themselves: a small part fills the view, from its own side of the body", () => {
+    const wrist = frameMarks([[0.3, 0.8, -0.02, 0.34, 0.85, 0.02]])!;
+    expect(wrist.look[0]).toBeCloseTo(0.32, 6);
+    expect(wrist.at[0]).toBeGreaterThan(wrist.look[0]);
+    const right = frameMarks([[-0.34, 0.8, -0.02, -0.3, 0.85, 0.02]])!;
+    expect(right.at[0]).toBeLessThan(right.look[0]);
+    const dist = (p: { at: number[]; look: number[] }) => Math.hypot(...p.at.map((v, k) => v - p.look[k]));
+    const shoulder = frameMarks([[0.1, 1.3, -0.1, 0.25, 1.5, 0.1], [0.12, 1.35, -0.05, 0.2, 1.45, 0.05]])!;
+    expect(dist(shoulder)).toBeGreaterThan(dist(wrist));
+    expect(frameMarks([])).toBeNull();
   });
 });
