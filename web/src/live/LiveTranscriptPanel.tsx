@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Mic, MicOff, PenLine, RotateCcw } from 'lucide-react'
 import { Button, Chip, Eyebrow, Mono } from '../kit'
 import { SAMPLE_TRANSCRIPT } from './sample.ts'
-import { useLivePipeline, type Step } from './useLivePipeline.ts'
+import { useLivePipeline, type Handoff, type Step } from './useLivePipeline.ts'
 import { useSpeech } from './useSpeech.ts'
 import type { Level, LiveResult } from './types.ts'
 import styles from './LiveTranscriptPanel.module.css'
@@ -18,6 +18,12 @@ export interface LiveTranscriptPanelProps {
   /** BCP 47 tag for speech-to-text; its first part goes to the server as `language`. */
   speechLang?: string
   onResult?: (result: LiveResult) => void
+  /** A host that draws the board itself (the doctor dashboard); see useLivePipeline. */
+  handoff?: Handoff
+  /** The host's level; when given, the panel shows no level picker of its own. */
+  level?: Level
+  /** `dark` when the panel sits on dark glass (DESIGN.md 5.3). */
+  tone?: 'light' | 'dark'
   className?: string
 }
 
@@ -27,13 +33,22 @@ const LEVELS: { id: Level; label: string }[] = [
   { id: 'senior', label: 'Senior' },
 ]
 
-export function LiveTranscriptPanel({ visitId = '', speechLang = 'en-US', onResult, className }: LiveTranscriptPanelProps) {
+export function LiveTranscriptPanel({
+  visitId = '',
+  speechLang = 'en-US',
+  onResult,
+  handoff,
+  level: hostLevel,
+  tone = 'light',
+  className,
+}: LiveTranscriptPanelProps) {
   const speech = useSpeech(speechLang)
-  const [level, setLevel] = useState<Level>('adult')
+  const [ownLevel, setLevel] = useState<Level>('adult')
+  const level = hostLevel ?? ownLevel
   const [typed, setTyped] = useState('')
   const [auto, setAuto] = useState(true)
   const language = speechLang.split('-')[0] || 'en'
-  const pipeline = useLivePipeline({ visitId, level, language, onResult })
+  const pipeline = useLivePipeline({ visitId, level, language, onResult, handoff })
 
   const spoken = speech.segments.join(' ')
   const transcript = [spoken, typed.trim()].filter(Boolean).join(' ')
@@ -59,7 +74,7 @@ export function LiveTranscriptPanel({ visitId = '', speechLang = 'en-US', onResu
   }
 
   return (
-    <section className={[styles.panel, className].filter(Boolean).join(' ')} aria-label="Live transcript">
+    <section className={[styles.panel, className].filter(Boolean).join(' ')} data-tone={tone} aria-label="Live transcript">
       <header className={styles.head}>
         <Eyebrow>Live transcript</Eyebrow>
         <span className={styles.status} data-on={speech.listening || undefined}>
@@ -110,13 +125,17 @@ export function LiveTranscriptPanel({ visitId = '', speechLang = 'en-US', onResu
       </label>
 
       <div className={styles.row}>
-        <div className={styles.chips} role="group" aria-label="Patient level">
-          {LEVELS.map((l) => (
-            <Chip key={l.id} className={styles.chip} live={level === l.id} onClick={() => setLevel(l.id)}>
-              {l.label}
-            </Chip>
-          ))}
-        </div>
+        {hostLevel ? (
+          <span />
+        ) : (
+          <div className={styles.chips} role="group" aria-label="Patient level">
+            {LEVELS.map((l) => (
+              <Chip key={l.id} className={styles.chip} live={level === l.id} onClick={() => setLevel(l.id)}>
+                {l.label}
+              </Chip>
+            ))}
+          </div>
+        )}
         <Chip className={styles.chip} live={auto} onClick={() => setAuto((a) => !a)} title={`Redraw after every ${AUTO_EVERY} new phrases`}>
           Auto-draw
         </Chip>
@@ -132,6 +151,14 @@ export function LiveTranscriptPanel({ visitId = '', speechLang = 'en-US', onResu
       </div>
 
       <Steps steps={pipeline.steps} />
+      {pipeline.sampleOffered && (
+        <div className={styles.sample} role="status">
+          <p>The transcript step did not answer, so nothing was put on the board.</p>
+          <button type="button" className={styles.link} onClick={pipeline.applySample}>
+            Use the sample answer instead (marked as sample)
+          </button>
+        </div>
+      )}
       {pipeline.result?.fallbackReason && (
         <p className={styles.sample} role="status">
           <Mono>SAMPLE</Mono> A server step did not answer, so a sample stands in. {pipeline.result.fallbackReason}

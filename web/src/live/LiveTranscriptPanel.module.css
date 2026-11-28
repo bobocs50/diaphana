@@ -210,3 +210,27 @@
   font-size: 12px;
   color: var(--ink);
 }
+
+.sample p {
+  margin: 0 0 var(--space-1);
+}
+
+/* On dark glass (the doctor dashboard's side panel) the light tokens are re-pointed once.
+   --ink stays: the kit's light glass buttons keep dark text on their white fill. */
+.panel[data-tone='dark'] {
+  --muted: var(--dark-ink-dim);
+  --faint: var(--dark-ink-faint);
+  --hairline: var(--dark-glass-edge);
+  --line-strong: var(--dark-glass-active-edge);
+  color: var(--dark-ink);
+}
+
+.panel[data-tone='dark'] .transcript,
+.panel[data-tone='dark'] .typed {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--dark-ink);
+}
+
+.panel[data-tone='dark'] :is(.status[data-on], .stepLabel, .sample, .tag, .step[data-state='sample'] .tag, .step[data-state='failed'] .tag) {
+  color: var(--dark-ink);
+}

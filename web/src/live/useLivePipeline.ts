@@ -31,15 +31,31 @@ export interface PipelineOptions {
   level: Level
   language: string
   onResult?: (result: LiveResult) => void
+  /**
+   * Hand the answer to a host that draws and keeps marks itself (the doctor dashboard's transcript slot).
+   * With a host, a failed step never fills the board with the sample on its own: that board is sent
+   * to the patient, so the sample only goes in when the doctor asks for it (`applySample`).
+   */
+  handoff?: Handoff
 }
 
-export function useLivePipeline({ visitId, level, language, onResult }: PipelineOptions) {
+export interface Handoff {
+  apply(prompt: LivePromptResponse, source: Source): void
+  draw(request: string): void
+}
+
+export function useLivePipeline({ visitId, level, language, onResult, handoff }: PipelineOptions) {
   const [steps, setSteps] = useState<Step[]>(idle)
   const [result, setResult] = useState<LiveResult | null>(null)
   const [busy, setBusy] = useState(false)
+  const [sampleOffered, setSampleOffered] = useState(false)
   const ctrl = useRef<AbortController | null>(null)
   const onResultRef = useRef(onResult)
-  useEffect(() => { onResultRef.current = onResult }, [onResult])
+  const handoffRef = useRef(handoff)
+  useEffect(() => {
+    onResultRef.current = onResult
+    handoffRef.current = handoff
+  }, [onResult, handoff])
   useEffect(() => () => ctrl.current?.abort(), [])
 
   const patch = (key: StepKey, p: Partial<Step>) => setSteps((s) => s.map((x) => (x.key === key ? { ...x, ...p } : x)))
@@ -52,8 +68,10 @@ export function useLivePipeline({ visitId, level, language, onResult }: Pipeline
       const c = new AbortController()
       ctrl.current = c
       setBusy(true)
+      setSampleOffered(false)
       setSteps(idle())
       const reasons: string[] = []
+      const host = handoffRef.current
 
       let prompt: LivePromptResponse
       let promptSource: Source = 'live'
@@ -65,10 +83,25 @@ export function useLivePipeline({ visitId, level, language, onResult }: Pipeline
         patch('prompt', { state: 'done', ms: performance.now() - t, detail: `${prompt.marks.length} marks heard` })
       } catch (e) {
         if (c.signal.aborted) return
+        if (host) {
+          patch('prompt', { state: 'failed', ms: performance.now() - t, detail: describeError(e) })
+          setSampleOffered(true)
+          setBusy(false)
+          return
+        }
         prompt = SAMPLE_PROMPT
         promptSource = 'sample'
         reasons.push(`Transcript step: ${describeError(e)}`)
         patch('prompt', { state: 'sample', ms: performance.now() - t, detail: describeError(e) })
+      }
+
+      if (host) {
+        host.apply(prompt, promptSource)
+        host.draw(prompt.f13Prompt)
+        patch('draw', { state: 'done', ms: 0, detail: 'Request handed to the board' })
+        patch('marks', { state: 'done', ms: 0, detail: `${prompt.marks.length} marks handed to the board` })
+        setBusy(false)
+        return
       }
 
       let svg: string
@@ -108,10 +141,21 @@ export function useLivePipeline({ visitId, level, language, onResult }: Pipeline
     [visitId, level, language],
   )
 
+  /** Host mode only: the doctor chose to fill the board with the labelled sample answer. */
+  const applySample = useCallback(() => {
+    const host = handoffRef.current
+    if (!host) return
+    host.apply(SAMPLE_PROMPT, 'sample')
+    host.draw(SAMPLE_PROMPT.f13Prompt)
+    setSampleOffered(false)
+    patch('draw', { state: 'sample', ms: 0, detail: 'Sample request handed to the board' })
+    patch('marks', { state: 'sample', ms: 0, detail: `${SAMPLE_PROMPT.marks.length} sample marks handed to the board` })
+  }, [])
+
   const cancel = useCallback(() => {
     ctrl.current?.abort()
     setBusy(false)
   }, [])
 
-  return { steps, result, busy, run, cancel }
+  return { steps, result, busy, run, cancel, sampleOffered, applySample }
 }

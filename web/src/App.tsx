@@ -5,6 +5,7 @@ import { PatientApp } from './patient/PatientApp'
 import { patientRoute } from './patient/route'
 import { DoctorDashboard } from './doctor/DoctorDashboard'
 import { LiveScreen } from './live'
+import { DoctorTranscriptSlot } from './live/DoctorTranscriptSlot'
 
 // Placeholder only: screens are out of scope for the scaffold. /kit previews the glass kit (docs/DESIGN.md).
 export default function App() {
@@ -13,7 +14,7 @@ export default function App() {
   if (path === '/body3d') return <Body3dDemo />
   const patient = patientRoute(window.location.pathname)
   if (patient) return <PatientApp visitId={patient.visitId} />
-  if (path === '/doctor') return <DoctorDashboard />
+  if (path === '/doctor') return <DoctorDashboard transcriptSlot={(api) => <DoctorTranscriptSlot api={api} />} />
   if (path === '/live') return <LiveScreen />
   return (
     <main className={styles.page}>
