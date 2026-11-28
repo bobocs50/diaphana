@@ -59,6 +59,7 @@ Run it: `node server/server.mjs`, then open http://localhost:8787. No install ne
 | From | To | What is needed | State |
 |---|---|---|---|
 | F13 to 3D | Transcript to F13 request | Write the part names in the F13 request the way the anatomy data names them, so the 3D match is exact | Open |
+| Aikido side track | Everyone | Amina's overnight agent plants and fixes small security risks in `server/` and `web/` (D-013, issue #10). Pull with rebase often; tell her if a plant touches code you are changing | Open |
 | F13 to 3D | Everyone | Agree the demo diagnoses; the anatomy data has no knee ligaments (Q-011) | Open |
 
 ## 6. Nobody owns these yet

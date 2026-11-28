@@ -53,3 +53,7 @@ Source: user, 2026-11-28 · Decided: 2026-11-28
 ## D-012 — Four lanes with one owner each: frontend and Aikido (Philipp), F13 to 3D (Artem), transcript to F13 request (Vitor), keys and accounts (Amina)
 Rationale: "everyone wants to split the tasks … push everything so each takes their piece and works within it … a doc with everyone's responsibilities, so that our Claudes read it and each works on its own task" (user, 2026-11-28, translated)
 Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: LANES.md
+
+## D-013 — Amina's agent runs the Aikido plant/fix loop overnight in the real app code on main, stretch 300+ fixes
+Rationale: user chose "Amina runs the loop", "Real app code", "main" (2026-11-28), over a sandbox folder. Clashes with D-012 lanes (plants touch server/ and web/ owned by other lanes); guarded by the rules in issue #10: demo must run after every fix, no plant open over 60 min, stop planting Sunday 07:00.
+Source: user, 2026-11-28 · Decided: 2026-11-28
