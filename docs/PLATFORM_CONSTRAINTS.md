@@ -25,6 +25,14 @@ Vendor facts. VERIFIED has a source link; ASSERTED does not yet.
 | Aikido | CLI `@aikidosec/ci-api-client` / CI API (`X-AIK-API-SECRET`): start a branch/commit scan and gate on it; returns counts, not an issue list | VERIFIED | https://help.aikido.dev/pr-and-release-gating/cli-for-pr-and-release-gating/aikido-ci-api |
 | Aikido | REST API (OAuth2 client credentials, admin creates them): issues list/ignore/snooze/solve, scans, dependency AutoFix PRs, PR checks (GitHub), Zen apps and events | VERIFIED | https://apidocs.aikido.dev |
 | Aikido | AutoFix via REST for SAST/IaC, exact paths, and free-plan limits on each endpoint | ASSERTED | not yet seen; check on first call |
+| F13 | Espresso answers `GET /v1/models` with our hackathon key, so a key check costs no drawing | VERIFIED | `tools/check_keys.mjs`, 28 Nov |
+| Vonage | An empty `POST /v2/verify` gets 422 once the key is accepted and 401 with a bad key: a free key check that sends no SMS | VERIFIED | our calls 28 Nov; `tools/check_keys.mjs` |
+| Gemini | `GET /v1beta/models` lists the models; key in the `x-goog-api-key` header | ASSERTED | https://aistudio.google.com/api-reference/models (path only; header not shown there) |
+| Tavily | `GET https://api.tavily.com/usage` with `Authorization: Bearer` returns the key's credits used and limit; 401 for a bad key. Free plan: 1,000 credits a month | VERIFIED | https://docs.tavily.com/documentation/api-reference/endpoint/usage, https://docs.tavily.com/documentation/api-credits |
+| Gradium | Key goes in `x-api-key`; `GET https://api.gradium.ai/api/usages/credits` returns remaining and allocated credits | VERIFIED | https://docs.gradium.ai/api-reference/endpoint/get-credits |
+| ClickHouse | HTTP interface takes `SELECT 1` as the POST body with `X-ClickHouse-User` and `X-ClickHouse-Key` headers; HTTPS on port 8443 | VERIFIED | https://clickhouse.com/docs/interfaces/http |
+| Aikido | REST token: `POST https://app.aikido.dev/api/oauth/token`, Basic auth with client id and secret, `grant_type=client_credentials`; `GET /api/public/v1/workspace` (scope `basics:read`) proves it | VERIFIED | https://apidocs.aikido.dev/reference/getaccesstoken, https://apidocs.aikido.dev/reference/getworkspaceinfo-1 |
+| Aikido | The CI API has no token-only call; the check asks for scan 0, and the status code for a bad `X-AIK-API-SECRET` is undocumented | ASSERTED | https://help.aikido.dev/pr-and-release-gating/cli-for-pr-and-release-gating/aikido-ci-api; settle on the first real token |
 | human-atlas | Bones and the heart are there in detail; there are no cruciate ligaments and no menisci (searched the names in `atlas.json`) | VERIFIED | `public/models/atlas.json` in human-atlas |
 | Aikido | Free plan: 2 users, 10 repos, 10 AutoFixes/month; PR Security Review from Basic plan up | VERIFIED | https://www.aikido.dev/pricing |
 | human-atlas | 2,234 meshes, 15 systems, 3,432 named concepts; code MIT | VERIFIED | https://github.com/ashemag/human-atlas |

@@ -23,6 +23,7 @@ Every note has one owner topic. VERIFIED = read on a page or in a repo; ASSERTED
 | [AIKIDO_COMPANY.md](AIKIDO_COMPANY.md) | What Aikido cares about, pitch angles (ASSERTED) | Judging criteria (Q-006) | Aikido staff say otherwise |
 | [AIKIDO_CHALLENGES.md](AIKIDO_CHALLENGES.md) | Other Aikido hackathon challenges (Copenhagen, Tectonic) | Big Berlin (TECTUM_WINNER, VERIFIED_WINS) | New challenges are found |
 | [SECURITY_PLAYBOOK.md](SECURITY_PLAYBOOK.md) | Hardening checklist, outside grades, pitch charts (ASSERTED) | Aikido specifics | A tool is run |
+| [INFLATION_RESEARCH.md](INFLATION_RESEARCH.md) | Literature behind svg2mesh inflation: verified sources, ranked fixes, README limits | Our code (backend/app/svg2mesh) | A paper is re-read or a fix lands |
 | [TAVILY.md](TAVILY.md) | Tavily reference, Aikido + Tavily ideas | — | — |
 
 ## Owned elsewhere (point, don't restate)
