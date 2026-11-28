@@ -1,0 +1,87 @@
+// Visits and the patient's taps, stored in ClickHouse over its HTTP interface (D-020). Shapes: docs/CONTRACTS.md.
+// The patient's app posts taps fire and forget, so POST answers at once and the write runs in the background.
+import { send, readJson } from "../lib/http.mjs";
+
+const TYPES = new Set(["open", "tap", "why", "simpler", "next", "listen", "back"]);
+const VISIT_ID = /^[\w-]{1,64}$/;
+// The trial service idles and takes about a minute to wake on the first call.
+const TIMEOUT_MS = 90_000;
+
+const configured = () => Boolean(process.env.CLICKHOUSE_URL && process.env.CLICKHOUSE_USER);
+const auth = () => ({ "X-ClickHouse-User": process.env.CLICKHOUSE_USER, "X-ClickHouse-Key": process.env.CLICKHOUSE_PASSWORD || "" });
+const now = () => new Date().toISOString().replace("T", " ").replace("Z", "");
+
+async function query(sql, { body, params = {} } = {}) {
+  const url = new URL(process.env.CLICKHOUSE_URL);
+  url.searchParams.set("query", sql);
+  for (const [k, v] of Object.entries(params)) url.searchParams.set(`param_${k}`, v);
+  const r = await fetch(url, { method: "POST", headers: auth(), body, signal: AbortSignal.timeout(TIMEOUT_MS) });
+  const text = await r.text();
+  if (!r.ok) throw new Error(`ClickHouse answered ${r.status}: ${text.slice(0, 200)}`);
+  return text;
+}
+
+let ready;
+function ensureReady() {
+  ready ??= (async () => {
+    const r = await fetch(new URL("/ping", process.env.CLICKHOUSE_URL), { signal: AbortSignal.timeout(TIMEOUT_MS) });
+    if (!r.ok) throw new Error(`ClickHouse ping answered ${r.status}`);
+    await query(`CREATE TABLE IF NOT EXISTS visits (visit_id String, created_at DateTime64(3, 'UTC'),
+      diagnosis String, level LowCardinality(String), marked Array(String)) ENGINE = MergeTree ORDER BY visit_id`);
+    await query(`CREATE TABLE IF NOT EXISTS visit_events (visit_id String, at DateTime64(3, 'UTC'),
+      type LowCardinality(String), detail String) ENGINE = MergeTree ORDER BY (visit_id, at)`);
+  })().catch((e) => { ready = undefined; throw e; });
+  return ready;
+}
+
+// Writes run one after another, so the doctor's read sees every tap the server has already accepted.
+let queue = Promise.resolve();
+function write(table, row) {
+  queue = queue
+    .then(ensureReady)
+    .then(() => query(`INSERT INTO ${table} FORMAT JSONEachRow`, { body: JSON.stringify(row) }))
+    .catch((e) => console.error(`ClickHouse: a row for ${table} was not stored: ${e.message}`));
+  return queue;
+}
+
+// Called by visits.mjs when the doctor sends a visit. The phone number and the patient's name stay out.
+export function storeVisit(visitId, visit) {
+  if (!configured()) return Promise.resolve();
+  return write("visits", { visit_id: visitId, created_at: now(), diagnosis: visit.diagnosis, level: visit.level, marked: visit.marked });
+}
+
+// POST /api/events  { visitId, type, detail }  ->  202 { ok: true }
+async function postEvent(req, res) {
+  if (!configured()) return send(res, 503, { error: { code: "no_key", message: "ClickHouse is not set up on the server." } });
+  let body;
+  try { body = await readJson(req); } catch (e) { return send(res, 400, { error: { code: "bad_request", message: e.message } }); }
+  const visitId = String(body.visitId || "");
+  if (!VISIT_ID.test(visitId)) return send(res, 400, { error: { code: "bad_visit", message: "visitId is missing or malformed." } });
+  if (!TYPES.has(body.type)) return send(res, 400, { error: { code: "bad_type", message: `type is one of ${[...TYPES].join(", ")}.` } });
+  write("visit_events", { visit_id: visitId, at: now(), type: body.type, detail: String(body.detail ?? "").slice(0, 200) });
+  send(res, 202, { ok: true });
+}
+
+// GET /api/events?visitId=  ->  [{ type, detail, at }] in time order, for the doctor
+async function listEvents(req, res) {
+  if (!configured()) return send(res, 503, { error: { code: "no_key", message: "ClickHouse is not set up on the server." } });
+  const visitId = new URL(req.url, "http://localhost").searchParams.get("visitId") || "";
+  if (!VISIT_ID.test(visitId)) return send(res, 400, { error: { code: "bad_visit", message: "visitId is missing or malformed." } });
+  try {
+    await queue;
+    await ensureReady();
+    const text = await query(
+      "SELECT type, detail, toUnixTimestamp64Milli(at) AS ms FROM visit_events WHERE visit_id = {v:String} ORDER BY at FORMAT JSON",
+      { params: { v: visitId } });
+    send(res, 200, JSON.parse(text).data.map((e) => ({ type: e.type, detail: e.detail, at: new Date(Number(e.ms)).toISOString() })));
+  } catch (e) {
+    const timeout = e.name === "TimeoutError";
+    send(res, timeout ? 504 : 502, { error: { code: timeout ? "timeout" : "clickhouse_error", message: "The visit's events could not be read." } });
+  }
+}
+
+// Wake the idle service as soon as the server starts, so the demo's first tap does not wait.
+if (configured()) ensureReady().catch((e) => console.error(`ClickHouse: warm-up failed: ${e.message}`));
+
+export const routes = { "POST /api/events": postEvent, "GET /api/events": listEvents };
+export const health = () => ({ clickhouse: configured() });

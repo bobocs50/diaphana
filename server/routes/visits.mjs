@@ -1,7 +1,8 @@
 // Visits and the patient's phone code (Vonage Verify). Shapes: docs/CONTRACTS.md.
-// Visits live in memory for now; ClickHouse takes them over.
+// Visits live in memory; a copy goes to ClickHouse for the doctor's view (events.mjs).
 import { randomBytes } from "node:crypto";
 import { send, readJson } from "../lib/http.mjs";
+import { storeVisit } from "./events.mjs";
 
 const vonageUrl = () => `${process.env.VONAGE_BASE_URL || "https://api.nexmo.com"}/v2/verify`;
 const vonageAuth = () => (process.env.VONAGE_API_KEY && process.env.VONAGE_API_SECRET)
@@ -27,6 +28,7 @@ async function createVisit(req, res) {
   if (visits.size >= MAX_VISITS) visits.delete(visits.keys().next().value);
   const visitId = randomBytes(12).toString("hex");
   visits.set(visitId, { visit, phone, requestId: "", verified: false, tries: 0, sentAt: 0 });
+  storeVisit(visitId, visit);
   send(res, 200, { visitId });
 }
 
