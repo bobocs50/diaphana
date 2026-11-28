@@ -60,13 +60,17 @@ export function bodyOpacity(v: { base: number; marked: boolean; context: boolean
  * a little from their own side of the body, far enough for a wrist as for a shoulder to fill the view.
  * Boxes are [min x, y, z, max x, y, z] in metres.
  */
-export function frameMarks(boxes: readonly number[][]): { at: number[]; look: number[] } | null {
+export function frameMarks(boxes: readonly number[][], from?: readonly number[]): { at: number[]; look: number[] } | null {
   if (boxes.length === 0) return null;
   const lo = [0, 1, 2].map((k) => Math.min(...boxes.map((b) => b[k]))), hi = [0, 1, 2].map((k) => Math.max(...boxes.map((b) => b[k + 3])));
   const look = lo.map((v, k) => (v + hi[k]) / 2);
   const radius = Math.max(0.07, Math.hypot(...hi.map((v, k) => v - lo[k])) / 2);
-  const dir = [look[0] >= 0 ? 0.45 : -0.45, 0.15, 1], len = Math.hypot(...dir);
+  const dir = from ?? [look[0] >= 0 ? 0.45 : -0.45, 0.15, 1], len = Math.hypot(...dir);
   return { look, at: look.map((v, k) => v + (dir[k] / len) * radius * 4.6) };
+}
+
+export function isLumbarPart(id: string): boolean {
+  return id === "sacrum" || /^(?:intervertebral_disk_of_)?(?:first|second|third|fourth|fifth)_lumbar_vertebra$/.test(id);
 }
 
 /** Whether a mark lies inside the joint, by the pack's own ids. */

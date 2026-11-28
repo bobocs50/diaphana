@@ -91,6 +91,6 @@ Who: Vitor · Opened: 2026-11-28 · Blocks: calling the scripts clinician-review
 
 ## Q-019 — Which treatment and movement should the lumbar visit explain?
 
-Jonas’s sample records a herniation at L3-L4 and bulging at L4-L5 and L5-S1. His doctor has recorded no treatment choice. Amina is moving the lumbar anatomy into StageBody. Amina and Vitor will agree on the treatment script and movement before either appears in the demo.
+Jonas’s sample records a herniation at L3-L4 and bulging at L4-L5 and L5-S1. His doctor has recorded no treatment choice. The stage shows those findings and offers a general explanation of activity and exercise (729ca3c). Amina and Vitor are deciding which further treatment or movement to illustrate.
 
 The script needs sources for its steps (D-029). Clinician review is tracked separately (Q-018).

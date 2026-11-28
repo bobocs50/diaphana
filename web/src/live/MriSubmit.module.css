@@ -5,9 +5,9 @@
 .pick input { display: none; }
 .note { margin: 0; max-width: 300px; font-size: 12px; line-height: 1.4; text-align: right; opacity: .75; }
 
-/* The answer: no transform and no animation on this wrapper, either makes the browser paint a white box behind a glass card. */
-.card { position: fixed; z-index: 5; right: clamp(24px, 6vw, 96px); top: 0; bottom: 0; width: min(360px, calc(100% - 48px)); display: flex; flex-direction: column; justify-content: center; gap: 14px; align-items: flex-start; pointer-events: none; }
-.card > * { pointer-events: auto; }
+/* The answer. Not called "card": the app's palette (styles/palette.css) paints every class with "_card_" in its name white. */
+.sheet { position: fixed; z-index: 5; right: clamp(24px, 6vw, 96px); top: 0; bottom: 0; width: min(360px, calc(100% - 48px)); display: flex; flex-direction: column; justify-content: center; gap: 14px; align-items: flex-start; pointer-events: none; }
+.sheet > * { pointer-events: auto; }
 .panel { width: 100%; max-height: 82vh; overflow: auto; padding: 18px 18px 14px; border-radius: 22px; background: rgba(236, 232, 252, .92); border: 1px solid rgba(120, 100, 220, .35); box-shadow: 0 18px 50px rgba(60, 40, 160, .18); color: #1f1b3a; }
 .head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 0 0 12px; font-size: 16px; }
 .head span { font: 500 11px/1 ui-monospace, monospace; letter-spacing: .14em; opacity: .6; }
@@ -29,3 +29,6 @@
 
 /* While an answer is shown the home screen's words and menu step aside: they are the stage's, so they are only hidden, not touched. */
 :global(body[data-mri-sent] [class*="_home_"]) { visibility: hidden; }
+
+.go { display: flex; gap: 10px; flex-wrap: wrap; }
+.quiet { background: rgba(255, 255, 255, .7); color: #2a2450; box-shadow: none; border: 1px solid rgba(120, 100, 220, .35); }

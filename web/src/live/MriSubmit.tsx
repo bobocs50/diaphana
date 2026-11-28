@@ -5,6 +5,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { partOf, regionFor, type PackId, type Region } from "../body3d/atlas";
+import { startConsultation } from "./sentScan";
 import styles from "./MriSubmit.module.css";
 
 type Kind = "damaged" | "important";
@@ -86,10 +87,17 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
     setNote(""); setSent(answer); onView(viewOf(answer));
   };
   const back = () => { setSent(null); onView(null); };
+  // The way forward: the visit itself. A knee goes on in the stage with this scan as the patient's MRI; the lumbar
+  // spine has a visit of its own on the stage, opened by its address.
+  const consult = () => {
+    if (!sent) return;
+    if (sent.pack === "body") return window.location.assign("/?demo=spine");
+    if (startConsultation(sent)) { setSent(null); onView(null); }
+  };
 
   return createPortal(
     sent ? (
-      <aside className={styles.card} aria-label="Your MRI">
+      <aside className={styles.sheet} data-keeps-clear aria-label="Your MRI">
         <div className={styles.panel}>
           <p className={styles.head}>Your MRI · {REGION[sent.region] ?? "scan"}<span>AI READ</span></p>
           <ul className={styles.rows}>
@@ -102,7 +110,10 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
           <p className={styles.notice}>Read by an AI from the scan and shown as confirmed for this demo. Not medical advice.</p>
           <p className={styles.file}>{sent.name}</p>
         </div>
-        <button type="button" className={styles.pick} onClick={back}>Back</button>
+        <div className={styles.go}>
+          {(sent.pack === "body" || sent.items.length > 0) && <button type="button" className={styles.pick} onClick={consult}>Start consultation</button>}
+          <button type="button" className={`${styles.pick} ${styles.quiet}`} onClick={back}>Back</button>
+        </div>
       </aside>
     ) : (
       <div className={styles.send}>

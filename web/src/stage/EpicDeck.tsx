@@ -6,10 +6,14 @@ import { sanitizeSvg } from "../live/svg";
 import { partsOnDrawing, stepParts, type Explainer } from "./board";
 import { SHEET, timelineOf, type Timeline } from "./epic";
 import { roughArrow, roughLine, roughLoop, roughRect } from "./rough";
+import { LIGHT, lightProps } from "../kit";
 import styles from "./EpicDeck.module.css";
 
-/** Where the deck is: the slide shown, counted from 1 over every explanation in the deck, of how many in all. */
-export interface DeckAt { at: number; total: number }
+/**
+ * Where the deck is: the slide shown, counted from 1 over every explanation in the deck, of how many in all,
+ * and the sections the deck is told in, each with its short name and how many slides it has.
+ */
+export interface DeckAt { at: number; total: number; sections: readonly { label: string; count: number }[] }
 
 export type EpicDeckProps = {
   /** What to draw, or null while there is nothing yet. */
@@ -24,7 +28,8 @@ export type EpicDeckProps = {
   /** The drawing shows a right knee; a left knee is the same drawing mirrored. */
   mirrored: boolean;
   onGo: (by: number) => void;
-  onStep: (step: number) => void;
+  /** To one slide of the deck, counted from 1 over all of it. */
+  onSlide: (n: number) => void;
   /** Past the last slide: on to the ask box. */
   onEnd: () => void;
   /** Opens the overview of every explanation in the deck. */
@@ -224,7 +229,30 @@ function useClock(root: RefObject<HTMLElement | null>, runs: readonly string[], 
   return skip;
 }
 
-type SheetProps = Omit<EpicDeckProps, "explainer" | "waitingFor"> & { explainer: Explainer; /** The explanation is new on the deck: the whole sheet is drawn, from the question down. */ intro: boolean; way: Way; /** The box told before this one, for the dot that moves on. */ from: number; /** A small still picture of the slide, for the overview. */ thumb?: boolean };
+type SheetProps = Omit<EpicDeckProps, "explainer" | "waitingFor"> & { explainer: Explainer; /** The explanation is new on the deck: the whole sheet is drawn, from the question down. */ intro: boolean; way: Way; /** A small still picture of the slide, for the overview. */ thumb?: boolean };
+
+/** The number of the first slide of each section, counted from 1 over the whole deck. */
+const firstsOf = (sections: readonly { count: number }[]) => sections.map((_, i) => 1 + sections.slice(0, i).reduce((n, s) => n + s.count, 0));
+
+// Where the patient is in the whole deck (captain, 2026-11-28): one tick a slide, numbered through every
+// section, the sections standing apart with their names under them. A tick goes to its slide.
+function Progress({ deck, onSlide }: { deck: DeckAt; onSlide: (n: number) => void }) {
+  const firsts = firstsOf(deck.sections);
+  return (
+    <ol className={styles.progress} aria-label="Sections of the slides">
+      {deck.sections.map((section, i) => (
+        <li key={i} className={styles.section} data-here={(deck.at >= firsts[i] && deck.at < firsts[i] + section.count) || undefined}>
+          <span className={styles.ticks}>
+            {Array.from({ length: section.count }, (_, k) => firsts[i] + k).map((n) => (
+              <button key={n} type="button" aria-label={`Go to slide ${n}`} aria-current={n === deck.at ? "step" : undefined} data-told={n < deck.at || undefined} onClick={(e) => { e.stopPropagation(); onSlide(n); }} />
+            ))}
+          </span>
+          <span className={styles.sectionName}>{section.label}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
 
 /** Which way the deck is going: 1 on, -1 back. A slide gone back to is not drawn again. */
 type Way = 1 | -1;
@@ -246,13 +274,13 @@ const PACE = 2;
 // One paper of the deck: a slide. It shows its explanation up to one box; the pen draws what is new on it:
 // the arrow, the box and its sentence, and last the red loop round what the sentence is about. The
 // narration quotes the doctor. A slide gone back to is simply there, finished.
-function Sheet({ explainer, step, deck, drawing, mirrored, onGo, onStep, onEnd, onOverview, way, ...came }: SheetProps) {
+function Sheet({ explainer, step, deck, drawing, mirrored, onGo, onSlide, onEnd, onOverview, way, ...came }: SheetProps) {
   const reduce = useReducedMotion() ?? false;
   const root = useRef<HTMLElement>(null);
   const onDrawing = useMemo(() => partsOnDrawing(drawing), [drawing]);
   const steps = explainer.steps;
   // What the paper shows is settled when it comes up: on its way out it must not change.
-  const [{ at, intro, from, still }] = useState(() => ({ at: Math.min(step, steps.length - 1), intro: came.intro, from: came.from, still: way < 0 }));
+  const [{ at, intro, still }] = useState(() => ({ at: Math.min(step, steps.length - 1), intro: came.intro, still: way < 0 }));
   const [drawn, setDrawn] = useState(false);
   const circled = stepParts(explainer, at).find((id) => onDrawing.has(id)) ?? explainer.partIds.find((id) => onDrawing.has(id));
   const tl = timelineOf(steps[at].text, explainer.headline, { intro, arrow: at > 0, sketch: intro, circled: !!circled });
@@ -276,7 +304,9 @@ function Sheet({ explainer, step, deck, drawing, mirrored, onGo, onStep, onEnd, 
   return (
     <motion.article
       ref={root}
-      className={styles.sheet}
+      className={`${styles.sheet} ${LIGHT}`}
+      data-light="tint"
+      {...lightProps}
       style={{ width: SHEET.width, height: SHEET.height }}
       aria-label={`Slide: ${explainer.headline}`}
       onClick={() => !drawn && skip.current()}
@@ -315,14 +345,9 @@ function Sheet({ explainer, step, deck, drawing, mirrored, onGo, onStep, onEnd, 
           {circled && <KneeSketch drawing={drawing} mirrored={mirrored} names={onDrawing.get(circled) ?? []} label={partOf("knee", circled)?.label ?? partOf("body", circled)?.label ?? circled} tl={tl} at={at} />}
         </div>
         <footer className={styles.foot}>
-          <span className={styles.gap} />
+          {deck ? <Progress deck={deck} onSlide={onSlide} /> : <span className={styles.gap} />}
           {deck && (
             <div className={styles.nav}>
-              <div className={styles.dots} role="group" aria-label="Steps of this explanation">
-                {steps.map((_, i) => <button key={i} type="button" aria-label={`Step ${i + 1}`} aria-current={i === at ? "step" : undefined} onClick={(e) => { e.stopPropagation(); onStep(i); }} />)}
-                {/* The lit dot moves on from the box told before, so the eye is taken along */}
-                <motion.i className={styles.dotNow} aria-hidden="true" initial={{ x: (reduce ? at : from) * 16 }} animate={{ x: at * 16, transition: { type: "spring", duration: 0.5, bounce: 0.25, delay: 0.25 } }} />
-              </div>
               <button type="button" className={styles.round} aria-label="Back" disabled={deck.at <= 1} onClick={(e) => { e.stopPropagation(); onGo(-1); }}><ArrowLeft size={17} strokeWidth={2.2} aria-hidden="true" /></button>
               {/* Next is not there while the pen is: it comes when the slide is finished */}
               <AnimatePresence>
@@ -386,12 +411,11 @@ export function EpicDeck({ explainer, waitingFor, ...p }: EpicDeckProps) {
   const id = explainer ? `${explainer.key}:${p.step}` : waitingFor ? "waiting" : "empty";
   const paper = explainer ? explainer.key : id;
   const n = explainer ? p.deck?.at ?? 0 : Number.MAX_SAFE_INTEGER;
-  const [was, setWas] = useState({ id, key: explainer?.key ?? "", n, step: p.step });
-  const [turn, setTurn] = useState<{ way: Way; intro: boolean; from: number }>({ way: 1, intro: true, from: p.step });
+  const [was, setWas] = useState({ id, key: explainer?.key ?? "", n });
+  const [turn, setTurn] = useState<{ way: Way; intro: boolean }>({ way: 1, intro: true });
   if (id !== was.id) {
-    const same = explainer?.key === was.key;
-    setTurn({ way: n >= was.n ? 1 : -1, intro: !same, from: same ? was.step : p.step });
-    setWas({ id, key: explainer?.key ?? "", n, step: p.step });
+    setTurn({ way: n >= was.n ? 1 : -1, intro: explainer?.key !== was.key });
+    setWas({ id, key: explainer?.key ?? "", n });
   }
   return (
     <div ref={slot} className={styles.slot} data-keeps-clear>
@@ -402,7 +426,7 @@ export function EpicDeck({ explainer, waitingFor, ...p }: EpicDeckProps) {
               <motion.div key={paper} className={styles.paper} style={{ width: SHEET.width, height: SHEET.height }} custom={turn.way} variants={reduce ? CHANGE : TURN} initial="enter" animate="center" exit="exit">
                 <AnimatePresence initial={false}>
                   {explainer ? (
-                    <Sheet key={id} explainer={explainer} way={turn.way} intro={turn.intro} from={turn.from} {...p} />
+                    <Sheet key={id} explainer={explainer} way={turn.way} intro={turn.intro} {...p} />
                   ) : waitingFor ? (
                     <article key="waiting" className={styles.sheet} style={{ width: SHEET.width, height: SHEET.height }} aria-label="Slides">
                       <div className={styles.sketch}>
@@ -424,31 +448,38 @@ export function EpicDeck({ explainer, waitingFor, ...p }: EpicDeckProps) {
   );
 }
 
-// The whole deck at a glance (captain, 2026-11-28; frontend_references/21's overview): one card for each
-// explanation, its finished last slide small, and under it a dark label saying what it is. A card taken is
-// the deck opened at that explanation.
-export function DeckOverview({ sheets, current, drawing, mirrored, onOpen }: { sheets: readonly DeckSheet[]; current: number | null; drawing: string; mirrored: boolean; onOpen: (id: number) => void }) {
+// The whole deck at a glance (captain, 2026-11-28; frontend_references/21's overview): every slide small and
+// finished, numbered through the deck as on the paper, in a row under the name of its section. A slide taken
+// is the deck opened at it.
+export function DeckOverview({ sheets, at, drawing, mirrored, onOpen }: { sheets: readonly DeckSheet[]; /** The slide that is up, counted from 1. */ at: number | null; drawing: string; mirrored: boolean; onOpen: (n: number) => void }) {
   const reduce = useReducedMotion() ?? false;
   const nothing = () => undefined;
-  // The cards come out of where the deck stood, to the right of the middle, and go back there.
-  const from = (i: number) => (reduce ? { opacity: 0 } : { opacity: 0, scale: 1.7, x: 300 - i * 60, y: -10 });
+  const firsts = firstsOf(sheets.map((s) => ({ count: s.explainer.steps.length })));
+  // The rows come out of where the deck stood, to the right of the middle, and go back there.
+  const from = (i: number) => (reduce ? { opacity: 0 } : { opacity: 0, scale: 1.25, x: 220 - i * 40, y: -10 });
   return (
     <motion.ol className={styles.overview} aria-label="All slides" initial="away" animate="spread" exit="away">
       {sheets.map((sheet, i) => (
         <motion.li
           key={sheet.id}
-          className={styles.slip}
-          data-current={sheet.id === current || undefined}
+          className={styles.chapter}
           custom={i}
           variants={{ away: from(i), spread: { opacity: 1, scale: 1, x: 0, y: 0, transition: { duration: 0.5, ease: [0.22, 1, 0.36, 1], delay: reduce ? 0 : i * 0.04 } } }}
         >
-          <div className={styles.thumb} aria-hidden="true" inert>
-            <div className={styles.thumbScale}>
-              <Sheet thumb explainer={sheet.explainer} step={sheet.explainer.steps.length - 1} deck={null} drawing={drawing} mirrored={mirrored} way={-1} intro={false} from={0} onGo={nothing} onStep={nothing} onEnd={nothing} onOverview={nothing} />
-            </div>
-          </div>
-          <span className={styles.slipLabel}>{sheet.label}</span>
-          <button type="button" className={styles.slipHit} aria-label={`Open: ${sheet.label}`} onClick={() => onOpen(sheet.id)} />
+          <h3 className={styles.chapterName}>{sheet.label}</h3>
+          <ol className={styles.slips}>
+            {sheet.explainer.steps.map((_, k) => (
+              <li key={k} className={styles.slip} data-current={firsts[i] + k === at || undefined}>
+                <div className={styles.thumb} aria-hidden="true" inert>
+                  <div className={styles.thumbScale}>
+                    <Sheet thumb explainer={sheet.explainer} step={k} deck={null} drawing={drawing} mirrored={mirrored} way={-1} intro={false} onGo={nothing} onSlide={nothing} onEnd={nothing} onOverview={nothing} />
+                  </div>
+                </div>
+                <span className={styles.slipNumber} aria-hidden="true">{firsts[i] + k}</span>
+                <button type="button" className={styles.slipHit} aria-label={`Open slide ${firsts[i] + k}: ${sheet.label}`} onClick={() => onOpen(firsts[i] + k)} />
+              </li>
+            ))}
+          </ol>
         </motion.li>
       ))}
     </motion.ol>

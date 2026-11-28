@@ -153,6 +153,7 @@ describe("the treatment as sheets of the deck", () => {
   it("tells an operation before, during and after, in the script's own words and order", () => {
     const sheets = chaptersOfTreatment(operation, "k");
     expect(sheets.map((c) => c.explainer.title)).toEqual(["Before the operation", "The operation", "After the operation"]);
+    expect(sheets.map((c) => c.short)).toEqual(["Before", "The operation", "After"]);
     expect(sheets.map((c) => c.explainer.steps.map((s) => s.text))).toEqual([["why.", "keyhole."], ["harvest.", "clear.", "tunnels.", "graft.", "fix."], ["close.", "heals."]]);
     expect(sheets.every((c) => c.explainer.headline === "ACL reconstruction")).toBe(true);
     expect(new Set(sheets.map((c) => c.explainer.key)).size).toBe(3);
@@ -168,6 +169,7 @@ describe("the treatment as sheets of the deck", () => {
     const rehab = played(["a", "b", "c", "d", "e", "f"].map((id) => step(id, ["flex"])));
     expect(chaptersOfTreatment(rehab, "k").map((c) => c.at)).toEqual([[0, 1, 2, 3], [4, 5]]);
     expect(chaptersOfTreatment(rehab, "k")[0].explainer.title).toBe("Your treatment");
+    expect(chaptersOfTreatment(rehab, "k")[0].short).toBe("Your treatment");
     expect(chaptersOfTreatment(played([]), "k")).toEqual([]);
   });
 });

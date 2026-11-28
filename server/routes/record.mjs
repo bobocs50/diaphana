@@ -35,7 +35,7 @@ function cleanCause(c) {
 // Only the doctor's choices are stored. A corrected script or citation then reaches an older visit (D-029).
 function treatmentLibrary(region) {
   if (KNEE_REGIONS.has(region)) return library("knee");
-  return region === "lumbar-spine" ? library("lumbar-spine") : null;
+  return region === "lumbar-spine" ? library("spine") : null;
 }
 
 function discussedChoices(items, lib) {

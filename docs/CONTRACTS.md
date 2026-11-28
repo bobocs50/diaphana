@@ -492,7 +492,7 @@ The page: `/patient/?visit=<visitId>` (`web/src/patient/`). Names of structures 
 
 `discussedTreatments` lists the options the doctor explicitly discussed, in visit order (D-028). An omitted list or an older record reads back as `[]`. Omit the variant if the doctor did not name one. The server saves each treatment and variant pair once. It validates the entire list against the visit region's catalogue before saving. An unknown treatment or variant returns 400 and preserves any previous record.
 
-After unlock, `discussedTreatments` contains the corresponding catalogue scripts in order. Each uses the response shape of `GET /api/treatments?pack=…&treatment=…`, including `id`, `variant`, `steps`, `tradeoffs`, `claims` on each step, and `review` (D-029). For an unnamed graft, `variant` is null and only common steps and trade-offs are returned. A treatment removed from the catalogue is omitted on read. The knee regions use the `knee` catalogue. The lumbar region uses `lumbar-spine` when that catalogue exists.
+After unlock, `discussedTreatments` contains the corresponding catalogue scripts in order. Each uses the response shape of `GET /api/treatments?pack=…&treatment=…`, including `id`, `variant`, `steps`, `tradeoffs`, `claims` on each step, and `review` (D-029). For an unnamed graft, `variant` is null and only common steps and trade-offs are returned. A treatment removed from the catalogue is omitted on read. The knee regions use the `knee` catalogue. The `lumbar-spine` region uses the `spine` catalogue when available.
 
 ## Atlas embed
 

@@ -14,9 +14,8 @@ export interface Deck { explainer: Explainer | null; step: number; waitingFor: s
 export type ReportPhaseProps = {
   patient: Patient;
   deck: Deck;
-  /** Every explanation of the deck, for the overview, the one that is up, and whether the overview is open. */
+  /** Every explanation of the deck, for the overview, and whether the overview is open. */
   sheets: readonly DeckSheet[];
-  current: number | null;
   overview: boolean;
   /** A question is being answered right now. */
   busy: boolean;
@@ -26,11 +25,11 @@ export type ReportPhaseProps = {
   /** The knee drawing, for the slides. */
   drawing: string;
   onOverview: (open: boolean) => void;
-  onOpenSheet: (id: number) => void;
   onDraft: (text: string) => void;
   onAsk: (question: string, title?: string) => void;
   onGo: (by: number) => void;
-  onStep: (step: number) => void;
+  /** To one slide of the deck, counted from 1 over all of it: from its ticks, or from the overview. */
+  onSlide: (n: number) => void;
   onPrev: () => void;
   onClose: () => void;
 };
@@ -53,10 +52,10 @@ export function ReportPhase(p: ReportPhaseProps) {
         exit={{ opacity: 0, transition: { duration: DURATION.fast, ease: EASE_ENTER } }}
       >
         <AnimatePresence>
-          {p.overview && <DeckOverview key="overview" sheets={p.sheets} current={p.current} drawing={p.drawing} mirrored={mirrored} onOpen={p.onOpenSheet} />}
+          {p.overview && <DeckOverview key="overview" sheets={p.sheets} at={p.deck.at?.at ?? null} drawing={p.drawing} mirrored={mirrored} onOpen={p.onSlide} />}
         </AnimatePresence>
         <div className={epic.slot} data-away={p.overview || undefined} inert={p.overview}>
-          <EpicDeck explainer={p.deck.explainer} step={p.deck.step} waitingFor={p.deck.waitingFor} deck={p.deck.at} drawing={p.drawing} mirrored={mirrored} onGo={p.onGo} onStep={p.onStep} onOverview={() => p.onOverview(true)} onEnd={() => document.querySelector<HTMLInputElement>(`.${epic.under} input`)?.focus()} />
+          <EpicDeck explainer={p.deck.explainer} step={p.deck.step} waitingFor={p.deck.waitingFor} deck={p.deck.at} drawing={p.drawing} mirrored={mirrored} onGo={p.onGo} onSlide={p.onSlide} onOverview={() => p.onOverview(true)} onEnd={() => document.querySelector<HTMLInputElement>(`.${epic.under} input`)?.focus()} />
         </div>
         <div className={epic.under} data-away={p.overview || undefined} inert={p.overview}>
           <AskPalette draft={p.draft} busy={p.busy} offers={p.offers} onDraft={p.onDraft} onAsk={p.onAsk} />
