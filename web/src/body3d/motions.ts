@@ -1,7 +1,7 @@
 // Fixed movements of the open knee, for explaining (D-028). The pack is rigid meshes with no joints, so a
 // movement moves the lower leg as one group against the thigh. They are illustrations: the amounts below
-// show what happens, they are not measurements of anyone's knee, and whoever plays one shows the label
-// "Illustration, movement exaggerated" (docs/FRONTEND.md 3.2b).
+// show what happens, they are not measurements of anyone's knee. The screen carries no label saying so
+// (D-031); the docs do (docs/FRONTEND.md 3.2b).
 
 export type MotionName = "knee-bend" | "anterior-drawer" | "meniscus-load";
 /** Where a structure belongs when the joint moves: with the thigh, with the lower leg, or across the joint. */
