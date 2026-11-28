@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { summaryFor, type VisitSaid } from "./api";
-import type { Summary } from "./slides";
+import type { Summary } from "./summary";
 
 /** The model may take its time; past this the report stops waiting and shows what it already has. */
 const WAIT_MS = 30_000;

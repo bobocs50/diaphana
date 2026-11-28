@@ -1,12 +1,12 @@
-import { useMemo, useState, type FormEvent } from "react";
-import { DataCard, Pill } from "../kit";
+import { useMemo } from "react";
+import { Pill } from "../kit";
 import { Enter } from "./Enter";
 import type { Patient } from "./profile";
-import { SlideDeck } from "./SlideDeck";
-import { deckOf, type Summary } from "./slides";
+import { digestOf, type Summary, type Topic } from "./summary";
 import { TopBar } from "./TopBar";
-import type { Visit } from "./visit";
-import report from "./Report.module.css";
+import { suggestionsFor, type Visit } from "./visit";
+import { VisitChat, type Turn } from "./VisitChat";
+import chat from "./Chat.module.css";
 import styles from "./Stage.module.css";
 
 export type ReportPhaseProps = {
@@ -16,67 +16,55 @@ export type ReportPhaseProps = {
   /** The server's summary of this visit; null while it is being written or when there is none. */
   summary: Summary | null;
   summaryLoading: boolean;
-  /** What can be shown and hidden where the camera is: the knee's groups, or the body's systems. */
-  groups: { group: string; count: number; shown: boolean }[];
-  onGroup: (group: string) => void;
-  /** Whether the camera is out on the whole body. */
-  zoomedOut: boolean;
-  busy: boolean;
+  /** What was asked and tapped so far, in order. */
+  turns: readonly Turn[];
+  /** The question being answered right now. */
+  pending: string | null;
+  draft: string;
+  /** The turn whose sketch is on the board in the scene. */
+  onBoard: number | null;
+  /** Whether there is a way back to offer: a board is up, or the camera has been moved off the knee. */
+  away: boolean;
+  /** Whether the knee is pulled apart. */
+  open: boolean;
+  onDraft: (text: string) => void;
   onAsk: (question: string) => void;
-  onZoom: (out: boolean) => void;
-  /** The slide on the board changed: the structures it is about, or the Explore step. */
-  onStep: (partIds: string[], explore: boolean) => void;
+  onTopic: (topic: Topic) => void;
+  onSketch: (turn: Turn) => void;
+  onBack: () => void;
+  onOpen: (open: boolean) => void;
   onPrev: () => void;
   onClose: () => void;
 };
 
-// The Report phase: what the patient takes home. The visit is told again as a few slides beside the body,
-// each pointing at the structure it is about; the last step lets the patient look around alone, and the
-// ask box is there throughout. Every sentence was said in the visit (R3).
-export function ReportPhase({ patient, visit, date, summary, summaryLoading, groups, onGroup, zoomedOut, busy, onAsk, onZoom, onStep, onPrev, onClose }: ReportPhaseProps) {
-  const [question, setQuestion] = useState("");
-  const deck = useMemo(() => deckOf(summary, visit), [summary, visit]);
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    const q = question.trim();
-    if (!q || busy) return;
-    onAsk(q);
-    setQuestion("");
-  };
-  const lastAnswer = visit.asked[visit.asked.length - 1];
+// The Report phase: what the patient takes home. The knee keeps the left two thirds; on the right the visit
+// is a chat that starts with its summary and the doctor's words, and goes on with what the patient asks.
+// Each answer is also sketched on a board that stands beside the knee. Every sentence was said in the
+// visit or comes from the server's answer to it (R3).
+export function ReportPhase({ patient, visit, date, summary, summaryLoading, turns, pending, draft, onBoard, away, open, onDraft, onAsk, onTopic, onSketch, onBack, onOpen, onPrev, onClose }: ReportPhaseProps) {
+  const digest = useMemo(() => digestOf(summary, visit), [summary, visit]);
+  const suggestions = useMemo(() => suggestionsFor(visit), [visit]);
   return (
-    <div className={`${styles.phase} ${report.report}`}>
+    <div className={`${styles.phase} ${chat.report}`}>
       <TopBar patient={patient} label="take-home report" back={{ label: "Back to visit", onClick: onPrev }} primary={{ label: "End visit", onClick: onClose }} />
-      <SlideDeck
-        deck={deck}
+      <VisitChat
+        date={date}
+        digest={digest}
         loading={summaryLoading}
         bubbles={visit.bubbles}
-        findings={visit.findings}
-        date={date}
-        caseLabel={patient.caseLabel}
-        groups={groups}
-        onGroup={onGroup}
-        zoomedOut={zoomedOut}
-        onZoom={onZoom}
-        onStep={onStep}
+        turns={turns}
+        pending={pending}
+        suggestions={suggestions}
+        draft={draft}
+        onBoard={onBoard}
+        onDraft={onDraft}
+        onAsk={onAsk}
+        onTopic={onTopic}
+        onSketch={onSketch}
       />
-      {lastAnswer && (
-        <section className={report.aside} aria-label="Your question">
-          <Enter from="left" key={visit.asked.length}>
-            <DataCard>
-              <p className={styles.cardLabel}>{lastAnswer.head}{lastAnswer.sample && <span className={styles.tag}>Sample answer</span>}</p>
-              <p className={styles.cardTitle}>{lastAnswer.question}</p>
-              <p className={styles.cardNote}>{lastAnswer.body}</p>
-              {lastAnswer.askDoctor && <p className={styles.tagLine}>Ask your doctor at the next visit</p>}
-            </DataCard>
-          </Enter>
-        </section>
-      )}
-      <Enter className={styles.bottom} order={2}>
-        <form className={styles.ask} onSubmit={submit}>
-          <input className={styles.askInput} value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="Ask your own question" aria-label="Ask your own question" />
-          <Pill tone="white" type="submit" disabled={busy || !question.trim()}>Ask</Pill>
-        </form>
+      <Enter className={chat.tools} order={2}>
+        {away && <Pill tone="glass" onClick={onBack}>Back to knee</Pill>}
+        <Pill tone="glass" aria-pressed={open} onClick={() => onOpen(!open)}>{open ? "Close the knee" : "Open up the knee"}</Pill>
       </Enter>
     </div>
   );

@@ -1,0 +1,76 @@
+/* The explainer board: a sheet of dotted paper that stands in the 3D scene beside the knee, written and
+   drawn on as if by a pen (frontend_references/02, 05, 21). Its colours are mixed from styles/tokens.css,
+   so the paper and the ink follow the palette. */
+.sheet {
+  --board-paper: color-mix(in srgb, var(--pill-white) 95%, var(--field));
+  --board-ink: var(--on-solid);
+  --board-soft: color-mix(in srgb, var(--on-solid) 66%, transparent);
+  --board-dot: color-mix(in srgb, var(--accent) 26%, transparent);
+  position: relative; box-sizing: border-box;
+  padding: 20px 22px 16px;
+  border-radius: 18px;
+  background: radial-gradient(circle, var(--board-dot) 1px, transparent 1.4px) 0 0 / 18px 18px, var(--board-paper);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 16%, transparent), 0 26px 60px rgba(50, 36, 130, .26);
+  color: var(--board-ink);
+  font-family: "Patrick Hand", var(--font-sans);
+  overflow: hidden;
+  pointer-events: auto;
+  /* Text on a board that the scene turns must not shimmer as it moves */
+  backface-visibility: hidden;
+}
+.sheet :where(h2, p, ol, figure) { margin: 0; padding: 0; list-style: none; }
+.sketch { display: flex; flex-direction: column; height: 100%; --step-size: 19px; }
+.sketch[data-dense="m"] { --step-size: 17px; }
+.sketch[data-dense="l"] { --step-size: 15.5px; }
+
+/* Every stroke draws itself: the dash is as long as the line and slides in from before its start */
+.ink, .loop { fill: none; stroke: var(--board-ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1 3; stroke-dashoffset: 1.06; animation: draw var(--for, .4s) var(--ease) var(--at, 0s) forwards; }
+.ink[data-red] { stroke: var(--mark-damaged); }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+/* Words come with the stroke round them */
+.written, .knee, .kneeLabel, .foot { opacity: 0; animation: written var(--for, .3s) var(--ease) var(--at, 0s) forwards; }
+@keyframes written { to { opacity: 1; } }
+
+.frame { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.tag { position: relative; align-self: flex-start; max-width: 100%; padding: 3px 12px 4px; font-size: 17px; line-height: 1.25; color: var(--board-soft); }
+.tag span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.headline { position: relative; align-self: flex-start; max-width: 100%; margin-top: 10px; padding-bottom: 6px; font-size: 27px; font-weight: 400; line-height: 1.12; }
+.sketch[data-dense="l"] .headline { font-size: 24px; }
+.underline { position: absolute; left: 0; bottom: 0; width: min(100%, 240px); height: 6px; overflow: visible; }
+.underline .ink { stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
+
+.columns { display: grid; grid-template-columns: minmax(0, 1fr) 156px; gap: 14px; align-items: center; flex: 1; min-height: 0; margin-top: 10px; }
+.sketch[data-alone="true"] .columns { grid-template-columns: minmax(0, 1fr); }
+.steps { display: flex; flex-direction: column; justify-content: center; min-height: 0; }
+.step { display: flex; flex-direction: column; }
+.arrow { align-self: flex-start; margin: 1px 0 1px 22px; overflow: visible; }
+.box { position: relative; padding: 6px 12px 7px; font-size: var(--step-size); line-height: 1.22; }
+
+/* The knee drawing: its own colours taken back to a pencil grey, so the red loop is the one colour on it */
+.knee { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+.kneeDrawing { width: 100%; }
+.kneeDrawing svg > :not(.loop) { filter: grayscale(.85) contrast(.92); }
+.kneeDrawing[data-mirrored="true"] { transform: scaleX(-1); }
+.kneeDrawing svg { display: block; width: 100%; height: 200px; overflow: visible; }
+.kneeDrawing [data-labels], .kneeDrawing [data-role="background"] { display: none; }
+.loop { stroke: var(--mark-damaged); stroke-width: 6; --at: 1.85s; --for: .45s; }
+.kneeLabel { max-width: 100%; font-size: 16px; line-height: 1.15; color: var(--mark-damaged); text-align: center; text-wrap: balance; }
+
+.foot { margin-top: 8px; font-family: var(--font-mono); font-size: 9.5px; font-weight: var(--weight-medium); letter-spacing: var(--eyebrow-tracking); text-transform: uppercase; color: var(--board-soft); }
+
+/* While the answer is on its way: the question, and a pencil going back and forth under one quiet line */
+.waiting { margin-top: 22px; font-size: 26px; color: var(--board-soft); }
+.waiting i { font-style: normal; animation: dot 1.2s var(--ease) infinite; }
+.waiting i:nth-child(2) { animation-delay: .15s; }
+.waiting i:nth-child(3) { animation-delay: .3s; }
+@keyframes dot { 0%, 60%, 100% { opacity: .25; } 30% { opacity: 1; } }
+.scribble { width: 220px; height: 6px; margin-top: 6px; overflow: visible; }
+.pencil { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; vector-effect: non-scaling-stroke; stroke-dasharray: 1 3; stroke-dashoffset: 1.06; animation: pencil 1.6s var(--ease) infinite alternate; }
+@keyframes pencil { to { stroke-dashoffset: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  /* Nothing draws itself: the finished sketch is simply there */
+  .ink, .loop, .pencil { animation: none; stroke-dashoffset: 0; }
+  .written, .knee, .kneeLabel, .foot { animation: none; opacity: 1; }
+  .waiting i { animation: none; opacity: 1; }
+}

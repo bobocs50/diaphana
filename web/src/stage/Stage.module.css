@@ -137,10 +137,7 @@
 .switchRow[aria-checked="true"] .switch::after { transform: translateX(12px); background: var(--on-solid); }
 .switchRow[aria-checked="false"] .switchName { opacity: .55; }
 
-/* Report: its board and slides are in Report.module.css; the ask box is the one piece shared with the stage */
-.ask { display: flex; align-items: center; gap: 10px; width: min(520px, 100%); padding: 6px 6px 6px 18px; border-radius: var(--radius); background: rgba(20, 18, 40, .72); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14), 0 20px 50px rgba(40, 30, 110, .25); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); }
-.askInput { flex: 1; min-width: 0; height: 36px; border: 0; background: transparent; font-family: var(--font-sans); font-size: 1rem; color: var(--ink); outline: none; }
-.askInput::placeholder { color: var(--muted); }
+/* Report: its chat is in Chat.module.css, its board in Explainer.module.css */
 
 /* A label stands beside its structure, never on it: a dot on the structure, a thin line, then the text */
 .markerLabel { position: absolute; left: var(--dx, 96px); top: var(--dy, -66px); display: flex; flex-direction: column; gap: 2px; width: max-content; max-width: 240px; padding: var(--space-2) var(--space-3); border-radius: var(--radius-small); background: rgba(20, 18, 40, .72); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16); transform: translateY(-50%); font-size: var(--text-label); pointer-events: none; animation: callout 420ms var(--ease-enter) both; }
