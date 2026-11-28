@@ -30,7 +30,8 @@ export function ProfilePhase({ patient, mri, onProblem, onPrev, onNext }: Profil
   useLayoutEffect(() => {
     const el = left.current;
     if (!el) return;
-    const measure = () => setHeight(el.getBoundingClientRect().height);
+    // Its height as laid out: the box on screen is a little taller where the tilt brings an edge nearer.
+    const measure = () => setHeight(el.offsetHeight);
     measure();
     const watch = new ResizeObserver(measure);
     watch.observe(el);
@@ -39,7 +40,7 @@ export function ProfilePhase({ patient, mri, onProblem, onPrev, onNext }: Profil
   return (
     <div className={styles.phase}>
       <TopBar patient={patient} label="before the visit" back={{ label: "Change patient", onClick: onPrev }} />
-      <section ref={left} className={styles.left} data-keeps-clear aria-label="Patient">
+      <section ref={left} className={`${styles.left} hud-left`} data-keeps-clear aria-label="Patient">
         <Enter from="left" order={1}>
           <GlassList title="Patient" lead={patient.name} rows={patient.intake.map(fact)} />
         </Enter>
@@ -55,7 +56,7 @@ export function ProfilePhase({ patient, mri, onProblem, onPrev, onNext }: Profil
           />
         </Enter>
       </section>
-      <section className={styles.right} data-keeps-clear style={height ? { height } : undefined} aria-label="MRI">
+      <section className={`${styles.right} hud-right`} data-keeps-clear style={height ? { height } : undefined} aria-label="MRI">
         {mri && (
           <Enter className={styles.fill} from="right" order={1}>
             <MriCard mri={mri} />
