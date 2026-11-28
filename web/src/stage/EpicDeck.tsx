@@ -6,6 +6,7 @@ import { sanitizeSvg } from "../live/svg";
 import { partsOnDrawing, stepParts, type Explainer } from "./board";
 import { SHEET, timelineOf, type Timeline } from "./epic";
 import { roughArrow, roughLine, roughLoop, roughRect } from "./rough";
+import { LIGHT, lightProps } from "../kit";
 import styles from "./EpicDeck.module.css";
 
 /**
@@ -303,7 +304,9 @@ function Sheet({ explainer, step, deck, drawing, mirrored, onGo, onSlide, onEnd,
   return (
     <motion.article
       ref={root}
-      className={styles.sheet}
+      className={`${styles.sheet} ${LIGHT}`}
+      data-light="tint"
+      {...lightProps}
       style={{ width: SHEET.width, height: SHEET.height }}
       aria-label={`Slide: ${explainer.headline}`}
       onClick={() => !drawn && skip.current()}
