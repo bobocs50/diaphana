@@ -1,6 +1,9 @@
 <div align="center">
 
-<img src="assets/diaphana.svg" width="120" alt="diaphana">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/lockup-on-dark.svg">
+  <img src="docs/brand/lockup-on-light.svg" width="320" alt="diaphana">
+</picture>
 
 # diaphana
 
@@ -207,6 +210,7 @@ Copy `.env.example` to `.env` and fill in your own keys. `.env` is ignored by gi
 - **Knee anatomy:** SPL Knee Atlas, Surgical Planning Laboratory, Brigham and Women's Hospital (Harvard), via Open Anatomy, under the 3D Slicer License (research use). `tools/knee_atlas_pack.py` turns its 48 MRI-derived structures into `frontend/public/anatomy/knee.glb`. Details: `frontend/public/anatomy/ATTRIBUTION.md`.
 - **Sample knee MRI:** Shahare P, Dwidmuthe S, Das D, Reddy H. "A Unique Presentation of Bilateral Posterolateral Corner Injury With Right Posterior Cruciate Ligament and Left Anterior Cruciate Ligament Tears", Cureus 2026, https://doi.org/10.7759/cureus.106046, Figure 3, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Cropped into four panels; the red marks are the authors'. In `web/public/samples/mri/knee-acl-left/`; its one-line report is sample text we shortened from the article, not a radiologist's report.
 - **3D rendering:** three.js r128 (MIT), loaded from a CDN.
+- **Brand:** the diaphana mark (the "one-line knee") was drawn for this project; files in `docs/brand/`. The word in the lockup is set in Figtree Medium (SIL Open Font License 1.1) and turned into outlines, so the files need no font.
 
 More organs can be packed the same way by extending the group list in the tool.
 

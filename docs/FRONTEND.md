@@ -194,6 +194,19 @@ Everything the doctor said stays with the patient, on the same stage (a pill `YO
 **Marks** (D-019): damaged `#e23d2d`, important `#3b5bdb` (blue: F13 already draws the ligaments yellow), unclear status `#f5b82e` on cards and rings only (never on the drawing), understood `#3ddc97`. Only for marks and status, never chrome.
 **Motion**: entrances `cubic-bezier(.22,1,.36,1)`, 220-320 ms; camera 900-1800 ms; press scale .97; respect `prefers-reduced-motion` (fades only, no camera flights).
 
+### 4a. Brand
+
+The mark is the "one-line knee": one stroke that reads as a bent knee and as the letter d (picked by Philipp, 2026-11-28). It was drawn for this project; the word beside it is Figtree Medium turned into outlines. Colours are the palette's own: ink `#1a1638`, violet `#5b47d6`, lilac `#e4dcff`.
+
+| File | What it is | Where it is used |
+|---|---|---|
+| `docs/brand/lockup-on-light.svg`, `lockup-on-dark.svg` | mark + the word "diaphana" | top of `README.md` (light and dark via `<picture>`); the light one is also `web/src/assets/diaphana-lockup.svg`, shown at the top left of the home screen (`web/src/stage/VisitMenu.tsx`) |
+| `docs/brand/mark-on-light.svg`, `mark-on-dark.svg` | the bare mark, one colour | not used on the stage yet; for places too small for the word |
+| `docs/brand/app-icon.svg` | the mark on its ink tile | `web/public/app-icon.svg`, with PNG renders `apple-touch-icon.png` (180) and `app-icon-512.png`, listed in `web/public/site.webmanifest` |
+| `web/public/favicon.svg`, `favicon-32.png` | the favicon, drawn on its own 32-unit grid with a heavier stroke | `<link rel="icon">` in `web/index.html` |
+
+The older `assets/diaphana.svg` is no longer shown anywhere.
+
 ## 5. References (frontend_references/, table in its README)
 
 | Ref | Use it for |
