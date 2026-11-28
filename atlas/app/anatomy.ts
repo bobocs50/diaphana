@@ -20,7 +20,7 @@ export interface Part {id:string;name:string;conceptId:string;system:SystemId;ch
 export interface Concept {id:string;name:string;elements:string[]}
 export interface Atlas {version:string;sex?:'male';source?:string;scope?:string;parts:Part[];concepts:Concept[];chunks:{url:string;bytes:number;gzip?:string;gzipBytes?:number}[];triangles:number}
 export type View = 'three-quarter'|'front'|'back'|'side';
-export interface CaseMark {id:string;kind:'damaged'|'noted'}
+export interface CaseMark {id:string;kind:'damaged'|'noted'|'suggested'}
 // Body Explained: a patient's case shown on the body (region from regions.json, marks on the detailed pack)
 export interface CaseFocus {region:string;marks:CaseMark[]}
 export interface SceneState {inspectorOpen?:boolean;case?:CaseFocus|null;explode:number;visible:SystemId[];selected:string[];isolate:boolean;view:View;rotate:boolean;reset:number}

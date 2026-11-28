@@ -26,13 +26,30 @@ export default function Home(){
  const showCase=(text:string)=>{if(!kneeIds)return;const found=findingsFromText(text,new Set(kneeIds.keys())) as {id:string;kind:CaseMark['kind']}[];const side=/\bleft\b/i.test(text)&&!/\bright\b/i.test(text)?'left':'right';
   setCaseFound(found.map(f=>({label:kneeIds.get(f.id)??f.id,kind:f.kind})));setDetails(false);setPanel(null);setState(s=>({...s,selected:[],isolate:false,explode:0,rotate:false,case:{region:`${side}-knee`,marks:found.map(f=>({id:f.id,kind:f.kind}))}}));};
  const clearCase=()=>{setCaseFound(null);setState(s=>({...s,case:null}));};
- // Embedding: ?parent=<origin> lets one more local page (the patient's take-home page) drive the case.
+ // The dev viewer can be embedded by a page on another localhost port.
  const parentOrigin=useMemo(()=>{const p=new URLSearchParams(location.search).get('parent')||'';return /^http:\/\/(localhost|127\.0\.0\.1):\d{2,5}$/.test(p)?p:'';},[]);
  const embedded=useMemo(()=>new URLSearchParams(location.search).has('embed'),[]);
- useEffect(()=>{const onMessage=(e:MessageEvent)=>{if((e.origin!==location.origin&&e.origin!==parentOrigin)||e.data?.type!=='body-focus')return;
-  // marks by id (from a saved record); focus picks one of them to stand out
-  if(e.data.region&&Array.isArray(e.data.marks)){const focus=e.data.focus;const marks=(e.data.marks as {id:string;kind:CaseMark['kind']}[]).map(m=>({id:String(m.id),kind:(focus?(m.id===focus?'damaged':'noted'):m.kind==='noted'?'noted':'damaged') as CaseMark['kind']}));setDetails(false);setPanel(null);setState(s=>({...s,selected:[],isolate:false,explode:0,rotate:false,case:{region:String(e.data.region),marks}}));return;}
-  if(e.data.text)showCase(String(e.data.text));else clearCase();};addEventListener('message',onMessage);(window as unknown as {bodyFocus:object}).bodyFocus={show:showCase,reset:clearCase};return()=>removeEventListener('message',onMessage);},[kneeIds,parentOrigin]);
+ const messageOrigin=parentOrigin||location.origin;
+ useEffect(()=>{
+  const onMessage=(e:MessageEvent)=>{
+   if(e.source!==window.parent||e.origin!==messageOrigin||e.data?.type!=='body-focus')return;
+   const {region,marks,focus,text}=e.data;
+   if(typeof region==='string'&&region&&Array.isArray(marks)){
+    const caseMarks:CaseMark[]=[];
+    for(const mark of marks){
+     if(typeof mark?.id!=='string')continue;
+     const kind=mark.kind==='suggested'?'suggested':focus?(mark.id===focus?'damaged':'noted'):mark.kind==='noted'?'noted':'damaged';
+     caseMarks.push({id:mark.id,kind});
+    }
+    setDetails(false);setPanel(null);
+    setState(s=>({...s,selected:[],isolate:false,explode:0,rotate:false,case:{region,marks:caseMarks}}));
+   }else if(typeof text==='string'&&text)showCase(text);
+   else clearCase();
+  };
+  addEventListener('message',onMessage);
+  (window as unknown as {bodyFocus:object}).bodyFocus={show:showCase,reset:clearCase};
+  return()=>removeEventListener('message',onMessage);
+ },[kneeIds,messageOrigin]);
  const counts=useMemo(()=>Object.fromEntries(SYSTEMS.map(s=>[s.id,atlas?.parts.filter(p=>p.system===s.id).length??0])),[atlas]);
  const activeSystems=SYSTEMS.filter(s=>counts[s.id]>0);
  const selectedParts=state.selected.map(id=>parts.get(id)).filter(p=>!!p),selected=selectedParts[0],system=SYSTEMS.find(s=>s.id===selected?.system);
@@ -41,11 +58,15 @@ export default function Home(){
  const choose=(c:Concept)=>{setChosen(c);setState(s=>({...s,selected:c.elements,isolate:false,rotate:false}));setDetails(true);setPanel(null);};
  useEffect(()=>{if(!atlas)return;return registerAtlasTools(atlas,c=>flushSync(()=>choose(c)));},[atlas]);
  const choosePart=(id:string)=>{const p=parts.get(id);if(!p)return;setChosen({id:p.conceptId,name:p.name,elements:[id]});setState(s=>({...s,selected:[id],isolate:false,rotate:false}));setDetails(true);setPanel(null);};
+ const tapPart=(id:string,region:string|null)=>{
+  if(embedded&&window.parent!==window)window.parent.postMessage({type:'body-tap',region,id},messageOrigin);
+  else if(region===null)choosePart(id);
+ };
  const toggle=(id:SystemId)=>{setDetails(false);setState(s=>({...s,selected:[],isolate:false,visible:s.visible.includes(id)?s.visible.filter(x=>x!==id):[...s.visible,id]}));};
  const reset=()=>{setState(s=>({...initial,visible:DEFAULT_VISIBLE,reset:s.reset+1}));setChosen(null);setDetails(false);setPanel(null);};
  const openPanel=(next:'layers'|'search')=>{setDetails(false);setPanel(p=>p===next?null:next);};
  return <main className={`studio ${embedded?'embedded':''}`}>
-  {atlas&&<AnatomyScene atlas={atlas} state={{...state,inspectorOpen:details&&selectedParts.length>0}} onSelect={choosePart} onProgress={n=>{setProgress(n);if(n===100)setError('');}} onError={setError}/>}
+  {atlas&&<AnatomyScene atlas={atlas} state={{...state,inspectorOpen:details&&selectedParts.length>0}} onSelect={tapPart} onProgress={n=>{setProgress(n);if(n===100)setError('');}} onError={setError}/>}
   <div className="vignette"/>
   <header className="identity"><div className="eyebrow"><span className="status-dot"/> INTERACTIVE ANATOMY</div><h1>Human Atlas<Badge variant="outline" className="edition">3D</Badge></h1><div className="identity-meta">{atlas?atlas.parts.length.toLocaleString():'2,234'} modeled pieces <span>·</span> BodyParts3D</div></header>
   <nav className="top-actions" aria-label="Explorer panels"><Button variant="ghost" className={panel==='search'?'active':''} onClick={()=>openPanel('search')} aria-label="Search anatomy"><Search size={18}/><span>Find a structure</span><kbd>/</kbd></Button><Button variant="ghost" className="icon-button" aria-label="About this atlas" onClick={()=>{setDetails(false);setPanel(null);setAbout(true);}}><Info size={18}/></Button></nav>

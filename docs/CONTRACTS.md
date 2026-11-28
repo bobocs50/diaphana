@@ -385,3 +385,10 @@ def measure_side_view(front_svg: str, side_svg: str, anterior: str) -> dict | No
 `GET /api/record?visitId=` returns the record, but only after `POST /api/verify/check` passed for that visit: before that, 403 `locked`. 404 `no_record` until the doctor saved one. `visitId=sample` opens a demo knee visit without a code.
 
 The page: `/patient/?visit=<visitId>` (`web/src/patient/`). Names of structures in the summary are links; a click lights the structure up on the 3D body (the atlas viewer, embedded with `?embed=1&parent=<origin>`, driven by `postMessage({ type: "body-focus", region, marks, focus })`) and on the F13 drawing.
+
+## Atlas embed
+
+Load `/atlas/?embed=1` in an iframe. When running the atlas dev server on a different localhost port, pass the URL-encoded parent origin as `parent`. Send messages to the iframe’s exact origin.
+
+- `{ type: "body-focus", region, marks: [{ id, kind }], focus? }` shows the region. `kind` accepts `damaged`, `noted`, and `suggested`. Suggested marks appear faintly.
+- `{ type: "body-tap", region, id }` comes from the iframe when someone taps a mesh. `region` is `null` for the whole body. Check the event’s origin and iframe window before using it.
