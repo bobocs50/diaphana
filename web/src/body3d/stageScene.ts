@@ -1196,6 +1196,10 @@ export class StageScene {
     const put = (mesh: Mesh, material: MeshStandardMaterial, opacity: number, after: boolean): void => {
       material.opacity = opacity;
       material.depthWrite = solid;
+      // Left alone, three draws a see-through double-sided mesh twice, back faces and then front faces. A
+      // solid piece that writes and tests depth shows its nearest face either way, so one pass draws the
+      // same picture with half the triangles. Not a damaged one: it ignores depth and needs its front faces last.
+      material.forceSinglePass = solid && opacity >= 0.99 && material.depthTest;
       mesh.visible = opacity > 0.004;
       mesh.renderOrder = after && solid ? 1 : 0;
     };
@@ -1452,6 +1456,7 @@ export class StageScene {
         m.emissive.lerp(mark ? this.colors[mark] : BLACK, Math.min(1, step * 2.5));
         m.emissiveIntensity = mark ? 0.25 + 0.5 * pulse : 0;
       }
+      m.forceSinglePass = m.depthWrite && m.depthTest; // as in draw(): solid and depth-tested, so one pass is enough
       single.mesh.renderOrder = mark === "damaged" ? ON_TOP : 2;
       // A single that has faded out and is no longer wanted goes away; its geometry belongs to the body.
       if (single.want === 0 && m.opacity === 0) {
