@@ -1,9 +1,20 @@
 // F13 drawings. Lane: F13 to 3D (docs/LANES.md).
-// POST /api/diagram  { request, labels?, language?, photo? }  ->  { svg, seconds, photo? }
+// POST /api/diagram  { request, labels?, language?, photo? }  ->  { svg, seconds, photo?, shareId }
+// GET  /api/diagram/shared?id=<shareId>  ->  that drawing as SVG, for the "send this drawing" link
 import { send, readJson } from "../lib/http.mjs";
 
 const F13_URL = "https://ls-espresso-openai-yezmxbhcwq-ew.a.run.app/v1/chat/completions";
 const f13Key = () => process.env.F13_API_KEY || process.env.ESPRESSO_API_KEY;
+
+// Drawings made this session, so a doctor can send one as a short link (kept in memory, newest 200)
+const saved = new Map();
+const shareId = () => Math.random().toString(36).slice(2, 7);
+function keep(svg) {
+  const id = shareId();
+  saved.set(id, svg);
+  if (saved.size > 200) saved.delete(saved.keys().next().value);
+  return id;
+}
 
 async function diagram(req, res) {
   if (!f13Key()) return send(res, 503, { error: { code: "no_key", message: "F13_API_KEY is not set on the server." } });
@@ -28,11 +39,18 @@ async function diagram(req, res) {
     if (!r.ok) return send(res, r.status, { error: { code: json?.error?.code || "f13_error", message: json?.error?.message || "F13 could not draw this." }, seconds });
     const out = { svg: json.choices?.[0]?.message?.content || "", seconds };
     if (json.generated_image?.image?.b64_json) out.photo = "data:image/png;base64," + json.generated_image.image.b64_json;
+    if (out.svg) out.shareId = keep(out.svg);
     return send(res, 200, out);
   } catch {
     return send(res, 504, { error: { code: "timeout", message: "F13 did not answer in time." } });
   }
 }
 
-export const routes = { "POST /api/diagram": diagram };
+function shared(req, res) {
+  const svg = saved.get(new URL(req.url, "http://localhost").searchParams.get("id") || "");
+  if (!svg) return send(res, 404, { error: { code: "not_found", message: "No drawing with that link." } });
+  send(res, 200, svg, "image/svg+xml");
+}
+
+export const routes = { "POST /api/diagram": diagram, "GET /api/diagram/shared": shared };
 export const health = () => ({ f13: Boolean(f13Key()) });
