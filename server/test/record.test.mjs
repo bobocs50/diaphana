@@ -164,6 +164,21 @@ test("the phone receives only the discussed options, in order, with the named gr
   assert.equal(second.review.status, library("knee").review.status);
 });
 
+test("a patient can reopen each discussed lumbar option in the order it was shown", async () => {
+  const surgery = "lumbar-microdiscectomy", exercise = "lumbar-exercise";
+  for (const ids of [[surgery, exercise], [exercise, surgery], [exercise], [surgery]]) {
+    const { record } = await savedThenRead({
+      region: "lumbar-spine",
+      discussedTreatments: ids.map((treatment) => ({ treatment })),
+    });
+    assert.deepEqual(record.discussedTreatments.map((option) => option.id), ids);
+    for (const option of record.discussedTreatments) {
+      const expected = option.id === exercise ? ["activity", "exercise"] : ["fragment", "bend"];
+      assert.deepEqual(option.steps.map((step) => step.id), expected);
+    }
+  }
+});
+
 test("a discussed reconstruction without a named graft has only the common script", async () => {
   const { record } = await savedThenRead({ region: "right-knee", discussedTreatments: [{ treatment: "acl-reconstruction" }] });
   const [script] = record.discussedTreatments;
