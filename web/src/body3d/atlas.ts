@@ -7,6 +7,7 @@ import kneeUrl from "../../../frontend/public/anatomy/knee.glb?url";
 import bodyManifest from "../../../frontend/public/anatomy/body.manifest.json";
 import kneeManifest from "../../../frontend/public/anatomy/knee.manifest.json";
 import regionsJson from "../../../frontend/public/anatomy/regions.json";
+import fullIndexUrl from "../../../atlas/public/models/atlas.json?url";
 
 export type PackId = "body" | "knee";
 
@@ -31,7 +32,7 @@ export interface Region {
   bodyParts: string[];
 }
 
-interface ManifestRow { id: string; label: string; group: string; source: string }
+interface ManifestRow { id: string; label: string; group: string; source: string; sourceId?: string }
 const rows = (list: ManifestRow[], pack: PackId): Part[] => list.map((p) => ({ id: p.id, label: p.label, group: p.group, pack, source: p.source }));
 
 export const ATLAS = {
@@ -40,6 +41,19 @@ export const ATLAS = {
   body: rows(bodyManifest as ManifestRow[], "body"),
   knee: rows(kneeManifest as ManifestRow[], "knee"),
   regions: regionsJson as Record<string, Region>,
+};
+
+// The chunk files of the atlas viewer's full model, by file name. Asked for by address only: they are fetched
+// after the light body is on screen (fullBody.ts) and never become part of the script.
+const fullChunks = new Map(Object.entries(import.meta.glob("../../../atlas/public/models/body-*.bin.gz", { query: "?url", import: "default", eager: true }) as Record<string, string>)
+  .map(([path, url]) => [path.slice(path.lastIndexOf("/") + 1), url]));
+const bySource = new Map((bodyManifest as ManifestRow[]).filter((p) => p.sourceId).map((p) => [p.sourceId!, { id: p.id, group: p.group }]));
+
+/** Where the body in full detail is, and which of the stage's structures each of its meshes is (body.manifest.json: sourceId). */
+export const FULL_BODY = {
+  indexUrl: fullIndexUrl,
+  chunkUrl: (listed: string) => fullChunks.get(listed.slice(listed.lastIndexOf("/") + 1)),
+  named: (sourceId: string) => bySource.get(sourceId),
 };
 
 /**

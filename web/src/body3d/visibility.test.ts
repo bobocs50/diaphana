@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bodyOpacity, frameMarks, glide, isInner, kneeOpacity, type VisibilityInput } from "./visibility";
+import { bodyOpacity, frameMarks, glide, isInner, kneeOpacity, type VisibilityInput, swapShares } from "./visibility";
 
 const GROUPS = ["bone", "cartilage", "meniscus", "ligament", "tendon", "muscle", "vessel", "nerve", "fat"];
 const at = (over: Partial<VisibilityInput>): VisibilityInput => ({ group: "ligament", base: 1, region: true, marked: false, focused: false, inner: false, hidden: false, kept: false, alone: null, ...over });
@@ -78,5 +78,42 @@ describe("marks anywhere on the body (D-026)", () => {
     const shoulder = frameMarks([[0.1, 1.3, -0.1, 0.25, 1.5, 0.1], [0.12, 1.35, -0.05, 0.2, 1.45, 0.05]])!;
     expect(dist(shoulder)).toBeGreaterThan(dist(wrist));
     expect(frameMarks([])).toBeNull();
+  });
+});
+
+describe("swapShares", () => {
+  const seen = (s: { light: number; full: number }) => 1 - (1 - s.light) * (1 - s.full);
+
+  it("starts on the light body alone and ends on the full body alone", () => {
+    for (const level of [1, 0.4, 0.11, 0]) {
+      expect(swapShares(0, level)).toMatchObject({ light: level, full: 0 });
+      expect(swapShares(1, level)).toMatchObject({ light: 0, full: level });
+    }
+  });
+
+  it("keeps what the eye gets at the structure's own level while the full body comes up", () => {
+    for (const level of [1, 0.9, 0.5, 0.11, 0.05]) for (let t = 0; t <= 0.6; t += 0.05) expect(seen(swapShares(t, level))).toBeCloseTo(level, 9);
+  });
+
+  it("never lets a solid body turn see-through: one of the two is solid at every moment", () => {
+    for (let t = 0; t <= 1.0001; t += 0.02) {
+      const s = swapShares(t, 1);
+      expect(Math.max(s.light, s.full)).toBe(1);
+    }
+  });
+
+  it("draws the rest of the light body over the full one only once the full one is up", () => {
+    expect(swapShares(0.3, 1).lightOnTop).toBe(false);
+    expect(swapShares(0.8, 1)).toMatchObject({ full: 1, lightOnTop: true });
+    expect(swapShares(0.8, 1).light).toBeCloseTo(0.5, 9);
+    expect(swapShares(0.8, 0.11).light).toBe(0);
+  });
+
+  it("moves in small steps: no jump from one frame to the next", () => {
+    for (const level of [1, 0.5, 0.11]) for (let t = 0; t < 1; t += 0.01) {
+      const a = swapShares(t, level), b = swapShares(t + 0.01, level);
+      expect(Math.abs(b.full - a.full)).toBeLessThan(0.03);
+      if (level === 1 || t < 0.55) expect(Math.abs(b.light - a.light)).toBeLessThan(0.06);
+    }
   });
 });

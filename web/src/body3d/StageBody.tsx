@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useReducedMotion } from "motion/react";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { ATLAS, partOf, type PackId, type Part, type Region } from "./atlas";
+import { FULL_BODY, ATLAS, partOf, type PackId, type Part, type Region } from "./atlas";
 import { loadBodyPack } from "./bodyPack";
+import { loadFullBody } from "./fullBody";
 import { LABEL_ASIDE, spreadLabels } from "./labels";
 import { StageScene, type MarkKind, type Picked } from "./stageScene";
 import styles from "./StageBody.module.css";
@@ -65,6 +66,12 @@ const GROUPS: Record<PackId, Map<string, string>> = {
   body: new Map(ATLAS.body.map((p) => [p.id, p.group])),
   knee: new Map(ATLAS.knee.map((p) => [p.id, p.group])),
 };
+
+/** Six times the triangles and 33 MB to fetch: not for a browser that asked to save data, or a device short of memory. */
+function wantsFullBody(): boolean {
+  const nav = navigator as Navigator & { connection?: { saveData?: boolean }; deviceMemory?: number };
+  return !nav.connection?.saveData && (nav.deviceMemory ?? 8) >= 4;
+}
 
 /** The body meshes a detailed pack can stand in for, over all regions (regions.json). */
 const REPLACEABLE = new Set(Object.values(ATLAS.regions).flatMap((r) => r.bodyParts));
@@ -138,6 +145,11 @@ export function StageBody({ formed, region = null, zoomed = false, marks, bodyMa
         if (ctrl.signal.aborted) return;
         scene.setAtlas(pack, gltf.scene, GROUPS[pack], REPLACEABLE);
         setSolid((n) => n + 1);
+        // The light body is on screen; the full-detail one is fetched behind it and takes its place when it
+        // is whole. If it does not come, nothing is missing: the light body is a complete body.
+        if (pack === "body" && wantsFullBody()) {
+          loadFullBody(FULL_BODY, REPLACEABLE, ctrl.signal).then((full) => { if (!ctrl.signal.aborted) scene.setFullBody(full); }).catch(() => undefined);
+        }
       }, undefined, fail(`the ${pack} model did not load`));
     }
     return () => {

@@ -89,3 +89,20 @@ export function glide(from: { at: number[]; look: number[] }, to: { at: number[]
   const dist = Math.exp(Math.log(da) * (1 - e) + Math.log(db) * e);
   return { look, at: look.map((v, k) => v + (dir[k] / len) * dist) };
 }
+
+/**
+ * The light body gives way to the full one: how see-through each is at `t` (0 to 1 of the swap), for a
+ * structure that is itself `level` opaque. What the eye gets stays at `level` throughout, so a solid body
+ * never turns glassy on the way and an x-ray never thickens. In the first part the full body comes up over
+ * the light one; in the last part what is left of a solid light body goes, drawn over the full one.
+ */
+export function swapShares(t: number, level: number): { light: number; full: number; lightOnTop: boolean } {
+  const a = Math.min(1, Math.max(0, t) / SWAP_RISE);
+  const full = level * a;
+  // Two see-through layers cover 1 - (1 - light)(1 - full) of what is behind them; solved for `light`, so
+  // that the two together cover `level`. A solid structure stays solid until the full one is solid too.
+  const stays = full >= 1 ? 1 : (level - full) / (1 - full);
+  if (t <= SWAP_RISE) return { light: stays, full, lightOnTop: false };
+  return { light: stays * (1 - (Math.min(1, t) - SWAP_RISE) / (1 - SWAP_RISE)), full, lightOnTop: true };
+}
+const SWAP_RISE = 0.6;

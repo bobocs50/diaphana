@@ -6,13 +6,14 @@
 import {
   ACESFilmicToneMapping, AdditiveBlending, Box3, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, DirectionalLight,
   DoubleSide, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial, PMREMGenerator, PerspectiveCamera, Points,
-  Raycaster, Scene, ShaderMaterial, Vector2, Vector3, WebGLRenderer, type Object3D,
+  Raycaster, Scene, ShaderMaterial, Sphere, Vector2, Vector3, WebGLRenderer, type Object3D,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { SYSTEM_LOOK, type PackId, type Region } from "./atlas";
 import type { BodyPack } from "./bodyPack";
-import { bodyOpacity, frameMarks, glide, isInner, kneeOpacity } from "./visibility";
+import type { FullBody } from "./fullBody";
+import { bodyOpacity, frameMarks, glide, isInner, kneeOpacity, swapShares } from "./visibility";
 import { ASSEMBLE_SECONDS, DELAY_SHARE, bodyFlight, columnOf, dust, mulberry32, type Column } from "./particles";
 
 /** How the doctor marked a structure: the problem itself, or a part worth pointing at (docs/CONTRACTS.md). */
@@ -27,6 +28,8 @@ const SOLID_SECONDS = 0.7; // the particles dissolve away as the solid body come
 const FLIGHT_SECONDS = 1.5; // camera moves take 900-1800 ms (docs/FRONTEND.md 4)
 /** Seconds a structure takes to fade or change colour: nothing on the stage snaps. */
 const FADE = 0.4;
+/** Seconds the full-detail body takes to stand where the light one stood. */
+const SWAP_SECONDS = 0.4;
 const BODY_TINT = new Color("#e6e0ff"); // white with a lilac tint
 /** How much of the room environment lights the body (see the constructor). */
 const ENVIRONMENT = 0.45;
@@ -161,9 +164,13 @@ function pointsMaterial(dustLayer: boolean, u: { size: number; opacity: number; 
 interface Layer { points: Points; material: ShaderMaterial; size: number; opacity: number; dust: boolean }
 interface Pose { at: Vector3; look: Vector3 }
 /** One mesh of a pack with what it looks like at rest. */
-interface Piece { mesh: Mesh; material: MeshStandardMaterial; base: number; baseColor: Color; group: string; want: number; glow?: number }
+interface Piece { mesh: Mesh; material: MeshStandardMaterial; base: number; baseColor: Color; group: string; want: number; level: number; glow?: number; old?: Outgoing }
 /** A whole system of the body drawn as one mesh: 2,126 structures would be 2,126 draw calls otherwise. */
-interface SystemPiece { mesh: Mesh; material: MeshStandardMaterial; base: number; want: number }
+interface SystemPiece { mesh: Mesh; material: MeshStandardMaterial; base: number; want: number; level: number; old?: Outgoing }
+/** The light mesh of a piece while the full-detail one takes its place. Both are drawn from the piece's one `level`. */
+interface Outgoing { mesh: Mesh; material: MeshStandardMaterial }
+/** The full-detail body on its way in: built, but not yet standing where the light one stands. */
+interface Incoming { systems: Map<string, Mesh>; pieces: Map<string, Mesh>; parts: Map<string, { mesh: Mesh; group: string }>; warm: Mesh[]; warmed: Mesh | null }
 /** How much of a system stays when a region matters: the body turns into a soft x-ray around it. */
 const XRAY = 0.11;
 
@@ -179,6 +186,12 @@ export class StageScene {
   private readonly systems = new Map<string, SystemPiece>();
   /** Every structure of the body by name, for picking; they are not drawn themselves. */
   private readonly bodyParts = new Map<string, { mesh: Mesh; group: string }>();
+  private incoming: Incoming | null = null;
+  /** 0 to 1 while the full-detail body takes over; null when no swap is running. */
+  private swapT: number | null = null;
+  private detailed = false;
+  /** Geometry of the light body, to let go of once the full one stands. */
+  private outgoing: BufferGeometry[] = [];
   private zoomed = false;
   private glow: Mesh | null = null;
   /** Marks on the whole body, and the bones to keep around them (D-026). */
@@ -315,7 +328,7 @@ export class StageScene {
       material.side = DoubleSide;
       material.opacity = 0;
       mesh.visible = false;
-      this.pieces[pack].set(mesh.name, { mesh, material, base, baseColor: material.color.clone(), group: groups.get(mesh.name) ?? "", want: 0 });
+      this.pieces[pack].set(mesh.name, { mesh, material, base, baseColor: material.color.clone(), group: groups.get(mesh.name) ?? "", want: 0, level: 0 });
     };
     if (pack === "knee") {
       meshes.forEach(own);
@@ -346,9 +359,72 @@ export class StageScene {
       const mesh = new Mesh(mergeMeshes(list), material);
       mesh.visible = false;
       this.scene.add(mesh);
-      this.systems.set(group, { mesh, material, base: src.opacity, want: 0 });
+      this.systems.set(group, { mesh, material, base: src.opacity, want: 0, level: 0 });
     }
     this.applyRegion();
+  }
+
+  /**
+   * The same body in full detail (fullBody.ts), to take the place of the light one that is on screen. It is
+   * handed to the graphics card one mesh a frame, unseen, so no frame stalls on it; then the two cross-fade.
+   * Camera, switches, marks and x-ray stay as they are: only the meshes change. A body that does not hold
+   * every structure of the light one is not taken.
+   */
+  setFullBody(full: FullBody): void {
+    if (this.disposed || this.incoming || this.swapT !== null || this.detailed || this.systems.size === 0) return;
+    const has = new Set(full.parts.map((p) => p.id));
+    for (const id of this.bodyParts.keys()) if (!has.has(id)) return;
+    const attributes = new Map([...full.buffers].map(([key, b]) => [key, { position: new BufferAttribute(b.position, 3), normal: new BufferAttribute(b.normal, 3, true), index: new BufferAttribute(b.index, 1) }]));
+    // A structure and its system share the same buffers: the structure is a stretch of the system's triangles.
+    const geometryOf = (key: string, box: Box3, start?: number, count?: number): BufferGeometry => {
+      const a = attributes.get(key)!, g = new BufferGeometry();
+      g.setAttribute("position", a.position);
+      g.setAttribute("normal", a.normal);
+      g.setIndex(a.index);
+      if (start !== undefined && count !== undefined) g.setDrawRange(start, count);
+      // Given, not computed: computing would measure the whole system for every one of its structures.
+      g.boundingBox = box;
+      g.boundingSphere = box.getBoundingSphere(new Sphere());
+      return g;
+    };
+    const unseen = (from: MeshStandardMaterial): MeshStandardMaterial => {
+      const m = from.clone();
+      m.opacity = 0;
+      m.depthWrite = false;
+      return m;
+    };
+    const incoming: Incoming = { systems: new Map(), pieces: new Map(), parts: new Map(), warm: [], warmed: null };
+    const around = new Map<string, Box3>();
+    for (const part of full.parts) {
+      if (!this.bodyParts.has(part.id)) continue;
+      const box = new Box3(new Vector3().fromArray(part.min), new Vector3().fromArray(part.max));
+      const alone = this.pieces.body.get(part.id);
+      const mesh = new Mesh(geometryOf(part.buffers, box, part.start, part.count), alone ? unseen(alone.material) : undefined);
+      mesh.name = part.id;
+      mesh.visible = false;
+      mesh.updateMatrixWorld(true);
+      incoming.parts.set(part.id, { mesh, group: part.group });
+      if (alone) {
+        incoming.pieces.set(part.id, mesh);
+        this.scene.add(mesh);
+        incoming.warm.push(mesh);
+      } else around.set(part.buffers, (around.get(part.buffers) ?? new Box3()).union(box));
+    }
+    for (const [group, box] of around) {
+      const light = this.systems.get(group);
+      if (!light) continue;
+      const mesh = new Mesh(geometryOf(group, box), unseen(light.material));
+      mesh.visible = false;
+      this.scene.add(mesh);
+      incoming.systems.set(group, mesh);
+      incoming.warm.push(mesh);
+    }
+    this.incoming = incoming;
+  }
+
+  /** Which body is drawn, for a page that wants to watch the swap. */
+  get detail(): "light" | "warming" | "swapping" | "full" {
+    return this.detailed ? "full" : this.swapT !== null ? "swapping" : this.incoming ? "warming" : "light";
   }
 
   /** true plays the assemble, false the same move backwards. */
@@ -451,7 +527,8 @@ export class StageScene {
   /** Where a structure is on the canvas in CSS pixels, or null while it is not shown. */
   project(picked: Picked): { x: number; y: number } | null {
     const piece = this.pieces[picked.pack].get(picked.id) ?? (picked.pack === "body" ? this.singles.get(picked.id) : undefined);
-    if (!piece || piece.material.opacity < 0.5) return null;
+    // A piece's level, not its material: mid-swap the level is shared by two meshes and neither alone says it.
+    if (!piece || ("level" in piece ? piece.level : piece.material.opacity) < 0.5) return null;
     const p = new Box3().setFromObject(piece.mesh).getCenter(new Vector3()).project(this.camera);
     if (p.z > 1) return null;
     return { x: (p.x * 0.5 + 0.5) * this.host.clientWidth, y: (-p.y * 0.5 + 0.5) * this.host.clientHeight };
@@ -487,6 +564,15 @@ export class StageScene {
       p.material.dispose();
     }
     for (const p of this.bodyParts.values()) p.mesh.geometry.dispose();
+    for (const p of [...this.systems.values(), ...this.pieces.body.values()]) {
+      p.old?.mesh.geometry.dispose();
+      p.old?.material.dispose();
+    }
+    for (const g of this.outgoing) g.dispose();
+    for (const mesh of [...(this.incoming?.systems.values() ?? []), ...(this.incoming?.pieces.values() ?? [])]) {
+      mesh.geometry.dispose();
+      (mesh.material as MeshStandardMaterial).dispose();
+    }
     (this.glow?.material as MeshStandardMaterial | undefined)?.dispose();
     for (const single of this.singles.values()) single.material.dispose();
     this.ground.geometry.dispose();
@@ -574,6 +660,72 @@ export class StageScene {
     }
   }
 
+  // One mesh of the full body a frame goes to the graphics card, drawn fully see-through; when all are
+  // there the pieces take them on and the swap runs; at its end the light body is let go.
+  private advanceSwap(dt: number): void {
+    const inc = this.incoming;
+    if (inc) {
+      if (inc.warmed) inc.warmed.visible = false;
+      inc.warmed = inc.warm.pop() ?? null;
+      if (inc.warmed) {
+        inc.warmed.visible = true;
+        return;
+      }
+      this.incoming = null;
+      const take = (p: Piece | SystemPiece, mesh: Mesh): void => {
+        p.old = { mesh: p.mesh, material: p.material };
+        p.mesh = mesh;
+        p.material = mesh.material as MeshStandardMaterial;
+        p.material.color.copy(p.old.material.color);
+        p.material.emissive.copy(p.old.material.emissive);
+        p.material.emissiveIntensity = p.old.material.emissiveIntensity;
+      };
+      for (const [group, mesh] of inc.systems) take(this.systems.get(group)!, mesh);
+      for (const [id, mesh] of inc.pieces) take(this.pieces.body.get(id)!, mesh);
+      for (const [id, part] of inc.parts) {
+        this.outgoing.push(this.bodyParts.get(id)!.mesh.geometry);
+        this.bodyParts.set(id, part);
+        const single = this.singles.get(id);
+        if (single) single.mesh.geometry = part.mesh.geometry;
+      }
+      this.swapT = 0;
+    }
+    if (this.swapT === null) return;
+    this.swapT = this.reduced ? 1 : Math.min(1, this.swapT + dt / SWAP_SECONDS);
+    if (this.swapT < 1) return;
+    for (const p of [...this.systems.values(), ...this.pieces.body.values()]) {
+      if (!p.old) continue;
+      this.scene.remove(p.old.mesh);
+      p.old.mesh.geometry.dispose();
+      p.old.material.dispose();
+      p.old = undefined;
+    }
+    for (const g of this.outgoing) g.dispose();
+    this.outgoing = [];
+    this.swapT = null;
+    this.detailed = true;
+  }
+
+  // How see-through a piece is drawn. While the full body takes over, its two meshes share the piece's
+  // level (swapShares). A solid piece writes depth with both, so the order they are drawn in decides what
+  // is seen: the full one after the light one while it comes up, then the rest of the light one after the
+  // full one. Left to itself three orders meshes by how far their middles are, which says nothing here.
+  // See-through pieces are left in that order: for them it changes nothing, and stepping out of it would
+  // put the x-ray in front of the detailed region for the length of the swap.
+  private draw(p: Piece | SystemPiece): void {
+    const s = p.old && this.swapT !== null ? swapShares(this.swapT, p.level) : null;
+    // A see-through piece must not hide what lies inside it; a solid one must, also while it changes meshes.
+    const solid = p.level >= 0.99;
+    const put = (mesh: Mesh, material: MeshStandardMaterial, opacity: number, after: boolean): void => {
+      material.opacity = opacity;
+      material.depthWrite = solid;
+      mesh.visible = opacity > 0.004;
+      mesh.renderOrder = after && solid ? 1 : 0;
+    };
+    put(p.mesh, p.material, s ? s.full : p.level, !!s && !s.lightOnTop);
+    if (p.old && s) put(p.old.mesh, p.old.material, s.light, s.lightOnTop);
+  }
+
   private fly(to: Pose, home: boolean): void {
     this.atHome = home;
     if (this.reduced) {
@@ -590,10 +742,10 @@ export class StageScene {
     const ray = new Raycaster();
     ray.setFromCamera(new Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), this.camera);
     // Only what is really shown can be picked: a ghost is not a thing to tap. The detailed pack wins while it is up.
-    const knee = [...this.pieces.knee.values()].filter((p) => p.mesh.visible && p.material.opacity > 0.25).map((p) => p.mesh);
+    const knee = [...this.pieces.knee.values()].filter((p) => p.level > 0.25).map((p) => p.mesh);
     const hit = ray.intersectObjects(knee, false)[0];
     if (hit) return { pack: "knee", id: hit.object.name };
-    const shown = (group: string, id: string) => (this.pieces.body.get(id)?.material.opacity ?? this.systems.get(group)?.material.opacity ?? 0) > 0.25;
+    const shown = (group: string, id: string) => (this.pieces.body.get(id)?.level ?? this.systems.get(group)?.level ?? 0) > 0.25;
     const body = [...this.bodyParts.values()].filter((p) => shown(p.group, p.mesh.name)).map((p) => p.mesh);
     const far = ray.intersectObjects(body, false)[0];
     return far ? { pack: "body", id: far.object.name } : null;
@@ -741,12 +893,10 @@ export class StageScene {
     const pulse = 0.5 + 0.5 * Math.sin((this.time * 2 * Math.PI) / 1.6);
     // An even fade over FADE seconds, whatever the distance: toggles, marks and the x-ray all cross-fade.
     const step = this.reduced ? 1 : dt / FADE;
+    this.advanceSwap(dt);
     for (const pack of ["body", "knee"] as const) {
       for (const [id, p] of this.pieces[pack]) {
-        p.material.opacity = approach(p.material.opacity, p.want * this.solid * this.opacity, step);
-        p.mesh.visible = p.material.opacity > 0.004;
-        // A see-through piece must not hide what lies inside it.
-        p.material.depthWrite = p.material.opacity >= 0.99;
+        p.level = approach(p.level, p.want * this.solid * this.opacity, step);
         const hovered = this.hover?.pack === pack && this.hover.id === id;
         const mark = pack === "knee" ? this.marks.get(id) : undefined;
         // Colour and glow ease to where they belong; a mark never switches on like a lamp.
@@ -755,12 +905,17 @@ export class StageScene {
         p.material.emissive.lerp(mark ? this.colors[mark] : hovered ? this.colors.hover : BLACK, ease);
         p.glow = approach(p.glow ?? 0, mark || hovered ? 1 : 0, step);
         p.material.emissiveIntensity = p.glow * (mark ? 0.25 + 0.5 * pulse : 0.35);
+        if (p.old) {
+          p.old.material.color.copy(p.material.color);
+          p.old.material.emissive.copy(p.material.emissive);
+          p.old.material.emissiveIntensity = p.material.emissiveIntensity;
+        }
+        this.draw(p);
       }
     }
     for (const p of this.systems.values()) {
-      p.material.opacity = approach(p.material.opacity, p.want * this.solid * this.opacity, step);
-      p.mesh.visible = p.material.opacity > 0.004;
-      p.material.depthWrite = p.material.opacity >= 0.99;
+      p.level = approach(p.level, p.want * this.solid * this.opacity, step);
+      this.draw(p);
     }
     for (const [id, single] of this.singles) {
       const mark = this.bodyMarks.get(id), m = single.material;
