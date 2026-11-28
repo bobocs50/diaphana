@@ -5,7 +5,7 @@
   var ta = $("#transcript"), interim = $("#interim"), lastSent = "", busy = false, again = false;
   // One visit per page load, so /api/live/answer and /api/live/summary can be tried on what was said here.
   var VISIT = "live-" + Date.now().toString(36);
-  var REGION_NAMES = { "left-knee": "Left knee", "right-knee": "Right knee", "lumbar-spine": "Lumbar spine" };
+  var REGION_NAMES = { "left-knee": "Left knee", "right-knee": "Right knee", "lumbar-spine": "Lumbar spine", "body": "Whole body" };
   // ?region=left-knee carries over what the MRI intake found.
   var want = new URLSearchParams(location.search).get("region");
   if (REGION_NAMES[want]) $("#region").value = want;
@@ -13,6 +13,7 @@
   // Sample scripts written for this page, not a real visit.
   var SCRIPTS = {
     knee: "Hello, thanks for coming in. So I have looked at your MRI. Your left knee has a partial tear of the anterior cruciate ligament, the ACL. That is the band inside the knee that keeps the shin bone from sliding forward. The menisci look fine.",
+    shoulder: "Hello, I have looked at the MRI of your right shoulder. The supraspinatus, one of the rotator cuff muscles, has a full tear. The other muscles of the rotator cuff look fine.",
     spine: "Hello, I have looked at the MRI of your lower back. The bones themselves are fine. The disc between L4 and L5 is herniated, it has slipped out a little and presses on a nerve. The disc below it, L5-S1, looks normal.",
   };
 
@@ -165,7 +166,6 @@
     var t0 = performance.now();
     post("/api/live/prompt", { visitId: VISIT, transcript: text, region: $("#region").value || undefined, level: $("#level").value }).then(function (a) {
       var src = $("#source"); src.hidden = false; src.textContent = a.source === "gemini" ? "Gemini" : "Sample: word rules, no Gemini key";
-      if (!a.region) { $("#timing").textContent = "No body region named yet"; return; }
       $("#timing").textContent = REGION_NAMES[a.region] + ", " + ((performance.now() - t0) / 1000).toFixed(1) + " s";
       window.liveScene.focus(a); marks(a); facts(a); said(a);
     }).catch(function (e) { showErr(e.message); }).then(function () {
