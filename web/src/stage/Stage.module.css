@@ -39,12 +39,12 @@
   position: absolute; inset: 0; z-index: 2;
   display: flex; align-items: center; justify-content: flex-end;
   /* The body stands at 34% of the width (the scene's shift), so the card mirrors it at 66% */
-  padding: 0 max(var(--page-pad), calc(34% - 180px)) 0 var(--page-pad);
+  padding: 0 max(var(--page-pad), calc(34% - 160px)) 0 var(--page-pad);
   pointer-events: none;
 }
 .menuPhase > * { pointer-events: auto; }
 .wordmark { position: absolute; left: var(--page-pad); top: var(--space-5); display: flex; align-items: center; height: var(--pill-height); font-size: 1rem; font-weight: var(--weight-medium); letter-spacing: .01em; }
-.menu { width: min(360px, 100%); }
+.menu { width: min(320px, 100%); }
 /* The card fades and rises by itself: a fading wrapper would switch its backdrop blur off until the end */
 .menu > * { animation: rise var(--duration-slow) var(--ease-enter) both; }
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } }

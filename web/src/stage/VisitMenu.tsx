@@ -6,7 +6,7 @@ import { MENU_ROWS, menuCounter, type MenuRow } from "./machine";
 import type { Patient } from "./profile";
 import styles from "./Stage.module.css";
 
-const ICON = { size: 20, strokeWidth: 1.7 } as const;
+const ICON = { size: 16, strokeWidth: 1.7 } as const;
 
 function isRow(id: string): id is MenuRow {
   return (MENU_ROWS as readonly string[]).includes(id);
@@ -30,7 +30,7 @@ export function VisitMenu({ patient, focused, onFocus, onTake }: VisitMenuProps)
   const rows: GlassMenuRow[] = [
     { id: "patient", icon: <User {...ICON} />, label: "Patient", value: patient.sample ? `${patient.name} (sample)` : patient.name },
     { id: "case", icon: <ClipboardList {...ICON} />, label: "Case", value: patient.caseLabel },
-    { id: "demo", icon: <MonitorPlay {...ICON} />, label: "Try the demo instead" },
+    { id: "demo", icon: <MonitorPlay {...ICON} />, label: "Try the demo instead", apart: true },
   ];
   return (
     <div className={styles.menuPhase} ref={ref}>

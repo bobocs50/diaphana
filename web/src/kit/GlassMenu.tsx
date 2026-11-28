@@ -1,4 +1,4 @@
-import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import glassStyles from "./Glass.module.css";
 import styles from "./GlassMenu.module.css";
@@ -9,6 +9,8 @@ export type GlassMenuRow = {
   label: string;
   /** Shown on the right; a row without one gets a chevron. */
   value?: string;
+  /** Draws a hairline above the row: it is a way round the rows before it, not one of them. */
+  apart?: boolean;
 };
 
 export type GlassMenuProps = {
@@ -47,8 +49,9 @@ export function GlassMenu({ title, counter, rows, focused, onFocus, onActivate, 
         {counter && <span className={styles.counter}>{counter}</span>}
       </div>
       {rows.map((row) => (
+        <Fragment key={row.id}>
+        {row.apart && <hr className={styles.rule} />}
         <button
-          key={row.id}
           type="button"
           data-row={row.id}
           className={[styles.row, row.id === focused && styles.focused].filter(Boolean).join(" ")}
@@ -59,8 +62,9 @@ export function GlassMenu({ title, counter, rows, focused, onFocus, onActivate, 
         >
           <span className={styles.icon} aria-hidden="true">{row.icon}</span>
           <span className={styles.label}>{row.label}</span>
-          {row.value ? <span className={styles.value}>{row.value}</span> : <ChevronRight className={styles.value} size={16} strokeWidth={1.8} aria-hidden="true" />}
+          {row.value ? <span className={styles.value}>{row.value}</span> : <ChevronRight className={styles.value} size={14} strokeWidth={1.8} aria-hidden="true" />}
         </button>
+        </Fragment>
       ))}
     </div>
   );
