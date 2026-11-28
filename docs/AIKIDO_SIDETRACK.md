@@ -80,7 +80,7 @@ Red stopped after round 22. Aikido confirmed group 64556835 closed. The open fee
 | 64477891 | The offline atlas conversion script uses assertions to check geometry consistency. It consumes operator-supplied model data and is not an HTTP entry point. | No current app change. |
 | 64455626 | The existing server fix handles malformed paths and catches per-request errors. The open pentest result predates the fix. | Verify closure when the pentest result refreshes. |
 | 64455773 | The F13 route has the existing per-address budget. The pentest group does not name an endpoint, so the budget alone does not establish closure. | Artem and the team to confirm which routes need authorization under the shared demo model. |
-| 64455774 | The boundary gate rejects tracked environment files, including nested variants. The earlier triage deferred checking staged content while red was active. | Assign a gate owner to add staged-content coverage now that red has stopped. |
+| 64455774 | The gate checks the Git index for recognizable provider tokens, private-key headers and direct literals in credential assignments. The existing environment filename check still applies. | Blue added and tested the check. Run `scripts/gate.sh` after staging. The Aikido pentest status is still open. |
 
 ## Red status (every 3 hours)
 
