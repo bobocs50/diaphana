@@ -1,0 +1,19 @@
+# Frontend references
+
+Screens the look of Body Explained borrows from. Most are glendonC projects (see docs/DESIGN.md). Images are reference only, not our assets.
+
+| File | Source | What we take |
+|---|---|---|
+| 01_equipped_room.png | equipped (live class, education) | Doctor dashboard: violet room, uppercase labels, table of people, particle figure, pill buttons with status dot |
+| 02_equipped_board_styles.png | equipped board | One content, four styles (Sketch steps, Cartoon steps, Sketch example, Just the words): our age slider |
+| 03_equipped_learner_particles.png | equipped learner view | Particle body + concept progress cards: patient home board |
+| 04_source_guide_loading.png | source guide | Calm loading state: orb, one line of status, red cancel pill |
+| 05_source_guide_steps.png | source guide | Numbered pastel step chips, inline editable sentence, Back / Continue |
+| 06_verifier_gate_timeline.png | verifier | Checker agent trace: gate rows, scores, WITHHELD tag, mono timings |
+| 07_exulanica_creating_world.png | exulanica | Agent pipeline with per-step seconds and spend; web references list (Tavily) |
+| 08_exulanica_made_from_words.png | exulanica | Big title from the user's words, quoted prompt, key hint, model + cost line |
+| 09_exulanica_decision_trace.png | exulanica | Decision trace: context column, choice tree, outcome card, keyboard footer |
+| 10_exulanica_select_model.png | exulanica | Numbered list with detail panel, Enter-key button |
+| 11_portfolio_particle_world.png | glendonC portfolio | Particle 3D creatures, glass side menu with coloured dots, roam pill |
+
+The "equipped" screens are the education product we adapt into medical (D-008, D-009).
