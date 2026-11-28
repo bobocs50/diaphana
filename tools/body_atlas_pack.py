@@ -26,12 +26,18 @@ from app.svg2mesh import export  # noqa: E402
 
 # system -> (triangle budget, colour, opacity). The skin is see-through so the skeleton and organs show.
 SYSTEMS = {
-    "integumentary": (26_000, "#e9c9b4", 0.16),
-    "skeletal": (110_000, "#ece6d8", 1.0),
-    "cardiac": (12_000, "#c9504a", 1.0),
-    "respiratory": (16_000, "#e7a4a8", 0.85),
-    "digestive": (18_000, "#d9a066", 1.0),
-    "urinary": (3_000, "#b5654d", 1.0),
+    # system: (triangle budget, colour, opacity). Colours are human-atlas's own per-system colours.
+    # The skin is see-through and off by default in the viewer; muscles are the outer layer, as on human-atlas.
+    "integumentary": (22_000, "#ba9b7d", 0.18),
+    "muscular": (95_000, "#a85b50", 1.0),
+    "skeletal": (105_000, "#e2d9ba", 1.0),
+    "arterial": (26_000, "#c05245", 1.0),
+    "venous": (20_000, "#527c9f", 1.0),
+    "nervous": (12_000, "#d8b565", 1.0),
+    "cardiac": (10_000, "#b96760", 1.0),
+    "respiratory": (14_000, "#b98991", 1.0),
+    "digestive": (16_000, "#b8916b", 1.0),
+    "urinary": (3_000, "#b47961", 1.0),
 }
 SKIP = ("hair", "eyebrow", "lip")  # skin details that only add noise at body scale
 MIN_TRIS = 60

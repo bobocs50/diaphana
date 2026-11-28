@@ -6,9 +6,9 @@
 <title>Body focus</title>
 <style>
 /* The 3D lane's working page: whole person first, then a fly-in to the diagnosis. The product UI is the frontend lane's. */
-:root{--bg:#0d1014;--panel:rgba(20,24,30,.86);--fg:#e8ecf1;--muted:#94a0ad;--line:#2a313b;--accent:#8b7cf6;--mark:#ff5a5f}
+:root{--bg:#f2f3f3;--panel:rgba(38,42,48,.92);--fg:#eef1f4;--muted:#a3adb8;--line:#3a414b;--accent:#7a6cf0;--mark:#ff4d52;--ink:#5d6670}
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;background:radial-gradient(120% 90% at 50% 30%,#1b2230,var(--bg) 70%);color:var(--fg);font:15px/1.5 system-ui,-apple-system,sans-serif;overflow:hidden}
+html,body{margin:0;height:100%;background:radial-gradient(110% 80% at 50% 35%,#fbfbfb,var(--bg) 65%);color:var(--fg);font:15px/1.5 system-ui,-apple-system,sans-serif;overflow:hidden}
 #gl{position:fixed;inset:0;width:100%;height:100%;display:block}
 .panel{position:fixed;top:16px;left:16px;width:min(380px,calc(100% - 32px));background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px;backdrop-filter:blur(10px)}
 h1{font-size:1.05rem;margin:0}
@@ -24,7 +24,10 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .chip.noted i{background:#f5a623}
 .tags{position:fixed;inset:0;pointer-events:none}
 .tag{position:fixed;transform:translate(-50%,-150%);background:var(--mark);color:#fff;font-size:.8rem;font-weight:600;padding:3px 10px;border-radius:999px;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.4)}
-.status{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);color:var(--muted);font-size:.85rem;text-align:center;padding:0 16px}
+.status{position:fixed;bottom:16px;left:16px;color:var(--ink);font-size:.82rem;max-width:min(380px,calc(100% - 32px))}
+.layers{position:fixed;top:16px;right:16px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:6px;backdrop-filter:blur(10px)}
+.layers label{display:flex;align-items:center;gap:8px;font-size:.88rem;cursor:pointer}
+.layers i{width:10px;height:10px;border-radius:3px;display:inline-block}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -47,6 +50,13 @@ button:disabled{opacity:.45;cursor:not-allowed}
   <div class="found" id="found"></div>
 </section>
 <div class="status" id="status">Loading the body</div>
+<section class="layers" id="layers" aria-label="Layers">
+  <label><input type="checkbox" data-layer="integumentary"><i style="background:#ba9b7d"></i>Skin</label>
+  <label><input type="checkbox" data-layer="muscular" checked><i style="background:#a85b50"></i>Muscles</label>
+  <label><input type="checkbox" data-layer="vessels" checked><i style="background:#c05245"></i>Vessels and nerves</label>
+  <label><input type="checkbox" data-layer="organs" checked><i style="background:#b8916b"></i>Organs</label>
+  <label><input type="checkbox" data-layer="skeletal" checked><i style="background:#e2d9ba"></i>Skeleton</label>
+</section>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
