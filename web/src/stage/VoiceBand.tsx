@@ -24,9 +24,9 @@ export type VoiceBandProps = {
 };
 
 // The voice of the visit, across the foot of the stage for as long as the explaining lasts (the drawing and
-// the 3D knee alike): the voice line, and straight above it what is being said, as subtitles. The sentence
-// being said stands in full ink; the one or two before it fade out above it. No boxes: it is speech, not a
-// chat. The stage mounts it once for both steps, so it does not leave and come back between them.
+// the 3D knee alike): the voice line, and close above it what is being said, as subtitles. The sentence
+// being said stands in full ink, the one before it smaller and faded above it; both start at the same left
+// edge of one narrow column. No boxes: it is speech, not a chat. The stage mounts it once for both steps, so it does not leave and come back between them.
 export function VoiceBand(p: VoiceBandProps) {
   const still = useReducedMotion() ?? false;
   const lines = captionLines(p.bubbles);
@@ -58,17 +58,16 @@ export function VoiceBand(p: VoiceBandProps) {
           ))}
         </AnimatePresence>
       </div>
-      <div className={styles.voice}>
-        <Ribbon doctor={p.level} />
-        <div className={styles.controls}>
-          <span className={styles.timer}>{running && <span className={styles.liveDot} />}{clock(p.seconds).padStart(5, "0")}</span>
-          {running
-            ? <Pill tone="glass" className={styles.control} onClick={p.onStop}>Stop</Pill>
-            : <>
-                <Pill tone="glass" className={styles.control} disabled={!p.micSupported} onClick={p.onListen}>Listen</Pill>
-                <Pill tone="glass" className={styles.control} onClick={p.onSample}>Play sample visit</Pill>
-              </>}
-        </div>
+      <div className={styles.voice}><Ribbon doctor={p.level} /></div>
+      {/* The controls have their own place under the line, so the line runs from edge to edge with nothing on it */}
+      <div className={styles.controls}>
+        <span className={styles.timer}>{running && <span className={styles.liveDot} />}{clock(p.seconds).padStart(5, "0")}</span>
+        {running
+          ? <Pill tone="glass" className={styles.control} onClick={p.onStop}>Stop</Pill>
+          : <>
+              <Pill tone="glass" className={styles.control} disabled={!p.micSupported} onClick={p.onListen}>Listen</Pill>
+              <Pill tone="glass" className={styles.control} onClick={p.onSample}>Play sample visit</Pill>
+            </>}
       </div>
     </div>
   );

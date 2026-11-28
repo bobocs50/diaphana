@@ -1,5 +1,6 @@
 import { DataCard, GlassList } from "../kit";
 import { Enter } from "./Enter";
+import { findingRows } from "./findingRows";
 import type { Patient } from "./profile";
 import { TopBar } from "./TopBar";
 import { TreatmentPanel, type TreatmentPanelProps } from "./TreatmentPanel";
@@ -31,18 +32,14 @@ export function LivePhase(p: LivePhaseProps) {
     <div className={styles.phase}>
       <TopBar patient={p.patient} label="live visit" back={{ label: "Back to drawing", onClick: p.onPrev }} primary={{ label: "Finish visit", onClick: p.onNext }} />
       <section className={styles.left} data-keeps-clear aria-label="Findings and what is shown">
-        <Enter from="left"><h2 className={styles.columnTitle}>Named in the visit</h2></Enter>
-        {p.visit.findings.length === 0 && (
-          <Enter from="left" order={1}><DataCard dashed><p className={styles.cardNote}>Nothing yet. It fills in as the doctor talks.</p></DataCard></Enter>
-        )}
-        {p.visit.findings.map((f) => (
-          <Enter key={f.id} calm>
-            <DataCard>
-              <p className={styles.cardTitle}><span className={styles.dot} style={{ background: `var(--mark-${f.kind})` }} />{f.label}</p>
-              <p className={styles.cardNote}>{f.note || (f.kind === "damaged" ? "The problem" : "Named in the visit")}</p>
-            </DataCard>
-          </Enter>
-        ))}
+        <Enter from="left">
+          <GlassList
+            title="Named in the visit"
+            counter={p.visit.findings.length ? String(p.visit.findings.length) : undefined}
+            rows={findingRows(p.visit.findings)}
+            empty="Nothing yet. It fills in as the doctor talks."
+          />
+        </Enter>
         <Enter from="left" order={2}>
           <DataCard>
             <p className={styles.cardLabel}>Shown in the {p.shownIn}</p>

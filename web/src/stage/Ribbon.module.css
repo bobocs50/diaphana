@@ -1,14 +1,24 @@
-/* The voice ribbon (docs/FRONTEND.md 7): two thin lines, each twice as wide as the stage and scrolling
-   slowly, so they drift even in silence. It lies in the bottom band of the stage, under both columns. */
-.ribbon { position: relative; height: 44px; margin: 0 calc(-1 * var(--page-pad)); overflow: hidden; pointer-events: none; opacity: .8; }
-.doctor, .patient { position: absolute; left: 0; top: 0; width: 200%; height: 100%; fill: none; }
-.doctor path, .patient path { stroke-width: 1; vector-effect: non-scaling-stroke; transition: d 240ms var(--ease); }
-.doctor { stroke: rgba(255, 255, 255, .95); filter: drop-shadow(0 0 6px rgba(255, 255, 255, .35)); animation: drift 8s linear infinite, breathe 4.5s ease-in-out infinite; }
-.patient { stroke: rgba(220, 210, 255, .85); animation: drift 11s linear infinite reverse, breathe 5s ease-in-out infinite; }
+/* The voice ribbon (docs/FRONTEND.md 7): three layers, each twice as wide as the stage and sliding along at
+   its own speed, so they pass one another like things at different distances. It runs from edge to edge of
+   the stage and nothing lies on it. Colours: --ribbon and --ribbon-2 (tokens.css). */
+.ribbon {
+  position: relative; height: 44px; margin: 0 calc(-1 * var(--page-pad)); overflow: hidden; pointer-events: none;
+  /* The ends fade out, as a line does that runs off into the distance */
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 14%, #000 86%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 14%, #000 86%, transparent 100%);
+}
+.back, .mid, .front { position: absolute; left: 0; top: 0; width: 200%; height: 100%; }
+.back path, .mid path { fill: none; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.ribbon path { transition: d 240ms var(--ease); }
+/* Furthest back: faint, a little higher, slowest */
+.back { stroke: var(--ribbon-2); opacity: .5; top: -4px; animation: drift 19s linear infinite reverse; }
+/* Behind the band: a thin echo of the doctor's voice, a little lower */
+.mid { stroke: var(--ribbon); opacity: .45; top: 3px; animation: drift 13s linear infinite; }
+/* In front: the band itself, with a soft glow of its own colour */
+.front { fill: var(--ribbon); filter: drop-shadow(0 0 5px color-mix(in srgb, var(--ribbon) 50%, transparent)); animation: drift 9s linear infinite; }
 @keyframes drift { to { transform: translateX(-50%); } }
-@keyframes breathe { 50% { opacity: .85; } }
 
 @media (prefers-reduced-motion: reduce) {
-  /* A near-zero duration would strobe a looping animation, so the lines hold still */
-  .doctor, .patient { animation: none; }
+  /* A near-zero duration would strobe a looping animation, so the layers hold still */
+  .back, .mid, .front { animation: none; }
 }

@@ -1,93 +1,107 @@
-import { useEffect, useMemo, useState } from "react";
-import { Pill } from "../kit";
-import { Enter } from "./Enter";
+import { useLayoutEffect, useRef } from "react";
+import { motion, useReducedMotion } from "motion/react";
+import { DURATION, EASE_ENTER } from "../kit";
+import { AskPalette, type Offer } from "./AskPalette";
+import { BOARD, type Explainer } from "./board";
+import { ExplainerBoard, type DeckAt } from "./ExplainerBoard";
 import type { Patient } from "./profile";
-import { useStageApi } from "./stageApi";
-import { digestOf, type Summary, type Topic } from "./summary";
+import type { Digest, Topic } from "./summary";
+import { TakeHome, TakeHomeTabs, type Tab } from "./TakeHome";
 import { TopBar } from "./TopBar";
-import { suggestionsFor, type Source, type Visit } from "./visit";
-import { VisitChat, type Turn } from "./VisitChat";
-import chat from "./Chat.module.css";
+import type { Source, Visit } from "./visit";
+import home from "./TakeHome.module.css";
 import styles from "./Stage.module.css";
+
+/** What the deck shows: the explanation and its box, or the question whose slides are on their way. */
+export interface Deck { explainer: Explainer | null; step: number; waitingFor: string | null; at: DeckAt | null }
 
 export type ReportPhaseProps = {
   patient: Patient;
   visit: Visit;
   date: string;
-  /** The server's summary of this visit; null while it is being written or when there is none. */
-  summary: Summary | null;
+  /** The visit told again: its summary, or what stands in for one. */
+  digest: Digest;
+  /** The summary is still being written. */
   summaryLoading: boolean;
   /** Pages to read on about what the visit calls the problem, from the agreed medical sites. */
   sources: readonly Source[];
-  /** What was asked and tapped so far, in order. */
-  turns: readonly Turn[];
-  /** The question being answered right now. */
-  pending: string | null;
+  tab: Tab;
+  deck: Deck;
+  /** A question is being answered right now. */
+  busy: boolean;
+  /** What the ask box offers to take. */
+  offers: readonly Offer[];
   draft: string;
-  /** The turn whose sketch is on the board in the scene. */
-  onBoard: number | null;
-  /** Whether there is a way back to offer: a board is up, or the camera has been moved off the knee. */
-  away: boolean;
-  /** Whether the knee is pulled apart. */
-  open: boolean;
+  /** The knee drawing of the drawing step, for the slides. */
+  drawing: string;
+  onTab: (tab: Tab) => void;
   onDraft: (text: string) => void;
-  onAsk: (question: string) => void;
+  onAsk: (question: string, title?: string) => void;
   onTopic: (topic: Topic) => void;
-  onSketch: (turn: Turn) => void;
-  onBack: () => void;
-  onOpen: (open: boolean) => void;
+  onGo: (by: number) => void;
+  onStep: (step: number) => void;
+  onPause: (paused: boolean) => void;
   onPrev: () => void;
   onClose: () => void;
 };
 
-// The Report phase: what the patient takes home. The knee keeps the left two thirds; on the right the visit
-// is a chat that starts with its summary and the doctor's words, and goes on with what the patient asks.
-// Each answer is also sketched on a board that stands beside the knee. Every sentence was said in the
-// visit or comes from the server's answer to it (R3).
-export function ReportPhase({ patient, visit, date, summary, summaryLoading, sources, turns, pending, draft, onBoard, away, open, onDraft, onAsk, onTopic, onSketch, onBack, onOpen, onPrev, onClose }: ReportPhaseProps) {
-  const digest = useMemo(() => digestOf(summary, visit), [summary, visit]);
-  const suggestions = useMemo(() => suggestionsFor(visit), [visit]);
-  // The structure the doctor called damaged can be looked at as it is, or as a healthy one looks (stageApi.ts).
-  const stage = useStageApi();
-  const damaged = visit.findings.find((f) => f.kind === "damaged" && f.pack === "knee");
-  const [healthy, setHealthy] = useState(false);
-  const damagedId = damaged?.id;
-  useEffect(() => {
-    if (!damagedId) return;
-    stage.setCompare(damagedId, healthy ? "healthy" : null);
-    return () => stage.setCompare(damagedId, null);
-  }, [stage, damagedId, healthy]);
+// The Report phase: what the patient takes home, as two pages of the same stage. "Your visit" stands
+// beside the whole body: the summary, what the doctor said, the visit's topics, the questions kept for the
+// doctor. "Explore" goes into the knee: on the right one deck of slides, and under it one ask box; every
+// question adds its slides to the deck, and while a slide is up the knee on the left shows what it is
+// about. Every sentence was said in the visit or comes from the server's answer to it (R3).
+export function ReportPhase(p: ReportPhaseProps) {
+  const reduce = useReducedMotion() ?? false;
+  // The slide has a fixed size of its own; the deck shows it as large as its room allows.
+  const slot = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = slot.current;
+    if (!el) return;
+    const fit = () => el.style.setProperty("--k", String(el.clientWidth / BOARD.width));
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [p.tab]);
   return (
-    <div className={`${styles.phase} ${chat.report}`}>
-      <TopBar patient={patient} label="take-home report" back={{ label: "Back to visit", onClick: onPrev }} primary={{ label: "End visit", onClick: onClose }} />
-      <VisitChat
-        date={date}
-        digest={digest}
-        findings={visit.findings}
-        facts={digest.source === "facts" ? [] : visit.facts}
-        sources={sources}
-        loading={summaryLoading}
-        bubbles={visit.bubbles}
-        turns={turns}
-        pending={pending}
-        suggestions={suggestions}
-        draft={draft}
-        onBoard={onBoard}
-        onDraft={onDraft}
-        onAsk={onAsk}
-        onTopic={onTopic}
-        onSketch={onSketch}
-      />
-      <Enter className={chat.tools} order={2}>
-        {away && <Pill tone="glass" onClick={onBack}>Back to knee</Pill>}
-        <Pill tone="glass" aria-pressed={open} onClick={() => onOpen(!open)}>{open ? "Close the knee" : "Open up the knee"}</Pill>
-        {damaged && (
-          <div className={chat.compare} role="group" aria-label={`${damaged.label}: yours or a healthy one`}>
-            <button type="button" aria-pressed={!healthy} onClick={() => setHealthy(false)}>Yours</button>
-            <button type="button" aria-pressed={healthy} onClick={() => setHealthy(true)}>Healthy</button>
+    <div className={`${styles.phase} ${home.report}`} data-tab={p.tab}>
+      <TopBar patient={p.patient} label="take-home report" back={{ label: "Back to visit", onClick: p.onPrev }} primary={{ label: "End visit", onClick: p.onClose }}>
+        <TakeHomeTabs tab={p.tab} onTab={p.onTab} />
+      </TopBar>
+      {p.tab === "visit" ? (
+        <TakeHome
+          date={p.date}
+          digest={p.digest}
+          loading={p.summaryLoading}
+          bubbles={p.visit.bubbles}
+          findings={p.visit.findings}
+          facts={p.digest.source === "facts" ? [] : p.visit.facts}
+          sources={p.sources}
+          onTopic={p.onTopic}
+        />
+      ) : (
+        <motion.section
+          key="explore"
+          className={home.deck}
+          id="takehome-page"
+          role="tabpanel"
+          aria-labelledby="takehome-explore"
+          data-keeps-clear
+          initial={reduce ? { opacity: 0 } : { opacity: 0, x: 16 }}
+          animate={{ opacity: 1, x: 0, transition: { duration: reduce ? DURATION.mid : DURATION.slow, ease: EASE_ENTER } }}
+          exit={{ opacity: 0, transition: { duration: DURATION.fast, ease: EASE_ENTER } }}
+        >
+          <div ref={slot} className={home.slot}>
+            <div className={home.slide}>
+              <ExplainerBoard explainer={p.deck.explainer} step={p.deck.step} waitingFor={p.deck.waitingFor} deck={p.deck.at} drawing={p.drawing} mirrored={p.patient.side === "left"} onGo={p.onGo} onStep={p.onStep} onPause={p.onPause} />
+            </div>
           </div>
-        )}
-      </Enter>
+          <div className={home.under}>
+            <AskPalette draft={p.draft} busy={p.busy} offers={p.offers} onDraft={p.onDraft} onAsk={p.onAsk} />
+            <p className={home.note}>Not medical advice · Tap a part of the knee to ask about it</p>
+          </div>
+        </motion.section>
+      )}
     </div>
   );
 }

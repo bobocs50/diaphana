@@ -22,6 +22,8 @@ export type GlassListProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
   /** What the card is about, as its own line under the header: a name. It is a title, not a row. */
   lead?: string;
   rows?: GlassListRow[];
+  /** What stands in the card while it has no rows yet. */
+  empty?: string;
   /** The row under the pointer, or null when it has left the rows. */
   onRowHover?: (id: string | null) => void;
   /** Anything that is not a row, under the rows: a picture, a strip of them. */
@@ -32,7 +34,7 @@ export type GlassListProps = Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
 // sheet, so the two cannot drift apart), for panels that only tell. One card style across the stage.
 // Nothing here is a button, so nothing moves or fills like one. Under the pointer the glass catches a soft
 // light that follows it and its edge grows a little stronger; a row at most darkens its text.
-export function GlassList({ title, counter, lead, rows = [], onRowHover, children, className, ...rest }: GlassListProps) {
+export function GlassList({ title, counter, lead, rows = [], empty, onRowHover, children, className, ...rest }: GlassListProps) {
   // Where the light falls is written straight onto the card: it changes with every pointer event, and a
   // render for each would be work for nothing.
   const light = (e: PointerEvent<HTMLDivElement>) => {
@@ -48,17 +50,18 @@ export function GlassList({ title, counter, lead, rows = [], onRowHover, childre
         {counter && <span className={menu.counter}>{counter}</span>}
       </div>
       {lead && <p className={styles.lead}>{lead}</p>}
+      {rows.length === 0 && empty && <p className={styles.empty}>{empty}</p>}
       <div className={styles.rows} onPointerLeave={() => onRowHover?.(null)}>
         {rows.map((row) => (
           <Fragment key={row.id}>
             {row.apart && <hr className={menu.rule} />}
             <div className={[menu.row, styles.row, row.note && styles.tall].filter(Boolean).join(" ")} onPointerEnter={(e) => { if (e.pointerType === "mouse") onRowHover?.(row.id); }}>
               {row.icon && <span className={menu.icon} aria-hidden="true">{row.icon}</span>}
-              <span className={menu.label}>
+              <span className={[menu.label, styles.label].join(" ")} title={row.note ? undefined : row.label}>
                 {row.label}
                 {row.note && <span className={styles.note}>{row.note}</span>}
               </span>
-              {row.value && <span className={[menu.value, styles.value].join(" ")}>{row.value}</span>}
+              {row.value && <span className={[menu.value, styles.value].join(" ")} title={row.value}>{row.value}</span>}
             </div>
           </Fragment>
         ))}

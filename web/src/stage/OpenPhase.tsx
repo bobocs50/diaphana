@@ -47,7 +47,7 @@ export function OpenPhase({ patient, code, sample, onPrev, onOpen }: OpenPhasePr
   };
   return (
     <div className={styles.phase}>
-      <TopBar patient={patient} label={side === "doctor" ? "visit finished" : "your take-home"} back={{ label: "Back to visit", onClick: onPrev }} />
+      <TopBar patient={patient} label={side === "doctor" ? "visit finished" : "open your visit"} back={{ label: "Back to visit", onClick: onPrev }} />
       <section className={open.slot} data-keeps-clear aria-label={side === "doctor" ? "Visit code" : "Open your visit"}>
         <AnimatePresence mode="wait" initial={false}>
           {side === "doctor" ? (

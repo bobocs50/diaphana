@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { DataCard, DURATION, EASE_ENTER } from "../kit";
+import { DURATION, EASE_ENTER, GlassList } from "../kit";
 import { partOf } from "../body3d/atlas";
 import { Enter } from "./Enter";
+import { MarkDot } from "./MarkDot";
 import type { Patient } from "./profile";
 import { SketchBoard } from "./SketchBoard";
 import type { Point, Sketch } from "./sketch";
@@ -49,18 +50,14 @@ export function MarkPhase(p: MarkPhaseProps) {
     <div className={styles.phase}>
       <TopBar patient={p.patient} label="mark the drawing" back={{ label: "Back to profile", onClick: p.onPrev }} primary={{ label: "Show in 3D", onClick: p.onNext }} />
       <section className={styles.left} aria-label="Marked on the drawing">
-        <Enter from="left"><h2 className={styles.columnTitle}>Marked on the drawing</h2></Enter>
-        {!marked && (
-          <Enter from="left" order={1}><DataCard dashed><p className={styles.cardNote}>Nothing yet. Tap a part, or draw round it while you talk.</p></DataCard></Enter>
-        )}
-        {p.sketch.marks.map((m) => (
-          <Enter key={m.part} from="left">
-            <DataCard>
-              <p className={styles.cardTitle}><span className={styles.dot} style={{ background: "var(--mark-damaged)" }} />{partOf("knee", m.id)?.label ?? m.id}</p>
-              <p className={styles.tagLine}>Marked at {clock(m.at)}</p>
-            </DataCard>
-          </Enter>
-        ))}
+        <Enter from="left">
+          <GlassList
+            title="Marked on the drawing"
+            counter={marked ? String(p.sketch.marks.length) : undefined}
+            rows={p.sketch.marks.map((mark, i) => ({ id: mark.part, icon: <MarkDot kind="damaged" />, label: partOf("knee", mark.id)?.label ?? mark.id, value: clock(mark.at), apart: i > 0 }))}
+            empty="Nothing yet. Tap a part, or draw round it while you talk."
+          />
+        </Enter>
         {(marked || p.sketch.strokes.length > 0 || p.version > 0) && (
           <Enter from="left" order={2} className={styles.cardActions}>
             <button type="button" className={styles.outlined} disabled={p.version === 0} onClick={p.onUndo}>Undo</button>

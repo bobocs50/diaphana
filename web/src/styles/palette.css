@@ -65,9 +65,5 @@ html, body { color-scheme: light; }
 /* Mri.module.css .frame: the scan stays on near-black, so its two labels keep white ink */
 :root:root:root [class*="_frame_"] { --ink: #fff; --ink-80: rgba(255, 255, 255, .86); --muted: rgba(255, 255, 255, .74); }
 
-/* Ribbon.module.css .doctor, .patient */
-:root:root:root [class*="_ribbon_"] [class*="_doctor_"] { stroke: var(--ribbon); filter: none; }
-:root:root:root [class*="_ribbon_"] [class*="_patient_"] { stroke: var(--ribbon-2); }
-
 /* GlassMenu.module.css .focused .value: it mixed the row's ink down to 64 %, which is 2.5:1 on a violet row */
 :root:root:root [class*="_focused_"] [class*="_value_"] { color: color-mix(in srgb, var(--live-ink) 86%, transparent); }

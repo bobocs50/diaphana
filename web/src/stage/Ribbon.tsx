@@ -1,30 +1,24 @@
+import { RIBBON_HEIGHT, RIBBON_WIDTH, bandPath, linePath, swing } from "./ribbonShape";
 import styles from "./Ribbon.module.css";
 
-const WIDTH = 1600, HEIGHT = 96, STEP = 6;
-
-/** One voice as a thin line: two sines, a point every 6 px (docs/FRONTEND.md 7; re-implemented, not copied). */
-function wave(amp: number, f: number, phase: number): string {
-  let d = "";
-  for (let x = 0; x <= WIDTH; x += STEP) {
-    const y = HEIGHT / 2 + Math.sin(x * f + phase) * amp + Math.sin(x * f * 0.5) * amp * 0.35;
-    d += `${x === 0 ? "M" : "L"}${x} ${y.toFixed(1)}`;
-  }
-  return d;
-}
-
 /**
- * The voice ribbon across the bottom of the live visit: the doctor's line in white, the patient's in lilac.
- * Each drifts slowly in silence and swells with its voice (amplitude 4 to 22); `level` is 0-1.
+ * The voice ribbon across the foot of the stage, in three layers that lie behind one another and slide
+ * along at different speeds: the doctor's voice as a band in front (thicker with a louder voice, with a
+ * soft glow), an echo of it behind, and the patient's voice furthest back. `doctor` and `patient` are 0-1
+ * loudness; in silence the layers still drift. Its ends fade out, as if it ran off into the distance.
  */
 export function Ribbon({ doctor, patient = 0 }: { doctor: number; patient?: number }) {
-  const amp = (level: number) => 4 + 18 * Math.min(1, Math.max(0, level));
+  const box = `0 0 ${RIBBON_WIDTH} ${RIBBON_HEIGHT}`;
   return (
     <div className={styles.ribbon} aria-hidden="true">
-      <svg className={styles.patient} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none">
-        <path d={wave(amp(patient) * 0.75, 0.018, Math.PI / 2)} />
+      <svg className={styles.back} viewBox={box} preserveAspectRatio="none">
+        <path d={linePath(swing(patient) * 0.7, 3, 4.1)} />
       </svg>
-      <svg className={styles.doctor} viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none">
-        <path d={wave(amp(doctor), 0.012, 0)} />
+      <svg className={styles.mid} viewBox={box} preserveAspectRatio="none">
+        <path d={linePath(swing(doctor) * 0.8, 2, 1.9)} />
+      </svg>
+      <svg className={styles.front} viewBox={box} preserveAspectRatio="none">
+        <path d={bandPath(doctor, 2, 0)} />
       </svg>
     </div>
   );

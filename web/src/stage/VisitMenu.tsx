@@ -4,6 +4,7 @@ import { motion } from "motion/react";
 import { DURATION, EASE_ENTER, GlassMenu, type GlassMenuRow } from "../kit";
 import { MENU_ROWS, menuCounter, type MenuRow } from "./machine";
 import type { Patient } from "./profile";
+import lockup from "../assets/diaphana-lockup.svg";
 import styles from "./Home.module.css";
 
 const ICON = { size: 16, strokeWidth: 1.7 } as const;
@@ -49,7 +50,7 @@ export function VisitMenu({ patient, focused, quick = false, onFocus, onTake }: 
   ];
   return (
     <div className={styles.home} ref={ref} data-quick={quick}>
-      <motion.div className={styles.wordmark} {...LEAVE}><span {...arrive(0, 0)}>diaphana</span></motion.div>
+      <motion.div className={styles.wordmark} {...LEAVE}><span {...arrive(0, 0)}><img className={styles.lockup} src={lockup} alt="diaphana" /></span></motion.div>
       <motion.section className={styles.hero} {...LEAVE}>
         <h1 className={styles.headline}>
           {HEADLINE.map((line, i) => (

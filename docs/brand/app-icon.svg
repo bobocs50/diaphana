@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>diaphana app icon, concept 3: a knee drawn in one stroke</title>
+  <defs>
+    <radialGradient id="glow" cx=".5" cy="1" r=".85"><stop offset="0" stop-color="#5b47d6" stop-opacity=".7"/><stop offset="1" stop-color="#5b47d6" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="#1a1638"/>
+  <rect width="512" height="512" rx="116" fill="url(#glow)"/>
+  <rect x="3" y="3" width="506" height="506" rx="113" fill="none" stroke="#b7a6f4" stroke-opacity=".28" stroke-width="6"/>
+  <!-- one stroke, pen never lifted: thigh, once round the knee, shin -->
+  <path fill="none" stroke="#e4dcff" stroke-width="40" stroke-linecap="round" stroke-linejoin="round" d="M317.1 79.3L284 266.5A66 66 0 1 1 281 232.4L353.5 431.7"/>
+</svg>
