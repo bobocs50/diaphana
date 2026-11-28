@@ -1,7 +1,7 @@
 // The anatomy the stage shows after the particle intro, read from the packs the F13-to-3D lane ships in
 // frontend/public/anatomy (read-only here): the whole body (BodyParts3D, CC BY 4.0), the detailed knee
 // (SPL Knee Atlas, 3D Slicer licence), and regions.json, which says where the knee sits in the body.
-// Every name shown comes from the manifests; nothing is named here (R5).
+// Every name shown comes from the manifests; nothing is named here. Their credits are in the README (R5).
 import bodyUrl from "../../../frontend/public/anatomy/body.glb?url";
 import kneeUrl from "../../../frontend/public/anatomy/knee.glb?url";
 import bodyManifest from "../../../frontend/public/anatomy/body.manifest.json";
@@ -64,9 +64,3 @@ export function kneeGroups(): { group: string; parts: Part[] }[] {
   }
   return out;
 }
-
-/** The credits both packs ask for (frontend/public/anatomy/ATTRIBUTION.md). */
-export const CREDITS = [
-  "Whole body: BodyParts3D 4.0, © The Database Center for Life Science, CC BY 4.0, as simplified by the human-atlas project (MIT).",
-  "Knee: SPL Knee Atlas, Surgical Planning Laboratory, Brigham and Women's Hospital, Harvard Medical School, via Open Anatomy (3D Slicer licence). One reference knee, not a patient's scan; not for clinical use.",
-];

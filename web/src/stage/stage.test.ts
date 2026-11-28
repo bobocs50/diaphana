@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ATLAS, CREDITS, KNEE_IDS, kneeGroups, partOf, regionFor } from "../body3d/atlas";
+import { ATLAS, KNEE_IDS, kneeGroups, partOf, regionFor } from "../body3d/atlas";
 import { INITIAL, menuCounter, reduce, type StageAction } from "./machine";
 import { SAMPLE_PATIENT, SAMPLE_SCRIPT } from "./sample";
 import { EMPTY_VISIT, clock, findingsOf, regionSpoken, reportText, sampleAnswer, transcriptOf, type Visit } from "./visit";
@@ -29,10 +29,6 @@ describe("the atlas packs", () => {
     expect(groups.reduce((n, g) => n + g.parts.length, 0)).toBe(ATLAS.knee.length);
   });
 
-  it("credit both sources (R5)", () => {
-    expect(CREDITS.join(" ")).toMatch(/BodyParts3D.*CC BY 4\.0/);
-    expect(CREDITS.join(" ")).toMatch(/SPL Knee Atlas/);
-  });
 });
 
 describe("the visit", () => {

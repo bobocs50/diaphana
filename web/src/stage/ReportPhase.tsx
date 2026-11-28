@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { DataCard, Glass, Pill } from "../kit";
+import { DataCard, Pill } from "../kit";
 import { Enter } from "./Enter";
 import type { Patient } from "./profile";
 import { TopBar } from "./TopBar";
@@ -10,6 +10,9 @@ export type ReportPhaseProps = {
   patient: Patient;
   visit: Visit;
   date: string;
+  /** What can be shown and hidden where the camera is: the knee's groups, or the body's systems. */
+  groups: { group: string; count: number; shown: boolean }[];
+  onGroup: (group: string) => void;
   /** Whether the visit opened a region to zoom into. */
   canZoom: boolean;
   /** Whether the camera is out on the whole body. */
@@ -23,7 +26,7 @@ export type ReportPhaseProps = {
 
 // The Report phase: what the patient takes home. Everything in it was said in the visit; the patient can
 // ask more, turn the body, and zoom out.
-export function ReportPhase({ patient, visit, date, canZoom, zoomedOut, busy, onAsk, onZoom, onPrev, onClose }: ReportPhaseProps) {
+export function ReportPhase({ patient, visit, date, groups, onGroup, canZoom, zoomedOut, busy, onAsk, onZoom, onPrev, onClose }: ReportPhaseProps) {
   const [question, setQuestion] = useState("");
   const [copied, setCopied] = useState(false);
   const text = reportText(patient, visit, date);
@@ -59,6 +62,16 @@ export function ReportPhase({ patient, visit, date, canZoom, zoomedOut, busy, on
             </div>
           </DataCard>
         </Enter>
+        <Enter from="left" order={2}>
+          <DataCard>
+            <p className={styles.cardLabel}>{zoomedOut ? "Shown in the body" : "Shown in the knee"}</p>
+            <div className={styles.cardActions}>
+              {groups.map((g) => (
+                <button key={g.group} type="button" className={styles.outlined} aria-pressed={g.shown} onClick={() => onGroup(g.group)}>{g.group} {g.count}</button>
+              ))}
+            </div>
+          </DataCard>
+        </Enter>
         {lastAnswer && (
           <Enter from="left" key={visit.asked.length}>
             <DataCard>
@@ -71,7 +84,7 @@ export function ReportPhase({ patient, visit, date, canZoom, zoomedOut, busy, on
         )}
       </section>
       <Enter className={styles.report} from="right" order={1}>
-        <Glass className={styles.reportCard}>
+        <DataCard className={styles.reportCard}>
           <p className={styles.cardLabel}>Your visit · {date}{patient.sample && <span className={styles.tag}>Sample</span>}</p>
           <div className={styles.reportScroll}>
             {visit.findings.length > 0 && <h3 className={styles.reportHead}>What your doctor pointed at</h3>}
@@ -89,7 +102,7 @@ export function ReportPhase({ patient, visit, date, canZoom, zoomedOut, busy, on
             <button type="button" className={styles.outlined} onClick={copy}>{copied ? "Copied" : "Copy text"}</button>
             <button type="button" className={styles.outlined} onClick={download}>Download</button>
           </div>
-        </Glass>
+        </DataCard>
       </Enter>
       <Enter className={styles.bottom} order={2}>
         <form className={styles.ask} onSubmit={submit}>

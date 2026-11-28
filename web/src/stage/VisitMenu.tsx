@@ -35,7 +35,7 @@ export function VisitMenu({ patient, focused, onFocus, onTake }: VisitMenuProps)
   return (
     <div className={styles.menuPhase} ref={ref}>
       <Enter className={styles.wordmark}>diaphana</Enter>
-      <Enter className={styles.menu} order={2}>
+      <div className={styles.menu}>
         <GlassMenu
           title="New visit"
           counter={menuCounter(focused)}
@@ -44,7 +44,7 @@ export function VisitMenu({ patient, focused, onFocus, onTake }: VisitMenuProps)
           onFocus={(id) => isRow(id) && onFocus(id)}
           onActivate={(id) => isRow(id) && onTake(id)}
         />
-      </Enter>
+      </div>
     </div>
   );
 }

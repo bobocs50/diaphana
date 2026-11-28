@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { AnimatePresence } from "motion/react";
 import { Glass } from "../kit";
-import { CREDITS, kneeGroups, regionFor } from "../body3d/atlas";
+import { ATLAS, kneeGroups, regionFor } from "../body3d/atlas";
 import { StageBody, type Anchor, type MarkKind, type Part, type Picked } from "../body3d/StageBody";
 import { useSpeech } from "../live/useSpeech";
 import { answerFor, routeFindings } from "./api";
@@ -18,6 +18,8 @@ import styles from "./Stage.module.css";
 /** The sample visit plays a little faster than it was spoken, so a demo does not wait. */
 const SAMPLE_PACE = 0.55;
 const GROUPS = kneeGroups();
+/** The whole body's systems, by the pack's own group names, with how many structures each has. */
+const SYSTEMS = [...new Set(ATLAS.body.map((p) => p.group))].map((group) => ({ group, parts: ATLAS.body.filter((p) => p.group === group) }));
 
 // The whole product is this one stage (docs/FRONTEND.md 2): the field and the body stay, the phase changes
 // what stands around them. No routes, no links.
@@ -34,7 +36,6 @@ export function Stage() {
   const [alone, setAlone] = useState(false);
   const [look, setLook] = useState<Picked | null>(null);
   const [asking, setAsking] = useState(false);
-  const [credits, setCredits] = useState(false);
   const [date] = useState(() => new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }));
   const patient = SAMPLE_PATIENT;
   const speech = useSpeech("en-US");
@@ -122,7 +123,7 @@ export function Stage() {
         ),
       }))
     : [];
-  const groups = useMemo(() => GROUPS.map((g) => ({ group: g.group, count: g.parts.length, shown: !hiddenGroups.includes(g.group) })), [hiddenGroups]);
+  const groups = useMemo(() => (region ? GROUPS : SYSTEMS).map((g) => ({ group: g.group, count: g.parts.length, shown: !hiddenGroups.includes(g.group) })), [hiddenGroups, region]);
   const toggleGroup = (group: string) => setHiddenGroups((h) => (h.includes(group) ? h.filter((g) => g !== group) : [...h, group]));
 
   const ask = (question: string) => {
@@ -188,7 +189,13 @@ export function Stage() {
       />
       <AnimatePresence mode="wait">
         {phase === "menu" && (
-          <VisitMenu key="menu" patient={patient} focused={state.menuRow} onFocus={(row) => dispatch({ type: "menu.focus", row })} onTake={(row) => dispatch({ type: "menu.take", row })} />
+          <VisitMenu
+            key="menu"
+            patient={patient}
+            focused={state.menuRow}
+            onFocus={(row) => dispatch({ type: "menu.focus", row })}
+            onTake={(row) => dispatch({ type: "menu.take", row })}
+          />
         )}
         {phase === "profile" && <ProfilePhase key="profile" patient={patient} onPrev={() => step("prev")} onNext={() => step("next")} onClose={close} />}
         {phase === "live" && (
@@ -222,6 +229,8 @@ export function Stage() {
             patient={patient}
             visit={shownVisit}
             date={date}
+            groups={groups}
+            onGroup={toggleGroup}
             canZoom={opened}
             zoomedOut={zoomedOut || !opened}
             busy={asking}
@@ -249,10 +258,6 @@ export function Stage() {
           )}
         </Glass>
       )}
-      <div className={styles.credits}>
-        <button type="button" className={styles.creditsButton} aria-expanded={credits} onClick={() => setCredits((v) => !v)}>Credits</button>
-        {credits && <div className={styles.creditsText}>{CREDITS.map((c) => <p key={c}>{c}</p>)}</div>}
-      </div>
     </main>
   );
 }

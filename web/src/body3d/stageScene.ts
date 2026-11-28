@@ -289,7 +289,7 @@ export class StageScene {
     this.applyRegion();
   }
 
-  /** Groups of the detailed pack to leave out ("muscle", "vessel"...), and optionally the only structures to show. */
+  /** Groups to leave out, by the packs' own group names ("muscle", "skeletal"...), and optionally the only knee structures to show. */
   setShown(hiddenGroups: readonly string[], only: readonly string[] | null): void {
     this.hiddenGroups = new Set(hiddenGroups);
     this.only = only ? new Set(only) : null;
@@ -399,7 +399,7 @@ export class StageScene {
     const replaced = new Set(region?.bodyParts ?? []);
     for (const [id, p] of this.pieces.body) {
       // The rest of the body steps back; the bones the detailed pack replaces disappear.
-      p.want = !region ? p.base : replaced.has(id) ? 0 : Math.min(p.base, p.base > 0.5 ? 0.07 : 0.03);
+      p.want = this.hiddenGroups.has(p.group) ? 0 : !region ? p.base : replaced.has(id) ? 0 : Math.min(p.base, p.base > 0.5 ? 0.07 : 0.03);
     }
   }
 
