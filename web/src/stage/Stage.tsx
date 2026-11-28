@@ -45,6 +45,8 @@ export function Stage() {
           <VisitMenu
             key="menu"
             patient={patient}
+            doctorSpeaks={state.doctorSpeaks}
+            patientReads={state.patientReads}
             focused={state.menuRow}
             onFocus={(row) => dispatch({ type: "menu.focus", row })}
             onTake={(row) => dispatch({ type: "menu.take", row })}

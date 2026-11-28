@@ -5,7 +5,7 @@ const run = (actions: StageAction[], from: StageState = INITIAL) => actions.redu
 
 describe("the stage", () => {
   it("opens on the visit menu with the patient row focused", () => {
-    expect(INITIAL).toEqual({ phase: "menu", menuRow: "patient", topic: null });
+    expect(INITIAL).toMatchObject({ phase: "menu", menuRow: "patient", topic: null });
   });
 
   it("walks the two steps of a new visit, then opens the profile", () => {
@@ -18,9 +18,21 @@ describe("the stage", () => {
     expect(run([{ type: "menu.take", row: "demo" }]).phase).toBe("profile");
   });
 
+  it("starts with the demo pair of languages and moves a language on with each take (D-019)", () => {
+    expect(INITIAL).toMatchObject({ doctorSpeaks: "en", patientReads: "pl" });
+    const changed = run([{ type: "menu.take", row: "doctor-speaks" }, { type: "menu.take", row: "patient-reads" }]);
+    expect(changed).toMatchObject({ phase: "menu", menuRow: "patient-reads", doctorSpeaks: "tr", patientReads: "de" });
+  });
+
+  it("keeps the chosen languages when the profile is closed again", () => {
+    const back = run([{ type: "menu.take", row: "patient-reads" }, { type: "menu.take", row: "demo" }, { type: "back" }]);
+    expect(back).toEqual({ ...INITIAL, patientReads: "de" });
+  });
+
   it("counts the steps in the header", () => {
     expect(menuCounter("patient")).toBe("1 / 2");
     expect(menuCounter("case")).toBe("2 / 2");
+    expect(menuCounter("patient-reads")).toBe("2 / 2");
     expect(menuCounter("demo")).toBe("2 / 2");
   });
 

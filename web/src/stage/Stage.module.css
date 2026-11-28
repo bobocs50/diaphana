@@ -38,7 +38,16 @@
 .body { position: absolute; inset: 0; z-index: 1; --body-fill: .7; }
 
 /* Menu phase (frontend_references/20): the glass list floats right of centre */
-.menuPhase { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.menuPhase {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 max(var(--page-pad), 9vw);
+  pointer-events: none;
+}
 .menuPhase > * { pointer-events: auto; }
 .wordmark {
   position: absolute;
@@ -48,13 +57,7 @@
   font-weight: var(--weight-regular);
   letter-spacing: -.01em;
 }
-.menu {
-  position: absolute;
-  right: max(var(--page-pad), 9vw);
-  top: 50%;
-  width: min(460px, calc(100% - 2 * var(--page-pad)));
-  margin-top: -110px;
-}
+.menu { width: min(460px, 100%); }
 
 /* Profile phase (frontend_references/16) */
 .profile {
@@ -108,7 +111,7 @@
 .topicFoot { margin-bottom: 4px; font-size: .78rem; color: var(--muted); }
 .markUnderstood { width: 7px; height: 7px; border-radius: 50%; background: var(--mark-understood); }
 .markNotOpened { width: 7px; height: 7px; border-radius: 50%; box-shadow: inset 0 0 0 1.2px var(--muted); }
-.markUnclear { color: var(--mark-important); }
+.markUnclear { color: var(--mark-unclear); }
 
 .statLabel { display: flex; align-items: center; justify-content: space-between; font-size: .82rem; color: var(--ink-80); }
 .big { margin: 6px 0 14px !important; font-size: clamp(3rem, 4.4vw, 3.75rem); font-weight: var(--weight-light); line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
@@ -170,8 +173,7 @@
   .stage { height: auto; min-height: 100dvh; overflow: visible; padding-bottom: 56px; }
   .field { position: fixed; }
   .body { inset: 0 0 auto 0; height: 78vh; --body-fill: .62; }
-  .menuPhase { position: relative; min-height: 100dvh; }
-  .menu { left: var(--page-pad); right: var(--page-pad); top: auto; bottom: 12vh; width: auto; margin-top: 0; }
+  .menuPhase { position: relative; min-height: 100dvh; justify-content: center; padding: 0 var(--page-pad); }
   .profile { position: relative; grid-template-columns: minmax(0, 1fr); grid-template-rows: none; row-gap: var(--space-4); }
   .top { grid-template-columns: 1fr auto; }
   .heading { grid-column: 1 / -1; grid-row: 2; }
