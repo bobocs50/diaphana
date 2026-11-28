@@ -31,3 +31,11 @@ Strategy: docs/AIKIDO_STRATEGY.md (D-006).
 
 | Round | Planted risk | Aikido tool that found it | Fix | Commit / PR | Screenshot |
 |---|---|---|---|---|---|
+
+## Plants (red agent, issue #10)
+
+Red adds a row when it plants; blue fills the last four columns when the fix lands. Every plant is fake and harmless (fake test-format keys only).
+
+| Round | File | Planted risk | Category | Planted | Aikido tool that found it | Fix | Commit / PR | Closed |
+|---|---|---|---|---|---|---|---|---|
+| 1 | server/routes/f13.mjs | Hard-coded fallback Espresso key (fake, OpenAI test format) | Secrets | 28/11 17:20 | | | | no |
