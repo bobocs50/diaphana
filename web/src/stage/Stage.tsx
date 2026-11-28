@@ -7,7 +7,7 @@ import { StageBody, type Anchor, type MarkKind, type Part, type Picked, type Sta
 import { useSpeech } from "../live/useSpeech";
 import { useMicLevel } from "./useMicLevel";
 import { answerFor, routeFindings, type RouteFindings } from "./api";
-import { actionFor, capBoard, capDeck, boardOfAnswer, boardOfSample, boardOfVisit, stepParts, type Explainer } from "./board";
+import { actionFor, capBoard, capDeck, chaptersOfTreatment, boardOfAnswer, boardOfSample, boardOfVisit, stepParts, type Explainer } from "./board";
 import type { Deck } from "./ReportPhase";
 import { HomeLight } from "./HomeLight";
 import { DragKnee } from "./DragKnee";
@@ -43,7 +43,7 @@ const GLIDE_SECONDS = 1.2;
 const JOINT = ATLAS.knee.filter((p) => ["bone", "cartilage", "meniscus", "ligament"].includes(p.group)).map((p) => p.id);
 /** How much of the picture's height and free width the knee takes in the take-home: it is the picture there. */
 const KNEE_FILL = { tall: 0.86, wide: 0.92 };
-/** The deck's own two explanations: the visit, and the treatment. Questions count up from 1. */
+/** The deck's own explanations: the visit is 0, the treatment's sheets count down from -1. Questions count up from 1. */
 const VISIT_TURN = 0, TREATMENT_TURN = -1;
 /**
  * The treatment the sample visit's doctor shows (captain, 2026-11-28): the reconstruction, with its tunnels,
@@ -337,16 +337,11 @@ export function Stage() {
     return () => ctrl.abort();
   }, [phase, told]);
   const script = scripted?.of === told ? scripted.steps : null;
-  const plan = useMemo(() => {
-    if (!script) return null;
-    const builds = script.steps.map((s, i) => (s.actions.some((a) => a.do === "add_pin" || a.do === "add_tube") ? i : -1)).filter((i) => i >= 0);
-    const picks = (builds.length ? [...new Set([0, ...builds])] : script.steps.map((_, i) => i)).slice(0, 4);
-    const boxes = picks.map((i) => ({ text: script.steps[i].text, partIds: script.steps[i].partIds }));
-    const explainer: Explainer = { key: `treatment-${script.id}`, title: "What happens next", headline: script.title, steps: boxes, partIds: [...new Set(boxes.flatMap((b) => b.partIds))], source: "answer", askDoctor: false };
-    return { picks, explainer };
-  }, [script]);
+  const chapters = useMemo(() => (script ? chaptersOfTreatment(script, `treatment-${script.id}`) : []), [script]);
   // What the knee shows for a treatment slide: everything the script has drawn and taken away up to that step.
-  const reportPicture = useMemo(() => (phase === "report" && board?.turn === TREATMENT_TURN && script && plan ? pictureOf(script.steps, plan.picks[Math.min(board.step, plan.picks.length - 1)]) : null), [phase, board, script, plan]);
+  const chapterUp = phase === "report" && board && board.turn !== null && board.turn < 0 ? chapters[-board.turn - 1] ?? null : null;
+  const stepUp = chapterUp ? chapterUp.at[Math.min(board!.step, chapterUp.at.length - 1)] : null;
+  const reportPicture = useMemo(() => (script && stepUp !== null ? pictureOf(script.steps, stepUp) : null), [script, stepUp]);
   const shownPicture = picture ?? reportPicture;
   // What a treatment step is about is lit in the colour of a part worth pointing at; the doctor's own mark on it stays.
   // The part the doctor clicked is red, like a damaged one: it is what the talk is about.
@@ -520,12 +515,12 @@ export function Stage() {
     // first three parts), then the treatment a step a slide, then whatever was asked.
     const all: Turn[] = [
       ...(own ? [{ id: VISIT_TURN, kind: "visit" as const, explainer: { ...own, steps: own.steps.slice(0, 3) } }] : []),
-      ...(plan ? [{ id: TREATMENT_TURN, kind: "treatment" as const, explainer: plan.explainer }] : []),
+      ...chapters.map((c, i) => ({ id: TREATMENT_TURN - i, kind: "treatment" as const, explainer: c.explainer })),
       ...turns,
     ];
     return capDeck(all);
-  }, [digest, turns, plan]);
-  const sheets = useMemo(() => deck.map((t) => ({ id: t.id, explainer: t.explainer, label: t.kind === "visit" ? "Your visit" : t.kind === "treatment" ? t.explainer.headline : t.kind === "asked" ? `You asked: ${t.explainer.title}` : t.explainer.title })), [deck]);
+  }, [digest, turns, chapters]);
+  const sheets = useMemo(() => deck.map((t) => ({ id: t.id, explainer: t.explainer, label: t.kind === "visit" ? "Your visit" : t.kind === "treatment" ? t.explainer.title : t.kind === "asked" ? `You asked: ${t.explainer.title}` : t.explainer.title })), [deck]);
   // The overview of the deck: all its explanations as cards, the knee out of the picture meanwhile.
   const [overview, setOverview] = useState(false);
   const allSlides = overview && phase === "report";
@@ -554,7 +549,7 @@ export function Stage() {
     setHiddenParts([]);
     frame(stepParts(explainer, at));
     // A step of the treatment is shown on the whole joint: what it drills, pulls through and fixes sits between the bones.
-    if (turn === TREATMENT_TURN) setSpot([]);
+    if (turn < 0) setSpot([]);
     setHealthy(act.compare === "healthy");
     window.clearTimeout(moving.current);
     // The movement starts when the camera has arrived, so it is seen from where the slide sent it.

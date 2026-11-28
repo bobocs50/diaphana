@@ -9,6 +9,7 @@ import '@fontsource/patrick-hand/400.css'
 import './styles/tokens.css'
 import './styles/palette.css'
 import './styles/hud.css'
+import './styles/light.css'
 import './styles/base.css'
 import App from './App.tsx'
 

@@ -25,7 +25,7 @@ const fact = (row: { label: string; value: string }, i: number) => ({ id: row.la
 // the body already shows what its report names when the visit starts.
 export function ProfilePhase({ patient, mri, onProblem, onPrev, onNext }: ProfilePhaseProps) {
   return (
-    <div className={`${styles.phase} hud-dust`}>
+    <div className={styles.phase}>
       <TopBar patient={patient} label="before the visit" back={{ label: "Change patient", onClick: onPrev }} />
       <section className={`${styles.left} hud-left`} data-keeps-clear aria-label="Patient">
         <Enter from="left" order={1}>

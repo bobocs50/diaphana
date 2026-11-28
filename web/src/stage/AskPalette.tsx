@@ -1,5 +1,6 @@
 import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { ArrowDown, ArrowUp, CornerDownLeft } from "lucide-react";
+import { LIGHT, lightProps } from "../kit";
 import styles from "./AskPalette.module.css";
 
 /** A question offered under the ask box: what it says there, and what is asked when it is taken. */
@@ -58,7 +59,8 @@ export function AskPalette({ draft, busy, offers, onDraft, onAsk }: AskPalettePr
 
   return (
     <form
-      className={styles.palette}
+      className={`${styles.palette} ${LIGHT}`}
+      {...lightProps}
       data-open={open}
       onSubmit={submit}
       onFocus={() => setOpen(true)}

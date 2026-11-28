@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import kneeDrawing from "../../../samples/knee-labelled.svg?raw";
 import { boardFrom } from "./api";
-import { actionFor, boardOfAnswer, boardOfTopic, capBoard, capDeck, MAX_ASKED, MAX_SLIDES, MAX_STEPS, partsOnDrawing, sentencesOf, stepParts } from "./board";
+import { actionFor, boardOfAnswer, boardOfTopic, capBoard, capDeck, chaptersOfTreatment, MAX_ASKED, MAX_SLIDES, MAX_STEPS, partsOnDrawing, sentencesOf, stepParts } from "./board";
+import type { Played, Step } from "./treatment";
 import { SAMPLE_SCRIPT } from "./sample";
 import { EMPTY_VISIT, diagnosisOf, findingsOf, sampleAnswer, suggestionsFor, transcriptOf, whatIs, type Asked, type Visit } from "./visit";
 
@@ -140,5 +141,33 @@ describe("the deck within its ten slides", () => {
     expect(long.steps[2]).toEqual({ text: "q2. q3. q4.", partIds: ["p2", "p3", "p4"] });
     const short = turn("asked", 2, "q").explainer;
     expect(capBoard(short)).toBe(short);
+  });
+});
+
+describe("the treatment as sheets of the deck", () => {
+  const claim = { id: "c", publisher: "P", title: "T", year: 2025, url: "https://example.org/p", quote: "q" };
+  const step = (id: string, does: string[], partIds: string[] = []): Step => ({ id, text: `${id}.`, partIds, actions: does.map((d) => ({ do: d })), claims: [claim], variant: null, varies: null });
+  const played = (steps: Step[]): Played => ({ id: "t", kind: "surgical", title: "ACL reconstruction", summary: "", reviewed: false, steps, tradeoffs: [] });
+  const operation = played([step("why", ["focus", "mark"], [ACL]), step("keyhole", ["fade", "focus"]), step("look", ["mark", "mark"]), step("harvest", ["mark", "move"]), step("fold", ["caption"]), step("clear", ["fade"], [ACL]), step("tunnels", ["add_pin", "add_pin"], ["femur", "tibia"]), step("graft", ["add_tube"]), step("fix", ["add_pin"]), step("close", ["show"]), step("heals", ["mark", "flex"])]);
+
+  it("tells an operation before, during and after, in the script's own words and order", () => {
+    const sheets = chaptersOfTreatment(operation, "k");
+    expect(sheets.map((c) => c.explainer.title)).toEqual(["Before the operation", "The operation", "After the operation"]);
+    expect(sheets.map((c) => c.explainer.steps.map((s) => s.text))).toEqual([["why.", "keyhole."], ["harvest.", "clear.", "tunnels.", "graft.", "fix."], ["close.", "heals."]]);
+    expect(sheets.every((c) => c.explainer.headline === "ACL reconstruction")).toBe(true);
+    expect(new Set(sheets.map((c) => c.explainer.key)).size).toBe(3);
+  });
+
+  it("knows which step of the script each slide is, and leaves out the steps that only point or remark", () => {
+    const sheets = chaptersOfTreatment(operation, "k");
+    expect(sheets.map((c) => c.at)).toEqual([[0, 1], [3, 5, 6, 7, 8], [9, 10]]);
+    expect(sheets[1].explainer.steps[2].partIds).toEqual(["femur", "tibia"]);
+  });
+
+  it("tells a treatment that puts nothing into the knee four steps a sheet, and an empty one not at all", () => {
+    const rehab = played(["a", "b", "c", "d", "e", "f"].map((id) => step(id, ["flex"])));
+    expect(chaptersOfTreatment(rehab, "k").map((c) => c.at)).toEqual([[0, 1, 2, 3], [4, 5]]);
+    expect(chaptersOfTreatment(rehab, "k")[0].explainer.title).toBe("Your treatment");
+    expect(chaptersOfTreatment(played([]), "k")).toEqual([]);
   });
 });
