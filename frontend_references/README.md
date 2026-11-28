@@ -30,3 +30,4 @@ The "equipped" screens are the education product we adapt into medical (D-008, D
 | 17_particles_assemble_1_empty.png | equipped, frame 1 | Transition start: cards are in, the body area is empty |
 | 18_particles_assemble_2_cloud.png | equipped, frame 2 | Mid transition: a loose cloud of particles, the coloured bands already at their heights, scattered sideways |
 | 19_particles_assemble_3_formed.png | equipped, frame 3 | End: the particles settle into the body outline; rings sit on the joints. This assemble effect is a must-have |
+| 20_equipped_liquid_glass_menu.png | equipped join menu | Liquid glass list on violet: translucent card with a light rim, faint mono header "Overview 2 / 2", rows with icon + label + value on the right, the selected row a solid white pill. White CANCEL pill with a square dot. Use for the visit-start menu (patient, case, "Try the demo") |
