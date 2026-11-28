@@ -4,13 +4,13 @@
 // doctor's own sentences; nothing is written here (R3).
 import { KNEE_IDS, partOf } from "../body3d/atlas";
 import { findingsFromText } from "../body3d/findings.js";
-import { clock, type Bubble, type Visit } from "./visit";
+import { clock, sourcesOf, type Bubble, type Source, type Visit } from "./visit";
 
 /** One topic of the visit, as POST /api/live/summary returns it (docs/CONTRACTS.md "Summarise a visit"). */
 export interface Section { from: number | null; to: number | null; title: string; said: string; partIds: string[] }
 /** A part of the body outside the visit's region that came up in the visit: the manifest's label and what was said about it (D-038). */
 export interface Elsewhere { label: string; note: string }
-export interface Summary { have: string[]; next: string[]; watch: string[]; sections: Section[]; elsewhere?: Elsewhere[] }
+export interface Summary { have: string[]; next: string[]; watch: string[]; sections: Section[]; elsewhere?: Elsewhere[]; /** Pages to read on about the visit's finding, when the route found some (D-023). */ sources?: Source[] }
 
 /** A part of the visit the patient can tap: the chip's name, what was said, and the structures it is about. */
 export interface Topic {
@@ -57,7 +57,7 @@ export function summaryFrom(json: unknown): Summary | null {
     .filter((s) => s.title || s.said);
   const elsewhere = (Array.isArray(j.elsewhere) ? (j.elsewhere as Record<string, unknown>[]) : [])
     .map((m) => ({ label: text(m?.label, 80), note: text(m?.note, 80) })).filter((m) => m.label).slice(0, 6);
-  const summary = { have: texts(j.have), next: texts(j.next), watch: texts(j.watch), sections, elsewhere };
+  const summary = { have: texts(j.have), next: texts(j.next), watch: texts(j.watch), sections, elsewhere, sources: sourcesOf(j.sources) };
   return summary.have.length || summary.next.length || summary.watch.length || sections.length ? summary : null;
 }
 

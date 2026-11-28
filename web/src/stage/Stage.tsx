@@ -35,7 +35,7 @@ import { motionSeconds } from "../body3d/motions";
 import { useSummary } from "./useSummary";
 import { VisitMenu } from "./VisitMenu";
 import { VoiceBand } from "./VoiceBand";
-import { EMPTY_VISIT, findingsOf, mergeFindings, sampleAnswer, samplePlan, suggestionsFor, transcriptOf, whatIs, type Asked, type Finding, type Visit } from "./visit";
+import { EMPTY_VISIT, findingsOf, mergeFindings, sampleAnswer, samplePlan, suggestionsFor, transcriptOf, whatIs, type Asked, type Finding, type Source, type Visit } from "./visit";
 import styles from "./Stage.module.css";
 // The F13 knee drawing the team drew on 28 Nov, read from samples/ so there is one copy (vite.config.ts allows '..').
 import kneeDrawing from "../../../samples/knee-labelled.svg?raw";
@@ -61,6 +61,8 @@ const KNEE_OPEN_FILL = { tall: 0.5, wide: 0.62 };
  * menisci and the two ligaments that cross between them. Only ids the knee pack has.
  */
 const KNEE_CORE = ["femur", "tibia", "femoral_cartilage", "lateral_tibial_cartilage", "medial_tibial_cartilage", "lateral_meniscus", "medial_meniscus", "anterior_cruciate_ligament", "posterior_cruciate_ligament"].filter((id) => KNEE_IDS.has(id));
+/** A presentation names at most this many pages to read on. */
+const MAX_SOURCES = 3;
 /** After the voice has read a slide the next one comes after this long. */
 const READ_ON_MS = 700;
 /** The deck's own explanations: the visit is 0, the treatment's sheets count down from -1. Questions count up from 1. */
@@ -85,7 +87,7 @@ function reportShift(width: number): number {
 /** The sample visit's sentences as the transcript holds them. */
 const SAMPLE_BUBBLES = SAMPLE_SCRIPT.map((line, id) => ({ id, ...line }));
 /** One explanation in the deck: the visit's own, a topic of it, or an answer to a question. */
-interface Turn { id: number; kind: "visit" | "treatment" | "topic" | "asked"; explainer: Explainer }
+interface Turn { id: number; kind: "visit" | "treatment" | "topic" | "asked"; explainer: Explainer; /** The pages an answer was checked against (D-023). */ sources?: Source[] }
 
 // The whole product is this one stage (docs/FRONTEND.md 2): the field and the body stay, the phase changes
 // what stands around them. No routes; one address, the patient's, which opens a finished visit (takeHome.ts).
@@ -627,7 +629,14 @@ export function Stage() {
   // The deck as presentations (captain, 2026-11-28): the visit with its treatment is one, each question
   // one of its own; each counts its own slides.
   const presentations = useMemo(() => presentationsOf(deck), [deck]);
-  const groups = useMemo(() => presentations.map((p) => ({ key: p.key, label: p.main ? "Your visit" : `You asked: ${p.slides[0].turn.explainer.title}`, slides: p.slides.map((x) => ({ explainer: x.turn.explainer, from: x.from, to: x.to })) })), [presentations]);
+  // The pages a presentation was checked against stand under it in the overview (captain, 2026-11-28):
+  // the summary's for the visit, an answer's own for a question. A stand-in list is not a source and is not shown.
+  const groups = useMemo(() => presentations.map((p) => ({
+    key: p.key,
+    label: p.main ? "Your visit" : `You asked: ${p.slides[0].turn.explainer.title}`,
+    slides: p.slides.map((x) => ({ explainer: x.turn.explainer, from: x.from, to: x.to })),
+    sources: ((p.main ? summary?.sources : p.slides[0].turn.sources) ?? []).filter((x) => !x.sample).slice(0, MAX_SOURCES),
+  })), [presentations, summary]);
   const allSlides = overview && phase === "report";
   // The camera goes to the structures a slide is about and the knee shows them alone; with none named it
   // shows the whole knee.
@@ -789,7 +798,7 @@ export function Stage() {
     const lookAt = [...new Set([...(live && KNEE_IDS.has(live.partId) ? [live.partId] : []), ...fallback.lookAt])];
     const asked: Asked = { ...(live ? { head: live.head, body: live.body, askDoctor: live.askDoctor, sample: false, board: live.board, sources: live.sources } : fallback), question: title, lookAt };
     const id = ++serial.current;
-    const turn: Turn = { id, kind: "asked", explainer: capBoard(boardOfAnswer(asked, `turn-${id}`)) };
+    const turn: Turn = { id, kind: "asked", explainer: capBoard(boardOfAnswer(asked, `turn-${id}`)), sources: asked.sources };
     setVisit((v) => ({ ...v, asked: [...v.asked, asked] }));
     setTurns((all) => [...all, turn]);
     if (voiceSignal && live?.speech) replied.current.add(id);

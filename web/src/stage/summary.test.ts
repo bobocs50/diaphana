@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { actionFor, boardOfSample } from "./board";
 import { SAMPLE_EXPLANATIONS, SAMPLE_PART_IDS_KNOWN, SAMPLE_QUESTIONS, SAMPLE_SCRIPT, SAMPLE_VISIT, isSampleVisit, sampleExplanation } from "./sample";
 import { MAX_TOPICS, digestOf, saidAt, segmentsOf, summaryFrom, wordsOf, type Summary } from "./summary";
-import { EMPTY_VISIT, findingsOf, sampleAnswer, transcriptOf, type Visit } from "./visit";
+import { EMPTY_VISIT, findingsOf, sampleAnswer, sourcesOf, transcriptOf, type Visit } from "./visit";
 
 const bubbles = SAMPLE_SCRIPT.map((l, id) => ({ id, ...l }));
 const said: Visit = { ...EMPTY_VISIT, bubbles, findings: findingsOf(transcriptOf(bubbles)) };
@@ -19,6 +19,7 @@ describe("reading the summary route", () => {
       have: ["A partial tear of the ACL."], next: [], watch: [],
       sections: [{ from: 8, to: 15, title: "What the ACL is", said: "It keeps the shin bone from sliding forward.", partIds: [ACL] }],
       elsewhere: [],
+      sources: [],
     });
   });
 
@@ -164,5 +165,18 @@ describe("times", () => {
     expect(segmentsOf([{ id: 0, at: 5, text: "a" }, { id: 1, at: 3, text: "b" }])?.map((s) => s.t)).toEqual([5, 5]);
     expect(segmentsOf([])).toBeUndefined();
     expect(segmentsOf(Array.from({ length: 401 }, (_, id) => ({ id, at: id, text: "x" })))).toBeUndefined();
+  });
+});
+
+describe("the pages a visit was checked against", () => {
+  it("come with the summary: their title, address and whose page it is", () => {
+    const summary = summaryFrom({ have: ["A torn ACL."], sources: [{ title: "ACL injuries", url: "https://orthoinfo.aaos.org/acl", publisher: "AAOS OrthoInfo" }] });
+    expect(summary?.sources).toEqual([{ title: "ACL injuries", url: "https://orthoinfo.aaos.org/acl", publisher: "AAOS OrthoInfo", sample: false }]);
+    expect(summaryFrom({ have: ["A torn ACL."] })?.sources).toEqual([]);
+  });
+
+  it("are read defensively: only http(s) addresses, a stand-in list keeps its mark, a missing title is the address", () => {
+    expect(sourcesOf([{ title: "x", url: "javascript:alert(1)" }, { url: "https://a.example/p", sample: true }, "nonsense", null])).toEqual([{ title: "https://a.example/p", url: "https://a.example/p", sample: true }]);
+    expect(sourcesOf(undefined)).toEqual([]);
   });
 });
