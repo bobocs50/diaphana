@@ -951,7 +951,7 @@ export class StageScene {
    * and from their own side of the open region when they lie off its middle (focusPose.ts). An empty list
    * goes back to the framing of the open region. For an answer that names structures.
    */
-  focusOn(picked: readonly Picked[], seconds = FLIGHT_SECONDS): void {
+  focusOn(picked: readonly Picked[], seconds = FLIGHT_SECONDS, fill?: { tall: number; wide: number }): void {
     // Pulled apart, the sheet is the picture; the camera does not go looking for pieces of it.
     if (this.apartGoal > 0 || this.apart > 0) return;
     this.roots.knee?.updateMatrixWorld(true);
@@ -969,7 +969,7 @@ export class StageScene {
     const off = whole ? whole.at.clone().sub(whole.look) : this.camera.position.clone().sub(this.controls.target);
     const pose = focusPose({
       box: [...box.min.toArray(), ...box.max.toArray()], region, from: off.clone().normalize().toArray(), farthest: off.length(),
-      tan: Math.tan((FOV * Math.PI) / 360), aspect: this.camera.aspect, free: this.free,
+      tan: Math.tan((FOV * Math.PI) / 360), aspect: this.camera.aspect, free: this.free, fill,
     });
     // The picture is now the caller's: a panel changing its width must not pull the camera back to the region.
     this.framed = false;
