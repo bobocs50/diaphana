@@ -22,8 +22,11 @@ function readBody(req, limit) {
 
 async function transcribe(req, res) {
   if (!key()) return send(res, 503, { error: { code: "no_key", message: "GRADIUM_API_KEY is not set on the server." } });
+  // The doctor's longer explanations come in one recording; the phone page says how many seconds it sends
+  const seconds = Number(new URL(req.url, "http://localhost").searchParams.get("seconds"));
+  const limit = seconds > 0 ? 24_000 * 2 * seconds : MAX_AUDIO;
   let audio;
-  try { audio = await readBody(req, MAX_AUDIO); } catch (e) { return send(res, 413, { error: { code: "too_large", message: "Send at most 15 seconds of audio." } }); }
+  try { audio = await readBody(req, limit); } catch (e) { return send(res, 413, { error: { code: "too_large", message: "Send at most 15 seconds of audio." } }); }
   if (audio.length < 4800) return send(res, 200, { text: "" }); // under 0.1 s: nothing to hear
   const q = new URLSearchParams({ input_format: "pcm", json_config: JSON.stringify({ language: "en" }) });
   try {
