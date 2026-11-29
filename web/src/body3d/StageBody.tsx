@@ -15,12 +15,12 @@ import type { ImplantAsk } from "./implants";
 import type { MotionName } from "./motions";
 import { ShinControls } from "./kneeDrag/ShinControls";
 import type { MovementMemory } from "./kneeDrag/movementShare";
-import { StageScene, type MarkKind, type Picked } from "./stageScene";
+import { StageScene, type MarkKind, type Picked, type Scrub } from "./stageScene";
 import { MriSubmit, type SentView } from "../live/MriSubmit";
 import styles from "./StageBody.module.css";
 
 
-export type { MarkKind, Part, Picked, Region };
+export type { MarkKind, Part, Picked, Region, Scrub };
 
 /** Something that follows a structure on screen: a label. */
 export interface Anchor extends Picked { key: string; content: ReactNode }
@@ -86,6 +86,10 @@ export interface StageBodyProps {
    * (implants.ts), and the structures that are gone. null when no treatment is shown.
    */
   treatment?: { implants: readonly ImplantAsk[]; gone: readonly string[] } | null;
+  /** A slide's own animation, held where its slider stands; null lets go of it (stageScene.ts, Scrub). */
+  scrub?: Scrub | null;
+  /** The take-home's quiet knee: glass bones on every slide, highlights that hold steady (stageScene.ts, setCalm). */
+  calm?: boolean;
   /** Draw the eye to the region: its structures glow softly, in and out, while this is on. */
   nudge?: boolean;
   /** Everything but the background dust steps aside: another picture stands over the stage. */
@@ -160,7 +164,7 @@ export function StageBody(props: StageBodyProps & { ref?: Ref<StageBodyHandle> }
   );
 }
 
-function StageBodyInner({ formed, tibia, lumbar = null, region = null, zoomed = false, marks, bodyMarks, bodyContext, hiddenGroups, keep, only = null, look = null, focus = null, atHome = false, shift = 0, apart = 0, apartHow = "sheet", treatment = null, nudge = false, away = false, shinControls = false, anchors, onPick, onHover, className, ref }: StageBodyProps & { ref?: Ref<StageBodyHandle> }) {
+function StageBodyInner({ formed, tibia, lumbar = null, region = null, zoomed = false, marks, bodyMarks, bodyContext, hiddenGroups, keep, only = null, look = null, focus = null, atHome = false, shift = 0, apart = 0, apartHow = "sheet", treatment = null, scrub = null, calm = false, nudge = false, away = false, shinControls = false, anchors, onPick, onHover, className, ref }: StageBodyProps & { ref?: Ref<StageBodyHandle> }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const anchorsRef = useRef<HTMLDivElement>(null);
@@ -335,6 +339,14 @@ function StageBodyInner({ formed, tibia, lumbar = null, region = null, zoomed = 
     const on = JSON.parse(treatmentKey) as { implants: ImplantAsk[]; gone: string[] } | null;
     sceneRef.current?.setTreatment(on?.implants ?? [], on?.gone ?? []);
   }, [treatmentKey, solid]);
+  // After the treatment, so the shapes a slider holds are already asked for.
+  const scrubKey = JSON.stringify(scrub);
+  useEffect(() => {
+    sceneRef.current?.setScrub(JSON.parse(scrubKey) as Scrub | null);
+  }, [scrubKey, treatmentKey, regionKey, zoomed, solid]);
+  useEffect(() => {
+    sceneRef.current?.setCalm(calm);
+  }, [calm, solid]);
 
   useEffect(() => {
     sceneRef.current?.setTibiaFracture(tibia?.model ?? null, tibia?.time ?? 0);
