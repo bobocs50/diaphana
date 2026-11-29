@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from "motion/react";
 import { Pill } from "../kit";
+import { DoctorPanel, type DoctorPanelProps } from "./DoctorPanel";
 import { KneeScrub, type KneeScrubProps } from "./KneeScrub";
 import type { Patient } from "./profile";
 import { TopBar } from "./TopBar";
@@ -25,6 +26,8 @@ export type LivePhaseProps = {
   onReplay: () => void;
   /** While the knee drag is up: the slider that moves slowly through its movement. */
   scrub?: KneeScrubProps;
+  /** The doctor's panel on the right, while the knee is open (D-040). */
+  panel?: DoctorPanelProps;
   /** While a part is walked through: the tap that moves to its next step when the doctor's words have not. */
   onNextStep?: () => void;
   onProblem: () => void;
@@ -48,6 +51,11 @@ export function LivePhase(p: LivePhaseProps) {
         <p key={p.part} className={styles.partHeading}>{problem ? "The problem" : "The treatment"}</p>
       </TopBar>
       {/* No box beside the knee: each part named in the visit carries its own label on the knee (captain, 2026-11-28). */}
+      {p.panel && (
+        <section className={`${styles.right} hud-right`} data-keeps-clear aria-label="The knee">
+          <DoctorPanel {...p.panel} />
+        </section>
+      )}
       <div className={styles.kneeFoot}>
         {p.scrub && <KneeScrub {...p.scrub} />}
         <AnimatePresence mode="wait" initial={false}>
