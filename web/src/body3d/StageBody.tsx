@@ -48,12 +48,17 @@ function kneeSurgeryLabels(step: KneeSurgeryPlayback["step"] | null, variant: Kn
   return [];
 }
 
-/** The knee problem's labels (D-028): exactly these words, no numbers; the scene shows at most two at once. */
+/**
+ * The knee problem's labels: exactly these words and no numbers (D-028), the scene showing at most two at
+ * once. They are Vitor's instruction of 2026-11-29 and stand against the captain's note in Stage.tsx that
+ * the live knee names nothing (Q-023).
+ */
 const KNEE_PROBLEM_LABELS = [
   { id: "problem:knee-acl-tear", text: "Torn ACL" },
   { id: "problem:knee-bone-bruise", text: "Bone bruise" },
   { id: "problem:knee-meniscus-shear", text: "Meniscus at risk" },
   { id: "problem:knee-tibial-slip", text: "Shin slides forward" },
+  { id: "problem:knee-healthy-stop", text: "Healthy knee stops here" },
 ];
 
 export type ShinScrub =
@@ -433,15 +438,22 @@ function StageBodyInner({ formed, assemble = null, tibia, lumbar = null, kneeSur
   }, [shinScrubKey, zoomed, apart, solid]);
   const shinTriggerKey = JSON.stringify(shinTrigger);
   // A trigger plays once per `n`: pulling the knee apart and back, or the body settling, must not replay it.
+  // It counts as played only once the scene took it: right after the page opens, or while the knee comes back
+  // together, there is no shin yet, and the trigger is tried again each frame until there is.
   const firedRef = useRef<string | null>(null);
   useEffect(() => {
     const scene = sceneRef.current;
     const tr = JSON.parse(shinTriggerKey) as ShinTrigger | null;
     if (!scene || !tr || !zoomed || apart > 0 || firedRef.current === shinTriggerKey) return;
-    firedRef.current = shinTriggerKey;
-    if (tr.kind === "injury") scene.playInjury(undefined, tr.trigger);
-    else if (tr.kind === "pivot-shift") scene.showPivotShift();
-    else scene.showShinMovement();
+    let retry = 0;
+    const fire = () => {
+      const took = tr.kind === "injury" ? scene.playInjury(undefined, tr.trigger)
+        : tr.kind === "pivot-shift" ? scene.showPivotShift() : scene.showShinMovement();
+      if (took) firedRef.current = shinTriggerKey;
+      else retry = requestAnimationFrame(fire);
+    };
+    fire();
+    return () => cancelAnimationFrame(retry);
   }, [shinTriggerKey, zoomed, apart, solid]);
 
   const cls = [styles.host, className].filter(Boolean).join(" ");

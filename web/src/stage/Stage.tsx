@@ -510,7 +510,7 @@ export function Stage() {
     }
     if (problemStage) {
       // Close on the knee, not the whole leg: Vitor's instruction of 2026-11-29, against D-040's thigh and shin
-      // in view (Q-021). The ACL's place from the front, its job from the outer side the torn pull is seen from
+      // in view (Q-023). The ACL's place from the front, its job from the outer side the torn pull is seen from
       // after it, so the two pulls compare.
       bodyRef.current?.setCameraView(shotPull ? ["femur", "tibia"] : [ACL, "femur", "tibia"], shotPull ? "outer" : "front");
       return;

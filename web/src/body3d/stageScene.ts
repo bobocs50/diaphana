@@ -22,7 +22,7 @@ import { AtlasShin } from "./kneeDrag/AtlasShin";
 import { SoftTissue } from "./kneeDrag/softTissue";
 import { BodyLeg, pieceShare } from "./kneeDrag/bodyLeg";
 import { CALIBRATION, REST as SHIN_REST, type InjuryTrigger, type KneeMode, type Pose as ShinPose } from "./kneeDrag/drag";
-import { createProblemVisuals, healthyStopPose, jointMatrix, problemVisualFrame, type KneeProblemPlayback, type ProblemAnchorId, type ProblemVisualFrame, type ProblemVisualInput, type ProblemVisualUpdate, type ProblemVisualsRig } from "./knee/problemVisuals";
+import { PROBLEM_LABEL_BITS, createProblemVisuals, healthyStopPose, jointMatrix, problemLabelsFor, problemVisualFrame, type KneeProblemPlayback, type ProblemAnchorId, type ProblemVisualFrame, type ProblemVisualInput, type ProblemVisualUpdate, type ProblemVisualsRig } from "./knee/problemVisuals";
 import { fractureMeshes } from "./tibia/meshes";
 import type { TibiaModel } from "./tibia/model";
 import { Implants, type KneeSurgeryPlayback } from "./implantMeshes";
@@ -336,9 +336,12 @@ export class StageScene {
     this.applyRegion();
   }
 
-  showShinMovement() {
+  /** Plays the shin's pull once; false, and nothing played, while there is no shin to play it on. */
+  showShinMovement(): boolean {
     this.holdShinMode();
-    this.shin?.show(this.reduced);
+    if (!this.shin) return false;
+    this.shin.show(this.reduced);
+    return true;
   }
 
   /**
@@ -365,11 +368,16 @@ export class StageScene {
     this.shin?.setScrubInjury(t, trigger);
   }
 
-  /** Plays the 4-beat pivot shift (lateral plateau anterior subluxation + reduction clunk) inside the stage knee. */
-  showPivotShift(done?: () => void): void {
+  /**
+   * Plays the 4-beat pivot shift (lateral plateau anterior subluxation + reduction clunk) inside the stage knee;
+   * false, and nothing played, while there is no shin to play it on.
+   */
+  showPivotShift(done?: () => void): boolean {
     if (!this.shin) this.raiseShin(this.shinAsk ?? "torn");
     this.holdShinMode();
-    this.shin?.showPivotShift(this.reduced, done);
+    if (!this.shin) return false;
+    this.shin.showPivotShift(this.reduced, done);
+    return true;
   }
 
   /** Scrubs the 4-beat pivot shift inside the stage knee (0..1). */
@@ -396,6 +404,9 @@ export class StageScene {
     if (!this.problemArt && knee) {
       this.problemArt = createProblemVisuals({ tibiaGeometry: this.pieces.knee.get("tibia")?.mesh.geometry, meniscusGeometry: this.pieces.knee.get("medial_meniscus")?.mesh.geometry, lateralMeniscusGeometry: this.pieces.knee.get("lateral_meniscus")?.mesh.geometry, cal: CALIBRATION });
       knee.add(this.problemArt.root);
+      // Its programs are built now, at the quiet start of the problem, not on the frame the ligament tears;
+      // compile walks hidden meshes too and leaves what is shown as it was.
+      this.renderer.compile(this.problemArt.root, this.camera, this.scene);
     }
     const art = this.problemArt!;
     const up = PROBLEM_UPDATE;
@@ -421,11 +432,10 @@ export class StageScene {
       input.kind = "meniscus-load";
     } else if (seen.mode === "torn") {
       input.kind = "lachman";
+      // The ghost is where a held ACL stops the same pull, drawn as it is: it goes a little way and stops while
+      // the torn shin slides on. Its sentence says a healthy shin slides less far, not that it stays put.
       const held = healthyStopPose(seen.pose, PROBLEM_STOP_POSE, CALIBRATION);
-      // The gap between the two shins is a few millimetres: drawn wider, as the playbook's 1.4 to 1.8 times
-      // for a projector at arm's length, and never behind where the shin rests (D-028: no number is shown).
-      const slide = Math.max(0, seen.pose.slide - GHOST_GAP * (seen.pose.slide - held.slide));
-      stop = jointMatrix(held.bend, 0, held.twist, slide, CALIBRATION.pivot[1], PROBLEM_STOP, CALIBRATION);
+      stop = jointMatrix(held.bend, 0, held.twist, held.slide, CALIBRATION.pivot[1], PROBLEM_STOP, CALIBRATION);
     } else input.kind = "healthy-check";
     const frame = problemVisualFrame(input, CALIBRATION, PROBLEM_FRAME);
     const acl = this.pieces.knee.get("anterior_cruciate_ligament");
@@ -1657,7 +1667,9 @@ export class StageScene {
       // Show donor tendons cleanly during hamstring / patellar harvest steps even when soft tissues are hidden.
       if (region && this.kneeSurgery?.step === "harvest-hamstring" && (id === "semitendinosus_tendon" || id === "gracilis_tendon")) p.want = 1;
       if (region && this.kneeSurgery?.step === "harvest-patellar" && id === "patellar_ligament") p.want = 1;
-      const surgeryBones = (this.implantAsks.length > 0 || !!this.kneeSurgery || !!this.shin) && p.group === "bone" && region && !this.isolated && !this.hiddenGroups.has(p.group) && !this.gone.has(id);
+      // In the live operation the kneecap tells which way the knee faces while the instruments work; in the problem it would cover the ACL.
+      const liveOperation = (!!this.kneeSurgery || this.implantAsks.length > 0) && !this.calm;
+      const surgeryBones = (this.implantAsks.length > 0 || !!this.kneeSurgery || !!this.shin) && p.group === "bone" && region && !this.isolated && !this.hiddenGroups.has(p.group) && (liveOperation || !this.gone.has(id));
       if (surgeryBones) p.want = this.calm ? Math.min(p.want || 0.24, 0.28) : IMPLANT_BONE;
     }
     // The body: whole and solid when no region matters; a soft x-ray around the region when one does. It
@@ -2016,7 +2028,7 @@ export class StageScene {
     // The shin the stage asked for while the knee was apart is built in the frame the knee is whole again.
     if (this.shinAsk && !this.shin && this.apart === 0 && this.apartGoal === 0) this.raiseShin(this.shinAsk, true);
     if (this.motion) this.advanceMotion(dt);
-    else this.shin?.advance(dt);
+    else this.shin?.advance(dt, !!this.flight, this.reduced);
     const damaged = [...this.marks.values()].includes("damaged");
     // What cannot bend with a movement steps back while it plays: in the region, whatever runs across the joint
     // and is not bent along. The body round the region bends with the lower leg (bodyLeg.ts), so it stays.
@@ -2153,24 +2165,6 @@ const PROBLEM_STOP = new Matrix4();
 const PROBLEM_STOP_POSE: ShinPose = { slide: 0, twist: 0, bend: 0 };
 const PROBLEM_AT = new Vector3();
 const PROBLEM_UPDATE: ProblemVisualUpdate = { frame: PROBLEM_FRAME, lowerMatrix: PROBLEM_STOP, opacity: 0 };
-const GHOST_GAP = 1.6;
-const PROBLEM_LABEL_BITS: Partial<Record<ProblemAnchorId, number>> = { "knee-acl-tear": 1, "knee-bone-bruise": 2, "knee-meniscus-shear": 4, "knee-tibial-slip": 8 };
-
-/**
- * The problem's labels that may show for what is drawn, never more than two: the tear and its bruise as it
- * happens, the tear and the slide past the healthy stop, the slip and the meniscus it puts at risk when the
- * knee gives way ("risk-instability", server/treatments/knee.json).
- */
-function problemLabelsFor(kind: ProblemVisualInput["kind"], f: ProblemVisualFrame): number {
-  if (kind === "healthy-check" || kind === "idle") return 0;
-  const tear = f.aclTorn > 0.5 && f.wispFlare > 0.3 ? 1 : 0;
-  if (kind === "injury") return tear | (tear && f.bruiseFemur > 0.25 ? 2 : 0);
-  // In the pivot shift the slip is named only while the arrow says forward, not as the shin drops back.
-  const slip = f.glideCueOpacity > 0.25 || (kind !== "pivot-shift" && f.ghostOpacity > 0.4) ? 8 : 0;
-  if (kind === "pivot-shift") return slip ? slip | (f.meniscusShear > 0.3 ? 4 : 0) : tear;
-  if (kind === "meniscus-load") return f.meniscusShear > 0.3 ? 4 : 0;
-  return slip | tear;
-}
 
 /** Many meshes as one geometry, each moved to where it stands in the world: positions, normals, indices. */
 function mergeMeshes(meshes: readonly Mesh[]): BufferGeometry {
