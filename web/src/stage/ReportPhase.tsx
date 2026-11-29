@@ -41,8 +41,8 @@ export type ReportPhaseProps = {
   onClose: () => void;
 };
 
-// The take-home is one screen (captain, 2026-11-28): the knee on the left, moving with the slide that is
-// up; on the right one deck that tells the visit as slides, first the problem and then the treatment; at the
+// The take-home is one screen (captain, 2026-11-28): the knee on the left, showing what the slide that is
+// up says; on the right one deck that tells the visit as slides, first the problem and then the treatment; at the
 // foot one ask box, whose questions add slides to the same deck. No pages, no transcript, no notes and no
 // boxes of facts on the screen (captain, 2026-11-28). Every sentence was said in the visit, is a step of the treatment script, or answers a question (R3).
 export function ReportPhase(p: ReportPhaseProps) {
