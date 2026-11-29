@@ -8,6 +8,7 @@ cost the 3.7 GB archive. Every member is checked against the zip's own CRC-32 an
 its published size, and the demo scans against sha256 values pinned below.
 """
 import hashlib, io, os, struct, sys, urllib.request, zipfile, zlib
+from pathlib import Path
 
 UA = {"User-Agent": "body-explained-mri-setup"}
 
@@ -162,36 +163,51 @@ def _load_checkpoint(path):
         return torch.load(path, map_location="cpu", weights_only=True)
 
 
+def _contained_path(root, path):
+    resolved = path.resolve()
+    if resolved == root or not resolved.is_relative_to(root):
+        raise FetchError(f"{path} must stay inside {root}")
+    return path
+
+
 def weights(weights_dir):
     """Only the fold_0 checkpoint, plans and dataset files of each release zip, laid out the way TotalSpineSeg
     expects under <weights_dir>/nnUNet/results/. The optimizer state is dropped: inference reads network_weights
     only, and it halves the 1.1 GB checkpoint."""
     import torch
-    root = os.path.join(weights_dir, "nnUNet", "results")
+    weights_root = Path(weights_dir).resolve()
+    root = _contained_path(weights_root, weights_root / "nnUNet" / "results").resolve()
+    best = "checkpoint_best.pth"
     for ds, size in TSS.items():
         url = TSS_URL.format(r=TSS_RELEASE, d=ds)
         for i in listing(url, size).values():
             n = i.filename
             if n.endswith("/") or ".DS_Store" in n or n.endswith(".png"):
                 continue
-            out = os.path.join(root, n)
-            if n.endswith("checkpoint_best.pth"):
-                final = out.replace("checkpoint_best.pth", "checkpoint_final.pth")
+            member = Path(n)
+            if not n or member.is_absolute() or ".." in member.parts or "\\" in n:
+                raise FetchError(f"invalid checkpoint archive member: {n!r}")
+            out = _contained_path(root, root / member)
+            if n.endswith(best):
+                final = _contained_path(root, out.with_name(out.name.removesuffix(best) + "checkpoint_final.pth"))
                 if os.path.exists(final):
                     print("ok (cached)", final, file=sys.stderr)
                     continue
+                full = _contained_path(root, out.with_name(out.name + ".full"))
+                _contained_path(root, full.with_name(full.name + ".part"))
+                part = _contained_path(root, final.with_name(final.name + ".part"))
                 print(f"downloading {ds} checkpoint ({i.compress_size >> 20} MB)", file=sys.stderr, flush=True)
-                full = out + ".full"
-                fetch_member(url, i, full)
+                fetch_member(url, i, str(full))
                 ck = _load_checkpoint(full)
                 for k in ("optimizer_state", "grad_scaler_state", "logging"):
                     ck.pop(k, None)
-                torch.save(ck, final + ".part")
-                os.replace(final + ".part", final)
+                torch.save(ck, part)
+                os.replace(part, final)
                 os.remove(full)
                 print("ok", final, os.path.getsize(final) >> 20, "MB", file=sys.stderr)
             elif not os.path.exists(out):
-                fetch_member(url, i, out)
+                _contained_path(root, out.with_name(out.name + ".part"))
+                fetch_member(url, i, str(out))
                 print("ok", out, file=sys.stderr)
 
 
