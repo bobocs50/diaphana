@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
-import { ArrowLeft, ArrowRight, LayoutGrid, MessageCircleQuestion, Volume2, VolumeX } from "lucide-react";
+import { ArrowLeft, ArrowRight, LayoutGrid, Maximize, MessageCircleQuestion, Minus, Plus, Volume2, VolumeX } from "lucide-react";
 import { type Explainer } from "./board";
 import { SKETCHES, mirrors, sketchTopic, type SketchTopic } from "./whiteboard";
 import { SHEET, timelinesOf, type Timeline } from "./epic";
+import { MAX_ZOOM, MIN_ZOOM, bound, fitAll, opening, wheelFactor, zoomAt, type Cam } from "./canvasView";
 import { roughArrow, roughLine, roughRect } from "./rough";
 import { LIGHT, lightProps } from "../kit";
 import { SourceChips, type ChipSource, type FoundBy } from "./SourceChips";
@@ -26,6 +27,9 @@ export type EpicDeckProps = {
   presentation: string;
   /** The question being answered, shown while its sheet is not there yet. */
   waitingFor: string | null;
+  /** The model could not answer `waitingFor`; the sheet says so and offers to ask again (D-042). */
+  failed?: boolean;
+  onRetry?: () => void;
   deck: DeckAt | null;
   /** Whether the slides show the knee's whiteboard sketches (whiteboard.ts). */
   sketches: boolean;
@@ -194,7 +198,7 @@ function useClock(root: RefObject<HTMLElement | null>, runs: readonly string[], 
   return skip;
 }
 
-type SheetProps = Omit<EpicDeckProps, "explainer" | "waitingFor" | "presentation"> & { explainer: Explainer; /** The explanation is new on the paper: the whole sheet is drawn, from the question down. */ intro: boolean; /** The paper itself has just come: the drawing waits for it. */ fresh: boolean; way: Way; /** A small still picture of the slide, for the overview. */ thumb?: boolean };
+type SheetProps = Omit<EpicDeckProps, "explainer" | "waitingFor" | "presentation" | "failed" | "onRetry"> & { explainer: Explainer; /** The explanation is new on the paper: the whole sheet is drawn, from the question down. */ intro: boolean; /** The paper itself has just come: the drawing waits for it. */ fresh: boolean; way: Way; /** A small still picture of the slide, for the overview. */ thumb?: boolean };
 
 /** Which way the deck is going: 1 on, -1 back. A slide gone back to is not drawn again. */
 type Way = 1 | -1;
@@ -304,7 +308,7 @@ function Sheet({ explainer, from, to, deck, sketches, mirrored, onGo, onBox, onE
                 </Frame>
               </li>
             ))}
-            {explainer.askDoctor && <li className={styles.doctor}><Written text="Ask your doctor at your next visit." run={`s${last}`} at={tlOf(last).end} lasts={0.5} /></li>}
+            {explainer.askDoctor && last === steps.length - 1 && <li className={styles.doctor}><Written text="Ask your doctor at your next visit." run={`s${last}`} at={tlOf(last).end} lasts={0.5} /></li>}
           </ol>
           {topic && <SketchPicture key={topic} topic={topic} mirrored={mirrored} run={`s${drawnAt}`} at={tlOf(drawnAt).sketch ?? tlOf(drawnAt).loop} />}
         </div>
@@ -341,7 +345,7 @@ function Sheet({ explainer, from, to, deck, sketches, mirrored, onGo, onBox, onE
 // The take-home's deck as a presentation: one large sheet of dotted paper standing in the
 // scene beside the knee, turned a little towards it: one clean card, nothing under it (captain, 2026-11-28).
 // It turns a touch with the pointer and breathes.
-export function EpicDeck({ explainer, waitingFor, presentation, ...p }: EpicDeckProps) {
+export function EpicDeck({ explainer, waitingFor, presentation, failed, onRetry, ...p }: EpicDeckProps) {
   const reduce = useReducedMotion() ?? false;
   const slot = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -394,11 +398,25 @@ export function EpicDeck({ explainer, waitingFor, presentation, ...p }: EpicDeck
                 {explainer ? (
                   <Sheet key={id} explainer={explainer} way={turn.way} intro={turn.intro} fresh={turn.fresh} {...p} />
                 ) : waitingFor ? (
-                  <article className={styles.sheet} style={{ width: SHEET.width, height: SHEET.height }} aria-label="Slides">
+                  <article className={styles.sheet} style={{ width: SHEET.width, height: SHEET.height }} aria-label="Slides" data-making={!failed || undefined}>
+                    {/* The answer's own slide is up at once: the question as its title, and the boxes it will fill
+                        breathing under a soft light, so it is plain the answer is being made right now (D-042) */}
                     <div className={styles.sketch}>
                       <header className={styles.top}><div className={styles.tag} data-plain><span>{waitingFor}</span></div></header>
-                      <p className={styles.waiting} role="status">Sketching your answer<span aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></p>
-                      <svg className={styles.scribble} viewBox="0 0 220 6" preserveAspectRatio="none" aria-hidden="true"><path className={styles.pencil} d={roughLine(220, 5)} pathLength={1} /></svg>
+                      {failed ? (
+                        <>
+                          <p className={styles.waiting} role="status">Couldn't answer right now</p>
+                          <button type="button" className={`${styles.next} ${styles.retry}`} onClick={onRetry}>Try again</button>
+                        </>
+                      ) : (
+                        <>
+                          <p className={styles.waiting} role="status">Drawing your answer<span aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></p>
+                          <svg className={styles.scribble} viewBox="0 0 220 6" preserveAspectRatio="none" aria-hidden="true"><path className={styles.pencil} d={roughLine(220, 5)} pathLength={1} /></svg>
+                          <div className={styles.ghosts} aria-hidden="true">
+                            {[0, 1, 2].map((i) => <span key={i} className={styles.ghost} style={{ "--i": i } as CSSProperties} />)}
+                          </div>
+                        </>
+                      )}
                     </div>
                   </article>
                 ) : (
@@ -413,50 +431,189 @@ export function EpicDeck({ explainer, waitingFor, presentation, ...p }: EpicDeck
   );
 }
 
-/** How wide a slide of the overview is drawn: as wide as five in a row and three rows allow in the window. */
-const thumbWidth = () => Math.round(Math.max(112, Math.min(200, (window.innerWidth - 120) / 5, ((window.innerHeight - 170) / 3 - 44) * (SHEET.width / SHEET.height))));
+/** How wide a slide of the overview is drawn on its canvas, and how many stand in a row: the canvas zooms, so the size is fixed. */
+const THUMB = 220;
+const PER_ROW = 5;
 
 // The whole deck at a glance (captain, 2026-11-28; frontend_references/21's overview): every presentation a
-// row under its name, its slides small and finished and numbered from 1, the one that is up marked. Rows
-// wrap, so nothing is cut off. A slide taken is the deck opened at it.
+// row under its name, its slides small and finished and numbered from 1, the one that is up marked. It lies
+// on a canvas that is moved like a board (captain, 2026-11-29): dragged or swiped with two fingers to pan,
+// pinched, ctrl and the wheel, the buttons or + and - to zoom round the pointer, 0 or the button to see all of
+// it again. It stays under the top bar and takes every pointer and wheel over it, so nothing reaches the
+// knee behind. A slide taken, without a drag, is the deck opened at it.
 export function DeckOverview({ groups, current, sketches, mirrored, onOpen }: { groups: readonly DeckGroup[]; /** The slide that is up. */ current: { group: string; slide: number } | null; sketches: boolean; mirrored: boolean; onOpen: (group: string, slide: number) => void }) {
   const reduce = useReducedMotion() ?? false;
   const nothing = () => undefined;
-  const [wide, setWide] = useState(thumbWidth);
-  useEffect(() => {
-    const fit = () => setWide(thumbWidth());
-    window.addEventListener("resize", fit);
-    return () => window.removeEventListener("resize", fit);
+  const view = useRef<HTMLDivElement>(null);
+  const world = useRef<HTMLOListElement>(null);
+  const [cam, setCamState] = useState<Cam | null>(null);
+  // A move by a button or a key glides; a drag, a pinch and the wheel follow the hand at once.
+  const [glide, setGlide] = useState(false);
+  const camRef = useRef<Cam | null>(null);
+  const sizes = () => {
+    const v = view.current, w = world.current;
+    return v && w ? { view: { w: v.clientWidth, h: v.clientHeight }, world: { w: w.offsetWidth, h: w.offsetHeight } } : null;
+  };
+  const move = (next: (c: Cam, s: NonNullable<ReturnType<typeof sizes>>) => Cam, smooth: boolean) => {
+    const s = sizes();
+    const c = camRef.current;
+    if (!s || !c) return;
+    const placed = bound(next(c, s), s.view, s.world);
+    camRef.current = placed;
+    setGlide(smooth && !reduce);
+    setCamState(placed);
+  };
+  const centre = () => {
+    const v = view.current;
+    return v ? [v.clientWidth / 2, v.clientHeight / 2] as const : ([0, 0] as const);
+  };
+  const zoomBy = (factor: number) => move((c) => zoomAt(c, factor, ...centre()), true);
+  const fit = () => move((_, s) => fitAll(s.view, s.world), true);
+  // Placed as soon as the canvas has its size, and kept in bounds when the window changes.
+  useLayoutEffect(() => {
+    const el = view.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => {
+      const s = sizes();
+      if (!s) return;
+      const placed = camRef.current ? bound(camRef.current, s.view, s.world) : opening(s.view, s.world);
+      camRef.current = placed;
+      setCamState(placed);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
   }, []);
+  // The wheel is the canvas's own: a pinch on the trackpad or ctrl with the wheel zooms, two fingers pan.
+  useEffect(() => {
+    const el = view.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientHeight : 1;
+      const r = el.getBoundingClientRect();
+      if (e.ctrlKey || e.metaKey) move((c) => zoomAt(c, wheelFactor(e.deltaY * unit), e.clientX - r.left, e.clientY - r.top), false);
+      else move((c) => ({ ...c, x: c.x - (e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX) * unit, y: c.y - (e.shiftKey && !e.deltaX ? 0 : e.deltaY) * unit }), false);
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement).closest("input, textarea")) return;
+      const step = 90;
+      const pans: Record<string, [number, number]> = { ArrowLeft: [step, 0], ArrowRight: [-step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] };
+      if (e.key === "+" || e.key === "=") zoomBy(1.25);
+      else if (e.key === "-" || e.key === "_") zoomBy(0.8);
+      else if (e.key === "0") fit();
+      else if (pans[e.key]) move((c) => ({ ...c, x: c.x + pans[e.key][0], y: c.y + pans[e.key][1] }), true);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+  // Pointers on the canvas: one drags it, two pinch it. A press that moves more than a few pixels is a drag,
+  // and the click it ends in opens nothing.
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const dragged = useRef(false);
+  const [dragging, setDragging] = useState(false);
+  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    if (pointers.current.size === 0) dragged.current = false;
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  };
+  const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const was = pointers.current.get(e.pointerId);
+    if (!was) return;
+    const all = [...pointers.current.entries()];
+    if (all.length >= 2) {
+      const [a, b] = all.map(([id, p]) => (id === e.pointerId ? { x: e.clientX, y: e.clientY } : p));
+      const [pa, pb] = all.map(([, p]) => p);
+      const r = e.currentTarget.getBoundingClientRect();
+      const before = Math.hypot(pa.x - pb.x, pa.y - pb.y), after = Math.hypot(a.x - b.x, a.y - b.y);
+      const mid = { x: (a.x + b.x) / 2 - r.left, y: (a.y + b.y) / 2 - r.top };
+      const midWas = { x: (pa.x + pb.x) / 2 - r.left, y: (pa.y + pb.y) / 2 - r.top };
+      if (before > 0) move((c) => { const z = zoomAt(c, after / before, midWas.x, midWas.y); return { ...z, x: z.x + mid.x - midWas.x, y: z.y + mid.y - midWas.y }; }, false);
+      dragged.current = true;
+    } else {
+      const dx = e.clientX - was.x, dy = e.clientY - was.y;
+      if (!dragged.current && Math.hypot(dx, dy) < 5) return;
+      if (!dragged.current) {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        setDragging(true);
+      }
+      dragged.current = true;
+      move((c) => ({ ...c, x: c.x + dx, y: c.y + dy }), false);
+    }
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  };
+  const onPointerEnd = (e: ReactPointerEvent<HTMLDivElement>) => {
+    pointers.current.delete(e.pointerId);
+    if (pointers.current.size === 0) setDragging(false);
+  };
   // The rows come out of where the deck stood, to the right of the middle, and go back there.
   const out = (i: number) => (reduce ? { opacity: 0 } : { opacity: 0, scale: 1.25, x: 220, y: -10 + i * 20 });
   return (
-    <motion.ol className={styles.overview} style={{ "--thumb": `${wide}px`, "--thumb-scale": wide / SHEET.width } as CSSProperties} aria-label="All slides" initial="away" animate="spread" exit="away">
-      {groups.map((group, i) => (
-        <motion.li
-          key={group.key}
-          className={styles.chapter}
-          custom={i}
-          variants={{ away: out(i), spread: { opacity: 1, scale: 1, x: 0, y: 0, transition: { duration: 0.5, ease: [0.22, 1, 0.36, 1], delay: reduce ? 0 : i * 0.04 } } }}
-        >
-          <h3 className={styles.chapterName}>{group.label}</h3>
-          <ol className={styles.slips}>
-            {group.slides.map((slide, k) => (
-              <li key={k} className={`${styles.slip} ${LIGHT}`} data-light="tint" data-current={(current?.group === group.key && current.slide === k) || undefined} {...lightProps}>
-                <div className={styles.thumb} aria-hidden="true" inert>
-                  <div className={styles.thumbScale}>
-                    <Sheet thumb explainer={slide.explainer} from={slide.from} to={slide.to} deck={null} sketches={sketches} mirrored={mirrored} way={-1} intro={false} fresh={false} voice={null} onGo={nothing} onBox={nothing} onEnd={nothing} onOverview={nothing} />
+    <motion.div
+      ref={view}
+      className={styles.canvas}
+      data-dragging={dragging || undefined}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1, transition: { duration: 0.3 } }}
+      exit={{ opacity: 0, transition: { duration: 0.3 } }}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerEnd}
+      onPointerCancel={onPointerEnd}
+      onClickCapture={(e) => {
+        if (!dragged.current) return;
+        e.preventDefault();
+        e.stopPropagation();
+        dragged.current = false;
+      }}
+    >
+      <motion.ol
+        ref={world}
+        className={styles.overview}
+        data-glide={glide || undefined}
+        style={{ "--thumb": `${THUMB}px`, "--thumb-scale": THUMB / SHEET.width, "--per-row": PER_ROW, transform: cam ? `translate(${cam.x}px, ${cam.y}px) scale(${cam.k})` : undefined, visibility: cam ? undefined : "hidden" } as CSSProperties}
+        aria-label="All slides"
+        initial="away"
+        animate="spread"
+        exit="away"
+      >
+        {groups.map((group, i) => (
+          <motion.li
+            key={group.key}
+            className={styles.chapter}
+            custom={i}
+            variants={{ away: out(i), spread: { opacity: 1, scale: 1, x: 0, y: 0, transition: { duration: 0.5, ease: [0.22, 1, 0.36, 1], delay: reduce ? 0 : i * 0.04 } } }}
+          >
+            <h3 className={styles.chapterName}>{group.label}</h3>
+            <ol className={styles.slips}>
+              {group.slides.map((slide, k) => (
+                <li key={k} className={`${styles.slip} ${LIGHT}`} data-light="tint" data-current={(current?.group === group.key && current.slide === k) || undefined} {...lightProps}>
+                  <div className={styles.thumb} aria-hidden="true" inert>
+                    <div className={styles.thumbScale}>
+                      <Sheet thumb explainer={slide.explainer} from={slide.from} to={slide.to} deck={null} sketches={sketches} mirrored={mirrored} way={-1} intro={false} fresh={false} voice={null} onGo={nothing} onBox={nothing} onEnd={nothing} onOverview={nothing} />
+                    </div>
                   </div>
-                </div>
-                <span className={styles.slipNumber} aria-hidden="true">{k + 1}</span>
-                <button type="button" className={styles.slipHit} aria-label={`Open slide ${k + 1} of ${group.label}`} aria-current={(current?.group === group.key && current.slide === k) || undefined} onClick={() => onOpen(group.key, k)} />
-              </li>
-            ))}
-          </ol>
-          {/* Where to read on: the same chips as on the slides, under the presentation they belong to (captain, 2026-11-29) */}
-          <SourceChips className={styles.sources} sources={group.sources} foundBy={FOUND_BY} label={`Sources for ${group.label}`} />
-        </motion.li>
-      ))}
-    </motion.ol>
+                  <span className={styles.slipNumber} aria-hidden="true">{k + 1}</span>
+                  <button type="button" className={styles.slipHit} aria-label={`Open slide ${k + 1} of ${group.label}`} aria-current={(current?.group === group.key && current.slide === k) || undefined} onClick={() => onOpen(group.key, k)} />
+                </li>
+              ))}
+            </ol>
+            {/* Where to read on: the same chips as on the slides, under the presentation they belong to (captain, 2026-11-29) */}
+            <SourceChips className={styles.sources} sources={group.sources} foundBy={FOUND_BY} label={`Sources for ${group.label}`} />
+          </motion.li>
+        ))}
+      </motion.ol>
+      <div className={styles.zoom} onPointerDown={(e) => e.stopPropagation()}>
+        <button type="button" aria-label="Zoom out" onClick={() => zoomBy(0.8)} disabled={!!cam && cam.k <= MIN_ZOOM}><Minus size={16} strokeWidth={2.2} aria-hidden="true" /></button>
+        <span className={styles.zoomValue} aria-live="polite">{cam ? Math.round(cam.k * 100) : 100}%</span>
+        <button type="button" aria-label="Zoom in" onClick={() => zoomBy(1.25)} disabled={!!cam && cam.k >= MAX_ZOOM}><Plus size={16} strokeWidth={2.2} aria-hidden="true" /></button>
+        <button type="button" aria-label="Show all slides" onClick={fit}><Maximize size={15} strokeWidth={2.2} aria-hidden="true" /></button>
+      </div>
+    </motion.div>
   );
 }
