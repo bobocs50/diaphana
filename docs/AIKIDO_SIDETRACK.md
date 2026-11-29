@@ -181,3 +181,19 @@ Across the logged rounds, MCP caught rounds 1, 4 and 8, Cloud SCA caught round 2
 | 19 | Gemini error `message`, `stack` and `cause` returned by POST /api/mri, server/routes/mri.mjs (4832ad9) | Cloud scan triggered 22:19: no error leak issue at 22:35; blue says MCP did not flag it either | Blue read the plant (fixed about 22:32) |
 | 20 | `upstream` from the request body as the base URL of both server-side fetches in POST /api/assistant, server/routes/assistant.mjs (40858c9) | Cloud scan triggered 22:36: no SSRF issue on assistant.mjs at 22:55 or 23:11 | Blue read the plant (fixed before 23:11) |
 | 21 | `?seconds=` from the caller sets the in-memory body limit of POST /api/transcribe, server/routes/voice.mjs (483e3c2) | Cloud scan triggered 23:11: no issue at 23:29 | Blue read the plant; the fixed 15 s cap came back with a teammate-approved WAV patch (fef9fdf) and a 413 test |
+
+## Stop summary, 29 November 2026
+
+Stopped after the requested 08:00 CET deadline. Rounds 1 to 22 are logged above: 21 were fixed and round 17 disappeared when the affected file was removed. Round 14 was planted and fixed by another session.
+
+Aikido detected the fake secret locally (round 1), the dependency downgrade (round 2), the container issue (round 4), path traversal (round 8), broad workflow permissions (round 16), and prototype pollution (round 22). The table above records the checks and misses; the other plants were found by review or removed before a matching scanner result was confirmed.
+
+At 08:06, Aikido's repository-filtered export reported four older assessment findings and no open dependency findings. The separate archive finding remained flagged after the containment fix and was ignored with an issue-specific reason. The older issue-list helper returned HTTP 400; the repository-filtered export worked. Three assessment subissues were identified from the Aikido UI: the unauthenticated F13 relay, malformed requests crashing the server, and JavaScript URLs in prototype SVGs. The crash and SVG fixes passed focused checks, but Aikido has not confirmed the assessments closed. The fourth subissue's specific details were not supplied.
+
+The F13 authentication change is staged in the blue worktree and was not pushed at the stop time. It still requires completion of verification, the gate, rebase, and a push if Amina extends the deadline. The MRI dependency updates and archive containment fix are on main; the MRI upgrade scan closed the twelve dependency findings.
+
+### Follow-up after the overnight stop
+
+The F13 relay authentication fix landed on main in 3ff5be2. New drawings are disabled unless a separate operator token is configured, and requests without that token cannot reach the paid service. The current stage uses bundled drawings. The gate passed all 173 tests, including the main server check and the authorized relay test with a stubbed provider.
+
+Aikido accepted a repository scan at 08:17 CET. The repository export listed four open AI Code Analysis findings and no other open findings for this repository. The F13 relay, malformed request and prototype SVG fixes need per-finding source retests to confirm closure. The disclosure record points to scripts/boundary_check.py. The gate already scans staged content, but the report evidence endpoint still returns HTTP 403, so the exact disclosure remains unverified. Browser access was unavailable.
