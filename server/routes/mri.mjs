@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { ROOT } from "../lib/env.mjs";
 import { send, readJson } from "../lib/http.mjs";
+import { budget, caller, TOO_MANY } from "./mri_budget.mjs";
 import { generateJson, geminiKey, geminiModel } from "../lib/gemini.mjs";
 import { spineFindings, LUMBAR_IDS } from "./mri_spine.mjs";
 import { findingsFromText } from "../../web/src/body3d/findings.js";
@@ -49,7 +50,9 @@ export function describe(part, report) {
   return { region: null, pack: null, findings: [], context: [] };
 }
 
+const intakesOver = budget(30);
 async function intake(req, res) {
+  if (intakesOver(caller(req))) return send(res, 429, TOO_MANY);
   let body;
   try { body = await readJson(req, 8_000_000); } catch (e) { return send(res, e.message === "too large" ? 413 : 400, { error: { code: "bad_request", message: e.message } }); }
   const images = (Array.isArray(body.images) ? body.images : []).slice(0, 6).map((u) => DATA_URL.exec(String(u))).filter(Boolean).map((m) => ({ mime: m[1], data: m[2] }));

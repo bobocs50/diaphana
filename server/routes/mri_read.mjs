@@ -12,6 +12,7 @@ import os from "node:os";
 import path from "node:path";
 import { ROOT } from "../lib/env.mjs";
 import { send, readJson } from "../lib/http.mjs";
+import { budget, caller, TOO_MANY } from "./mri_budget.mjs";
 import { LUMBAR_IDS } from "./mri_spine.mjs";
 import { generateJson, geminiKey, geminiModel } from "../lib/gemini.mjs";
 
@@ -94,7 +95,9 @@ function answerFor(reader, region, out) {
 }
 
 const cache = new Map(); // a scan reads the same every time; the knee model takes seconds to load
+const readsOver = budget(60);
 async function read(req, res) {
+  if (readsOver(caller(req))) return send(res, 429, TOO_MANY);
   let body;
   try { body = await readJson(req, 2_000); } catch (e) { return send(res, 400, { error: { code: "bad_request", message: e.message } }); }
   const s = samples().find((x) => x.id === String(body.sample || ""));
@@ -166,7 +169,17 @@ async function otherPart(reader, images) {
   } catch { return null; } // the check is a guard, not a gate: without an answer the reading goes ahead
 }
 
+const uploadsOver = budget(30);
+// An upload is held in memory (up to 150 MB) and then runs a model, so only a few run at once (Aikido AI pentest 64455773)
+const AT_ONCE = 2;
+let running = 0;
 async function upload(req, res) {
+  if (uploadsOver(caller(req))) return send(res, 429, TOO_MANY);
+  if (running >= AT_ONCE) return send(res, 429, { error: { code: "busy", message: "Other scans are being read right now. Try again in a minute." } });
+  running += 1;
+  try { await uploadOne(req, res); } finally { running -= 1; }
+}
+async function uploadOne(req, res) {
   const name = path.basename(String(new URL(req.url, "http://localhost").searchParams.get("name") || "")).slice(0, 120);
   const reader = FORMATS.find(([rx]) => rx.test(name))?.[1];
   if (!reader) return send(res, 415, { error: { code: "unsupported", message: "Send a lumbar spine scan as .mha, .nii or .nii.gz, or a knee scan as .npy or .pck." } });

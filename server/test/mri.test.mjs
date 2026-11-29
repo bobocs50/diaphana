@@ -57,3 +57,16 @@ test("POST /api/mri without a key answers from the report and says so", async ()
   assert.equal(s3, 400); assert.equal(c.error.code, "bad_request");
   await new Promise((ok) => app.close(ok));
 });
+
+test("one address gets a fixed number of scans in a window, so a caller cannot run up the bill (AI pentest 64455773)", async () => {
+  const { budget } = await import("../routes/mri_budget.mjs");
+  const over = budget(2, 1_000);
+  assert.deepEqual([over("a", 0), over("a", 1), over("a", 2), over("b", 2), over("a", 1_500)], [false, false, true, false, false]);
+  const app = http.createServer((req, res) => routes["POST /api/mri"](req, res));
+  await new Promise((ok) => app.listen(0, "127.0.0.1", ok));
+  const url = `http://127.0.0.1:${app.address().port}/api/mri`;
+  let last = 0;
+  for (let i = 0; i < 31 && last !== 429; i += 1) last = (await fetch(url, { method: "POST", body: "{}" })).status;
+  assert.equal(last, 429);
+  await new Promise((ok) => app.close(ok));
+});
