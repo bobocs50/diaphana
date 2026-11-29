@@ -5,12 +5,16 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { randomUUID } from "node:crypto";
-import { rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
-const { routes } = await import("../routes/takehome.mjs");
-
-const DIR = new URL("../../data/takehome/", import.meta.url);
-const written = [];
+const DIR = mkdtempSync(join(tmpdir(), "diaphana-takehome-choices-"));
+process.env.TAKEHOME_DIR = DIR;
+delete process.env.STAGE_TAKEHOME_2FA;
+const { routes: takeHome } = await import("../routes/takehome.mjs");
+const { routes: visits } = await import("../routes/visits.mjs");
+const routes = { ...takeHome, ...visits };
 let app;
 
 before(async () => {
@@ -23,34 +27,42 @@ before(async () => {
 });
 after(() => {
   app.close();
-  for (const id of written) rmSync(new URL(`${id}.json`, DIR), { force: true });
+  rmSync(DIR, { recursive: true, force: true });
 });
 
-const post = async (path, body) => {
-  const r = await fetch(`http://localhost:${app.address().port}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  return { status: r.status, body: await r.json() };
+const post = async (path, body, cookie) => {
+  const r = await fetch(`http://localhost:${app.address().port}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...(cookie ? { Cookie: cookie } : {}) },
+    body: JSON.stringify(body),
+  });
+  return { status: r.status, body: await r.json(), cookie: r.headers.get("set-cookie")?.split(";")[0] };
 };
-const newVisit = () => { const id = `stage-${randomUUID()}`; written.push(id); return id; };
+
+const saveAndOpen = async (takeHome) => {
+  const visitId = `stage-${randomUUID()}`;
+  const saved = await post("/api/takehome", { visitId, saveKey: randomUUID(), sample: true, takeHome });
+  assert.equal(saved.status, 200);
+  const verified = await post("/api/verify/start", { visitId, accessPin: saved.body.accessPin });
+  assert.deepEqual(verified.body, { opened: true });
+  return post("/api/takehome/open", { visitId }, verified.cookie);
+};
 // SAMPLE data about the form of a take-home, not anyone's visit.
 const visit = { bubbles: [{ id: 1, at: 0, text: "Sample sentence." }], findings: [], facts: [], asked: [] };
 const exercise = { treatment: "lumbar-exercise", variant: null, heard: "Sample: staying active." };
 const operation = { treatment: "lumbar-microdiscectomy", variant: null, heard: "Sample: a microdiscectomy." };
 
 test("the options named in a lumbar visit come back in the order discussed, the last one as the choice", async () => {
-  const visitId = newVisit();
   const takeHome = { visit, route: null, choice: operation, choices: [exercise, operation], turns: [], mriRead: null, trigger: null };
-  assert.equal((await post("/api/takehome", { visitId, code: "123456", takeHome })).body.saved, true);
-  const opened = await post("/api/takehome/open", { visitId, code: "123456" });
+  const opened = await saveAndOpen(takeHome);
   assert.equal(opened.status, 200);
   assert.deepEqual(opened.body.takeHome.choices, [exercise, operation]);
   assert.deepEqual(opened.body.takeHome.choice, operation);
 });
 
 test("a take-home saved without the list still opens, with its one choice", async () => {
-  const visitId = newVisit();
   const takeHome = { visit, route: null, choice: exercise, turns: [], mriRead: null, trigger: null };
-  await post("/api/takehome", { visitId, code: "123456", takeHome });
-  const opened = await post("/api/takehome/open", { visitId, code: "123456" });
+  const opened = await saveAndOpen(takeHome);
   assert.equal(opened.status, 200);
   assert.equal(opened.body.takeHome.choices, undefined);
   assert.deepEqual(opened.body.takeHome.choice, exercise);

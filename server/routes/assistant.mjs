@@ -3,6 +3,8 @@
 // The answer comes from /api/live/answer and the sources from /api/sources, asked over HTTP on this same
 // server so this file never holds the answer logic or the Tavily key.
 import { send, readJson } from "../lib/http.mjs";
+import { isUnlocked, visitCookie } from "./visits.mjs";
+import { stageAccessFor } from "./takehome.mjs";
 
 const upstream = () => process.env.ASSISTANT_UPSTREAM || `http://127.0.0.1:${process.env.PORT || 8787}`;
 const MAX_QUESTION = 500;
@@ -59,10 +61,14 @@ async function assistant(req, res) {
     level: b.level || "adult", language: "en", // Gradium has no Polish (D-019)
   };
   const diagnosis = String(b.diagnosis || "").trim();
+  if (stageAccessFor(ask.visitId) && !isUnlocked(ask.visitId, req)) {
+    return send(res, 403, { error: { code: "locked", message: "Open the visit first." } });
+  }
   // Only the server's own setting picks where these calls go; a caller-chosen base would let anyone aim them at internal hosts (aikido round 20)
   const base = upstream().replace(/\/+$/, "");
+  const cookie = visitCookie(req, ask.visitId);
   const [answer, found] = await Promise.allSettled([
-    getJson(`${base}/api/live/answer`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(ask) }, 20_000),
+    getJson(`${base}/api/live/answer`, { method: "POST", headers: { "Content-Type": "application/json", ...(cookie ? { Cookie: cookie } : {}) }, body: JSON.stringify(ask) }, 20_000),
     diagnosis ? getJson(`${base}/api/sources?diagnosis=${encodeURIComponent(diagnosis)}`, {}, 8_000) : Promise.resolve([]),
   ]);
   if (answer.status !== "fulfilled") return send(res, 502, { error: { code: "no_answer", message: "The answer service did not answer." } });
