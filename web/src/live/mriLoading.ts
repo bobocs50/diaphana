@@ -2,8 +2,12 @@
 // scan loads, and what the upload route says on the way. Nothing here reads a scan or says what is on it:
 // the stage only loads the pictures and shows them (captain, 2026-11-29). Pure, so it can be tested.
 
-/** The cloud the body falls back to when a scan starts to load, and the most it builds up to before the scan is there. */
-export const CLOUD = 0.12, ALMOST = 0.9;
+/**
+ * The cloud the body loosens to when a scan starts to load, and the most it tightens to before the scan is there.
+ * Both stand where every point is close to its place, so the body reads as a person through the whole load and
+ * never as a column of points (captain, 2026-11-29): at CLOUD the last points to leave are nine tenths home.
+ */
+export const CLOUD = 0.62, ALMOST = 0.94;
 /** The body takes about this long to fall back to its cloud; the build-up starts after it. */
 export const DISSOLVE_SECONDS = 1.6;
 /** A scan that is there at once is still shown loading for this long, so the cloud never flashes. */
@@ -34,7 +38,8 @@ export interface Loading {
 export const NOTHING_YET: Loading = { built: null, images: [], count: null };
 
 /** How far each step of the route's own telling stands (docs/LANES.md section 5: the stream is asked for, not built). */
-const AT: Record<string, number> = { received: 0.2, region: 0.3, images: 0.4, loading: 0.5, reading: 0.5, marking: ALMOST };
+const share = (x: number) => CLOUD + (ALMOST - CLOUD) * x;
+const AT: Record<string, number> = { received: share(0.1), region: share(0.23), images: share(0.36), loading: share(0.49), reading: share(0.49), marking: ALMOST };
 
 const pictures = (v: unknown) => (Array.isArray(v) ? v : []).filter((u): u is string => typeof u === "string" && u.startsWith("data:image/png;base64,"));
 
@@ -51,7 +56,7 @@ export function withStep(now: Loading, step: unknown): Loading {
     const done = Number(s.done), of = Number(s.of);
     if (Number.isFinite(done) && Number.isFinite(of) && of > 0 && done >= 0) {
       count = { done: Math.min(done, of), of };
-      built = AT.reading + (ALMOST - 0.05 - AT.reading) * (count.done / of);
+      built = AT.reading + (share(0.94) - AT.reading) * (count.done / of);
     }
   }
   const images = name === "images" ? pictures(s.images) : [];
@@ -89,6 +94,15 @@ export function feedLines(loading: Loading, seconds: number, kind: ScanKind): st
   if (loading.back === undefined) return steps.slice(0, Math.min(steps.length, 1 + Math.floor(Math.max(0, seconds) / STEP_SECONDS)));
   const shown = steps.slice(0, Math.min(steps.length, 1 + Math.floor(loading.back / STEP_SECONDS)));
   return [...shown, ...AFTER.slice(0, Math.min(AFTER.length, 1 + Math.floor(Math.max(0, seconds - loading.back) / AFTER_SECONDS)))];
+}
+
+/**
+ * How far along its own feed a load stands, 0 to 1, for the hairline under the message: the share of the feed's
+ * lines that have come, the two after the answer included. It is the feed counted, not a measure of the read,
+ * so it stands still on the read's last step for as long as the answer is on its way.
+ */
+export function feedShare(loading: Loading, seconds: number, kind: ScanKind): number {
+  return feedLines(loading, seconds, kind).length / (STEPS[kind].length + AFTER.length);
 }
 
 /** How the route answered in the end: its answer as JSON, or its own sentence of what went wrong. */
