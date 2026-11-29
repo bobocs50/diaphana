@@ -177,6 +177,10 @@
 .switchRow[aria-checked="false"] .switchName { opacity: .55; }
 
 /* Report: its layout is in EpicReport.module.css, its deck in EpicDeck.module.css */
+.spineReplay { position: absolute; left: var(--knee-x, 50%); bottom: 12dvh; transform: translateX(-50%); z-index: 3; }
+@media (max-width: 900px) {
+  .spineReplay { top: calc(132px + 49vh); bottom: auto; }
+}
 
 /* A label stands beside its structure, never on it: a dot on the structure, a thin line, then the text */
 /* No card (captain, 2026-11-29): the part's name alone, small sans text at the end of the line */

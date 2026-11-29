@@ -18,6 +18,10 @@
 /* Anchors follow a structure of the body: the scene writes their place every frame */
 .anchors { position: absolute; inset: 0; pointer-events: none; }
 .anchor { position: absolute; left: 0; top: 0; visibility: hidden; will-change: transform; }
+.motionLabel { position: absolute; left: var(--dx); top: var(--dy); transform: translateY(-50%); width: max-content; max-width: 145px; padding: 7px 10px; border-radius: var(--radius-small); background: var(--pill-white, #fff); color: var(--ink); box-shadow: var(--glass-shadow-panel); font-size: var(--text-label); line-height: 1.25; }
+.motionLeader { position: absolute; left: calc(-1 * var(--dx)); top: calc(50% - var(--dy)); width: var(--len); height: 1px; background: currentColor; transform: rotate(var(--ang)); transform-origin: left center; }
+.motionLeader::before { content: ""; position: absolute; left: -4px; top: -4px; width: 9px; height: 9px; border-radius: 50%; background: #ff5143; box-shadow: 0 0 0 1.5px #fff; }
+.anchor[data-id="schematic-nerve"] .motionLeader::before { background: #ffc85c; }
 
 .shinControls { position:absolute; z-index:2; bottom:clamp(6.2rem,14vh,9rem); left:50%; transform:translateX(-50%); width:max-content; max-width:min(34rem,48%); padding:.65rem .85rem; border:1px solid var(--line-strong); border-radius:1rem; background:#f7f5ffef; color:#231d42; text-align:center; font:500 .9rem/1.35 var(--font-sans,system-ui); }
 .modes { display:flex; flex-wrap:wrap; justify-content:center; gap:.35rem; }

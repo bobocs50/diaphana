@@ -11,7 +11,7 @@ import { treatmentFor, type Choice, type Step } from "./treatment";
 /** A part of an entry ready to walk through: the script's steps and the shots made of them. */
 export interface Script { steps: Step[]; shots: Shot[] }
 
-export interface LibraryEntry {
+export interface LibraryEntry<Named extends Choice | null = Choice> {
   id: string;
   /** The region of the body it explains, as the patient's case names it (profile.ts). */
   region: string;
@@ -23,9 +23,15 @@ export interface LibraryEntry {
   parts: readonly string[];
   /** The problem, step by step. `trigger` is how the injury happened, when the doctor has said it. */
   problem: (heard: { trigger: Trigger | null }) => Promise<Script>;
-  /** The treatment the doctor named, or the entry's own, step by step; with the choice it plays. */
-  treatment: (named: Choice | null) => Promise<{ choice: Choice; script: Script }>;
+  /**
+   * The treatment the doctor named, or the entry's own, step by step; with the choice it plays. An entry
+   * with no treatment of its own answers a null choice and no steps until one is named (the spine, D-028).
+   */
+  treatment: (named: Choice | null) => Promise<{ choice: Named; script: Script }>;
 }
+
+/** Any entry of the library, also one whose treatment waits to be named. */
+export type AnyEntry = LibraryEntry<Choice | null>;
 
 /** #1, ACL tear -> reconstruction: Vitor's chapters and treatment script, the knee drag torn and held. */
 const ACL_TEAR: LibraryEntry = {
@@ -45,15 +51,15 @@ const ACL_TEAR: LibraryEntry = {
   },
 };
 
-export const LIBRARY: readonly LibraryEntry[] = [ACL_TEAR, tibiaEntry, spineEntry];
+export const LIBRARY: readonly AnyEntry[] = [ACL_TEAR, tibiaEntry, spineEntry];
 
 /**
  * The entry this visit is about: of the entries for the patient's region, the one their findings and the
  * doctor's words point to most, a finding counting twice. Null when nothing points to any: the stage then
  * shows its own movement of what is damaged.
  */
-export function entryFor(input: { region: string | null; said: string; findings: readonly string[] }, library: readonly LibraryEntry[] = LIBRARY): LibraryEntry | null {
-  let best: { entry: LibraryEntry; score: number } | null = null;
+export function entryFor(input: { region: string | null; said: string; findings: readonly string[] }, library: readonly AnyEntry[] = LIBRARY): AnyEntry | null {
+  let best: { entry: AnyEntry; score: number } | null = null;
   for (const entry of library) {
     if (input.region && entry.region !== input.region) continue;
     const score = 2 * entry.parts.filter((id) => input.findings.includes(id)).length + (entry.words.test(input.said) ? 1 : 0);

@@ -49,10 +49,10 @@ export function kneeOpacity(v: VisibilityInput): number {
  * names around them see-through, everything else a ghost. The rule of the transcript lane's live page
  * (web/src/live/scene3d.js, paint).
  */
-export function bodyOpacity(v: { base: number; marked: boolean; context: boolean; anyMarked: boolean }): number {
+export function bodyOpacity(v: { base: number; marked: boolean; context: boolean; anyMarked: boolean; lumbar?: boolean }): number {
   if (v.marked) return 1;
   if (v.context) return v.anyMarked ? 0.4 : 0.95;
-  return Math.min(v.base, 0.04);
+  return Math.min(v.base, v.lumbar ? 0.008 : 0.04);
 }
 
 /**

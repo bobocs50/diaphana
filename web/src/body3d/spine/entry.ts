@@ -1,60 +1,65 @@
 import type { Explainer } from "../../stage/board";
 import type { LibraryEntry, Script } from "../../stage/library";
-import type { Claim, Step } from "../../stage/treatment";
+import { treatmentFor, type Claim, type Choice, type Played, type Step } from "../../stage/treatment";
 import type { Finding } from "../../stage/visit";
+import { herniatedDisc, lumbarDisc, lumbarLevels, lumbarVertebra, type LumbarMotion } from "./motion";
 
-const levels = ["first", "second", "third", "fourth", "fifth"];
-const discs = levels.map((level) => `intervertebral_disk_of_${level}_lumbar_vertebra`);
-const [herniated, ...bulging] = discs.slice(2);
-export const lumbarContext = [...levels.map((level) => `${level}_lumbar_vertebra`), ...discs, "sacrum"];
+const bulging = [lumbarDisc(3), lumbarDisc(4)];
+export const lumbarContext = [...lumbarLevels.map((_, index) => lumbarVertebra(index)), ...lumbarLevels.map((_, index) => lumbarDisc(index)), "sacrum"];
 export const spineFindings: Finding[] = [
-  { id: herniated, label: "L3-L4 disc", pack: "body", kind: "damaged", note: "Herniation" },
+  { id: herniatedDisc, label: "L3-L4 disc", pack: "body", kind: "damaged", note: "Herniation" },
   { id: bulging[0], label: "L4-L5 disc", pack: "body", kind: "important", note: "Bulging" },
   { id: bulging[1], label: "L5-S1 disc", pack: "body", kind: "important", note: "Bulging" },
 ];
 
 const grading: Claim = {
   id: "spider-patient-4", publisher: "van der Graaf et al.", title: "SPIDER radiological gradings, patient 4", year: 2023,
-  url: "https://zenodo.org/records/10159290/files/radiological_gradings.csv", quote: "Disc herniation",
+  url: "https://zenodo.org/records/10159290/files/radiological_gradings.csv?download=1", quote: "Disc herniation",
 };
-const activity: Claim = {
-  id: "nice-ng59-activity", publisher: "NICE", title: "Low back pain and sciatica, recommendation 1.2.1", year: 2016,
-  url: "https://www.nice.org.uk/guidance/ng59/chapter/Recommendations#non-pharmacological-interventions",
-  quote: "encouragement to continue with normal activities",
+const flexion: Claim = {
+  id: "lumbar-flexion", publisher: "Nagel et al.", title: "Quantification of continuous in vivo flexion-extension kinematics and intervertebral strains", year: 2014,
+  url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC3960416/", quote: "performed lumbar flexion and extension back to neutral",
 };
-const exercise: Claim = {
-  ...activity, id: "nice-ng59-exercise", title: "Low back pain and sciatica, recommendation 1.2.2",
-  quote: "Take people's specific needs, preferences and capabilities into account",
-};
-
-function step(id: string, text: string, partIds: string[], claim: Claim): Step {
-  return { id, text, partIds, actions: [], claims: [claim], variant: null, varies: null };
+function step(id: string, text: string, partIds: string[], claim: Claim, motion?: LumbarMotion): Step {
+  return { id, text, partIds, actions: motion ? [{ do: "move", motion }] : [], claims: [claim], variant: null, varies: null };
 }
 
 const problemSteps = [
-  step("hernia", "The MRI findings show a herniation at L3-L4.", [herniated], grading),
+  step("hernia", "The MRI shows a herniation at L3-L4. The red fragment shows where disc material can extend.", [herniatedDisc], grading, "herniate"),
   step("bulging", "The two discs below it, L4-L5 and L5-S1, are graded as bulging.", bulging, { ...grading, quote: "Disc bulging" }),
-];
-const treatmentSteps = [
-  step("activity", "A clinician may suggest staying active, with advice tailored to what the person can do.", [herniated], activity),
-  step("exercise", "A clinician can help choose an exercise programme that suits the person's needs, preferences and abilities.", [], exercise),
+  step("bend-before-treatment", "As the model bends, the red fragment stays with the disc next to the nerve.", [herniatedDisc], flexion, "bend-with-fragment"),
 ];
 
 function walkthrough(steps: Step[]): Script {
   return { steps, shots: steps.map((_, index) => ({ index, view: "stage", mode: "healthy" })) };
 }
 
-export const spineEntry: LibraryEntry = {
+export const spineEntry: LibraryEntry<Choice | null> = {
   id: "lumbar-disc-herniation", region: "lumbar spine", owner: "Amina and Vitor",
-  words: /\b(?:herniat\w*|slipped disc)\b/i, parts: [herniated],
+  words: /\b(?:herniat\w*|slipped disc)\b/i, parts: [herniatedDisc],
   problem: async () => walkthrough(problemSteps),
-  treatment: async () => ({ choice: { treatment: "lumbar-exercise", variant: null, heard: null }, script: walkthrough(treatmentSteps) }),
+  // Only an option the doctor named plays, by voice or by its own button: unnamed, nothing does, so the
+  // operation is never the default (D-028).
+  treatment: async (named) => {
+    const choice = named?.treatment === "lumbar-exercise" || named?.treatment === "lumbar-microdiscectomy" ? named : null;
+    return { choice, script: walkthrough(choice ? (await treatmentFor(choice))?.steps ?? [] : []) };
+  },
 };
 
-export function spineBoard(treatment: boolean): Explainer {
+export function spineMotionFor(step: Step | null | undefined): LumbarMotion | null {
+  const motion = step?.actions.find((action) => action.do === "move" || action.do === "flex")?.motion;
+  return motion === "herniate" || motion === "remove" || motion === "bend-with-fragment" || motion === "bend" ? motion : null;
+}
+
+export function spineBoardMotion(boardKey: string | undefined, at: number, treatment: Played | null): LumbarMotion | null {
+  if (boardKey === "lumbar-care") return spineMotionFor(treatment?.steps[at]);
+  return boardKey === "lumbar-mri" ? spineMotionFor(problemSteps[at]) : null;
+}
+
+export function spineBoard(treatment?: Played): Explainer {
   const id = treatment ? "lumbar-care" : "lumbar-mri";
-  const title = treatment ? "Activity and exercise" : "The lumbar MRI";
-  const steps = treatment ? treatmentSteps : problemSteps;
+  const title = treatment?.title ?? "The lumbar MRI";
+  const steps = treatment?.steps ?? problemSteps;
   return { key: id, title, headline: title, steps: steps.map(({ text, partIds }) => ({ text, partIds })),
     partIds: steps.flatMap((s) => s.partIds), source: "demo", askDoctor: false };
 }
