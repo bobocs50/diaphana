@@ -73,11 +73,13 @@ Red stopped after round 22. Aikido confirmed group 64556835 closed. The open fee
 
 At 00:39 CET, Aikido confirmed 15 individual ignores with reasons. There were 16 open groups and 29 open findings after the updates.
 
+At 01:01 CET, Aikido confirmed 11 Atlas findings closed across eight dependency groups after a rescan. Eight groups and 18 findings remained open.
+
 | Aikido groups | Blue triage | Next step |
 |---|---|---|
 | 64454866, 64455651 | Three SAST locations use escaped labels, numeric times and positions, or bundled explanations. Aikido confirmed those ignores. Issue 1241633516 stays open: the mark chip uses a live drawing ID in an HTML attribute in the prototype fallback. The earlier prototype pentest stays open too. | Artem to decide how to close the finding. The backend still exposes `/prototype/` and falls back to the frozen reference at `/` without `web/dist`. |
 | 64508628, 64508638 | Torch 2.8.0 and NumPy 2.2.6 are still pinned in the MRI readers. Installed readers can receive scans through `/api/mri/upload`. Torch checkpoints come from setup and are separate from the scan input. The pins need a compatibility check against the reader and its model. | Vitor to verify a compatible update or decide whether uploaded scans stay off in the shared demo until that check passes. |
-| 64477758, 64477788, 64477797, 64477804, 64477812, 64477818, 64477819, 64477827 | The affected versions are present in the separate `atlas/package-lock.json`. This package is outside the stage build. The backend can serve a separate atlas build at `/atlas/`, so keep the findings open pending atlas deployment and dependency reachability checks. | Artem to verify which versions the atlas uses at runtime and update compatible dependencies. |
+| 64477758, 64477788, 64477797, 64477804, 64477812, 64477818, 64477819, 64477827 | Blue removed dependency chains unused by the Atlas Vite viewer and upgraded Recharts so the lock resolves Immer 11.2.13. Safe Chain install, Vite build, geometry and interaction validators, and the served Atlas bundles and model passed. The four existing typecheck errors in `visitMovement.ts` were identical to baseline. | Aikido confirmed all 11 findings closed after the rescan of main. |
 | 64466898, 64508787 | Aikido confirmed nine ignores for file locations in setup, training and reader scratch files, and one ignore for the setup downloader's fixed release URLs. Issue 1242746670 stays open: the TotalSpineSeg setup forms a destination from an archive member name. | Vitor to keep extracted files inside the configured weights directory. |
 | 64477891 | The offline atlas conversion script uses assertions to check geometry consistency on operator-supplied model data. | Aikido confirmed both ignores. |
 | 64455626 | The existing server fix handles malformed paths and catches per-request errors. The open pentest result predates the fix. | Verify closure when the pentest result refreshes. |

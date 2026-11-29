@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { DURATION, EASE_ENTER, Pill } from "../kit";
 import type { Patient } from "./profile";
@@ -32,7 +32,9 @@ export function OpenPhase({ patient, visitId, sample, patientFirst, onBack, onSa
   const [message, setMessage] = useState("");
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
-  const field = useRef<HTMLInputElement>(null);
+  const focusCode = useCallback((field: HTMLInputElement | null) => {
+    field?.focus({ preventScroll: true });
+  }, []);
   const address = new URL(addressWith(window.location.href, visitId), window.location.href).href;
   const doctor = side === "doctor";
   const sms = side === "sms";
@@ -43,10 +45,6 @@ export function OpenPhase({ patient, visitId, sample, patientFirst, onBack, onSa
     void onLoad(controller.signal);
     return () => controller.abort();
   }, [onLoad, patientFirst]);
-
-  useEffect(() => {
-    if (side !== "doctor") field.current?.focus({ preventScroll: true });
-  }, [side]);
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
@@ -149,7 +147,7 @@ export function OpenPhase({ patient, visitId, sample, patientFirst, onBack, onSa
               <div className={open.row}>
                 <input
                   key={label}
-                  ref={field}
+                  ref={focusCode}
                   className={open.input}
                   value={spaced(typed)}
                   onChange={(event) => {
