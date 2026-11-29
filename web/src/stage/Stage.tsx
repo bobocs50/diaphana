@@ -63,8 +63,11 @@ const KNEE_FILL = { tall: 0.86, wide: 0.92 };
  * menisci and the two ligaments that cross between them. Only ids the knee pack has.
  */
 const KNEE_CORE = ["femur", "tibia", "femoral_cartilage", "lateral_tibial_cartilage", "medial_tibial_cartilage", "lateral_meniscus", "medial_meniscus", "anterior_cruciate_ligament", "posterior_cruciate_ligament"].filter((id) => KNEE_IDS.has(id));
-/** A presentation names at most this many pages to read on. */
-const MAX_SOURCES = 3;
+/**
+ * A presentation names at most this many pages to read on: all the routes give (five, server/routes/live.mjs).
+ * Two stand as chips and the rest behind `+N` (SourceChips.tsx; captain, 2026-11-29, before that three in all).
+ */
+const MAX_SOURCES = 5;
 /** After the voice has read a slide the next one comes after this long. */
 const READ_ON_MS = 700;
 /** The deck's own explanations: the visit is 0, the treatment's sheets count down from -1. Questions count up from 1. */
