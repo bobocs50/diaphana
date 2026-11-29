@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent, type CSSProperties } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Glass, Pill } from "../kit";
 import { LEG_FLIGHT, legView } from "./legView";
@@ -197,7 +197,8 @@ export function Stage() {
   const [scrubT, setScrubT] = useState<number | null>(null);
   // Where the part's timeline slider stands, 0 to 1 (KneeScrub.tsx).
   const [timeT, setTimeT] = useState(0);
-  // Counts the walk-throughs begun: each one gets a slider of its own, which the treatment's plays at once (D-040).
+  // Counts the walk-throughs begun: each one gets a slider of its own, which plays at once: the treatment's (D-040) and
+  // the problem's too, which had waited for a word or the small play sign with no `Next: treatment` until its end (Vitor, 2026-11-29).
   const [walkRun, setWalkRun] = useState(0);
   useEffect(() => {
     animRef.current = anim;
@@ -230,6 +231,13 @@ export function Stage() {
   const speech = useSpeech("en-US");
   const level = useMicLevel(speech.listening);
   const { phase } = state;
+  // The phase as it is now, for a press that comes from a phase already on its way out: its buttons stay
+  // pressable while they fade, and a second press on `Start live visit` took the next phases' steps too and
+  // landed in the take-home with the visit skipped (Vitor, 2026-11-29).
+  const phaseNow = useRef(phase);
+  useLayoutEffect(() => {
+    phaseNow.current = phase;
+  }, [phase]);
   // The lumbar visit: every option the doctor named, in order, for the take-home (spine/useSpineVisit.ts).
   const spine = useSpineVisit(spineDemo, phase === "report");
   const spineNamed = spine.named;
@@ -1026,7 +1034,8 @@ export function Stage() {
   // The patient's address stands in the address bar while the take-home is open, so it can be opened again elsewhere.
   const setAddress = useCallback((id: string | null) => window.history.replaceState(window.history.state, "", addressWith(window.location.href, id)), []);
   const finish = () => {
-    handover.current = { visit, route, choice: choiceRef.current, ...(spineDemo ? { choices: [...spine.choices] } : {}), turns, mriRead, trigger: triggerRef.current };
+    if (phaseNow.current !== "live") return;
+    handover.current ={ visit, route, choice: choiceRef.current, ...(spineDemo ? { choices: [...spine.choices] } : {}), turns, mriRead, trigger: triggerRef.current };
     // With the fixed code the take-home is kept on the server as soon as the visit is finished, so the
     // patient's own device opens it with that code; with two factors the doctor's side saves it (VerifiedOpenPhase.tsx).
     if (!twoFactor) saving.current = save({ sample: true });
@@ -1071,6 +1080,7 @@ export function Stage() {
     return openFromAddress();
   };
   const step = (type: "next" | "prev") => {
+    if (state.phase !== phaseNow.current) return;
     leave();
     if (type === "prev") setAddress(null);
     setReturned(true);
@@ -1375,7 +1385,7 @@ export function Stage() {
             // The spine's button names the operation itself: the one way besides the doctor's words to pick it (D-028).
             onTreatment={spineDemo ? () => { spine.named(MICRODISCECTOMY); pick(MICRODISCECTOMY); startTreatment(); } : () => byHand(startTreatment)}
             treatmentLabel={spineDemo ? "Explore microdiscectomy" : undefined}
-            scrub={walk && walk.part === part ? { t: timeT, onT: onTimeline, seconds: walk.shots.length * SHOT_SECONDS, run: walkRun, autoPlay: part === "treatment", readout: true } : undefined}
+            scrub={walk && walk.part === part ? { t: timeT, onT: onTimeline, seconds: walk.shots.length * SHOT_SECONDS, run: walkRun, autoPlay: true, readout: true } : undefined}
             onProblem={() => byHand(backToProblem)}
             onFinish={finish}
             voice={{ on: voiceNav, onToggle: () => { voiceNavRef.current = !voiceNav; setVoiceNav(!voiceNav); } }}
