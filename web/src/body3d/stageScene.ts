@@ -262,8 +262,8 @@ const TINT_AT = new Vector3();
 const UNMOVED = new Matrix4();
 /** How solid a bone stays while a treatment's shapes are drawn in it: frosted glass so internal tunnels and screws read in 3D. */
 const IMPLANT_BONE = 0.36;
-/** How much of the picture an operation's tunnels, or the front of the joint with its instruments, may take (setSurgeryView). */
-const SURGERY_FILL = { hardware: { tall: 0.7, wide: 0.58 }, portals: { tall: 0.8, wide: 0.66 }, joint: { tall: 0.86, wide: 0.7 } } as const;
+/** How much of the picture an operation's tunnels, instruments, donor harvest, or bending joint may take (D-029). */
+const SURGERY_FILL = { hardware: { tall: 0.66, wide: 0.58 }, portals: { tall: 0.8, wide: 0.68 }, joint: { tall: 0.84, wide: 0.7 }, harvest: { tall: 0.76, wide: 0.66 } } as const;
 
 export class StageScene {
   private readonly renderer: WebGLRenderer;
@@ -1010,15 +1010,33 @@ export class StageScene {
     if (!angle || !region || picked.length === 0) return this.focusOn(picked, seconds, fill);
     if (this.apartHow !== "joint" && (this.apartGoal > 0 || this.apart > 0)) return;
     this.roots.knee?.updateMatrixWorld(true);
+    const isHarvest = !this.calm && (this.kneeSurgery?.step === "harvest-hamstring" || this.kneeSurgery?.step === "harvest-patellar");
+    // Donor steps name the tibia for context, which pulls the framing box far down the shin; frame the donor site itself so the knee stays close (D-029).
+    const donor = isHarvest ? picked.filter((p) => p.id !== "tibia" && p.id !== "femur") : [];
+    const targets = donor.length ? donor : picked;
     const box = new Box3();
-    for (const p of picked) box.expandByObject(this.pieces.knee.get(p.id)!.mesh);
+    for (const p of targets) box.expandByObject(this.pieces.knee.get(p.id)!.mesh);
+    const dir = new Vector3().fromArray(viewDirection(angle, Math.sign(region.focus[0]) || 1));
+    const tan = Math.tan((FOV * Math.PI) / 360);
     const pose = focusPose({
-      box: [...box.min.toArray(), ...box.max.toArray()], region: null, from: viewDirection(angle, Math.sign(region.focus[0]) || 1),
-      farthest: this.regionDepth(region), tan: Math.tan((FOV * Math.PI) / 360), aspect: this.camera.aspect, free: this.free, fill,
+      box: [...box.min.toArray(), ...box.max.toArray()], region: null, from: dir.toArray(),
+      farthest: this.regionDepth(region), tan, aspect: this.camera.aspect, free: this.free, fill: fill ?? (isHarvest ? SURGERY_FILL.harvest : undefined),
     });
+    const at = new Vector3().fromArray(pose.at);
+    const look = new Vector3().fromArray(pose.look);
+    if (this.kneeSurgery && !this.calm) this.liftForControls(at, look, dir, tan);
     // The picture is now the caller's, as after focusOn.
     this.framed = false;
-    this.fly({ at: new Vector3().fromArray(pose.at), look: new Vector3().fromArray(pose.look) }, false, seconds);
+    this.fly({ at, look }, false, seconds);
+  }
+
+  // Shifts camera and target down along camera up so the knee sits clear above the bottom controls, matching heroPose() (D-029, D-040).
+  private liftForControls(at: Vector3, look: Vector3, dir: Vector3, tan: number): void {
+    const depth = at.distanceTo(look);
+    const up = new Vector3(0, 1, 0).addScaledVector(dir, -dir.y).normalize();
+    const lift = -HERO_LIFT * 2 * depth * tan;
+    look.addScaledVector(up, lift);
+    at.addScaledVector(up, lift);
   }
 
   // The knee problem's shots (D-028, D-032, D-040): the shin is up, healthy or torn, and no operation is on it.
@@ -1077,12 +1095,18 @@ export class StageScene {
     root.updateMatrixWorld(true);
     const box = new Box3();
     for (const v of points) box.expandByPoint(v.applyMatrix4(root.matrixWorld));
+    const dir = new Vector3().fromArray(viewDirection(angle, Math.sign(region.focus[0]) || 1));
+    const tan = Math.tan((FOV * Math.PI) / 360);
     const pose = focusPose({
-      box: [...box.min.toArray(), ...box.max.toArray()], region: null, from: viewDirection(angle, Math.sign(region.focus[0]) || 1),
-      farthest: this.regionDepth(region), tan: Math.tan((FOV * Math.PI) / 360), aspect: this.camera.aspect, free: this.free, fill: SURGERY_FILL[frame],
+      box: [...box.min.toArray(), ...box.max.toArray()], region: null, from: dir.toArray(),
+      farthest: this.regionDepth(region), tan, aspect: this.camera.aspect, free: this.free, fill: SURGERY_FILL[frame],
     });
+    const at = new Vector3().fromArray(pose.at);
+    const look = new Vector3().fromArray(pose.look);
+    // Keep the joint and tibial screw clear above the live visit's bottom controls (D-029, D-040).
+    if (!this.calm) this.liftForControls(at, look, dir, tan);
     this.framed = false;
-    this.fly({ at: new Vector3().fromArray(pose.at), look: new Vector3().fromArray(pose.look) }, false, seconds);
+    this.fly({ at, look }, false, seconds);
     return true;
   }
 
@@ -1620,6 +1644,21 @@ export class StageScene {
       return v && Math.abs(v.z) <= 1 ? { x: (v.x + 1) * this.host.clientWidth / 2, y: (1 - v.y) * this.host.clientHeight / 2 } : null;
     }
     if (picked.pack === "knee" && picked.id.startsWith("implant:")) {
+      if (picked.id === "implant:harvest") {
+        const step = this.kneeSurgery?.step;
+        if (step !== "harvest-hamstring" && step !== "harvest-patellar") return null;
+        const piece = this.pieces.knee.get(step === "harvest-patellar" ? "patellar_ligament" : "semitendinosus_tendon");
+        if (!piece || piece.level <= 0.04) return null;
+        const p = new Box3().setFromObject(piece.mesh).getCenter(PROBLEM_AT).project(this.camera);
+        return Math.abs(p.z) <= 1 ? { x: (p.x + 1) * this.host.clientWidth / 2, y: (1 - p.y) * this.host.clientHeight / 2 } : null;
+      }
+      if (picked.id === "implant:remnant") {
+        if (this.kneeSurgery?.step !== "clear-remnant") return null;
+        const piece = this.pieces.knee.get("anterior_cruciate_ligament");
+        if (!piece || piece.level <= 0.15) return null;
+        const p = new Box3().setFromObject(piece.mesh).getCenter(PROBLEM_AT).project(this.camera);
+        return Math.abs(p.z) <= 1 ? { x: (p.x + 1) * this.host.clientWidth / 2, y: (1 - p.y) * this.host.clientHeight / 2 } : null;
+      }
       const v = this.implants?.anchor(picked.id)?.project(this.camera);
       return v && Math.abs(v.z) <= 1 ? { x: (v.x + 1) * this.host.clientWidth / 2, y: (1 - v.y) * this.host.clientHeight / 2 } : null;
     }
@@ -1792,9 +1831,13 @@ export class StageScene {
       // Show donor tendons cleanly during hamstring / patellar harvest steps even when soft tissues are hidden.
       if (region && this.kneeSurgery?.step === "harvest-hamstring" && (id === "semitendinosus_tendon" || id === "gracilis_tendon")) p.want = 1;
       if (region && this.kneeSurgery?.step === "harvest-patellar" && id === "patellar_ligament") p.want = 1;
-      // In the live operation the kneecap tells which way the knee faces while the instruments work; in the problem it would cover the ACL.
-      const liveOperation = (!!this.kneeSurgery || this.implantAsks.length > 0) && !this.calm;
-      const surgeryBones = (this.implantAsks.length > 0 || !!this.kneeSurgery || !!this.shin) && p.group === "bone" && region && !this.isolated && !this.hiddenGroups.has(p.group) && (liveOperation || !this.gone.has(id));
+      // Without its soft-tissue attachments the kneecap (and its cartilage) floats as a detached shell in live surgery;
+      // obey gone/lifted just like Problem, keeping it only on patellar harvest where it is the donor site (D-029, D-040).
+      const isPatella = id === "patella" || id === "patellar_cartilage";
+      const patellarDonor = this.kneeSurgery?.step === "harvest-patellar" && isPatella;
+      const hideSurgeryPatella = !this.calm && (!!this.kneeSurgery || this.shin?.mode === "graft") && isPatella && !patellarDonor;
+      if (hideSurgeryPatella || (id === "patellar_cartilage" && this.gone.has("patella") && !patellarDonor)) p.want = 0;
+      const surgeryBones = (this.implantAsks.length > 0 || !!this.kneeSurgery || !!this.shin) && p.group === "bone" && region && !this.isolated && !this.hiddenGroups.has(p.group) && (patellarDonor || (!this.gone.has(id) && !hideSurgeryPatella));
       if (surgeryBones) p.want = this.calm ? Math.min(p.want || 0.24, 0.28) : IMPLANT_BONE;
     }
     // The body: whole and solid when no region matters; a soft x-ray around the region when one does. It

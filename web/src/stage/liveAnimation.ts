@@ -174,8 +174,23 @@ export function talksOfTheKnee(text: string): boolean {
   return /\b(knees?|acl|cruciate|ligaments?|menisc\w*|kneecap|patella|shin ?bone|thigh ?bone)\b/i.test(text);
 }
 
-/** Seconds each step takes on the part's timeline when it is played: slow enough to see where the knee gives. */
-export const SHOT_SECONDS = 4;
+/** Seconds each step takes on the part's timeline when it is played: camera arrival, full animation, and dwell to read the sentence (D-040). */
+export const SHOT_SECONDS = 7;
+
+const SHOT_ARRIVE = 0.12;
+const SHOT_HOLD = 0.84;
+
+/**
+ * Paces a step's raw `within` fraction (0 to 1) into arrival, animation, and dwell (D-040): the camera
+ * finishes arriving on the opening pose before motion starts, and the completed pose holds cleanly so no
+ * step cuts off mid-motion before advancing.
+ */
+export function shotProgress(within: number): number {
+  const w = Math.min(1, Math.max(0, within));
+  if (w <= SHOT_ARRIVE) return 0;
+  if (w >= SHOT_HOLD) return 1;
+  return (w - SHOT_ARRIVE) / (SHOT_HOLD - SHOT_ARRIVE);
+}
 
 /**
  * Where slider position `t` (0 to 1) falls on a part's timeline of `count` steps of equal length: the step,

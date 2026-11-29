@@ -10,13 +10,14 @@
 .voice { align-self: stretch; opacity: 0; transition: opacity 400ms var(--ease); }
 .voice[data-on] { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .voice { transition: none; } }
-/* One line, centred: a long sentence ends in an ellipsis rather than wrapping. The sentences stack in one
-   cell so the old one can fade out where the new one fades in. */
-.caption { display: grid; width: min(70ch, 100%); min-height: 20px; margin-top: -4px; }
+/* Up to two balanced lines, centred: keeps medical explanations readable without chopping mid-word.
+   The sentences stack in one cell so the old one can fade out where the new one fades in. */
+.caption { display: grid; width: min(76ch, 92vw); min-height: 40px; margin-top: -2px; }
 .line {
   grid-area: 1 / 1; margin: 0;
   font-size: 14px; line-height: 20px; letter-spacing: -.003em; color: var(--muted);
-  text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  text-align: center; white-space: normal; text-wrap: balance;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
 
 @media (max-width: 900px) {
