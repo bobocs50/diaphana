@@ -1,117 +1,127 @@
-// The stage's take-home, kept on the server so the patient opens it on any device (Artem's bug, 2026-11-29):
-// the doctor's stage saves what the take-home is drawn from when the visit is finished, and the patient's
-// address (`/?visit=<visitId>`) brings it back once the visit code is entered.
-// POST /api/takehome        { visitId, code, takeHome, writeToken? }  ->  { saved: true, writeToken? }
-// POST /api/takehome/open   { visitId, code }                         ->  { takeHome }, or 403 for a wrong code
-//
-// Who may write (Aikido blue review, 2026-11-29): the visit code only reads. The first save of a visit hands
-// the doctor's browser a write token of its own, and only that token saves the visit again; the server keeps
-// a hash of it, never the token. Doctor logins stay out of scope while the phone code is parked.
-// What is kept is bounded: an entry is at most MAX_BYTES, there are at most MAX_ENTRIES (the oldest go first,
-// file and all), and an entry is gone after MAX_AGE_DAYS. The code travels in a body, never in the address.
-// Stored in memory with a JSON copy under data/takehome/ (git-ignored), so a server restart keeps the demo.
-import { mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync, statSync, rmSync } from "node:fs";
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, randomInt, randomUUID } from "node:crypto";
+import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { ROOT } from "../lib/env.mjs";
 import { send, readJson } from "../lib/http.mjs";
+import { forgetLiveVisit } from "./live.mjs";
+import { forgetVisit, isUnlocked, normalizePhone } from "./visits.mjs";
 
-// TAKEHOME_DIR moves it, so the tests never touch the entries of a running stage.
 const DIR = process.env.TAKEHOME_DIR || path.join(ROOT, "data", "takehome");
-// The stage names its visits `stage-<uuid>`; nothing else reaches the file system.
-const VISIT_ID = /^stage-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const CODE = /^\d{6}$/;
-const TOKEN = /^[0-9a-f]{64}$/;
-// Enough for a typo or two; past it the visit stays shut, so the six digits cannot be tried through.
-const MAX_WRONG = 10;
-const num = (v, fallback) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : fallback);
-const MAX_ENTRIES = num(process.env.TAKEHOME_MAX_ENTRIES, 500);
-const MAX_BYTES = num(process.env.TAKEHOME_MAX_BYTES, 512_000);
-const MAX_AGE_MS = num(process.env.TAKEHOME_MAX_AGE_DAYS, 30) * 24 * 3600 * 1000;
-const saved = new Map();
-const wrong = new Map();
+const limit = (value, fallback) => Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : fallback;
+const MAX_ENTRIES = Math.max(1, Math.floor(limit(process.env.TAKEHOME_MAX_ENTRIES, 500)));
+const MAX_BYTES = limit(process.env.TAKEHOME_MAX_BYTES, 512_000);
+const MAX_AGE_MS = limit(process.env.TAKEHOME_MAX_AGE_DAYS, 30) * 86_400_000;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const validVisit = (id) => typeof id === "string" && id.startsWith("stage-") && UUID.test(id.slice(6));
+const fileFor = (id) => path.join(DIR, `${id}.json`);
+const SAMPLE_PIN = "123456";
 
-const bad = (res, message) => send(res, 400, { error: { code: "bad_request", message } });
-const hash = (token) => createHash("sha256").update(String(token)).digest("hex");
-const fileOf = (visitId) => path.join(DIR, `${visitId}.json`);
-
-function same(a, b) {
-  const x = Buffer.from(String(a)), y = Buffer.from(String(b));
-  return x.length === y.length && timingSafeEqual(x, y);
-}
+export const sampleTakeHomeEnabled = () => process.env.STAGE_TAKEHOME_2FA !== "1";
 
 function forget(visitId) {
-  saved.delete(visitId);
-  wrong.delete(visitId);
-  try { rmSync(fileOf(visitId), { force: true }); } catch { /* nothing to remove */ }
+  rmSync(fileFor(visitId), { force: true });
+  forgetLiveVisit(visitId);
+  forgetVisit(visitId);
 }
 
-/** The entry of a visit, or null; an entry past its age is forgotten here, file and all. */
 function load(visitId) {
-  let entry = saved.get(visitId) ?? null;
-  if (!entry && existsSync(fileOf(visitId))) {
-    try { entry = JSON.parse(readFileSync(fileOf(visitId), "utf8")); } catch { entry = null; }
-  }
-  if (!entry) return null;
-  if (!(Date.now() - Number(entry.at) < MAX_AGE_MS)) {
+  if (!validVisit(visitId)) return null;
+  try {
+    const file = fileFor(visitId);
+    const entry = JSON.parse(readFileSync(file, "utf8"));
+    const at = entry?.at ?? statSync(file).mtimeMs;
+    if (Date.now() - Number(at) < MAX_AGE_MS) return entry;
     forget(visitId);
+  } catch {
     return null;
   }
-  saved.set(visitId, entry);
-  return entry;
+  return null;
 }
 
-/** Keeps at most MAX_ENTRIES visits, counting the ones on disk: the oldest go first. */
 function trim() {
-  let files = [];
-  try { files = readdirSync(DIR).filter((f) => VISIT_ID.test(f.replace(/\.json$/, ""))); } catch { /* no folder yet */ }
-  const ids = new Set([...saved.keys(), ...files.map((f) => f.replace(/\.json$/, ""))]);
-  if (ids.size <= MAX_ENTRIES) return;
-  const age = (id) => saved.get(id)?.at ?? (() => { try { return statSync(fileOf(id)).mtimeMs; } catch { return 0; } })();
-  const oldest = [...ids].sort((a, b) => age(a) - age(b));
-  for (const id of oldest.slice(0, ids.size - MAX_ENTRIES)) forget(id);
+  const entries = readdirSync(DIR)
+    .filter((name) => name.endsWith(".json") && validVisit(name.slice(0, -5)))
+    .flatMap((name) => {
+      const visitId = name.slice(0, -5);
+      try { return [{ visitId, at: statSync(fileFor(visitId)).mtimeMs }]; } catch { return []; }
+    })
+    .sort((a, b) => a.at - b.at);
+  const excess = Math.max(0, entries.length - MAX_ENTRIES);
+  const cutoff = Date.now() - MAX_AGE_MS;
+  for (const [index, entry] of entries.entries()) {
+    if (index >= excess && entry.at > cutoff) break;
+    forget(entry.visitId);
+  }
 }
+
+export function stageAccessFor(visitId) {
+  const entry = load(visitId);
+  if (!entry) return null;
+  return { mode: entry.mode, accessPin: entry.accessPin, phone: entry.phone };
+}
+
+const bad = (res, message) => send(res, 400, { error: { code: "bad_request", message } });
+const locked = (res) => send(res, 403, { error: { code: "locked", message: "Open this visit with the PIN from your doctor first." } });
+const saveLocked = (res) => send(res, 403, { error: { code: "locked", message: "Only the doctor's original session can save this visit again." } });
 
 async function save(req, res) {
-  if (Number(req.headers["content-length"] || 0) > MAX_BYTES) return send(res, 413, { error: { code: "too_large", message: "The take-home is too large." } });
-  let b;
-  try { b = await readJson(req, MAX_BYTES); } catch (e) { return bad(res, e.message); }
-  if (!VISIT_ID.test(String(b.visitId || ""))) return bad(res, "visitId is missing.");
-  if (!CODE.test(String(b.code || ""))) return bad(res, "code must be six digits.");
-  if (!b.takeHome || typeof b.takeHome !== "object" || Array.isArray(b.takeHome)) return bad(res, "takeHome is missing.");
-  const before = load(b.visitId);
-  // A visit saved before is saved again only with its write token: never with the code the patient holds.
-  if (before) {
-    if (!TOKEN.test(String(b.writeToken || "")) || !same(before.writeHash, hash(b.writeToken))) {
-      return send(res, 403, { error: { code: "locked", message: "This visit can only be saved again from where it was finished." } });
-    }
-    const entry = { ...before, code: before.code, takeHome: b.takeHome, at: Date.now() };
-    saved.set(b.visitId, entry);
-    try { writeFileSync(fileOf(b.visitId), JSON.stringify(entry)); } catch { /* memory copy still serves */ }
-    return send(res, 200, { saved: true });
+  if (Number(req.headers["content-length"] || 0) > MAX_BYTES) {
+    return send(res, 413, { error: { code: "too_large", message: "The take-home is too large." } });
   }
-  const writeToken = randomBytes(32).toString("hex");
-  const entry = { visitId: b.visitId, code: b.code, writeHash: hash(writeToken), takeHome: b.takeHome, at: Date.now() };
-  saved.set(b.visitId, entry);
-  try { mkdirSync(DIR, { recursive: true }); writeFileSync(fileOf(b.visitId), JSON.stringify(entry)); } catch { /* memory copy still serves */ }
-  trim();
-  send(res, 200, { saved: true, writeToken });
+  let body;
+  try { body = await readJson(req, MAX_BYTES); } catch (error) { return bad(res, error.message); }
+  const { visitId, saveKey, takeHome } = body ?? {};
+  if (!validVisit(visitId)) return bad(res, "Visit ID is missing.");
+  if (typeof saveKey !== "string" || !UUID.test(saveKey)) return bad(res, "Visit save key is missing.");
+  if (!takeHome?.visit || !Array.isArray(takeHome.turns)) return bad(res, "Take-home is missing.");
+  const mode = body.sample === true ? "sample" : "sms";
+  if (mode === "sample" && !sampleTakeHomeEnabled()) {
+    return send(res, 403, { error: { code: "sample_disabled", message: "Shared sample visits are disabled on this server." } });
+  }
+  if (mode === "sms" && sampleTakeHomeEnabled()) {
+    return send(res, 403, { error: { code: "sms_disabled", message: "This server can share sample visits only." } });
+  }
+  const phone = mode === "sample" ? "" : normalizePhone(body.phone);
+  if (mode === "sms" && !phone) return bad(res, "Enter the mobile number with its country code.");
+
+  const saveKeyHash = createHash("sha256").update(saveKey).digest("hex");
+  const before = load(visitId);
+  if (before && (before.saveKeyHash !== saveKeyHash || before.mode !== mode || before.phone !== phone)) return saveLocked(res);
+  const draw = randomInt(999_999);
+  const accessPin = before?.accessPin ?? (mode === "sample" ? SAMPLE_PIN : String(draw + Number(draw >= Number(SAMPLE_PIN))).padStart(6, "0"));
+  try {
+    mkdirSync(DIR, { recursive: true, mode: 0o700 });
+    const file = fileFor(visitId);
+    const payload = JSON.stringify({ mode, phone, saveKeyHash, accessPin, takeHome, at: Date.now() });
+    if (before) {
+      const pending = `${file}.${randomUUID()}.tmp`;
+      try {
+        writeFileSync(pending, payload, { flag: "wx", mode: 0o600 });
+        renameSync(pending, file);
+      } finally {
+        rmSync(pending, { force: true });
+      }
+    } else {
+      writeFileSync(file, payload, { flag: "wx", mode: 0o600 });
+    }
+    trim();
+  } catch (error) {
+    if (error.code === "EEXIST") return saveLocked(res);
+    return send(res, 500, { error: { code: "save_failed", message: "The visit could not be saved. Try again." } });
+  }
+  send(res, 200, { accessPin });
 }
 
 async function open(req, res) {
-  let b;
-  try { b = await readJson(req, 2_000); } catch (e) { return bad(res, e.message); }
-  const visitId = String(b.visitId || "");
-  if (!VISIT_ID.test(visitId)) return bad(res, "visitId is missing.");
+  let body;
+  try { body = await readJson(req, 2_000); } catch (error) { return bad(res, error.message); }
+  const visitId = body?.visitId;
+  if (!validVisit(visitId)) return bad(res, "Visit ID is missing.");
   const entry = load(visitId);
   if (!entry) return send(res, 404, { error: { code: "no_visit", message: "Your doctor has not finished this visit yet." } });
-  if ((wrong.get(visitId) ?? 0) >= MAX_WRONG) return send(res, 429, { error: { code: "too_many", message: "Too many wrong codes. Ask your doctor." } });
-  if (!same(entry.code, b.code ?? "")) {
-    wrong.set(visitId, (wrong.get(visitId) ?? 0) + 1);
-    return send(res, 403, { error: { code: "wrong_code", message: "That code is not right." } });
-  }
+  if (!isUnlocked(visitId, req)) return locked(res);
   send(res, 200, { takeHome: entry.takeHome });
 }
 
 export const routes = { "POST /api/takehome": save, "POST /api/takehome/open": open };
-export const health = () => ({});
+export const health = () => ({ sampleTakeHome: sampleTakeHomeEnabled() });

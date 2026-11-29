@@ -27,6 +27,7 @@ import { onConsultation, onExample } from "../live/sentScan";
 import { loadMriCase, readMri, type MriCase, type MriRead } from "./mri";
 import { INITIAL, reduce, regionOpen } from "./machine";
 import { OpenPhase } from "./OpenPhase";
+import { VerifiedOpenPhase } from "./VerifiedOpenPhase";
 import { ProfilePhase } from "./ProfilePhase";
 import { ReportPhase } from "./ReportPhase";
 import { SAMPLE_PATIENT, SAMPLE_QUESTIONS, SAMPLE_SCRIPT, SAMPLE_VISIT, SAMPLE_VISIT_CODE, SPINE_PATIENT, SPINE_SCRIPT, isSampleVisit, sampleExplanation } from "./sample";
@@ -36,7 +37,7 @@ import { pictureOf, treatmentFor, treatmentFromText, type Choice, type Played, t
 import { ACL, BETWEEN_SECONDS, followsTopic, SHOT_SECONDS, timelineAt, angleFor, asTrigger, liftedFor, matchShot, talksOfTheKnee, problemAnimation, treatmentToPlay, triggerFromText, type Shot, type Trigger } from "./liveAnimation";
 import { entryFor } from "./library";
 import { KNEE_LOOK, bodyHidden, kneeShown, type Layers } from "./kneeLayers";
-import { addressWith, openTakeHome, saveTakeHome, visitInAddress, type TakeHome } from "./takeHome";
+import { addressWith, openTakeHome, saveTakeHome, startTakeHome, visitInAddress, type TakeHome } from "./takeHome";
 import { useSummary } from "./useSummary";
 import { VisitMenu } from "./VisitMenu";
 import { VoiceBand } from "./VoiceBand";
@@ -100,6 +101,18 @@ export function Stage() {
   // One id per stage session, so the server can ground answers in what it was told about this visit; the
   // visit the address names keeps its own.
   const [visitId, setVisitId] = useState(() => fromAddress ?? `stage-${crypto.randomUUID()}`);
+  const [saveKey, setSaveKey] = useState(() => crypto.randomUUID());
+  const handover = useRef<TakeHome<Turn> | null>(null);
+  // Whether this server hands a visit over with a visit PIN and an SMS code (STAGE_TAKEHOME_2FA=1). It says so
+  // itself; until it has, and on any server that does not, the hand-over is the stage's own with the fixed code.
+  const [twoFactor, setTwoFactor] = useState(false);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    void fetch("/api/health", { signal: ctrl.signal }).then((r) => (r.ok ? r.json() : null)).then((h: { sampleTakeHome?: boolean } | null) => {
+      if (!ctrl.signal.aborted) setTwoFactor(h?.sampleTakeHome === false);
+    }).catch(() => undefined);
+    return () => ctrl.abort();
+  }, []);
   const [playing, setPlaying] = useState(false);
   // The groups the user has switched off. Only the switches change this: a finding never does.
   const [hiddenGroups, setHiddenGroups] = useState<string[]>(SYSTEM_LOOK.hidden);
@@ -346,6 +359,7 @@ export function Stage() {
   // The sample visit is a whole take-home on its own (sample.ts): played to the end, stopped on the way or
   // not played at all, the take-home tells all of it, so a demo never opens on an empty page.
   const sampleOn = useMemo(() => !spineDemo && isSampleVisit(visit.bubbles), [spineDemo, visit.bubbles]);
+  const sampleHandover = state.menuRow === "demo" && sampleOn && mri?.sample === true;
   const said = useMemo(() => (phase === "report" && sampleOn ? SAMPLE_BUBBLES : visit.bubbles), [phase, sampleOn, visit.bubbles]);
   const transcript = transcriptOf(said);
   // A whole-body answer of the route comes back as findings of the body pack (D-026).
@@ -895,7 +909,8 @@ export function Stage() {
     setAddress(null);
     setFromAddress(null);
     setVisitId(`stage-${crypto.randomUUID()}`);
-    writeToken.current = null;
+    setSaveKey(crypto.randomUUID());
+    handover.current = null;
     setVisit(EMPTY_VISIT);
     setTurns([]);
     causePlayed.current = "";
@@ -909,26 +924,22 @@ export function Stage() {
     dispatch({ type: "close" });
   };
   // The patient's address stands in the address bar while the take-home is open, so it can be opened again elsewhere.
-  const setAddress = (id: string | null) => window.history.replaceState(window.history.state, "", addressWith(window.location.href, id));
-  // What the take-home is drawn from, kept on the server under the visit and its code when the doctor finishes.
-  // The visit's write token stays in this tab only: finishing again saves over it, nothing else can (takeHome.ts).
-  const writeToken = useRef<string | null>(null);
+  const setAddress = useCallback((id: string | null) => window.history.replaceState(window.history.state, "", addressWith(window.location.href, id)), []);
   const finish = () => {
-    const takeHome: TakeHome<Turn> = { visit, route, choice: choiceRef.current, ...(spineDemo ? { choices: [...spine.choices] } : {}), turns, mriRead, trigger: triggerRef.current };
-    void saveTakeHome(visitId, SAMPLE_VISIT_CODE, takeHome, writeToken.current).then((token) => {
-      if (token) writeToken.current = token;
-    });
+    handover.current = { visit, route, choice: choiceRef.current, ...(spineDemo ? { choices: [...spine.choices] } : {}), turns, mriRead, trigger: triggerRef.current };
+    // With the fixed code the take-home is kept on the server as soon as the visit is finished, so the
+    // patient's own device opens it with that code; with two factors the doctor's side saves it (VerifiedOpenPhase.tsx).
+    if (!twoFactor) void saveTakeHome(visitId, saveKey, { sample: true }, handover.current);
     step("next");
   };
-  // The visit opened from its address: the code is checked by the server, which hands back the take-home.
-  const openFromAddress = async (typed: string): Promise<string | null> => {
-    const opened = await openTakeHome<Turn>(visitId, typed);
-    if ("error" in opened) {
-      if (opened.error === "wrong") return "That code is not right. Check it with your doctor and try again.";
-      if (opened.error === "missing") return "Your doctor has not finished this visit yet.";
-      if (opened.error === "shut") return "Too many wrong codes. Ask your doctor for the visit again.";
-      return "The visit did not open. Check the connection and try again.";
-    }
+  const prepareTakeHome = async (phone: string) => {
+    if (!handover.current) return { error: "Finish the visit before sharing it." };
+    return saveTakeHome(visitId, saveKey, sampleHandover ? { sample: true } : { phone }, handover.current);
+  };
+  const openFromAddress = useCallback(async (signal?: AbortSignal): Promise<string | null> => {
+    const opened = await openTakeHome<Turn>(visitId, signal);
+    if (signal?.aborted) return null;
+    if ("error" in opened) return opened.error;
     const t = opened.takeHome;
     setVisit(t.visit);
     setRoute(t.route);
@@ -937,8 +948,17 @@ export function Stage() {
     setTurns(t.turns);
     setMriRead(t.mriRead);
     triggerRef.current = t.trigger;
+    setFromAddress(visitId);
+    setAddress(visitId);
     dispatch({ type: "next" });
     return null;
+  }, [pick, setAddress, visitId]);
+  // The fixed code typed on the patient's own device: the server checks it and then hands the take-home back.
+  const openWithCode = async (typed: string): Promise<string | null> => {
+    const started = await startTakeHome(visitId, typed);
+    if ("error" in started) return started.error;
+    if (!("opened" in started)) return "The visit did not open. Ask your doctor for the visit again.";
+    return openFromAddress();
   };
   const step = (type: "next" | "prev") => {
     leave();
@@ -1207,19 +1227,32 @@ export function Stage() {
             } : undefined}
           />
         )}
-        {phase === "open" && (
+        {phase === "open" && !twoFactor && (
           <OpenPhase
             key="open"
             patient={patient}
             code={SAMPLE_VISIT_CODE}
             sample
             patientFirst={!!fromAddress}
-            check={fromAddress ? openFromAddress : undefined}
+            check={fromAddress ? openWithCode : undefined}
             onPrev={fromAddress ? close : () => step("prev")}
             onOpen={() => {
               setAddress(visitId);
               step("next");
             }}
+          />
+        )}
+        {phase === "open" && twoFactor && (
+          <VerifiedOpenPhase
+            key="open-verified"
+            patient={patient}
+            visitId={visitId}
+            sample={sampleHandover}
+            patientFirst={!!fromAddress}
+            onLoad={openFromAddress}
+            onSave={prepareTakeHome}
+            onBack={(saved) => fromAddress || saved ? close() : step("prev")}
+            onSamplePreview={() => step("next")}
           />
         )}
         {phase === "report" && (

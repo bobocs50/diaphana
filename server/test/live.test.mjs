@@ -94,7 +94,7 @@ before(async () => {
   });
   await new Promise((ok) => tavily.listen(0, ok));
   Object.assign(process.env, { TAVILY_BASE_URL: `http://localhost:${tavily.address().port}`, GEMINI_BASE_URL: `http://localhost:${gemini.address().port}/v1beta`, GEMINI_API_KEY: GEMINI_KEY, GEMINI_MODEL: "sample-model",
-    VONAGE_BASE_URL: `http://localhost:${vonage.address().port}`, VONAGE_API_KEY: "sample-key", VONAGE_API_SECRET: "sample-secret" });
+    VONAGE_BASE_URL: `http://localhost:${vonage.address().port}`, VONAGE_API_KEY: "mock", VONAGE_API_SECRET: "mock" });
   delete process.env.LIVE_LLM_TIMEOUT_MS;
   // The live steps have models of their own; here they are pinned so every call in these tests looks the same.
   Object.assign(process.env, STEP_MODELS);

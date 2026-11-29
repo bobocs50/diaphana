@@ -16,6 +16,8 @@ import { generateJson, hasGemini, GeminiError } from "../lib/gemini.mjs";
 import { partFromReport, kneeSide } from "./mri.mjs";
 import { spineFindings, LUMBAR_IDS } from "./mri_spine.mjs";
 import { recordFor } from "./record.mjs";
+import { stageAccessFor } from "./takehome.mjs";
+import { isUnlocked } from "./visits.mjs";
 import { findingsFromText } from "../../web/src/body3d/findings.js";
 import { search as tavilySearch, hasKey as hasTavilyKey } from "../lib/tavily.mjs";
 import { SITES } from "./sources.mjs";
@@ -379,6 +381,7 @@ function cleanSegments(v) {
 }
 
 const visits = new Map(); // visitId -> context of the latest prompt call, for the answer and summary routes
+export const forgetLiveVisit = (visitId) => visits.delete(visitId);
 const MAX_VISITS = 500;
 function remember(visitId, ctx) {
   if (!visitId) return;
@@ -391,6 +394,7 @@ async function livePrompt(req, res) {
   const p = await body(req, res);
   if (!p) return;
   const { b, level, language, visitId } = p;
+  if (stageAccessFor(visitId) && !isUnlocked(visitId, req)) return lockedVisit(res);
   const segments = cleanSegments(b.segments);
   if (segments === null) return bad(res, `segments must be at most ${MAX_SEGMENTS} items { t: seconds from the visit start, in order, text: 1 to 1000 characters }, 8000 characters in all.`);
   if (b.transcript != null && typeof b.transcript !== "string") return bad(res, "transcript must be a string.");
@@ -487,6 +491,8 @@ const idKey = (id) => id.replace(/-/g, "_");
 // The patient's page asks about a saved take-home record, often long after the server last saw the visit live.
 // The record holds no transcript, so what the patient was told in words stands in for it. Off the knee and the
 // lumbar spine only the structures the record names are offered: Gemini refuses an enum of the whole body pack.
+const lockedVisit = (res) => send(res, 403, { error: { code: "locked", message: "Open the visit first." } });
+
 function recordContext(r) {
   const s = r.summary || {}, many = (v) => (Array.isArray(v) ? v : []);
   const text = str([r.diagnosis, ...many(s.have), ...many(s.next), ...many(s.watch), ...many(s.sections).map((x) => x?.said)]
@@ -502,12 +508,13 @@ async function liveAnswer(req, res) {
   if (!p) return;
   const { b, level, language, visitId } = p;
   if (!visitId) return bad(res, "visitId is required.");
+  if (stageAccessFor(visitId) && !isUnlocked(visitId, req)) return lockedVisit(res);
   const question = typeof b.question === "string" ? b.question.trim() : "";
   if (!question || question.length > 500) return bad(res, "question must be 1 to 500 characters.");
   if (b.partId != null && typeof b.partId !== "string") return bad(res, "partId must be a string or null.");
   // A visit seen live in this process knows the doctor's own words, so it wins over the saved record.
   let ctx = visits.get(visitId);
-  if (!ctx) { const saved = recordFor(visitId); ctx = saved && recordContext(saved); }
+  if (!ctx) { const saved = recordFor(visitId, req); ctx = saved && recordContext(saved); }
   // One answer for a missing and a locked record, so the reply never tells which visit ids have one.
   if (!ctx) return send(res, 404, { error: { code: "no_visit", message: "There is no live visit or opened record with this id on the server." } });
   if (!hasGemini()) return send(res, 503, { error: { code: "no_key", message: "GEMINI_API_KEY is not set on the server." } });
@@ -673,6 +680,7 @@ async function liveSummary(req, res) {
   if (!p) return;
   const { level, language, visitId } = p;
   if (!visitId) return bad(res, "visitId is required.");
+  if (stageAccessFor(visitId) && !isUnlocked(visitId, req)) return lockedVisit(res);
   const ctx = visits.get(visitId);
   if (!ctx) return send(res, 404, { error: { code: "no_visit", message: "There is no live visit with this id on the server." } });
   if (!hasGemini()) return send(res, 503, { error: { code: "no_key", message: "GEMINI_API_KEY is not set on the server." } });

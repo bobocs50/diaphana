@@ -28,6 +28,6 @@ COPY --from=app /app/atlas/dist/ atlas/dist/
 COPY frontend/public/anatomy/ frontend/public/anatomy/
 ENV HOST=0.0.0.0
 EXPOSE 8787
-# The official image ships an unprivileged "node" user; the server only reads its files
+RUN mkdir -p -m 700 /app/data/takehome && chown node:node /app/data/takehome
 USER node
 CMD ["node", "server/server.mjs"]
