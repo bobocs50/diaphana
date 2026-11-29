@@ -38,7 +38,7 @@ import { SAMPLE_PATIENT, SAMPLE_QUESTIONS, SAMPLE_SCRIPT, SAMPLE_VISIT, SAMPLE_E
 import { StageApiContext, createTapHub, type StageApi, type ViewAngle } from "./stageApi";
 import { digestOf, segmentsOf } from "./summary";
 import { pictureOf, treatmentFor, treatmentFromText, type Choice, type Played, type Step } from "./treatment";
-import { ACL, BETWEEN_SECONDS, CUED_SHOT_SECONDS, followsTopic, SHOT_SECONDS, shotProgress, timelineAt, angleFor, asTrigger, cueShot, holdAt, liftedFor, matchShot, opensPart, waitsForCues, scrubPose, stillTorn, surgeryFrameFor, talksOfTheKnee, problemAnimation, problemVisualFor, treatmentToPlay, triggerFromText, type Shot, type Trigger } from "./liveAnimation";
+import { ACL, BETWEEN_SECONDS, CUED_SHOT_SECONDS, followsTopic, SHOT_SECONDS, shotProgress, timelineAt, angleFor, asksForNext, asTrigger, cueShot, holdAt, liftedFor, matchShot, opensPart, waitsForCues, scrubPose, stillTorn, surgeryFrameFor, talksOfTheKnee, problemAnimation, problemVisualFor, treatmentToPlay, triggerFromText, type Shot, type Trigger } from "./liveAnimation";
 import { entryFor } from "./library";
 import { KNEE_LOOK, bodyHidden, kneeShown, type Layers } from "./kneeLayers";
 import { addressWith, openTakeHome, saveTakeHome, startTakeHome, visitInAddress, type TakeHome } from "./takeHome";
@@ -309,13 +309,18 @@ export function Stage() {
     }
     if (!voiceNavRef.current) return;
     if (opens) return open(opens);
+    // "Let's go to the next step": the spoken way on when a cue was missed, as the right arrow is by hand
+    // (D-045). It moves one step whatever that step is, and opens the part that comes next between parts.
+    const asked = !spineDemo && phaseNow.current === "live" && asksForNext(text);
     // A phrase that holds the next step's cue calls it up (D-045); a part that does not wait is moved on,
     // as before, by a sentence that meets one of the next two steps' own words (liveAnimation.ts).
     const w = walkRef.current;
     if (w && w.part === partRef.current && animRef.current === "playing") {
-      const next = waitsRef.current ? cueShot(text, w.steps, w.shots, w.at) : matchShot(text, w.steps, w.shots, w.at);
+      const next = asked && w.at < w.shots.length - 1 ? w.at + 1 : waitsRef.current ? cueShot(text, w.steps, w.shots, w.at) : matchShot(text, w.steps, w.shots, w.at);
       if (next !== null) liveRef.current.goTo(next);
+      return;
     }
+    if (asked && partRef.current === "problem" && animRef.current !== "playing") open(animRef.current === "idle" ? "problem" : "treatment");
   }, [pick, spineDemo, spineNamed]);
 
   // Finished phrases from the microphone become transcript sentences.
@@ -805,7 +810,9 @@ export function Stage() {
   });
   // The visit follows the talk between its two parts (docs/CONTRACTS.md `topic`, `treatment`): when the
   // doctor's last sentence is about the treatment, the treatment part opens as if `Next: treatment` had been
-  // pressed; when it is about the problem again, the problem comes back. Once per answer of the route, so a
+  // pressed. It never turns the visit back (D-045): the route judges the last sentence alone, and one in the
+  // treatment that reads as the problem ("the shin no longer slides forward") started the problem over from
+  // its first step; `Back to the problem` is the way back. Once per answer of the route, so a
   // button pressed since is not undone by the same answer. The treatment opens only when the route also
   // proves a sentence that named an operation (D-028), because the reconstruction is the one treatment the
   // live visit plays. A visit not yet known to be about anything waits.
@@ -815,7 +822,6 @@ export function Stage() {
     topicHeard.current = route.heard;
     if (!voiceNav) return;
     const t = route.treatment;
-    if (route.topic === "problem" && partRef.current === "treatment") return backToProblem();
     if (route.topic !== "treatment" || t?.kind !== "surgery") return;
     const up = choiceRef.current;
     const named = treatmentToPlay({ treatment: "acl-reconstruction", variant: t.graft ?? up?.variant ?? null, heard: t.text });

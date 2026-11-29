@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import knee from "../../../server/treatments/knee.json";
 import heard from "./cueHeard.json";
-import { ACL, angleFor, followsTopic, SHOT_SECONDS, shotProgress, timelineAt, animatedSteps, asTrigger, cueShot, CUED_SHOT_SECONDS, CUES, holdAt, liftedFor, matchShot, opensPart, waitsForCues, scrubPose, talksOfTheKnee, problemAnimation, problemShots, problemVisualFor, stillTorn, surgeryFrameFor, treatmentShots, treatmentToPlay, triggerFromText } from "./liveAnimation";
+import { ACL, angleFor, followsTopic, SHOT_SECONDS, shotProgress, timelineAt, animatedSteps, asksForNext, asTrigger, cueShot, CUED_SHOT_SECONDS, CUES, holdAt, liftedFor, matchShot, opensPart, waitsForCues, scrubPose, talksOfTheKnee, problemAnimation, problemShots, problemVisualFor, stillTorn, surgeryFrameFor, treatmentShots, treatmentToPlay, triggerFromText } from "./liveAnimation";
 import type { Step } from "./treatment";
 
 type Act = Step["actions"][number] & { a?: string; b?: string };
@@ -183,6 +183,21 @@ describe("the live visit's animations", () => {
     expect(opensPart("This is keyhole surgery.", "problem", "playing")).toBeNull();
     expect(opensPart("This is your ACL.", "problem", "playing")).toBeNull();
     expect(opensPart("This is keyhole surgery.", "treatment", "done")).toBeNull();
+  });
+
+  it("hears a plain ask to move on, and nothing else, as one (D-045)", () => {
+    for (const line of ["Let's go to the next step.", "Lets go to the next step", "Next step.", "OK, moving on.", "Let’s move on.", "Let's continue.", "Go to the next one.", "The next step is the tunnels."]) {
+      expect(asksForNext(line), line).toBe(true);
+    }
+    // What moves is the knee, not the visit; and no line of the card or sentence of the library asks.
+    for (const line of ["The shin bone moves forward.", "Next we drill two tunnels.", "You can continue sport after rehabilitation.", "How are you feeling today?"]) {
+      expect(asksForNext(line), line).toBe(false);
+    }
+    const texts = (part: { steps: { text: string }[] }) => part.steps.map((s) => s.text);
+    const library = [...knee.chapters.flatMap(texts), ...knee.treatments.flatMap(texts)];
+    for (const line of [...library, ...PROBLEM_CARD, ...TREATMENT_CARD, ...PROBLEM_CARD_2, ...TREATMENT_CARD_2, "This is your ACL.", "This is keyhole surgery."]) {
+      expect(asksForNext(line), line).toBe(false);
+    }
   });
 
   it("still finds each step's cue in the card's lines as the transcript route wrote them down (D-045)", () => {

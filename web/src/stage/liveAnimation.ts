@@ -226,6 +226,15 @@ export function opensPart(text: string, part: "problem" | "treatment", anim: "id
 }
 
 /**
+ * Whether a phrase plainly asks to move on, whatever comes next (D-045): the spoken way on when a step's own
+ * cue was missed. Only an ask counts ("let's go to the next step", "moving on"), not a thing that moves:
+ * "the shin moves forward" is the knee, not the visit. Plain rules and not the model, so it answers at once.
+ */
+export function asksForNext(text: string): boolean {
+  return /\b(next steps?|(go|going|move|moving|on|skip|skipping) to the next|let['’]?s (move|go) (on|forward|ahead)|moving on|let['’]?s (continue|keep going)|next one)\b/.test(text.toLowerCase());
+}
+
+/**
  * Where the slider stops to wait at the end of step `at` of `count` (D-045): just short of the boundary,
  * which is already the next step's first frame, with its camera and sentence (timelineAt). The last step
  * runs to the timeline's end.
