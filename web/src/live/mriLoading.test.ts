@@ -1,6 +1,6 @@
 import { pointProgress } from "../body3d/particles";
 import { describe, expect, it } from "vitest";
-import { AFTER_SECONDS, ALMOST, CLOUD, DISSOLVE_SECONDS, NOTHING_YET, STEP_SECONDS, feedLines, feedShare, readAnswer, rebuildAt, scanKind, withStep } from "./mriLoading";
+import { AFTER_SECONDS, ALMOST, BUILD_MS, CLOUD, buildUpAt, DISSOLVE_SECONDS, NOTHING_YET, STEP_SECONDS, feedLines, feedShare, readAnswer, rebuildAt, scanKind, withStep } from "./mriLoading";
 
 describe("rebuildAt", () => {
   it("holds the cloud while the body falls back to it, then only ever builds up", () => {
@@ -14,7 +14,7 @@ describe("rebuildAt", () => {
     }
   });
   it("never reaches the whole body, however long the scan takes", () => {
-    expect(rebuildAt(8)).toBeGreaterThan(0.45);
+    expect(rebuildAt(8)).toBeGreaterThan((CLOUD + ALMOST) / 2);
     expect(rebuildAt(125)).toBeLessThan(ALMOST);
   });
 });
@@ -104,9 +104,17 @@ describe("the feed under a load", () => {
 });
 
 describe("the body while a scan loads", () => {
-  it("stays a person: at its loosest the last point to leave is nine tenths of the way home", () => {
-    expect(pointProgress(CLOUD, 1)).toBeGreaterThan(0.9);
-    expect(pointProgress(ALMOST, 1)).toBeGreaterThan(0.999);
+  it("falls apart into its points, and is still not whole when the read is back", () => {
+    expect(pointProgress(CLOUD, 1)).toBe(0);
+    expect(pointProgress(ALMOST, 1)).toBeLessThan(0.5);
+  });
+  it("builds up slowly once the read is back, eased at both ends, and is whole at the end", () => {
+    expect(BUILD_MS).toBeGreaterThanOrEqual(2000);
+    expect(buildUpAt(ALMOST, 0)).toBe(ALMOST);
+    expect(buildUpAt(ALMOST, BUILD_MS)).toBe(1);
+    expect(buildUpAt(ALMOST, BUILD_MS * 2)).toBe(1);
+    const early = buildUpAt(ALMOST, BUILD_MS * 0.1) - ALMOST, middle = buildUpAt(ALMOST, BUILD_MS * 0.55) - buildUpAt(ALMOST, BUILD_MS * 0.45);
+    expect(early).toBeLessThan(middle);
   });
 });
 

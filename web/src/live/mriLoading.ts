@@ -4,10 +4,11 @@
 
 /**
  * The cloud the body loosens to when a scan starts to load, and the most it tightens to before the scan is there.
- * Both stand where every point is close to its place, so the body reads as a person through the whole load and
- * never as a column of points (captain, 2026-11-29): at CLOUD the last points to leave are nine tenths home.
+ * The body falls well apart into its points and glides as a cloud while the read runs; what is left of it builds
+ * up once the read is back (buildUpAt), so the build-up is seen (captain, 2026-11-29: "the particles building up
+ * is gone, bring it back").
  */
-export const CLOUD = 0.62, ALMOST = 0.94;
+export const CLOUD = 0.12, ALMOST = 0.35;
 /** The body takes about this long to fall back to its cloud; the build-up starts after it. */
 export const DISSOLVE_SECONDS = 1.6;
 /** A scan that is there at once is still shown loading for this long, so the cloud never flashes. */
@@ -67,8 +68,20 @@ export function withStep(now: Loading, step: unknown): Loading {
 export type ScanKind = "knee" | "spine";
 export const scanKind = (name: string): ScanKind => (/\.(npy|pck)$/i.test(name) ? "knee" : "spine");
 
-/** A new line of the feed comes every STEP_SECONDS while the read runs and every AFTER_SECONDS once the answer is back, which is then held for REVEAL_MS. */
-export const STEP_SECONDS = 2.2, AFTER_SECONDS = 1.3, REVEAL_MS = 2600;
+/** A new line of the feed comes every STEP_SECONDS while the read runs and every AFTER_SECONDS once the answer is back. */
+export const STEP_SECONDS = 2.2, AFTER_SECONDS = 1.3;
+/**
+ * Once the answer is back: the cloud stops turning and comes round to the front for SETTLE_MS (the scene's turn
+ * fades out in about that long), builds up slowly into the body over BUILD_MS, and the solid body is given
+ * SOLID_MS to come up before the visit opens, so nothing is cut (captain, 2026-11-29: "and then slowly to main").
+ */
+export const SETTLE_MS = 1300, BUILD_MS = 2800, SOLID_MS = 900;
+
+/** How far the body is built up `ms` into its build-up from `from`: unhurried, eased at both ends, whole at BUILD_MS. */
+export function buildUpAt(from: number, ms: number): number {
+  const t = Math.min(1, Math.max(0, ms / BUILD_MS));
+  return from + (1 - from) * t * t * (3 - 2 * t);
+}
 /** The message that stands over the feed for as long as a scan is read. */
 export const READING = "Reading your scan";
 

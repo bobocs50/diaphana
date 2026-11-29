@@ -1,8 +1,9 @@
 // Sending a scan in is how a visit starts on the home screen (D-027, CONTRACTS.md "AI pre-read of a scan"): the
 // scan is dropped anywhere on the page, or chosen by a click on the drop zone; the sample visits are two small
 // glass buttons under it, with no sentence beside them (Vitor, 2026-11-29; D-031). A scan loads here for as long
-// as the read runs: the body a cloud with a thin band of its points showing stronger as a sweep passes, and under
-// it, in the middle, one message and a quiet feed of what the read is doing (mriLoading.ts); then a
+// as the read runs: the body falls apart into a cloud that turns slowly, a thin band of its points showing stronger
+// as a sweep passes, and under it one message and a quiet feed of what the read is doing (mriLoading.ts); once the
+// read is back the cloud faces the front and builds up slowly into the body; then a
 // knee opens the profile on what the reader returned and a lumbar scan the spine's visit (captain, 2026-11-29). A
 // read that did not go through says so on the same line, with a way to try again; an example opens at once.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -14,7 +15,7 @@ import { SYSTEM_LOOK, partOf, regionFor, type PackId, type Region } from "../bod
 import { lumbarContext } from "../body3d/spine/entry";
 import { KNEE_SOFT } from "../stage/kneeLook";
 import type { ReportMark } from "./report";
-import { ALMOST, CLOUD, GIVE_UP_MS, MIN_MS, NOTHING_YET, READING, REVEAL_MS, feedLines, feedShare, readAnswer, rebuildAt, scanKind, withStep, type Answer, type Loading, type ScanKind } from "./mriLoading";
+import { BUILD_MS, CLOUD, GIVE_UP_MS, MIN_MS, NOTHING_YET, READING, SETTLE_MS, SOLID_MS, buildUpAt, feedLines, feedShare, readAnswer, rebuildAt, scanKind, withStep, type Answer, type Loading, type ScanKind } from "./mriLoading";
 import { isScanFile, startConsultation, startExample, type Example } from "./sentScan";
 import styles from "./MriSubmit.module.css";
 
@@ -89,9 +90,9 @@ type State = "idle" | "over" | "error";
 const TITLE: Record<State, string> = { idle: "Drop the MRI here", over: "Let go to load it", error: "That did not work" };
 const ICON = { size: 20, strokeWidth: 1.7, "aria-hidden": true } as const;
 
-// What stands on the page while a scan is read: one calm line of type over the floor, a hairline under it that
-// fills with the feed, and under that the one step the read is at, the next taking its place (captain,
-// 2026-11-29: no pill, nothing stacked over the floor's rings). Reduced motion has the same, standing still.
+// What stands on the page while a scan is read: one calm line of type at the foot of the page, under the floor's
+// rings, a hairline under it that fills with the feed, and under that the one step the read is at, the next
+// taking its place (captain, 2026-11-29: no pill, nothing over the body). Reduced motion has the same, standing still.
 function Reading({ loading, since, kind }: { loading: Loading; since: number; kind: ScanKind }) {
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
@@ -204,13 +205,29 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
     // A scan that is there at once still loads for a moment: the cloud is seen, it does not flash.
     if (!reduced) await wait(MIN_MS - (performance.now() - started));
     const sent = mine() && answer.ok ? parseSent(answer.json, file.name) : null;
-    // The answer is back: the feed says what the page does with it before the visit opens.
-    if (sent && !reduced) {
-      now = { ...now, built: ALMOST, back: (performance.now() - started) / 1000 };
-      setLoading(now);
-      await wait(REVEAL_MS);
-    }
     window.clearInterval(beat);
+    // The answer is back: the feed says what the page does with it while the cloud stops turning, faces the
+    // front, and then builds up slowly into the body before the visit opens.
+    if (sent && !reduced) {
+      now = { ...now, back: (performance.now() - started) / 1000 };
+      setLoading(now);
+      const from = Math.max(CLOUD, shown);
+      onView({ assemble: from, scan: null });
+      await wait(SETTLE_MS);
+      const since = performance.now();
+      await new Promise<void>((done) => {
+        const id = window.setInterval(() => {
+          const ms = performance.now() - since;
+          onView({ assemble: buildUpAt(from, ms), scan: null });
+          if (ms >= BUILD_MS || !mine()) {
+            window.clearInterval(id);
+            done();
+          }
+        }, 50);
+      });
+      if (mine()) onView(null);
+      await wait(SOLID_MS);
+    }
     if (!mine()) return;
     run.current = null;
     if (!sent) {

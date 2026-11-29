@@ -55,20 +55,18 @@
 .status:has(.retry) { display: flex; align-items: center; gap: 10px; padding-right: 6px; cursor: auto; }
 .retry { flex: none; }
 
-/* While a scan is read: one line of large calm type over the floor, a hairline under it that fills with the
-   feed, and under that the step the read is at, in the small mono of the MRI card's captions. No glass and no
-   pill: the words stand on the field itself, above the floor's rings, so nothing sits on them (MriSubmit.tsx
-   Reading). A soft wash of the field's own light behind the words keeps the body's shins from running into them; the
-   words stand below the knee, so a knee scan's own glow is not covered. */
-.reading { position: fixed; z-index: 5; left: 0; right: 0; bottom: clamp(124px, 19vh, 186px); display: flex; flex-direction: column; align-items: center; pointer-events: none; animation: come var(--duration-slow) var(--ease-enter) 240ms backwards; }
-.reading::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 50%; width: min(560px, 92vw); height: 132px; translate: -50% -50%; background: radial-gradient(closest-side, rgba(244, 241, 255, .86), rgba(244, 241, 255, .5) 55%, rgba(244, 241, 255, 0)); }
+/* While a scan is read: one line of large calm type, a hairline under it that fills with the feed, and under that
+   the step the read is at, in the small mono of the MRI card's captions. No glass and no pill: the three stand
+   together at the foot of the page, under the floor's rings, so none of them crosses the body (captain,
+   2026-11-29). A soft wash of the field's own light behind the words keeps the outer rings from running into them. */
+.reading { position: fixed; z-index: 5; left: 0; right: 0; bottom: clamp(6px, 1vh, 18px); display: flex; flex-direction: column; align-items: center; pointer-events: none; animation: come var(--duration-slow) var(--ease-enter) 240ms backwards; }
+.reading::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 50%; width: min(560px, 92vw); height: 112px; translate: -50% -50%; background: radial-gradient(closest-side, rgba(244, 241, 255, .86), rgba(244, 241, 255, .5) 55%, rgba(244, 241, 255, 0)); }
 .reading p { margin: 0; }
-.title { font-size: clamp(28px, 2.5vw, 36px); line-height: 1.1; font-weight: var(--weight-medium); letter-spacing: -.025em; color: var(--ink); text-shadow: var(--text-lift); }
-.line { display: block; width: min(264px, 60vw); height: 1.5px; margin-top: 14px; border-radius: 1px; background: color-mix(in srgb, var(--ink) 12%, transparent); overflow: hidden; }
+.title { font-size: clamp(24px, 2.1vw, 30px); line-height: 1.1; font-weight: var(--weight-medium); letter-spacing: -.025em; color: var(--ink); text-shadow: var(--text-lift); }
+.line { display: block; width: min(264px, 60vw); height: 1.5px; margin-top: 6px; border-radius: 1px; background: color-mix(in srgb, var(--ink) 12%, transparent); overflow: hidden; }
 .line i { display: block; width: 100%; height: 100%; border-radius: inherit; background: var(--accent); transform-origin: 0 50%; transition: scale 900ms var(--ease); }
-/* One step at a time, in place: the one before fades out where the new one fades in. It stands by itself under
-   the floor's rings, at the foot of the page, so it never crosses the body's legs (captain, 2026-11-29). */
-.step { position: fixed; left: 50%; bottom: clamp(12px, 2.4vh, 26px); translate: -50% 0; width: min(420px, calc(100vw - 40px)); height: 16px; font-family: var(--font-mono); font-size: var(--text-mono); line-height: 16px; font-weight: var(--weight-medium); letter-spacing: var(--eyebrow-tracking); text-transform: uppercase; color: var(--ink-80); white-space: nowrap; }
+/* One step at a time, in place: the one before fades out where the new one fades in. */
+.step { position: relative; width: min(420px, calc(100vw - 40px)); height: 16px; margin-top: 5px; font-family: var(--font-mono); font-size: var(--text-mono); line-height: 16px; font-weight: var(--weight-medium); letter-spacing: var(--eyebrow-tracking); text-transform: uppercase; color: var(--ink-80); white-space: nowrap; }
 .step span { position: absolute; left: 0; right: 0; top: 0; text-align: center; transition: opacity 520ms var(--ease); animation: stepIn 620ms var(--ease) 180ms backwards; }
 .step span[data-old] { opacity: 0; }
 @keyframes stepIn { from { opacity: 0; } }
