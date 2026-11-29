@@ -311,6 +311,8 @@ export class StageScene {
     } else {
       const root = this.roots.knee, acl = this.pieces.knee.get("anterior_cruciate_ligament")?.mesh;
       if (!root || !acl || !this.zoomed || this.apartGoal > 0) return;
+      // A shin just made says "torn" before it has put the torn ligament on: it is set once, whatever it says.
+      const made = !this.shin;
       if (!this.shin) {
         this.endMotion(false);
         this.implants ??= Implants.forKnee(root, id => this.pieces.knee.get(id)?.mesh);
@@ -324,7 +326,7 @@ export class StageScene {
           this.onShinPose?.(pose);
         });
       }
-      if (this.shin.mode !== mode || fresh) this.shin.setMode(mode);
+      if (made || this.shin.mode !== mode || fresh) this.shin.setMode(mode);
     }
     this.implants?.set(this.displayImplants());
     this.applyRegion();
@@ -467,8 +469,9 @@ export class StageScene {
   playInjury(done?: () => void, trigger?: InjuryTrigger | null): boolean {
     this.raiseShin("healthy");
     if (!this.shin || !this.region) return false;
-    // In the live visit the stage frames every shot itself (D-040): one camera, no flight of the scene's own.
-    const ownCamera = !this.shinAsk;
+    // Where the stage names the problem's step it frames every shot itself (D-040): one camera, no flight of
+    // the scene's own. The shin's own controls name no step, and keep the scene's flight to the front and back.
+    const ownCamera = !this.kneeProblem;
     if (!this.reduced && ownCamera) {
       const look = new Vector3().fromArray(this.region.position);
       const front = new Vector3(Math.sign(this.region.scale[0]) * .22, .1, 1).normalize();
