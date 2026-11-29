@@ -13,6 +13,7 @@ import type { TibiaModel } from "./tibia/model";
 import { LUMBAR_FRAGMENT, LUMBAR_NERVE, type LumbarPlayback } from "./spine/motion";
 import type { ImplantAsk } from "./implants";
 import type { KneeSurgeryPlayback } from "./implantMeshes";
+import type { KneeProblemPlayback } from "./knee/problemVisuals";
 import type { MotionName } from "./motions";
 import type { InjuryTrigger, KneeMode, Pose as ShinPose } from "./kneeDrag/drag";
 import { ShinControls } from "./kneeDrag/ShinControls";
@@ -22,7 +23,7 @@ import { MriSubmit, type SentView } from "../live/MriSubmit";
 import styles from "./StageBody.module.css";
 
 
-export type { MarkKind, Part, Picked, Region, Scrub };
+export type { KneeProblemPlayback, MarkKind, Part, Picked, Region, Scrub };
 
 /** Something that follows a structure on screen: a label. */
 export interface Anchor extends Picked { key: string; content: ReactNode }
@@ -48,6 +49,19 @@ function kneeSurgeryLabels(step: KneeSurgeryPlayback["step"] | null, variant: Kn
   if (step === "graft-heals") return [{ id: "implant:graft", text: "The graft" }];
   return [];
 }
+
+/**
+ * The knee problem's labels: exactly these words and no numbers (D-028), the scene showing at most two at
+ * once. They are Vitor's instruction of 2026-11-29 and stand against the captain's note in Stage.tsx that
+ * the live knee names nothing (Q-023).
+ */
+const KNEE_PROBLEM_LABELS = [
+  { id: "problem:knee-acl-tear", text: "Torn ACL" },
+  { id: "problem:knee-bone-bruise", text: "Bone bruise" },
+  { id: "problem:knee-meniscus-shear", text: "Meniscus at risk" },
+  { id: "problem:knee-tibial-slip", text: "Shin slides forward" },
+  { id: "problem:knee-healthy-stop", text: "Healthy knee stops here" },
+];
 
 export type ShinScrub =
   | { kind: "pose"; pose: ShinPose }
@@ -89,6 +103,8 @@ export interface StageBodyProps {
   lumbar?: LumbarPlayback | null;
   /** Procedural knee ACL reconstruction step choreography (knee/surgeryMotion.ts). */
   kneeSurgery?: KneeSurgeryPlayback | null;
+  /** The knee problem step that is up: what the procedural problem visuals show over the stage's own knee (D-028, D-032). */
+  kneeProblem?: KneeProblemPlayback | null;
   /** Drives the stage's own knee shin (healthy / torn / graft) inside the translucent body (D-040). */
   shinMode?: KneeMode | null;
   /** Scrubs the stage's own knee shin pose, ACL tear, or pivot shift directly (0..1). */
@@ -206,7 +222,7 @@ export function StageBody(props: StageBodyProps & { ref?: Ref<StageBodyHandle> }
   );
 }
 
-function StageBodyInner({ formed, assemble = null, tibia, lumbar = null, kneeSurgery = null, shinMode = null, shinScrub = null, shinTrigger = null, region = null, zoomed = false, marks, bodyMarks, bodyContext, hiddenGroups, keep, only = null, look = null, focus = null, atHome = false, shift = 0, apart = 0, apartHow = "sheet", treatment = null, scrub = null, calm = false, nudge = false, away = false, shinControls = false, anchors, onPick, onHover, className, ref }: StageBodyProps & { ref?: Ref<StageBodyHandle> }) {
+function StageBodyInner({ formed, assemble = null, tibia, lumbar = null, kneeSurgery = null, kneeProblem = null, shinMode = null, shinScrub = null, shinTrigger = null, region = null, zoomed = false, marks, bodyMarks, bodyContext, hiddenGroups, keep, only = null, look = null, focus = null, atHome = false, shift = 0, apart = 0, apartHow = "sheet", treatment = null, scrub = null, calm = false, nudge = false, away = false, shinControls = false, anchors, onPick, onHover, className, ref }: StageBodyProps & { ref?: Ref<StageBodyHandle> }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const anchorsRef = useRef<HTMLDivElement>(null);
@@ -404,6 +420,10 @@ function StageBodyInner({ formed, assemble = null, tibia, lumbar = null, kneeSur
   useEffect(() => {
     sceneRef.current?.setKneeSurgery(JSON.parse(kneeSurgeryKey) as KneeSurgeryPlayback | null);
   }, [kneeSurgeryKey, regionKey, zoomed, solid]);
+  const kneeProblemKey = JSON.stringify(kneeProblem);
+  useEffect(() => {
+    sceneRef.current?.setKneeProblem(JSON.parse(kneeProblemKey) as KneeProblemPlayback | null);
+  }, [kneeProblemKey, regionKey, zoomed, solid]);
   useEffect(() => {
     const scene = sceneRef.current;
     if (!scene || shinControls) return;
@@ -419,13 +439,23 @@ function StageBodyInner({ formed, assemble = null, tibia, lumbar = null, kneeSur
     else if (s.kind === "pivot-shift") scene.setScrubPivotShift(s.t);
   }, [shinScrubKey, zoomed, apart, solid]);
   const shinTriggerKey = JSON.stringify(shinTrigger);
+  // A trigger plays once per `n`: pulling the knee apart and back, or the body settling, must not replay it.
+  // It counts as played only once the scene took it: right after the page opens, or while the knee comes back
+  // together, there is no shin yet, and the trigger is tried again each frame until there is.
+  const firedRef = useRef<string | null>(null);
   useEffect(() => {
     const scene = sceneRef.current;
     const tr = JSON.parse(shinTriggerKey) as ShinTrigger | null;
-    if (!scene || !tr || !zoomed || apart > 0) return;
-    if (tr.kind === "injury") scene.playInjury(undefined, tr.trigger);
-    else if (tr.kind === "pivot-shift") scene.showPivotShift();
-    else scene.showShinMovement();
+    if (!scene || !tr || !zoomed || apart > 0 || firedRef.current === shinTriggerKey) return;
+    let retry = 0;
+    const fire = () => {
+      const took = tr.kind === "injury" ? scene.playInjury(undefined, tr.trigger)
+        : tr.kind === "pivot-shift" ? scene.showPivotShift() : scene.showShinMovement();
+      if (took) firedRef.current = shinTriggerKey;
+      else retry = requestAnimationFrame(fire);
+    };
+    fire();
+    return () => cancelAnimationFrame(retry);
   }, [shinTriggerKey, zoomed, apart, solid]);
 
   const cls = [styles.host, className].filter(Boolean).join(" ");
@@ -433,6 +463,7 @@ function StageBodyInner({ formed, assemble = null, tibia, lumbar = null, kneeSur
 
   // Only in the live visit: the take-home's knee carries no names, the slide beside it says what it shows (Stage.tsx).
   const surgeryLabels = live && (kneeSurgery || shinMode === "graft") ? kneeSurgeryLabels(kneeSurgery?.step ?? null, kneeSurgery?.variant ?? "hamstring") : null;
+  const problemLabels = kneeProblem && !kneeSurgery && shinMode !== "graft" ? KNEE_PROBLEM_LABELS : null;
 
   return (
     <div ref={hostRef} className={cls}>
@@ -443,6 +474,11 @@ function StageBodyInner({ formed, assemble = null, tibia, lumbar = null, kneeSur
         ))}
         {lumbar && LUMBAR_LABELS.map(({ id, text }) => (
           <div key={id} data-pack="body" data-id={id} className={styles.anchor}>
+            <span className={styles.motionLabel}>{text}<i className={styles.motionLeader} aria-hidden="true" /></span>
+          </div>
+        ))}
+        {problemLabels && problemLabels.map(({ id, text }) => (
+          <div key={id} data-pack="knee" data-id={id} className={styles.anchor}>
             <span className={styles.motionLabel}>{text}<i className={styles.motionLeader} aria-hidden="true" /></span>
           </div>
         ))}

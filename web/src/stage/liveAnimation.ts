@@ -6,6 +6,7 @@
 import { CALIBRATION, HELD_SHARE, respond, softStop, tornShare, type KneeMode, type Pose } from "../body3d/kneeDrag/drag";
 import type { MotionName } from "../body3d/motions";
 import type { ViewAngle } from "../body3d/cameraView";
+import type { KneeProblemPlayback } from "../body3d/knee/problemVisuals";
 import { parsePlayed, type Choice, type Step } from "./treatment";
 
 export const ACL = "anterior_cruciate_ligament";
@@ -82,6 +83,11 @@ export interface Shot {
   injury?: true;
   /** Pivot shift rotatory instability (lateral tibial plateau subluxation and spontaneous reduction clunk). */
   pivotShift?: true;
+  /**
+   * The ACL's job as its step says it (stops the shin bone sliding forward): the healthy shin is pulled in the
+   * stage's knee, close on it, where the step's `flex` would otherwise bend the whole leg (D-032).
+   */
+  pull?: true;
 }
 
 /**
@@ -94,9 +100,23 @@ export function problemShots(steps: readonly Step[]): Shot[] {
     if (s.actions.some((a) => a.do === "flex" && a.state === "injury")) return [{ index, view: "drag", mode: "torn", injury: true }];
     if (s.actions.some((a) => a.do === "compare" && (a as { b?: string }).b === "torn" && a.motion === "pivot-shift")) return [{ index, view: "drag", mode: "torn", pivotShift: true }];
     if (s.actions.some((a) => a.do === "compare" && (a as { b?: string }).b === "torn")) return [{ index, view: "drag", mode: "torn" }];
-    if (s.actions.some((a) => a.do === "focus" || (a.do === "flex" && a.state === "healthy"))) return [{ index, view: "stage", mode: "healthy" }];
+    if (s.actions.some((a) => a.do === "flex" && a.state === "healthy")) return [{ index, view: "stage", mode: "healthy", pull: true }];
+    if (s.actions.some((a) => a.do === "focus")) return [{ index, view: "stage", mode: "healthy" }];
     return [];
   });
+}
+
+/**
+ * Which of the knee problem visuals a shot of the problem part calls for (D-028, D-032), or, with no
+ * walk-through, the stage's own movement that is playing. It goes by the shot alone: the telling outside a
+ * walk-through has a shot and no step. Null for anything the visuals do not draw, a treatment shot included.
+ */
+export function problemVisualFor(shot: Shot | null, playing: MotionName | null): KneeProblemPlayback["kind"] | null {
+  if (!shot) return playing === "meniscus-load" ? "meniscus-load" : null;
+  if (shot.injury) return "injury";
+  if (shot.pivotShift) return "pivot-shift";
+  if (shot.view === "drag") return shot.mode === "torn" ? "lachman" : null;
+  return shot.mode === "healthy" ? "healthy-check" : null;
 }
 
 /** The treatment's steps as shots: each that draws or moves something in the stage's knee, then the new ligament holding in the drag. */

@@ -7,7 +7,7 @@ import { ATLAS, KNEE_IDS, SYSTEM_LOOK, partOf, regionFor } from "../body3d/atlas
 import type { KneeMode } from "../body3d/kneeDrag/drag";
 import type { KneeSurgeryPlayback } from "../body3d/implantMeshes";
 import { kneeSurgeryStepOf, type GraftVariant } from "../body3d/knee/surgeryMotion";
-import { StageBody, type Anchor, type MarkKind, type Part, type Picked, type Scrub, type ShinScrub, type ShinTrigger, type StageBodyHandle } from "../body3d/StageBody";
+import { StageBody, type Anchor, type KneeProblemPlayback, type MarkKind, type Part, type Picked, type Scrub, type ShinScrub, type ShinTrigger, type StageBodyHandle } from "../body3d/StageBody";
 import { lumbarContext, spineBoard, spineFindings, spineMotionFor } from "../body3d/spine/entry";
 import { MICRODISCECTOMY, heardSpineFindings, spineFindingsWith, spineSheetMotion, spineTreatmentBoards, spineTreatmentFromText } from "../body3d/spine/voice";
 import { useSpineVisit } from "../body3d/spine/useSpineVisit";
@@ -35,7 +35,7 @@ import { SAMPLE_PATIENT, SAMPLE_QUESTIONS, SAMPLE_SCRIPT, SAMPLE_VISIT, SAMPLE_V
 import { StageApiContext, createTapHub, type StageApi, type ViewAngle } from "./stageApi";
 import { digestOf, segmentsOf } from "./summary";
 import { pictureOf, treatmentFor, treatmentFromText, type Choice, type Played, type Step } from "./treatment";
-import { ACL, BETWEEN_SECONDS, followsTopic, SHOT_SECONDS, timelineAt, angleFor, asTrigger, liftedFor, matchShot, scrubPose, surgeryFrameFor, talksOfTheKnee, problemAnimation, treatmentToPlay, triggerFromText, type Shot, type Trigger } from "./liveAnimation";
+import { ACL, BETWEEN_SECONDS, followsTopic, SHOT_SECONDS, timelineAt, angleFor, asTrigger, liftedFor, matchShot, scrubPose, surgeryFrameFor, talksOfTheKnee, problemAnimation, problemVisualFor, treatmentToPlay, triggerFromText, type Shot, type Trigger } from "./liveAnimation";
 import { entryFor } from "./library";
 import { KNEE_LOOK, bodyHidden, kneeShown, type Layers } from "./kneeLayers";
 import { addressWith, openTakeHome, saveTakeHome, startTakeHome, visitInAddress, type TakeHome } from "./takeHome";
@@ -487,21 +487,34 @@ export function Stage() {
 
   // Each step turns the camera to what it is about from its best side, or plays its movement, which frames
   // the knee itself. The knee stays inside the translucent person on every step, including drag shots (D-040).
-  const lookKey = picture ? picture.look.join(" ") : null, stepMotion = picture?.motion ?? null;
+  // The ACL's job is the shin's own healthy pull, not the leg bend its step's `flex` would play: its sentence
+  // is about the shin bone sliding forward ("acl-job", server/treatments/knee.json).
+  const lookKey = picture ? picture.look.join(" ") : null, stepMotion = shot?.pull ? null : picture?.motion ?? null;
   const stepAngle = walk && shot ? (shot.view === "drag" ? "outer" : angleFor(walk.steps[shot.index])) : undefined;
   const jointAt = region?.focus;
   const shotView = shot?.view ?? null;
   const shotInjury = !!shot?.injury;
   // An operation's step is framed on what it works on, not on the two bones: they would leave it small (liveAnimation.ts).
   const stepFrame = walk && shot && shot.view === "stage" && part === "treatment" ? surgeryFrameFor(walk.steps[shot.index]) : null;
+  const problemStage = part === "problem" && shotView === "stage", shotPull = !!shot?.pull;
   useEffect(() => {
     if (lookKey === null) return;
     if (shotView === "drag") {
-      // Injury plays its own front-oblique flight inside StageScene.playInjury; the shin's pull, the pivot
-      // shift and the knee held by its graft are watched from the outer side, where a slide forward is seen.
+      // The injury is seen from the front, where buckling inward is seen as what it is, played or held by the
+      // slider, at the same distance as the steps round it (D-032, D-040). This is its only flight: with the
+      // problem's step named, StageScene.playInjury flies nowhere itself, so a camera the doctor turned is not
+      // pulled back when the slider takes a played injury over. The shin's pull and the pivot shift
+      // are watched from the outer side, where a slide forward is seen.
       // The knee held by its graft is watched close in, on the graft that holds it; the torn knee's movements with
       // room for the whole shin to go.
-      if (!shotInjury && !(part === "treatment" && bodyRef.current?.setSurgeryView("hardware", "outer"))) bodyRef.current?.setCameraView(["femur", "tibia"], "outer");
+      if (!(part === "treatment" && bodyRef.current?.setSurgeryView("hardware", "outer"))) bodyRef.current?.setCameraView(["femur", "tibia"], shotInjury ? "front" : "outer");
+      return;
+    }
+    if (problemStage) {
+      // Close on the knee, not the whole leg: Vitor's instruction of 2026-11-29, against D-040's thigh and shin
+      // in view (Q-023). The ACL's place from the front, its job from the outer side the torn pull is seen from
+      // after it, so the two pulls compare.
+      bodyRef.current?.setCameraView(shotPull ? ["femur", "tibia"] : [ACL, "femur", "tibia"], shotPull ? "outer" : "front");
       return;
     }
     const ids = lookKey ? lookKey.split(" ") : [];
@@ -523,9 +536,13 @@ export function Stage() {
       }
       bodyRef.current?.playMotion(stepMotion);
     } else bodyRef.current?.setCameraView(ids, stepAngle);
-  }, [lookKey, stepMotion, stepAngle, stepFrame, walk?.n, jointAt, shotView, shotInjury, part]);
-  // What stands in front of the structure talked about lifts off while it is (liveAnimation.ts).
-  const lifted = useMemo(() => (phase === "live" ? liftedFor([...(picture?.look ?? []), current]) : phase === "report" ? kneeAct?.lifted ?? [] : []), [phase, picture, current, kneeAct]);
+  }, [lookKey, stepMotion, stepAngle, stepFrame, walk?.n, jointAt, shotView, shotInjury, part, problemStage, shotPull]);
+  // What stands in front of the structure talked about lifts off while it is (liveAnimation.ts). Every shot of
+  // the problem is about the ACL, also the pivot shift, whose step names only the bones, and the telling outside
+  // a walk-through, which names nothing: the kneecap stays off the notch through all of them, or it covers the
+  // ligament each shot is about.
+  const aboutAcl = part === "problem" && !!shot;
+  const lifted = useMemo(() => (phase === "live" ? liftedFor([...(picture?.look ?? []), current, aboutAcl ? ACL : null]) : phase === "report" ? kneeAct?.lifted ?? [] : []), [phase, picture, current, kneeAct, aboutAcl]);
   // Unified stage knee (D-040): drag/injury/pivot-shift/graft-stability run directly inside StageBody so the
   // translucent leg and placed surgical hardware never disappear on any step.
   const dragOn = shot?.view === "drag";
@@ -550,6 +567,8 @@ export function Stage() {
         else setShowMove((n) => n + 1);
       }
     }
+    // The ACL's job is a pull on the healthy shin, played once as the drag's pulls are.
+    if (next.pull && !fromSlider) setShowMove((n) => n + 1);
     setScrubT(null);
     setWalk({ ...w, at: i, n: w.n + 1 });
     // A part played to its end stays ended while the slider goes back through it.
@@ -1159,19 +1178,33 @@ export function Stage() {
     return scrub;
   }, [phase, spineDemo, shot?.view, stepMotion, scrubT, scrub]);
 
-  const shinMode = phase === "live" && dragOn ? kneeMode : null;
+  // The problem's steps in the stage's knee keep its shin up and healthy, so one rig holds the ligament from its
+  // place to its tear and nothing pops when the injury starts (D-040).
+  const shinOn = dragOn || problemStage;
+  const shinMode = phase === "live" && shinOn ? kneeMode : null;
   const shinScrub = useMemo<ShinScrub | null>(() => {
-    if (phase !== "live" || !dragOn || scrubT === null || !shot) return null;
+    if (phase !== "live" || !shinOn || scrubT === null || !shot) return null;
     if (shot.injury) return { kind: "injury", t: scrubT, trigger: triggerRef.current };
     if (shot.pivotShift) return { kind: "pivot-shift", t: scrubT };
-    return { kind: "pose", pose: scrubPose(kneeMode, scrubT) };
-  }, [phase, dragOn, scrubT, shot, kneeMode]);
+    // The ACL's place holds the knee at rest, so a pull scrubbed just before it does not stay on.
+    return { kind: "pose", pose: scrubPose(kneeMode, shot.view === "stage" && !shot.pull ? 0 : scrubT) };
+  }, [phase, shinOn, scrubT, shot, kneeMode]);
   const shinTrigger = useMemo<ShinTrigger | null>(() => {
-    if (phase !== "live" || !dragOn || scrubT !== null || !shot) return null;
+    if (phase !== "live" || !(dragOn || shot?.pull) || scrubT !== null || !shot) return null;
     if (shot.injury) return injury > 0 ? { kind: "injury", n: injury, trigger: triggerRef.current } : null;
     if (shot.pivotShift) return showMove > 0 ? { kind: "pivot-shift", n: showMove } : null;
     return showMove > 0 ? { kind: "show", n: showMove } : null;
   }, [phase, dragOn, scrubT, shot, injury, showMove]);
+  // The knee problem visuals over the stage's own knee (D-028, D-032), for the problem part on the open knee
+  // only. They go by the shot, never by `liveStep`: the telling outside a walk-through has a shot and no step.
+  const problemKnee = phase === "live" && !spineDemo && part === "problem" && region?.pack === "knee" && zoomed && !onBody;
+  // With no walk-through the stage plays its own movement of what is damaged (playProblem), up while it plays.
+  const problemMotion = problemKnee && !walk && !entry && problem.kind === "motion" && anim === "playing" ? problem.motion : null;
+  const kneeProblem = useMemo<KneeProblemPlayback | null>(() => {
+    const kind = problemKnee ? problemVisualFor(shot, problemMotion) : null;
+    if (!kind) return null;
+    return { kind, progress: shot ? scrubT : null, ...(kind === "injury" ? { trigger: triggerRef.current } : {}), key: `live-problem:${run.current}:${shot ? walk?.n : "motion"}` };
+  }, [problemKnee, shot, problemMotion, scrubT, walk?.n]);
 
   const activeLiveStep = spineDemo ? spineLiveStep : liveStep;
   const activeLiveClaim = activeLiveStep?.claims[0];
@@ -1191,6 +1224,7 @@ export function Stage() {
         shinMode={shinMode}
         shinScrub={shinScrub}
         shinTrigger={shinTrigger}
+        kneeProblem={kneeProblem}
         className={styles.body}
         away={false}
         formed
