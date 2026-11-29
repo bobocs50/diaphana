@@ -42,9 +42,9 @@ function kneeSurgeryLabels(step: KneeSurgeryPlayback["step"] | null, variant: Kn
   if (step === null) return [{ id: "implant:graft", text: "The graft" }];
   // The thin tube with a light and a camera, in the script's own word.
   if (step === "keyhole") return [{ id: "implant:scope", text: "Camera" }];
-  // Donor harvest and remnant clearance, in the script's own words (server/treatments/knee.json).
-  if (step === "harvest-hamstring") return [{ id: "semitendinosus_tendon", text: "Donor hamstring tendon" }, { id: "implant:stripper", text: "Tendon stripper" }];
-  if (step === "harvest-patellar") return [{ id: "patellar_ligament", text: "Donor patellar tendon" }];
+  // Harvest and remnant clearance, in the script's own words (server/treatments/knee.json).
+  if (step === "harvest-hamstring") return [{ id: "semitendinosus_tendon", text: "Hamstring tendon" }, { id: "implant:stripper", text: "Tendon stripper" }];
+  if (step === "harvest-patellar") return [{ id: "patellar_ligament", text: "Patellar tendon" }];
   if (step === "clear-remnant") return [{ id: "implant:shaver", text: "Clearing torn ACL" }];
   if (step === "tunnels") return [{ id: "implant:femoral-tunnel", text: "Tunnel in the thigh bone" }, { id: "implant:tibial-tunnel", text: "Tunnel in the shin bone" }];
   if (step === "pass-graft") return [graft];
