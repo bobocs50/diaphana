@@ -34,8 +34,12 @@ export interface ImplantPlan {
   screw: { femur: Segment; tibia: Segment };
   /** Perpendicular offset of each screw's axis from its tunnel's (SCREW_OFFSET_RATIO of the tunnel radius). */
   screwOffset: { femur: Vec3; tibia: Vec3 };
-  /** Cortical suspension button resting flush on the outer lateral femoral cortex, with its loop reaching `socketEnd`. */
-  button: { at: Vec3; axis: Vec3; radius: number; socketEnd: Vec3 };
+  /**
+   * Cortical suspension button resting flush on the outer lateral femoral cortex, with its loop reaching
+   * `socketEnd`. `normal` is the bone surface's own outward direction there: the tunnel leaves the bone at a
+   * slant, so a plate square to the tunnel would stand on one end.
+   */
+  button: { at: Vec3; axis: Vec3; normal: Vec3; radius: number; socketEnd: Vec3 };
 }
 
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -164,11 +168,14 @@ const FEMORAL_SOCKET_SHARE = 0.68;
 const CHANNEL_RATIO = 0.5;
 /**
  * Interference screw, as shares of the tunnel radius: how thick it is and how far its axis stands off the tunnel's.
- * It sits beside the graft, which fills most of the tunnel, so it is thinner than the tunnel and off to one side;
- * the graft is drawn pressed away from it (knee/tools.ts GraftSqueeze), and only the thread tips meet the graft.
+ * It sits beside the graft inside the same hole, so the two together must not reach past the tunnel's wall
+ * (SCREW_FIT): at 0.5 and 0.6 the thread stood a tenth of a radius outside the hole and the screw read as lying
+ * next to the tunnel. The graft is drawn pressed into the room the screw leaves (knee/tools.ts GraftSqueeze).
  */
-export const SCREW_RADIUS_RATIO = 0.5;
-export const SCREW_OFFSET_RATIO = 0.6;
+export const SCREW_RADIUS_RATIO = 0.56;
+export const SCREW_OFFSET_RATIO = 0.41;
+/** The share of the tunnel's radius the screw's thread may reach, a hair inside the wall. */
+export const SCREW_FIT = 0.98;
 
 /**
  * Candidate anatomical tunnel axes in knee-root space (+X lateral, +Y superior, +Z anterior).
@@ -233,6 +240,41 @@ function eccentricOffset(dir: Vec3, radius: number, ref: Vec3): Vec3 {
   return mul(unit(perp), radius * SCREW_OFFSET_RATIO);
 }
 
+/** How far a plate may lean off square to its tunnel: past this the surface reading is taken for noise. */
+const MAX_LEAN = (55 * Math.PI) / 180;
+
+/**
+ * The bone surface's outward direction where a tunnel along `dir` leaves it, from six exits taken `spread`
+ * round the tunnel's own: the mean of the two planes through every other one. Square to the tunnel when no
+ * bone is given or a probe misses.
+ */
+function cortexNormal(bone: "femur" | "tibia", origin: Vec3, dir: Vec3, spread: number, raycast?: BoneRaycast): Vec3 {
+  if (!raycast) return dir;
+  let u = cross(dir, [0, 1, 0]);
+  if (len(u) < 1e-4) u = cross(dir, [1, 0, 0]);
+  u = unit(u);
+  const v = unit(cross(dir, u));
+  const hits: Vec3[] = [];
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2;
+    const hit = raycast.exit(bone, add(origin, add(mul(u, Math.cos(a) * spread), mul(v, Math.sin(a) * spread))), dir);
+    if (!hit) return dir;
+    hits.push(hit);
+  }
+  let n: Vec3 = [0, 0, 0];
+  for (const k of [0, 1]) {
+    const plane = cross(sub(hits[k + 2], hits[k]), sub(hits[k + 4], hits[k]));
+    if (len(plane) < 1e-12) return dir;
+    n = add(n, dot(plane, dir) < 0 ? unit(mul(plane, -1)) : unit(plane));
+  }
+  const out = unit(n);
+  const lean = Math.acos(clamp(dot(out, dir), -1, 1));
+  if (lean <= MAX_LEAN) return out;
+  // Turned back towards the tunnel until it leans no more than allowed.
+  const side = unit(sub(out, mul(dir, dot(out, dir))));
+  return unit(add(mul(dir, Math.cos(MAX_LEAN)), mul(side, Math.sin(MAX_LEAN))));
+}
+
 /** Where every shape of a reconstruction goes, anchored to the ACL and (when given) real bone cortices. */
 export function planImplants(a: LigamentAxis, raycast?: BoneRaycast): ImplantPlan {
   const wide = a.radius * TUNNEL_WIDER;
@@ -272,7 +314,9 @@ export function planImplants(a: LigamentAxis, raycast?: BoneRaycast): ImplantPla
     // Straight across the joint from one tunnel mouth to the other, as a pulled graft runs: the ligament's own
     // slice centres wander, and following them drew the graft as an S.
     graft: {
-      line: [inTibia(0.78), inTibia(0.42), inTibia(0.08), mid(a.tibial, a.femoral), inFemur(0.08), inFemur(0.38), socketEnd],
+      // Its tail reaches past the screw's head, so the screw lies beside the graft for its whole length: with
+      // the tail at 0.78 the screw's lower third stood alone in the hole, below a graft that ended in a point.
+      line: [inTibia(0.93), inTibia(0.5), inTibia(0.08), mid(a.tibial, a.femoral), inFemur(0.08), inFemur(0.38), socketEnd],
       radius: a.radius,
     },
     // Screws stay strictly collinear with their tunnel axes (inside bone); `screwOffset` shifts rendering eccentrically.
@@ -289,6 +333,9 @@ export function planImplants(a: LigamentAxis, raycast?: BoneRaycast): ImplantPla
     button: {
       at: femur.end,
       axis: femur.dir,
+      // Read close round the hole: the thigh bone curves away behind it, and a reading as wide as the plate
+      // tipped the plate towards that curve, 41 degrees off its tunnel where the bone at the hole is 28.
+      normal: cortexNormal("femur", a.femoral, femur.dir, wide * 0.6, raycast),
       radius: wide * 1.9,
       socketEnd,
     },

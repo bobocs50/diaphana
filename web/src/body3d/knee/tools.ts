@@ -784,6 +784,11 @@ export function updateGraftColors(data: GraftMeshData, ligamentization: number, 
   colorAttr.needsUpdate = true;
 }
 
+/** The share of an interference screw's radius that is solid core; the rest is the height of its thread. */
+export const SCREW_CORE_RATIO = 0.62;
+/** How far a graft's bundle reaches from its centre line, in graft radii (the strands' orbit plus a strand). */
+export const GRAFT_REACH = 1.02;
+
 /**
  * Tapered cannulated interference screw along +Y (y = 0 hex-drive base -> y = length bullet nose)
  * with 7.5 blunt trapezoidal helical threads and vertex-color ambient occlusion in thread roots.
@@ -822,8 +827,8 @@ export function buildInterferenceScrewGeometry(radius: number, length: number): 
       else if (phase >= 0.34 && phase <= 0.56) crest = 1;
       else if (phase > 0.56 && phase < 0.72) crest = (0.72 - phase) / 0.16;
 
-      const coreR = radius * 0.62 * noseTaper;
-      const threadH = radius * 0.38 * threadEnv * noseTaper;
+      const coreR = radius * SCREW_CORE_RATIO * noseTaper;
+      const threadH = radius * (1 - SCREW_CORE_RATIO) * threadEnv * noseTaper;
       const r = coreR + threadH * crest;
 
       const idx = iy * (radialSegs + 1) + ix;
@@ -914,7 +919,7 @@ export interface CorticalButtonRig {
   strands: Mesh[];
   /** Where the loop goes round the folded graft. */
   knot: Mesh;
-  /** Distance of each eyelet from the plate's centre along its long axis. */
+  /** Distance of each of the loop's two holes from the plate's centre along its long axis. */
   eyelet: number;
   geometries: BufferGeometry[];
 }
@@ -923,7 +928,8 @@ export interface CorticalButtonRig {
  * Oblong chamfered titanium cortical suspension button with two dark eyelets and a blue / white striped loop.
  * In rest local space the long axis lies along +Y, the thickness along X and the width along Z, so the plate passes
  * the narrow channel lengthwise; turning `platePivot.rotation.z` to Math.PI / 2 flips it about its width onto the
- * cortex, thickness then along the tunnel.
+ * cortex, thickness then along the tunnel. `eyelet` is how far each of the loop's holes stands from the plate's
+ * centre: the loop hangs down the channel under the plate, so both holes must lie over the channel's mouth.
  */
 export function buildCorticalButton(
   width: number,
@@ -933,6 +939,7 @@ export function buildCorticalButton(
   darkMat: MeshStandardMaterial,
   loopMat: MeshStandardMaterial,
   loopRadius: number,
+  eyelet = length * 0.24,
 ): CorticalButtonRig {
   const group = new Group();
   group.name = "cortical-button";
@@ -962,7 +969,6 @@ export function buildCorticalButton(
   plateMesh.renderOrder = ORDER_HARDWARE;
   platePivot.add(plateMesh);
 
-  const eyelet = length * 0.24;
   const holeGeo = new CylinderGeometry(width * 0.2, width * 0.2, thickness * 1.08, 12);
   holeGeo.rotateZ(Math.PI / 2);
   geometries.push(holeGeo);

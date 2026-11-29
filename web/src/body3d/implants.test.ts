@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { BufferGeometry, CatmullRomCurve3, DoubleSide, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Quaternion, Raycaster, Vector3, type Object3D } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { SCREW_OFFSET_RATIO, centreLine, ligamentAxis, planImplants, type BoneRaycast, type Vec3 } from "./implants";
+import { SCREW_FIT, SCREW_OFFSET_RATIO, centreLine, ligamentAxis, planImplants, type BoneRaycast, type Vec3 } from "./implants";
 import { Implants } from "./implantMeshes";
 import type { GraftVariant, KneeSurgeryStep } from "./knee/surgeryMotion";
 import { buildBTBGraftGeometry, buildInterferenceScrewGeometry, buildQuadrupledGraftGeometry } from "./knee/tools";
@@ -87,6 +87,34 @@ describe("planImplants", () => {
     }
     expect(plan.button.at).toEqual(plan.tunnel.femur.to);
     expect(plan.button.radius).toBeGreaterThan(plan.tunnel.femur.radius);
+  });
+
+  it("keeps each screw's thread inside its tunnel's wall, beside a graft that reaches past its head", () => {
+    for (const bone of ["femur", "tibia"] as const) {
+      const off = plan.screwOffset[bone];
+      expect(Math.hypot(off[0], off[1], off[2]) + plan.screw[bone].radius).toBeLessThanOrEqual(plan.tunnel[bone].radius * SCREW_FIT + 1e-9);
+    }
+    // The graft's tail lies further out along the shin bone's tunnel than the screw's head.
+    const t = plan.tunnel.tibia;
+    expect(dist(plan.graft.line[0], t.from)).toBeGreaterThan(dist(plan.screw.tibia.from, t.from));
+    expect(dist(plan.graft.line[0], t.from)).toBeLessThan(dist(t.to, t.from));
+  });
+
+  it("lays the button square to its tunnel with no bone to read, and on the bone's slant when there is one", () => {
+    expect(plan.button.normal).toEqual(plan.button.axis);
+    // A cortex that slopes: the further out to the side a ray starts, the sooner it leaves the bone.
+    const slanted: BoneRaycast = {
+      exit(_bone, origin, dir) {
+        const d = axis.length * 0.8 - origin[0] * 0.5;
+        return [origin[0] + dir[0] * d, origin[1] + dir[1] * d, origin[2] + dir[2] * d];
+      },
+    };
+    const leaning = planImplants(axis, slanted).button;
+    expect(Math.hypot(...leaning.normal)).toBeCloseTo(1, 6);
+    const cos = dot(leaning.normal, leaning.axis);
+    expect(cos).toBeLessThan(0.999);
+    // Never more than 55 degrees off its tunnel, however the surface reads.
+    expect(cos).toBeGreaterThanOrEqual(Math.cos((55 * Math.PI) / 180) - 1e-6);
   });
 
   it("drives the shin bone's screw in from below", () => {
