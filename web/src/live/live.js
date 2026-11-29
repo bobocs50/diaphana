@@ -17,22 +17,21 @@
     spine: "Hello, I have looked at the MRI of your lower back. The bones themselves are fine. The disc between L4 and L5 is herniated, it has slipped out a little and presses on a nerve. The disc below it, L5-S1, looks normal.",
   };
 
-  // ---- speech to text: Gemini hears the live transcript (D-024); Gradium and the browser's own recognition stay as fallbacks
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition, rec = null, listening = false;
   var health = fetch("/api/health").then(function (r) { return r.json(); }).catch(function () { return {}; });
-  // The other engines stay selectable as fallbacks for the stage: ?stt=browser or ?stt=gradium starts on that one.
+  // Use ?stt=gemini or ?stt=browser to compare against the Gradium default.
   var sttPick = $("#stt"), wantStt = new URLSearchParams(location.search).get("stt");
   function sttNote() {
     $("#micBtn").disabled = !sttPick.value;
     $("#micNote").textContent = sttPick.value === "gemini" ? "Speech recognition: Gemini, a phrase at a time."
       : sttPick.value === "gradium" ? "Speech recognition: Gradium, a phrase at a time."
       : sttPick.value ? "Speech recognition: the browser's own (Chrome sends the audio to Google)."
-      : "No speech recognition here: add a Gemini key, open the page in Chrome, or type.";
+      : "No speech recognition here. Add a Gradium key, open the page in Chrome, or type.";
   }
   health.then(function (h) {
     var mic = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia), can = { gemini: !!h.gemini && mic, gradium: !!h.gradium && mic, browser: !!SR };
     Array.prototype.forEach.call(sttPick.options, function (o) { o.disabled = !can[o.value]; });
-    sttPick.value = can[wantStt] ? wantStt : can.gemini ? "gemini" : can.browser ? "browser" : can.gradium ? "gradium" : "";
+    sttPick.value = can[wantStt] ? wantStt : can.gradium ? "gradium" : can.gemini ? "gemini" : can.browser ? "browser" : "";
     sttNote();
   });
   sttPick.addEventListener("change", function () { if (listening) stopMic(); sttNote(); });

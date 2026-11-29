@@ -15,7 +15,7 @@ const AUTO_EVERY = 3
 
 export interface LiveTranscriptPanelProps {
   visitId?: string
-  /** BCP 47 tag for speech-to-text; its first part goes to the server as `language`. */
+  /** BCP 47 tag for browser speech recognition and the explanation language. */
   speechLang?: string
   onResult?: (result: LiveResult) => void
   /** A host that draws the board itself (the doctor dashboard); see useLivePipeline. */
@@ -98,7 +98,7 @@ export function LiveTranscriptPanel({
         </Button>
       </div>
       {speech.supported && !speech.listening && (
-        <p className={styles.note}>Your voice is sent to Google to turn it into text: to Gemini, or through Chrome's own speech service when Gemini is not set up (D-024).</p>
+        <p className={styles.note}>Gradium transcribes the microphone in English. If the browser handles transcription, Chrome sends the audio to Google.</p>
       )}
       {speech.error && <p className={styles.error} role="alert">{speech.error}</p>}
 

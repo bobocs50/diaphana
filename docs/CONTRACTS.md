@@ -217,14 +217,14 @@ The phone number and the patient's name are not stored in ClickHouse.
 - The latest call for a `visitId` is what `/api/live/answer` and `/api/live/summary` read.
 - Errors: 400 `bad_request`; 502 `llm_error`, 504 `timeout`, 503 `no_model` when Gemini fails. All as `{ "error": { "code": "", "message": "" } }`.
 
-## Hear the doctor (Gemini, D-024)
+## Hear the doctor (Gradium, D-043)
 
-`POST /api/live/transcribe`. The body is one spoken phrase as raw audio, not JSON: 16-bit mono PCM at 24 kHz, `Content-Type: audio/pcm`, at most 15 seconds. The answer is `{ "text": "the front cruciate ligament is partly torn." }`.
+`POST /api/transcribe` accepts one English phrase as 16-bit mono PCM at 24 kHz with `Content-Type: audio/pcm` and a 15-second limit. The answer is `{ "text": "the front cruciate ligament is partly torn." }`.
 
-- The page cuts the microphone at pauses and sends the phrases in order; the texts joined are the transcript that goes to `/api/live/prompt`.
-- `text` is empty when nobody speaks. Silence, a faint hum and steady noise never reach Gemini, and Gemini also says whether it heard speech: given silence or noise alone, it wrote words nobody said.
-- Runs on `gemini-3.5-flash-lite` unless `LIVE_TRANSCRIBE_MODEL` names another model. Measured on 28 Nov on sample audio (synthetic voices): a phrase of 1.3 to 11.6 s comes back in about 1 s, where `gemini-3.8-flash` took 2.6 s at the median. Not yet tried on a real voice.
-- Errors: 413 `too_large`, 503 `no_key`, 502 `llm_error`, 504 `timeout` (15 s).
+- The page cuts the microphone at pauses and appends finished phrases in spoken order. The resulting transcript goes to `/api/live/prompt` for Gemini to interpret.
+- `text` can be empty when Gradium hears no words. The stage uses browser speech recognition if Gradium is unavailable at microphone startup.
+- Errors: 413 `too_large`, 429 `too_many_voice_requests`, 503 `no_key`, 502 `gradium_error`, 504 `timeout` (30 seconds).
+- The legacy `/live/` page can select Gemini via `?stt=gemini`. It uses `POST /api/live/transcribe` with the same PCM format.
 
 ## Translate a transcript sentence (LLM)
 

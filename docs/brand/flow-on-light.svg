@@ -77,7 +77,7 @@
     <rect x="20" y="18" width="32" height="22" rx="11" fill="url(#accentPill)"/>
     <text x="36" y="33" text-anchor="middle" class="stepNum">02</text>
     <rect x="184" y="18" width="96" height="22" rx="11" fill="#efeafe"/>
-    <text x="232" y="33" text-anchor="middle" class="badge">Gemini · 0.9s</text>
+    <text x="232" y="33" text-anchor="middle" class="badge">Gradium</text>
     <text x="20" y="72" class="title">Doctor talks naturally</text>
     <text x="20" y="97" class="desc">0.4s pause STT routes speech live</text>
     <text x="20" y="116" class="desc">to 48 knee &amp; 2,126 body structures</text>

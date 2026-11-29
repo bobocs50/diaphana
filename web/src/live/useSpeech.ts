@@ -1,24 +1,21 @@
-// Speech-to-text for the live transcript. Gemini hears it (D-024): the microphone is cut into phrases and each
-// one goes to POST /api/live/transcribe. Without a Gemini key on the server, or without microphone access from
-// this page, the browser's Web Speech API takes over; Chrome sends the audio to Google for that.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { PhraseCutter, toPcm16 } from './phrases.ts'
 
-export type SpeechEngine = 'gemini' | 'browser'
+export type SpeechEngine = 'gradium' | 'browser'
 
 // Asked once per page: whether the server can transcribe at all.
-let geminiReady: Promise<boolean> | null = null
+let gradiumReady: Promise<boolean> | null = null
 function serverHearsSpeech(): Promise<boolean> {
-  geminiReady ??= fetch('/api/health')
+  gradiumReady ??= fetch('/api/health')
     .then((r) => r.json())
-    .then((h: { gemini?: unknown }) => h?.gemini === true)
+    .then((h: { gradium?: unknown }) => h?.gradium === true)
     .catch(() => false)
-  return geminiReady
+  return gradiumReady
 }
 const canRecord = () => typeof navigator !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia)
 
 async function transcribe(pcm: Int16Array): Promise<string> {
-  const res = await fetch('/api/live/transcribe', { method: 'POST', headers: { 'Content-Type': 'audio/pcm' }, body: pcm.buffer as ArrayBuffer })
+  const res = await fetch('/api/transcribe', { method: 'POST', headers: { 'Content-Type': 'audio/pcm' }, body: pcm.buffer as ArrayBuffer })
   const json = (await res.json().catch(() => null)) as { text?: unknown; error?: { message?: unknown } } | null
   if (!res.ok) throw new Error(typeof json?.error?.message === 'string' ? json.error.message : 'The phrase could not be transcribed.')
   return typeof json?.text === 'string' ? json.text.trim() : ''
@@ -86,7 +83,6 @@ export function useSpeech(lang: string): Speech {
     stopPhrases.current?.()
   }, [])
 
-  // Gemini: record, cut at pauses, send each phrase as soon as it is cut; the answers are appended in the order they were spoken.
   const startPhrases = useCallback(async (): Promise<boolean> => {
     let stream: MediaStream
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } }) }
@@ -125,7 +121,7 @@ export function useSpeech(lang: string): Speech {
       void ctx.close()
       setListening(false)
     }
-    setEngine('gemini')
+    setEngine('gradium')
     setListening(true)
     return true
   }, [])

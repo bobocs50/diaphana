@@ -31,7 +31,7 @@ diaphana is split into three tightly decoupled layers connected by strict manife
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/brand/flow-on-dark.svg">
-  <img src="docs/brand/flow-on-light.svg" alt="diaphana end-to-end flow: MRI ML pre-read, hands-free Gemini live visit, 3D glass stage, Vonage SMS handover, Gradium narrated take-home, and grounded voice Q&A">
+  <img src="docs/brand/flow-on-light.svg" alt="diaphana end-to-end flow: MRI ML pre-read, Gradium live transcription, 3D glass stage, Vonage SMS handover, Gradium narrated take-home, and grounded voice Q&A">
 </picture>
 
 ## In action
@@ -80,11 +80,10 @@ We therefore **trained our own models and benchmarked them** alongside open cand
 
 ### Live voice & multi-model Gemini benchmarks
 
-To keep the live room feeling instantaneous, `server/routes/live.mjs` cuts phrases at a `0.4 s` pause and routes each step to the fastest benchmarked Gemini tier:
+The microphone cuts phrases at pauses and sends them to Gradium. Gemini interprets the transcript for live 3D routing and powers the take-home answers and summary.
 
 | Pipeline step | Model & thinking | Measured latency | Accuracy / grounding check |
 | --- | --- | --- | --- |
-| **Live transcription** | `gemini-3.5-flash-lite` (`MINIMAL`) | **0.9 s** (down from 2.6 s) | **20/20** sample phrases transcribed verbatim |
 | **Live 3D structure & stage routing** | `gemini-3.1-flash-lite` (`MINIMAL`) | **< 1/3** of `3.8-flash` | Matched `3.8-flash` across eval suite (avoided 4/48 misses on `3.5-flash-lite`); allowlisted to **48** knee / **2,126** body IDs |
 | **Patient Q&A & visit summary** | `GEMINI_MODEL` (`LOW`) | Async in take-home | Grounded to visit transcript + server-side phrase verification on Tavily citations; `askDoctor: true` fallback |
 | **Clinical treatment library (D-029)** | Hand-authored JSON (no LLM) | Local (< 1 ms) | **81/81** knee claims + **4** spine claims verified against live public pages (`tools/check_treatment_quotes.py`); D-038 off-region capture |
@@ -93,8 +92,8 @@ To keep the live room feeling instantaneous, `server/routes/live.mjs` cuts phras
 
 | Partner | Scope | Role |
 | --- | --- | --- |
-| **Gemini** | Live in stage | Multi-model live transcription (`gemini-3.5-flash-lite`), real-time 3D routing (`gemini-3.1-flash-lite`), grounded Q&A & summaries |
-| **Gradium** | Live in stage | Narrates take-home slides aloud (`POST /api/speak`) and powers hold-to-talk patient voice Q&A (`POST /api/transcribe` + `/api/speak`) |
+| **Gemini** | Live in stage | Real-time 3D routing (`gemini-3.1-flash-lite`), grounded Q&A & summaries |
+| **Gradium** | Live in stage | Transcribes the doctor and the patient's spoken questions (`POST /api/transcribe`) and reads the take-home slides and answers aloud (`POST /api/speak`) |
 | **Tavily** | Live in stage | Pre-warms and fetches patient pages from allowlisted clinical sites (NHS, Mayo Clinic, Cleveland Clinic, AAOS OrthoInfo, MedlinePlus, NIAMS, Healthdirect), shown on take-home slides with verified citations |
 | **Vonage** | Live SMS 2FA | Sends and verifies the 6-digit SMS code that unlocks the patient's take-home visit (`server/routes/visits.mjs`) |
 | **Aikido** | Repo & runtime | Scans every push plus optional Zen runtime firewall (`server/package.json`); findings triaged toward fewest open issues ([docs/AIKIDO_SIDETRACK.md](docs/AIKIDO_SIDETRACK.md), D-041) |
@@ -111,7 +110,7 @@ node server/server.mjs              # terminal 1: the API on http://127.0.0.1:87
 cd web && npm ci && npm run dev     # terminal 2: the app on http://127.0.0.1:5173
 ```
 
-The live visit needs `GEMINI_API_KEY` to follow what the doctor says; `GRADIUM_API_KEY`, `TAVILY_API_KEY`, and `VONAGE_API_KEY`/`VONAGE_API_SECRET` power voice narration/Q&A, trusted medical sources, and SMS 2FA. The knee scan reader is set up once with `sh mri/knee/setup.sh` (~1.7 GB).
+The live visit uses `GRADIUM_API_KEY` for transcription and `GEMINI_API_KEY` for anatomy routing. Gradium also powers patient voice input and narration. `TAVILY_API_KEY` enables medical source links, and `VONAGE_API_KEY`/`VONAGE_API_SECRET` enable SMS 2FA. The knee scan reader is set up once with `sh mri/knee/setup.sh` (~1.7 GB).
 
 Before a commit: `scripts/gate.sh`. In `web/`: `npm test`, `npm run lint`.
 

@@ -1,6 +1,4 @@
-// Cuts a microphone stream into spoken phrases for POST /api/live/transcribe (docs/CONTRACTS.md "Hear the doctor", D-024).
-// Gemini transcribes a finished piece of audio, not a stream, so the cut is made here at the speaker's own pauses.
-// Same rule as the working page web/src/live/live.js.
+// Gradium receives one recording per request, so cut the microphone stream at the speaker's pauses.
 
 export const PHRASE_RATE = 24_000
 const PAUSE_S = 0.4     // a pause this long ends the phrase; at 0.7 a sentence often waited for the next one to end

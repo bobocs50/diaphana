@@ -106,6 +106,8 @@ Rejected: keeping D-020's four (it left out a partner the code already uses)
 Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: LANES.md section 2
 
 ## D-024 — Gemini hears the live transcript; Gradium stays for read aloud and the voice assistant
+Superseded for doctor transcription by D-043.
+
 Rationale: "let's built with gemini straight out of the box for the live transcript" (Vitor, 2026-11-28). On the same 6.8 s spoken sentence Gemini returned the exact words in 2.6 to 3.8 s; Gradium took 4.5 s and wrote "tier" for "tear" and "the menace I" for "the menisci", and a structure that is misheard is never marked. Gradium's `/api/transcribe` also returns no words today (LANES.md section 5). One clip of a synthetic voice, not a real room: the browser's recognition and Gradium stay selectable on `/live/` as fallbacks.
 Rejected: Gradium for the transcript (misheard the anatomy in the one test); the browser's recognition as the default (Chrome only, no control over medical spelling)
 Source: user, 2026-11-28 · Decided: 2026-11-28 · Detail: CONTRACTS.md "Hear the doctor" · Settles: Q-010
@@ -241,3 +243,7 @@ Rules:
 - While the answer is on its way, its slide is already up with the question as its title and a few calm words saying it is being drawn (allowed here, D-031).
 Replaces: in Stage.tsx, drawing the sample's ready explanation at once when no model had answered the visit, and the sample's "Not covered in this visit" card as a fallback answer
 Source: user, 2026-11-29 · Decided: 2026-11-29
+
+## D-043 - Gradium transcribes the doctor's live microphone
+The stage and `/live/` send the doctor's phrases to the Gradium route used by patient voice questions. Gemini continues to interpret the transcript for anatomy and stage routing. The stage keeps browser speech recognition as its startup fallback.
+Source: Amina, 2026-11-29. Replaces the doctor transcription choice in D-024. Detail: CONTRACTS.md "Hear the doctor".
