@@ -148,7 +148,7 @@ test("the visitId reaches the SELECT as a bound parameter, not inside the SQL", 
 });
 
 test("storeVisit writes the visit without the phone number or the name", async () => {
-  await mod.storeVisit("e".repeat(24), { patientName: "Maria", diagnosis: "partial ACL tear", level: "adult", marked: ["anterior-cruciate-ligament"] });
+  await mod.storeVisit("e".repeat(24), { patientName: "Lukas", diagnosis: "partial ACL tear", level: "adult", marked: ["anterior-cruciate-ligament"] });
   const row = fake.tables.get("visits").find((r) => r.visit_id === "e".repeat(24));
   assert.deepEqual(Object.keys(row).sort(), ["created_at", "diagnosis", "level", "marked", "visit_id"]);
   assert.equal(row.diagnosis, "partial ACL tear");
