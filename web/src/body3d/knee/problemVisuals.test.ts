@@ -3,7 +3,6 @@ import {
   BoxGeometry,
   BufferAttribute,
   BufferGeometry,
-  Color,
   Group,
   Matrix4,
   Mesh,
@@ -17,12 +16,17 @@ import {
   PIVOT_SHIFT_SECONDS,
   injuryFrame,
   lowerMatrix,
+  pivotShiftMatrix,
   pivotShiftPose,
+  respond,
   type InjuryTrigger,
 } from "../kneeDrag/drag";
 import {
+  ACL_COLORS,
   createProblemVisuals,
   ensureAclVertexColors,
+  healthyStopPose,
+  jointMatrix,
   paintAclVertexColors,
   problemVisualFrame,
   type ProblemAnchorId,
@@ -143,7 +147,9 @@ describe("problemVisualFrame choreographer", () => {
       expect(postSnap.wispFlare).toBeGreaterThan(0.5);
       expect(postSnap.bruiseFemur).toBeGreaterThan(0.4);
       expect(postSnap.bruiseTibia).toBe(postSnap.bruiseFemur);
-      expect(postSnap.meniscusShear).toBeGreaterThan(loading.meniscusShear);
+      expect(postSnap.meniscusShear).toBe(0);
+      expect(postSnap.snapFlash).toBeGreaterThan(0.3);
+      expect(loading.snapFlash).toBe(0);
       expect(postSnap.forceRibbonOpacity).toBeLessThan(0.35);
 
       expect(settled.forceRibbonOpacity).toBe(0);
@@ -217,7 +223,7 @@ describe("ACL PBR vertex colors", () => {
     expect(first).toBe(second);
     expect(first.length).toBe(15);
 
-    const ivory = new Color("#ef9a62");
+    const ivory = ACL_COLORS.calm;
     expect(first[0]).toBeCloseTo(ivory.r, 4);
     expect(first[1]).toBeCloseTo(ivory.g, 4);
     expect(first[2]).toBeCloseTo(ivory.b, 4);
@@ -228,8 +234,8 @@ describe("ACL PBR vertex colors", () => {
     const { geometry, along } = makeAclStripGeometry(11);
     paintAclVertexColors(geometry, along, { stress: 1, torn: false, bundleShimmer: 0 });
     const colors = geometry.getAttribute("color") as BufferAttribute;
-    const ivory = new Color("#ef9a62");
-    const coral = new Color("#f04a2c");
+    const ivory = ACL_COLORS.calm;
+    const coral = ACL_COLORS.coral;
 
     // Bone ends (u = 0, u = 1) remain calm ivory; mid-substance (u = 0.5, index 5) peaks at coral-red.
     expect(colors.getX(0)).toBeCloseTo(ivory.r, 2);
@@ -245,8 +251,8 @@ describe("ACL PBR vertex colors", () => {
     const { geometry, along } = makeAclStripGeometry(11);
     paintAclVertexColors(geometry, along, { stress: 0, torn: true, bundleShimmer: 0 });
     const colors = geometry.getAttribute("color") as BufferAttribute;
-    const ivory = new Color("#e6a07a");
-    const coral = new Color("#d81e2a");
+    const ivory = ACL_COLORS.attached;
+    const coral = ACL_COLORS.tornEnd;
 
     // u = 0.0 and u = 0.1 (idx 0, 1) and u = 0.9, 1.0 (idx 9, 10) stay calm ivory.
     for (const idx of [0, 1, 9, 10]) {
@@ -384,18 +390,17 @@ describe("createProblemVisuals 3D rig", () => {
     rig.update({ frame: problemVisualFrame({ kind: "idle", progress: 0 }), lowerMatrix: idMat, opacity: 1 });
     for (const id of allIds) expect(rig.anchor(id)).toBeNull();
 
-    // Post-rupture injury activates tear, bone bruise, and meniscus shear anchors.
+    // Post-rupture injury activates the tear and bone bruise anchors, and leaves the meniscus out of it.
     rig.update({
       frame: problemVisualFrame({ kind: "injury", progress: 0.52, trigger: "turning" }),
       lowerMatrix: idMat,
       opacity: 1,
     });
     const tearLeft = rig.anchor("knee-acl-tear");
-    const bruiseLeft = rig.anchor("knee-bone-bruise");
-    const meniscusLeft = rig.anchor("knee-meniscus-shear");
+    const bruiseLeft = rig.anchor("knee-bone-bruise", new Vector3());
     expect(tearLeft).toBeInstanceOf(Vector3);
     expect(bruiseLeft).toBeInstanceOf(Vector3);
-    expect(meniscusLeft).toBeInstanceOf(Vector3);
+    expect(rig.anchor("knee-meniscus-shear")).toBeNull();
     expect(rig.anchor("knee-tibial-slip")).toBeNull();
 
     // Right-knee mirroring flips anchor X seamlessly.
@@ -416,6 +421,7 @@ describe("createProblemVisuals 3D rig", () => {
       opacity: 1,
     });
     expect(rig.anchor("knee-tibial-slip")).toBeInstanceOf(Vector3);
+    expect(rig.anchor("knee-meniscus-shear")).toBeInstanceOf(Vector3);
 
     rig.update({
       frame: problemVisualFrame({ kind: "lachman", progress: 0.5 }),
@@ -425,5 +431,43 @@ describe("createProblemVisuals 3D rig", () => {
     for (const id of allIds) expect(rig.anchor(id)).toBeNull();
 
     rig.dispose();
+  });
+});
+
+describe("where a healthy shin would stop", () => {
+  it("runs the torn answer back to the pull and gives the held answer to it", () => {
+    for (const input of [{ forward: 0.02, bend: 0.1 }, { forward: 0.08, bend: 0.3 }, { forward: 0.3, bend: 0.25 }]) {
+      const torn = respond("torn", input);
+      const healthy = respond("healthy", input);
+      const stop = healthyStopPose(torn, { slide: 0, twist: 0, bend: 0 });
+      expect(stop.bend).toBeCloseTo(torn.bend, 6);
+      expect(stop.twist).toBe(0);
+      // A pull deep into the torn knee's own stop is only recovered up to the clamp; the held answer is flat there.
+      expect(stop.slide).toBeCloseTo(healthy.slide, 3);
+      expect(stop.slide).toBeLessThanOrEqual(torn.slide + 1e-9);
+    }
+  });
+
+  it("builds the same lower-leg matrix as drag.ts, for a pull and for the pivot shift", () => {
+    const out = new Matrix4();
+    const pose = { slide: 0.05, twist: 0.04, bend: 0.35 };
+    jointMatrix(pose.bend, 0, pose.twist, pose.slide, CALIBRATION.pivot[1], out);
+    const ref = lowerMatrix(pose);
+    out.elements.forEach((v, i) => expect(v).toBeCloseTo(ref.elements[i], 9));
+
+    const ps = pivotShiftPose(0.4 * PIVOT_SHIFT_SECONDS);
+    jointMatrix(ps.pose.bend, ps.buckle, ps.pose.twist, ps.pose.slide, CALIBRATION.joint.line, out);
+    const pref = pivotShiftMatrix(ps);
+    out.elements.forEach((v, i) => expect(v).toBeCloseTo(pref.elements[i], 9));
+  });
+
+  it("writes a frame into the one it is given, so a frame loop makes nothing new", () => {
+    const out = problemVisualFrame({ kind: "idle", progress: 0 });
+    const same = problemVisualFrame({ kind: "injury", progress: 0.5, trigger: "landing" }, CALIBRATION, out);
+    expect(same).toBe(out);
+    expect(out.aclTorn).toBe(1);
+    problemVisualFrame({ kind: "healthy-check", progress: 0 }, CALIBRATION, out);
+    expect(out.aclTorn).toBe(0);
+    expect(out.trigger).toBeNull();
   });
 });

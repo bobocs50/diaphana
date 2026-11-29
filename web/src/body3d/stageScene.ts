@@ -63,6 +63,15 @@ const SOLID_SECONDS = 0.7; // the particles dissolve away as the solid body come
 const FLIGHT_SECONDS = 1.5; // camera moves take 900-1800 ms (docs/FRONTEND.md 4)
 /** Seconds a structure takes to fade or change colour: nothing on the stage snaps. */
 const FADE = 0.4;
+/**
+ * The knee problem's framing: the joint's middle in the knee pack's own units, how much of the pack around it
+ * the picture holds, the share of the height and the free width that takes, and how far above the middle of
+ * the canvas the joint stands, clear of the slider and the caption below it.
+ */
+const HERO_JOINT: [number, number, number] = [0.06, -0.12, 0.04];
+const HERO_SPAN = 1.0, HERO_TALL = 0.54, HERO_WIDE = 0.66, HERO_LIFT = 0.09;
+/** How much of the see-through body round the knee stays on those shots. */
+const HERO_QUIET = 0.5;
 /** A region fills this share of the canvas height, and at most this share of the free width between the panels. */
 const REGION_TALL = 0.78;
 const REGION_WIDE = 0.85;
@@ -379,7 +388,7 @@ export class StageScene {
     const on = !!shin && !!knee && !!this.region && this.zoomed && !this.kneeSurgery && this.apart === 0 && this.apartGoal === 0 && !this.motion && (shin.mode === "healthy" || shin.mode === "torn");
     if (!on && !this.problemArt) return;
     if (!this.problemArt && knee) {
-      this.problemArt = createProblemVisuals({ tibiaGeometry: this.pieces.knee.get("tibia")?.mesh.geometry, meniscusGeometry: this.pieces.knee.get("medial_meniscus")?.mesh.geometry, cal: CALIBRATION });
+      this.problemArt = createProblemVisuals({ tibiaGeometry: this.pieces.knee.get("tibia")?.mesh.geometry, meniscusGeometry: this.pieces.knee.get("medial_meniscus")?.mesh.geometry, lateralMeniscusGeometry: this.pieces.knee.get("lateral_meniscus")?.mesh.geometry, cal: CALIBRATION });
       knee.add(this.problemArt.root);
     }
     const art = this.problemArt!;
@@ -404,7 +413,10 @@ export class StageScene {
     } else if (seen.mode === "torn") {
       input.kind = "lachman";
       const held = healthyStopPose(seen.pose, PROBLEM_STOP_POSE, CALIBRATION);
-      stop = jointMatrix(held.bend, 0, held.twist, held.slide, CALIBRATION.pivot[1], PROBLEM_STOP, CALIBRATION);
+      // The gap between the two shins is a few millimetres: drawn wider, as the playbook's 1.4 to 1.8 times
+      // for a projector at arm's length, and never behind where the shin rests (D-028: no number is shown).
+      const slide = Math.max(0, seen.pose.slide - GHOST_GAP * (seen.pose.slide - held.slide));
+      stop = jointMatrix(held.bend, 0, held.twist, slide, CALIBRATION.pivot[1], PROBLEM_STOP, CALIBRATION);
     } else input.kind = "healthy-check";
     const frame = problemVisualFrame(input, CALIBRATION, PROBLEM_FRAME);
     const acl = this.pieces.knee.get("anterior_cruciate_ligament");
@@ -916,6 +928,11 @@ export class StageScene {
     this.surgeryViewAsk = null;
     const picked = ids.filter((id) => this.pieces.knee.has(id)).map((id): Picked => ({ pack: "knee", id }));
     const region = this.region && this.zoomed ? this.region : null;
+    if (angle && region && picked.length && this.problemHero()) {
+      this.framed = false;
+      this.fly(this.heroPose(region, angle), false, seconds);
+      return;
+    }
     if (!angle || !region || picked.length === 0) return this.focusOn(picked, seconds, fill);
     if (this.apartHow !== "joint" && (this.apartGoal > 0 || this.apart > 0)) return;
     this.roots.knee?.updateMatrixWorld(true);
@@ -928,6 +945,29 @@ export class StageScene {
     // The picture is now the caller's, as after focusOn.
     this.framed = false;
     this.fly({ at: new Vector3().fromArray(pose.at), look: new Vector3().fromArray(pose.look) }, false, seconds);
+  }
+
+  // The knee problem's shots (D-028, D-032, D-040): the shin is up, healthy or torn, and no operation is on it.
+  private problemHero(): boolean {
+    return !!this.shin && !!this.shinAsk && this.shinAsk !== "graft" && !this.kneeSurgery && !!this.roots.knee && this.apartGoal === 0 && this.apart === 0;
+  }
+
+  /**
+   * The knee large and in the middle of what is free above the slider and the caption: the joint, from the
+   * thigh bone's rounded end to below the shin's top, fills most of the height, looked at from `angle`, and
+   * the picture's middle sits under the joint so the joint stands higher than the controls.
+   */
+  private heroPose(region: Region, angle: ViewAngle): Pose {
+    const knee = this.roots.knee!;
+    knee.updateMatrixWorld(true);
+    const look = new Vector3(...HERO_JOINT).applyMatrix4(knee.matrixWorld);
+    const dir = new Vector3().fromArray(viewDirection(angle, Math.sign(region.focus[0]) || 1));
+    const unit = Math.abs(region.scale[1]);
+    const tan = Math.tan((FOV * Math.PI) / 360);
+    const depth = Math.max((HERO_SPAN * unit) / HERO_TALL, (HERO_SPAN * unit) / (HERO_WIDE * this.camera.aspect * this.free)) / (2 * tan);
+    const up = new Vector3(0, 1, 0).addScaledVector(dir, -dir.y).normalize();
+    look.addScaledVector(up, -HERO_LIFT * 2 * depth * tan);
+    return { look, at: look.clone().addScaledVector(dir, depth) };
   }
 
   /**
@@ -1618,7 +1658,9 @@ export class StageScene {
     const near = !!region && this.zoomed;
     // While structures of the region are isolated the body round it is not part of the picture, unless the isolate keeps it.
     const alone = !!region && !!this.isolated && !this.isolated.body;
-    const xray = (base: number, group: string) => Math.min(base, this.wholeBody ? (group === "skeletal" ? .75 : .22) : near ? (group === "skeletal" ? 0.12 : 0.04) : base > 0.5 ? XRAY : XRAY / 2);
+    // On the knee problem's close shots the other leg stands at the edge of the picture: quieter, so the knee leads.
+    const hero = near && this.problemHero() ? HERO_QUIET : 1;
+    const xray = (base: number, group: string) => Math.min(base, this.wholeBody ? (group === "skeletal" ? .75 : .22) : near ? (group === "skeletal" ? 0.12 : 0.04) * hero : base > 0.5 ? XRAY : XRAY / 2);
     for (const [group, p] of this.systems) {
       p.want = this.hiddenGroups.has(group) || alone ? 0 : onBody ? Math.min(p.base, backdrop) : region ? xray(p.base, group) : p.base;
     }
@@ -2096,6 +2138,7 @@ const PROBLEM_FRAME: ProblemVisualFrame = problemVisualFrame(PROBLEM_IDLE);
 const PROBLEM_STOP = new Matrix4();
 const PROBLEM_STOP_POSE: ShinPose = { slide: 0, twist: 0, bend: 0 };
 const PROBLEM_AT = new Vector3();
+const GHOST_GAP = 1.6;
 const PROBLEM_LABEL_BITS: Partial<Record<ProblemAnchorId, number>> = { "knee-acl-tear": 1, "knee-bone-bruise": 2, "knee-meniscus-shear": 4, "knee-tibial-slip": 8 };
 
 /**
@@ -2104,6 +2147,7 @@ const PROBLEM_LABEL_BITS: Partial<Record<ProblemAnchorId, number>> = { "knee-acl
  * knee gives way ("risk-instability", server/treatments/knee.json).
  */
 function problemLabelsFor(kind: ProblemVisualInput["kind"], f: ProblemVisualFrame): number {
+  if (kind === "healthy-check" || kind === "idle") return 0;
   const tear = f.aclTorn > 0.5 && f.wispFlare > 0.3 ? 1 : 0;
   if (kind === "injury") return tear | (tear && f.bruiseFemur > 0.25 ? 2 : 0);
   const slip = f.glideCueOpacity > 0.25 || f.ghostOpacity > 0.4 ? 8 : 0;
