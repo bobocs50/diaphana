@@ -50,7 +50,7 @@ export function LivePhase(p: LivePhaseProps) {
       {/* No box beside the knee: each part named in the visit carries its own label on the knee (captain, 2026-11-28). */}
       {p.panel && (
         <section className={`${styles.right} hud-right`} data-keeps-clear aria-label="The knee">
-          <DoctorPanel {...p.panel} />
+          <DoctorPanel {...p.panel} voice={p.voice} />
         </section>
       )}
       <div className={styles.kneeFoot}>
@@ -74,9 +74,6 @@ export function LivePhase(p: LivePhaseProps) {
             )}
           </motion.div>
         </AnimatePresence>
-        <button type="button" className={styles.voiceNav} aria-pressed={p.voice.on} onClick={p.voice.onToggle}>
-          {p.voice.on ? "Follows your voice" : "Voice off: buttons only"}
-        </button>
       </div>
     </div>
   );
