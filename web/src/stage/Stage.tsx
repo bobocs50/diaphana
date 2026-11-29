@@ -1340,8 +1340,9 @@ export function Stage() {
         {phase === "live" && (
           <motion.div key="voice" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }}>
             {/* Without a microphone the recorded visit takes over at once, so its failure is not shown. */}
-            <VoiceBand bubbles={shownVisit.bubbles} error={playing || noMic ? "" : speech.error} level={playing ? 0.5 : level}
-              explanation={activeLiveStep && activeLiveClaim ? { id: activeLiveStep.id, text: activeLiveStep.text, url: activeLiveClaim.url, publisher: activeLiveClaim.publisher } : undefined} />
+            {/* The voice line is there only while the microphone hears and the panel's mic is on (captain, 2026-11-29) */}
+            <VoiceBand bubbles={shownVisit.bubbles} error={playing || noMic ? "" : speech.error} level={level} listening={speech.listening && voiceNav}
+              explanation={activeLiveStep && activeLiveClaim ? { id: activeLiveStep.id, text: activeLiveStep.text } : undefined} />
           </motion.div>
         )}
       </AnimatePresence>
