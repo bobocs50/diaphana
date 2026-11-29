@@ -849,6 +849,7 @@ export function Stage() {
     setAddress(null);
     setFromAddress(null);
     setVisitId(`stage-${crypto.randomUUID()}`);
+    writeToken.current = null;
     setVisit(EMPTY_VISIT);
     setTurns([]);
     causePlayed.current = "";
@@ -863,9 +864,13 @@ export function Stage() {
   // The patient's address stands in the address bar while the take-home is open, so it can be opened again elsewhere.
   const setAddress = (id: string | null) => window.history.replaceState(window.history.state, "", addressWith(window.location.href, id));
   // What the take-home is drawn from, kept on the server under the visit and its code when the doctor finishes.
+  // The visit's write token stays in this tab only: finishing again saves over it, nothing else can (takeHome.ts).
+  const writeToken = useRef<string | null>(null);
   const finish = () => {
     const takeHome: TakeHome<Turn> = { visit, route, choice: choiceRef.current, turns, mriRead, trigger: triggerRef.current };
-    void saveTakeHome(visitId, SAMPLE_VISIT_CODE, takeHome);
+    void saveTakeHome(visitId, SAMPLE_VISIT_CODE, takeHome, writeToken.current).then((token) => {
+      if (token) writeToken.current = token;
+    });
     step("next");
   };
   // The visit opened from its address: the code is checked by the server, which hands back the take-home.

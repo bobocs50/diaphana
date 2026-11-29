@@ -34,13 +34,19 @@ export function addressWith(href: string, visitId: string | null): string {
   return url.pathname + url.search + url.hash;
 }
 
-/** Saves the take-home under the visit and its code; false when the server did not keep it. */
-export async function saveTakeHome<Turn>(visitId: string, code: string, takeHome: TakeHome<Turn>): Promise<boolean> {
+/**
+ * Saves the take-home under the visit and its code. The first save hands back the visit's write token, which
+ * only this browser holds: a later save of the same visit needs it, the patient's code never writes. Answers
+ * the token to keep (the one given, or the new one), or null when the server did not keep the take-home.
+ */
+export async function saveTakeHome<Turn>(visitId: string, code: string, takeHome: TakeHome<Turn>, writeToken: string | null): Promise<string | null> {
   try {
-    const r = await fetch("/api/takehome", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ visitId, code, takeHome }) });
-    return r.ok;
+    const r = await fetch("/api/takehome", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ visitId, code, takeHome, ...(writeToken ? { writeToken } : {}) }) });
+    if (!r.ok) return null;
+    const answer = (await r.json()) as { writeToken?: string };
+    return answer.writeToken ?? writeToken;
   } catch {
-    return false;
+    return null;
   }
 }
 
