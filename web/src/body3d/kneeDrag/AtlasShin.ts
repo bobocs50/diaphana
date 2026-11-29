@@ -59,6 +59,8 @@ const WHITE = new Color(1, 1, 1);
 const BRUISE_COLOR = "#ff4d2e";
 const BRUISE_FEMUR: readonly [number, number, number] = [0.26, -0.06, -0.04];
 const BRUISE_TIBIA: readonly [number, number, number] = [0.26, -0.18, -0.10];
+/** Seconds a played movement still waits once the camera has arrived: a beat to see the knee still. */
+const ARRIVED_BEAT = 0.18;
 
 export class AtlasShin {
   private readonly original: BufferGeometry;
@@ -203,7 +205,7 @@ export class AtlasShin {
 
   /**
    * Plays the pull (or the bend) once and lets go. It waits `lead` seconds at rest first, as the injury does,
-   * so it starts when the camera has arrived: the angle does not change during a movement (D-040).
+   * and longer while the camera is still flying (advance): the angle does not change during a movement (D-040).
    */
   show(reduced: boolean, bendOnly = false, lead = 0.6) {
     this.bendOnly = bendOnly;
@@ -338,11 +340,22 @@ export class AtlasShin {
     this.placePivot(pivotShiftPose(play.t, CALIBRATION), play.t / PIVOT_SHIFT_SECONDS, true);
   }
 
-  advance(dt: number) {
-    this.clock += dt;
-    if (this.injury) this.advanceInjury(dt);
-    else if (this.pivotShift) this.advancePivotShift(dt);
+  /**
+   * One frame. While the camera is `flying` a played movement's lead does not run out, and once it has
+   * arrived the movement starts after a short beat, so the angle does not change during it (D-040). `still`
+   * (reduced motion) holds the ligament's own light still, as the stage holds everything else.
+   */
+  advance(dt: number, flying = false, still = false) {
+    if (!still) this.clock += dt;
+    if (this.injury) {
+      if (flying && this.injury.t < 0) this.injury.t = Math.max(this.injury.t, -ARRIVED_BEAT);
+      else this.advanceInjury(dt);
+    } else if (this.pivotShift) this.advancePivotShift(dt);
     else if (this.showTime !== null) {
+      if (flying && this.showTime < 0) {
+        this.showTime = Math.max(this.showTime, -ARRIVED_BEAT);
+        return;
+      }
       this.showTime += dt;
       if (this.showTime < 0) return;
       this.applyAs(this.demonstration(this.showTime), "show", true);

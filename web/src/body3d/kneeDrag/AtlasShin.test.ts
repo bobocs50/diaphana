@@ -40,7 +40,7 @@ describe("AtlasShin's ligament", () => {
     const acl = ligament();
     const original = acl.geometry;
     const mat = acl.material as MeshStandardMaterial;
-    const before = { color: mat.color.clone(), emissive: mat.emissive.clone(), emissiveIntensity: mat.emissiveIntensity, roughness: mat.roughness, metalness: mat.metalness };
+    const before = { color: mat.color.clone(), emissive: mat.emissive.clone(), emissiveIntensity: mat.emissiveIntensity, roughness: mat.roughness, metalness: mat.metalness, onBeforeCompile: mat.onBeforeCompile };
     const { shin } = shinWith(acl);
     shin.setMode("healthy");
     expect(mat.vertexColors).toBe(true);
@@ -49,8 +49,9 @@ describe("AtlasShin's ligament", () => {
     mat.color.set("#e23d2d");
     drawn(acl);
     expect(mat.color.equals(new Color(1, 1, 1))).toBe(true);
-    expect(mat.toneMapped).toBe(true);
-    expect(mat.depthTest).toBe(true);
+    expect(mat.roughness).not.toBe(before.roughness);
+    expect(mat.metalness).not.toBe(before.metalness);
+    expect(mat.onBeforeCompile).not.toBe(before.onBeforeCompile);
 
     shin.dispose();
     expect(acl.geometry).toBe(original);
@@ -61,6 +62,20 @@ describe("AtlasShin's ligament", () => {
     expect(mat.emissiveIntensity).toBe(before.emissiveIntensity);
     expect(mat.roughness).toBe(before.roughness);
     expect(mat.metalness).toBe(before.metalness);
+    expect(mat.onBeforeCompile).toBe(before.onBeforeCompile);
+  });
+
+  it("holds its light still under reduced motion, and lets it run otherwise", () => {
+    const acl = ligament();
+    const { shin } = shinWith(acl);
+    shin.setMode("healthy");
+    const paint = () => { drawn(acl); return Float32Array.from(acl.geometry.getAttribute("color").array as Float32Array); };
+    const first = paint();
+    shin.advance(0.3, false, true);
+    expect(paint()).toEqual(first);
+    shin.advance(0.3);
+    expect(paint()).not.toEqual(first);
+    shin.dispose();
   });
 
   it("burns hotter at its torn ends than it glows when healthy", () => {
@@ -116,6 +131,32 @@ describe("AtlasShin's last frame (the knee problem's one source)", () => {
     shin.advance(INJURY_SECONDS);
     expect(shin.shown.motion).toBe("rest");
     expect(done).toBe(0);
+    shin.dispose();
+  });
+
+  it("does not start a played pull or injury while the camera flies, and starts a beat after it lands", () => {
+    const acl = ligament();
+    const { shin } = shinWith(acl);
+    shin.setMode("healthy");
+    shin.show(false, false, 0.6);
+    for (let i = 0; i < 30; i++) shin.advance(0.05, true);
+    expect(shin.shown.motion).toBe("rest");
+    shin.advance(0.1);
+    expect(shin.shown.motion).toBe("rest");
+    shin.advance(0.1);
+    expect(shin.shown.motion).toBe("show");
+
+    shin.showInjury(false, undefined, 0.7);
+    for (let i = 0; i < 30; i++) shin.advance(0.05, true);
+    expect(shin.shown.motion).toBe("rest");
+    shin.advance(0.1);
+    expect(shin.shown.motion).toBe("rest");
+    shin.advance(0.1);
+    expect(shin.shown.motion).toBe("injury");
+    // Once it plays, a flight does not hold it.
+    const t = shin.shown.injuryT;
+    shin.advance(0.1, true);
+    expect(shin.shown.injuryT).toBeGreaterThan(t);
     shin.dispose();
   });
 
