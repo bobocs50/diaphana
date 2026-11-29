@@ -14,7 +14,7 @@ import { SYSTEM_LOOK, partOf, regionFor, type PackId, type Region } from "../bod
 import { lumbarContext } from "../body3d/spine/entry";
 import { KNEE_SOFT } from "../stage/kneeLook";
 import type { ReportMark } from "./report";
-import { ALMOST, CLOUD, GIVE_UP_MS, MIN_MS, NOTHING_YET, READING, REVEAL_MS, feedLines, readAnswer, rebuildAt, scanKind, withStep, type Answer, type Loading, type ScanKind } from "./mriLoading";
+import { ALMOST, CLOUD, GIVE_UP_MS, MIN_MS, NOTHING_YET, READING, REVEAL_MS, feedLines, feedShare, readAnswer, rebuildAt, scanKind, withStep, type Answer, type Loading, type ScanKind } from "./mriLoading";
 import { isScanFile, startConsultation, startExample, type Example } from "./sentScan";
 import styles from "./MriSubmit.module.css";
 
@@ -89,26 +89,22 @@ type State = "idle" | "over" | "error";
 const TITLE: Record<State, string> = { idle: "Drop the MRI here", over: "Let go to load it", error: "That did not work" };
 const ICON = { size: 20, strokeWidth: 1.7, "aria-hidden": true } as const;
 
-/** The feed shows this many lines; one more is kept while it fades out. */
-const FEED_LINES = 3;
-
-// What stands on the page while a scan is read: one message in the middle under the body, and under it a feed of
-// what the read is doing, the newest line on top and the older ones going down and out (captain, 2026-11-29).
-// Reduced motion has the message and the newest line, standing still.
-function Reading({ loading, since, kind, reduced }: { loading: Loading; since: number; kind: ScanKind; reduced: boolean }) {
+// What stands on the page while a scan is read: one calm line of type over the floor, a hairline under it that
+// fills with the feed, and under that the one step the read is at, the next taking its place (captain,
+// 2026-11-29: no pill, nothing stacked over the floor's rings). Reduced motion has the same, standing still.
+function Reading({ loading, since, kind }: { loading: Loading; since: number; kind: ScanKind }) {
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
     const id = window.setInterval(() => setSeconds((performance.now() - since) / 1000), 200);
     return () => window.clearInterval(id);
   }, [since]);
-  const all = feedLines(loading, seconds, kind);
-  const lines = all.slice(reduced ? -1 : -(FEED_LINES + 1));
+  // The step shown and the one before it: the older fades out where the newer fades in.
+  const steps = feedLines(loading, seconds, kind).slice(-2);
   return (
-    <div className={styles.reading}>
-      <Glass className={styles.status} role="status">{READING}</Glass>
-      <ul className={styles.feed}>
-        {lines.map((line, i) => <li key={line} data-age={lines.length - 1 - i}>{line}</li>)}
-      </ul>
+    <div className={styles.reading} role="status">
+      <p className={styles.title}>{READING}</p>
+      <span className={styles.line} aria-hidden="true"><i style={{ scale: `${feedShare(loading, seconds, kind)} 1` }} /></span>
+      <p className={styles.step}>{steps.map((step, i) => <span key={step} data-old={i < steps.length - 1 || undefined} aria-hidden={i < steps.length - 1 || undefined}>{step}</span>)}</p>
     </div>
   );
 }
@@ -267,7 +263,7 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
         </div>
       </div>
     ) : loading ? (
-      <Reading loading={loading} since={read.since} kind={read.kind} reduced={reduced} />
+      <Reading loading={loading} since={read.since} kind={read.kind} />
     ) : (
       <div className={styles.send}>
         {over && <div className={styles.veil} aria-hidden="true" />}

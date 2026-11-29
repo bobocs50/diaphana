@@ -203,10 +203,11 @@ void main() {
   // those of the region the scan is of. No point grows or moves, so the body keeps its outline (captain, 2026-11-29).
   float band = uScan * exp(-pow((p.y - uScanY) / 0.03, 2.0));
   vec3 off = p - uFocus;
-  float near = uFocusOn * exp(-dot(off, off) / 0.022);
-  alpha *= 1.0 + 0.6 * band + 0.4 * near;
+  // The region glows softly: a wide, gentle falloff, so it reads as light on the body and not as a spot.
+  float near = uFocusOn * exp(-dot(off, off) / 0.03);
+  alpha *= 1.0 + 0.6 * band + 0.9 * near;
   gl_PointSize = size * clamp(uRefDepth / depth, 0.6, 2.4);
-  lit = max(0.6 * band, 0.35 * near);
+  lit = max(0.6 * band, 0.7 * near);
 #endif
   vColor = mix(uColor, uColor * vec3(0.72, 0.62, 1.25), lit);
   vAlpha = alpha;

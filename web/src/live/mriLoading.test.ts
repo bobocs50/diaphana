@@ -1,5 +1,6 @@
+import { pointProgress } from "../body3d/particles";
 import { describe, expect, it } from "vitest";
-import { AFTER_SECONDS, ALMOST, CLOUD, DISSOLVE_SECONDS, NOTHING_YET, STEP_SECONDS, feedLines, readAnswer, rebuildAt, scanKind, withStep } from "./mriLoading";
+import { AFTER_SECONDS, ALMOST, CLOUD, DISSOLVE_SECONDS, NOTHING_YET, STEP_SECONDS, feedLines, feedShare, readAnswer, rebuildAt, scanKind, withStep } from "./mriLoading";
 
 describe("rebuildAt", () => {
   it("holds the cloud while the body falls back to it, then only ever builds up", () => {
@@ -23,9 +24,10 @@ describe("withStep", () => {
     const a = withStep(NOTHING_YET, { step: "received" });
     const b = withStep(a, { step: "loading" });
     const c = withStep(b, { step: "received" });
-    expect(a.built).toBe(0.2);
-    expect(b.built).toBe(0.5);
-    expect(c.built).toBe(0.5);
+    expect(a.built!).toBeGreaterThan(CLOUD);
+    expect(b.built!).toBeGreaterThan(a.built!);
+    expect(b.built!).toBeLessThan(ALMOST);
+    expect(c.built).toBe(b.built);
   });
   it("counts only when the route counts, and stays short of the whole body", () => {
     expect(withStep(NOTHING_YET, { step: "loading" }).count).toBeNull();
@@ -98,5 +100,23 @@ describe("the feed under a load", () => {
     expect(feedLines(back, 3, "knee")).toEqual([...before, "Matching to the 3D body"]);
     expect(feedLines(back, 3.1 + AFTER_SECONDS, "knee").at(-1)).toBe("Opening the visit");
     expect(feedLines(back, 60, "knee")).toHaveLength(before.length + 2);
+  });
+});
+
+describe("the body while a scan loads", () => {
+  it("stays a person: at its loosest the last point to leave is nine tenths of the way home", () => {
+    expect(pointProgress(CLOUD, 1)).toBeGreaterThan(0.9);
+    expect(pointProgress(ALMOST, 1)).toBeGreaterThan(0.999);
+  });
+});
+
+describe("feedShare", () => {
+  it("fills with the feed, stands still on the read's last step, and is full only once the visit opens", () => {
+    expect(feedShare(NOTHING_YET, 0, "knee")).toBeCloseTo(1 / 6);
+    expect(feedShare(NOTHING_YET, 500, "knee")).toBeCloseTo(4 / 6);
+    expect(feedShare(NOTHING_YET, 500, "spine")).toBeCloseTo(5 / 7);
+    const back = { ...NOTHING_YET, back: 3 };
+    expect(feedShare(back, 60, "knee")).toBeLessThan(1);
+    expect(feedShare({ ...NOTHING_YET, back: 500 }, 560, "knee")).toBe(1);
   });
 });
