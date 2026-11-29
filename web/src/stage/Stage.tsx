@@ -175,6 +175,8 @@ export function Stage() {
   const [scrubT, setScrubT] = useState<number | null>(null);
   // Where the part's timeline slider stands, 0 to 1 (KneeScrub.tsx).
   const [timeT, setTimeT] = useState(0);
+  // Counts the walk-throughs begun: each one gets a slider of its own, which the treatment's plays at once (D-040).
+  const [walkRun, setWalkRun] = useState(0);
   useEffect(() => {
     animRef.current = anim;
   }, [anim]);
@@ -477,6 +479,7 @@ export function Stage() {
   const begin = (part: LivePart, steps: Step[], shots: Shot[]) => {
     if (shots.length === 0) return setAnim("done");
     walkRef.current = { part, steps, shots, at: 0, n: 0 };
+    setWalkRun((n) => n + 1);
     goTo(0);
   };
   // The problem: Vitor's chapters step by step, what the ACL does in the stage's knee, then the injury and
@@ -1110,9 +1113,7 @@ export function Stage() {
             anim={anim}
             onShowProblem={playProblem}
             onTreatment={startTreatment}
-            onReplay={part === "problem" ? playProblem : startTreatment}
-            onNextStep={walk && walk.part === part ? () => goTo(walk.at + 1) : undefined}
-            scrub={walk && walk.part === part ? { t: timeT, onT: onTimeline, seconds: walk.shots.length * SHOT_SECONDS } : undefined}
+            scrub={walk && walk.part === part ? { t: timeT, onT: onTimeline, seconds: walk.shots.length * SHOT_SECONDS, run: walkRun, autoPlay: part === "treatment" } : undefined}
             onProblem={backToProblem}
             onFinish={finish}
             panel={zoomed && !onBody ? {

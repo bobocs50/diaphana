@@ -21,13 +21,10 @@ export type LivePhaseProps = {
   anim: AnimState;
   onShowProblem: () => void;
   onTreatment: () => void;
-  onReplay: () => void;
-  /** While the knee drag is up: the slider that moves slowly through its movement. */
+  /** The part's one slider: its steps forwards and backwards, and the shin's pull inside them (D-040). */
   scrub?: KneeScrubProps;
   /** The doctor's panel on the right, while the knee is open (D-040). */
   panel?: DoctorPanelProps;
-  /** While a part is walked through: the tap that moves to its next step when the doctor's words have not. */
-  onNextStep?: () => void;
   onProblem: () => void;
   onFinish: () => void;
 };
@@ -55,7 +52,7 @@ export function LivePhase(p: LivePhaseProps) {
         </section>
       )}
       <div className={styles.kneeFoot}>
-        {p.scrub && <KneeScrub {...p.scrub} />}
+        {p.scrub && <KneeScrub key={p.scrub.run} {...p.scrub} />}
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={`${p.part}-${p.anim === "playing" ? "playing" : played ? "played" : "ready"}`}
