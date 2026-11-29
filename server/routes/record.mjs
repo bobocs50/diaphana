@@ -145,7 +145,7 @@ function sampleRecord() {
   let svg = "";
   try { svg = readFileSync(path.join(ROOT, "samples", "knee-labelled.svg"), "utf8"); } catch { /* page shows the 3D only */ }
   sample = clean({
-    visitId: "sample", sample: true, doctor: "Dr. Weber, orthopaedics", patientName: "Maria",
+    visitId: "sample", sample: true, doctor: "Dr. Weber, orthopaedics", patientName: "Lukas",
     diagnosis: "Complete tear of the anterior cruciate ligament (ACL), left knee",
     region: "left-knee",
     marks: [

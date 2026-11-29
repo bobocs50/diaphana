@@ -25,6 +25,7 @@ import type { KneeMode, Pose as ShinPose } from "./kneeDrag/drag";
 import { fractureMeshes } from "./tibia/meshes";
 import type { TibiaModel } from "./tibia/model";
 import { Implants } from "./implantMeshes";
+import { LUMBAR_FRAGMENT, LUMBAR_NERVE, LUMBAR_SECONDS, herniatedDisc, lumbarDisc, lumbarFrame, lumbarIllustration, lumbarLevels, lumbarRotation, lumbarVertebra, type LumbarPlayback } from "./spine/motion";
 import type { ImplantAsk } from "./implants";
 import { ASSEMBLE_SECONDS, DELAY_SHARE, bodyFlight, columnOf, dust, dustBehind, mulberry32, type Column } from "./particles";
 
@@ -324,6 +325,9 @@ export class StageScene {
   }
 
   private fracture: { model: TibiaModel; art: ReturnType<typeof fractureMeshes> } | null = null;
+  private lumbar: { playback: LumbarPlayback; started: number | null } | null = null;
+  private lumbarArt: ReturnType<typeof lumbarIllustration> | null = null;
+  private lumbarBent = false;
   private implants: Implants | null = null;
   private implantAsks: ImplantAsk[] = [];
   /** Structures of the open region a treatment has taken away: gone whatever their mark says. */
@@ -946,6 +950,66 @@ export class StageScene {
     this.fracture?.art.update(time);
   }
 
+  setLumbarPlayback(playback: LumbarPlayback | null): void {
+    if (!playback) {
+      this.lumbar = null;
+      this.poseLumbar(0);
+      if (this.lumbarArt) this.lumbarArt.root.visible = false;
+      return;
+    }
+    if (this.lumbar?.playback.key === playback.key) {
+      this.lumbar.playback = playback;
+    } else {
+      this.lumbar = { playback, started: null };
+    }
+  }
+
+  private poseLumbar(bend: number): Matrix4 | null {
+    if (!bend && !this.lumbarBent) return null;
+    this.lumbarBent = bend !== 0;
+    const chain = new Matrix4();
+    let discPose: Matrix4 | null = null;
+    const placePiece = (id: string, transform: Matrix4) => {
+      const rest = this.bodyParts.get(id)?.mesh;
+      const piece = this.singles.get(id)?.mesh;
+      if (!rest || !piece) return;
+      piece.matrix.copy(transform).multiply(rest.matrixWorld);
+      piece.matrixWorldNeedsUpdate = true;
+    };
+    for (let level = lumbarLevels.length - 1; level >= 0; level--) {
+      const disc = lumbarDisc(level);
+      const mesh = this.bodyParts.get(disc)?.mesh;
+      if (!mesh) continue;
+      const center = new Box3().setFromObject(mesh).getCenter(new Vector3());
+      const transform = chain.clone().multiply(lumbarRotation(center, bend / 2));
+      placePiece(disc, transform);
+      if (disc === herniatedDisc) discPose = transform;
+      chain.multiply(lumbarRotation(center, bend));
+      placePiece(lumbarVertebra(level), chain);
+    }
+    return discPose;
+  }
+
+  private advanceLumbar(now: number): void {
+    const active = this.lumbar;
+    if (!active || this.solid < 0.95) return;
+    const disc = this.bodyParts.get(herniatedDisc)?.mesh;
+    if (!disc || !this.singles.has(herniatedDisc)) return;
+    if (!this.lumbarArt) {
+      this.lumbarArt = lumbarIllustration(new Box3().setFromObject(disc));
+      this.scene.add(this.lumbarArt.root);
+    }
+    active.started ??= now;
+    const { motion, progress } = active.playback;
+    const frame = lumbarFrame(motion, progress ?? (now - active.started) / 1000 / LUMBAR_SECONDS);
+    this.lumbarArt.root.visible = true;
+    this.lumbarArt.pose(frame, motion, this.solid * this.opacity * (1 - this.away));
+    const discPose = this.poseLumbar(frame.bend);
+    if (motion === "bend-with-fragment" && discPose) this.lumbarArt.root.matrix.copy(discPose);
+    else this.lumbarArt.root.matrix.identity();
+    this.lumbarArt.root.matrixWorldNeedsUpdate = true;
+  }
+
   /**
    * Marks anywhere on the whole body, with the bones the route names around them (D-026). The body turns
    * into a ghost, the marked structures stand solid in their mark colour, and the camera frames them.
@@ -1092,6 +1156,10 @@ export class StageScene {
 
   /** Where a structure is on the canvas in CSS pixels, or null while it is not shown. */
   project(picked: Picked): { x: number; y: number } | null {
+    if (picked.pack === "body" && (picked.id === LUMBAR_FRAGMENT || picked.id === LUMBAR_NERVE)) {
+      const v = this.lumbarArt?.anchor(picked.id)?.project(this.camera);
+      return v && Math.abs(v.z) <= 1 ? { x: (v.x + 1) * this.host.clientWidth / 2, y: (1 - v.y) * this.host.clientHeight / 2 } : null;
+    }
     if (this.fracture && picked.pack === "body") {
       const { model } = this.fracture;
       const anchor = picked.id === "left_tibia" ? model.cut.center : picked.id === "tibial_nail" ? model.nail[8] : picked.id === "locking_screw" ? model.locks[0].to : null;
@@ -1152,6 +1220,7 @@ export class StageScene {
     (this.glow?.material as MeshStandardMaterial | undefined)?.dispose();
     for (const single of this.singles.values()) single.material.dispose();
     this.fracture?.art.dispose();
+    this.lumbarArt?.dispose();
     this.implants?.dispose();
     this.ground.geometry.dispose();
     (this.ground.material as MeshBasicMaterial).map?.dispose();
@@ -1218,13 +1287,15 @@ export class StageScene {
     // stays when the camera is in on the region, fainter, so the joint is seen inside a leg and not afloat:
     // the atlas viewer's own values for a case (atlas/app/scene.tsx: skeleton 0.12, the rest 0.04).
     const onBody = !region && this.bodyMarks.size > 0;
+    const lumbarFocus = onBody && this.bodyContext.has("sacrum") && [...this.bodyMarks.keys()].every(isLumbarPart);
+    const backdrop = bodyOpacity({ base: 1, marked: false, context: false, anyMarked: true, lumbar: lumbarFocus });
     if (!region && !onBody && this.zoomed) this.zoomed = false;
     const near = !!region && this.zoomed;
     // While structures of the region are isolated the body round it is not part of the picture, unless the isolate keeps it.
     const alone = !!region && !!this.isolated && !this.isolated.body;
     const xray = (base: number, group: string) => Math.min(base, this.wholeBody ? (group === "skeletal" ? .75 : .22) : near ? (group === "skeletal" ? 0.12 : 0.04) : base > 0.5 ? XRAY : XRAY / 2);
     for (const [group, p] of this.systems) {
-      p.want = this.hiddenGroups.has(group) || alone ? 0 : onBody ? bodyOpacity({ base: p.base, marked: false, context: false, anyMarked: true }) : region ? xray(p.base, group) : p.base;
+      p.want = this.hiddenGroups.has(group) || alone ? 0 : onBody ? Math.min(p.base, backdrop) : region ? xray(p.base, group) : p.base;
     }
     // The marked structures and the bones around them come out of their merged system as meshes of their own.
     const wanted = new Set(onBody ? [...this.bodyMarks.keys(), ...this.bodyContext] : []);
@@ -1247,7 +1318,7 @@ export class StageScene {
     const replaced = new Set(region?.bodyParts ?? []);
     for (const [id, p] of this.pieces.body) {
       const mark = onBody && (this.bodyMarks.has(id) || this.bodyContext.has(id));
-      p.want = this.hiddenGroups.has(p.group) || (!this.wholeBody && replaced.has(id)) || alone ? 0 : mark ? bodyOpacity({ base: 1, marked: this.bodyMarks.has(id), context: this.bodyContext.has(id), anyMarked: true }) : onBody ? 0.04 : region ? xray(p.base, p.group) : p.base;
+      p.want = this.hiddenGroups.has(p.group) || (!this.wholeBody && replaced.has(id)) || alone ? 0 : mark ? bodyOpacity({ base: 1, marked: this.bodyMarks.has(id), context: this.bodyContext.has(id), anyMarked: true }) : onBody ? backdrop : region ? xray(p.base, p.group) : p.base;
     }
   }
 
@@ -1629,7 +1700,7 @@ export class StageScene {
       this.uncull(p, bent);
     }
     for (const [id, single] of this.singles) {
-      const mark = this.bodyMarks.get(id), m = single.material;
+      const mark = this.lumbar && id === herniatedDisc ? undefined : this.bodyMarks.get(id), m = single.material;
       m.opacity = approach(m.opacity, single.want * this.solid * this.opacity * (1 - this.away), step);
       single.mesh.visible = m.opacity > 0.004 && !(this.fracture && id === "left_tibia");
       m.depthWrite = m.opacity >= 0.99;
@@ -1649,6 +1720,7 @@ export class StageScene {
         this.singles.delete(id);
       }
     }
+    this.advanceLumbar(now);
     this.showGlow();
     this.renderer.render(this.scene, this.camera);
     this.frames++;

@@ -1,7 +1,7 @@
 // The doctor's panel in the live visit (D-040; captain, 2026-11-29): groups of the knee switched on and off
 // while the animation plays or stands still. Pure, so it can be tested.
 
-export type Layer = "bones" | "ligaments" | "menisci" | "kneecap" | "muscles" | "leg";
+export type Layer = "bones" | "ligaments" | "menisci" | "kneecap" | "leg";
 
 /** The switches, in the panel's order, with their names on screen. */
 export const LAYERS: readonly { id: Layer; label: string }[] = [
@@ -9,14 +9,13 @@ export const LAYERS: readonly { id: Layer; label: string }[] = [
   { id: "kneecap", label: "Kneecap" },
   { id: "ligaments", label: "Ligaments" },
   { id: "menisci", label: "Menisci" },
-  { id: "muscles", label: "Muscles" },
   { id: "leg", label: "Leg" },
 ];
 
 export type Layers = Record<Layer, boolean>;
 
-/** The one knee look (D-040): the joint and the leg's outline; the muscles are off until asked for. */
-export const KNEE_LOOK: Layers = { bones: true, kneecap: true, ligaments: true, menisci: true, muscles: false, leg: true };
+/** The one knee look (D-040): the joint and the leg's outline. The muscles are not part of it and have no switch (captain, 2026-11-29). */
+export const KNEE_LOOK: Layers = { bones: true, kneecap: true, ligaments: true, menisci: true, leg: true };
 
 const KNEECAP = "patella";
 
@@ -28,7 +27,6 @@ export function kneeShown(layers: Layers, pack: readonly { id: string; group: st
       if (p.group === "bone" || p.group === "cartilage") return layers.bones;
       if (p.group === "ligament" || p.group === "tendon") return layers.ligaments;
       if (p.group === "meniscus") return layers.menisci;
-      if (p.group === "muscle") return layers.muscles;
       return false;
     })
     .map((p) => p.id);

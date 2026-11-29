@@ -23,17 +23,18 @@
     --shadow-card: 0 1px 2px rgba(50, 36, 130, .06), 0 18px 36px rgba(50, 36, 130, .13);
   }
   /* A panel that scrolls cuts off whatever leaves its box, shadows included. So the box is made larger than
-     its cards by the reach of their shadows, and pulled back by the same amount: the cards stand where they
-     stood, and no shadow ends in a straight line. */
+     its cards by the reach of their shadows on every side, and pulled back by the same amount: the cards
+     stand where they stood, and no shadow ends in a straight line. Less room on one side cut the shadow
+     there into a hard-edged rectangle behind the card (captain, 2026-11-29). */
+  .hud-left, .hud-right {
+    padding: 48px;
+    margin: -48px;
+  }
   .hud-left {
-    padding: 8px 12px 44px 40px;
-    margin: -8px -12px -44px -40px;
     transform: rotateY(var(--hud-tilt));
     transform-origin: left center;
   }
   .hud-right {
-    padding: 8px 40px 44px 12px;
-    margin: -8px -40px -44px -12px;
     transform: rotateY(calc(-1 * var(--hud-tilt)));
     transform-origin: right center;
   }

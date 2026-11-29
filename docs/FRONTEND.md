@@ -87,7 +87,7 @@ The doctor does three things: **click** (what the talk is about), **talk** (the 
 The live visit is split into two clearly separate parts on the same stage, built on Vitor's branch `treatment-stage` (the treatment panel and the tunnels, graft, screw and button in the 3D knee), with the 2D step removed.
 
 - **Part 1, the problem.** Starts by itself when the live visit starts: the microphone and the live transcript run in real time, and the doctor only talks, clicks and drags. It covers steps 1 to 3 above (the problem, what is broken, what no longer works). Nothing about treatment is on screen yet.
-- **One button: `Next: treatment`.** The only thing the doctor presses. No other step buttons. The visit also follows the doctor's own words between the two parts: it opens the treatment when they turn to the operation and comes back to the problem when they return to it (the `topic` and `treatment` of `POST /api/live/prompt`, docs/CONTRACTS.md; Vitor, 2026-11-29). Coming back, by voice or by `Back to the problem`, shows the problem again from its first step.
+- **One button: `Next: treatment`.** The only thing the doctor presses. No other step buttons. The visit also follows the doctor's own words between the two parts: it opens the treatment when they turn to the operation and comes back to the problem when they return to it (the `topic` and `treatment` of `POST /api/live/prompt`, docs/CONTRACTS.md; Vitor, 2026-11-29). Coming back, by voice or by `Back to the problem`, shows the problem again from its first step. A small mic in the doctor's panel, with nothing written beside it, turns this following off for a presenter who wants only the buttons and the slider to move the stage (captain, 2026-11-29).
 - **Part 2, the treatment.** The stage changes visibly (its own heading and treatment panel): the doctor picks the treatment, the steps play in the 3D knee as they talk, and the same drag shows the knee holding again. Then `Finish visit` leads to the take-home.
 - Removed from the flow: `MarkPhase`, `SketchBoard` and the `Mark the drawing` phase, with their buttons (`Show in 3D`, `Stay in 2D`, `Clear drawing`, `Back to drawing`).
 
@@ -129,9 +129,9 @@ This section overrides the rest of the file where the two differ (D-021). The wa
 One stage, no page changes. Section numbers point to the detail below.
 
 **Before the visit (Profile, 3.1)**
-1. The doctor opens diaphana: an empty violet stage, a liquid-glass menu (ref 20): Patient · Maria (sample), Case · Left knee, **Doctor speaks · English, Patient reads · Polski** (the transcript and translation languages are set here, at the start).
+1. The doctor opens diaphana: an empty violet stage, a liquid-glass menu (ref 20): Patient · Lukas (sample), Case · Left knee, **Doctor speaks · English, Patient reads · Polski** (the transcript and translation languages are set here, at the start).
 2. The body assembles: particles fly in, form a loose cloud, settle into a human (refs 17-19, 6.2).
-3. Maria's profile: title "Maria · Left knee", profile cards right (sample), empty topic cards left, pill **Start live visit**.
+3. Lukas's profile: title "Lukas · Left knee", profile cards right (sample), empty topic cards left, pill **Start live visit**.
 
 **In the room (Live, 3.2)**
 4. Start live visit: the profile cards slide away, the body stays, the **Clio-style audio ribbon** rises at the bottom (section 7).
@@ -144,19 +144,19 @@ One stage, no page changes. Section numbers point to the detail below.
 
 **Patient canvas (Home, 3.3)**
 11. The stage stays; the doctor's tools fade out and the ask box rises.
-12. Her knee exactly as the doctor left it: the red ACL glows, topics "not opened" left. `YOUR VISIT` opens the take-home summary (*what you have, what happens next, what to watch for*) and the full transcript as time sections with mini drawings, each tappable to fly to its part (3.3; as built: Redirect 2, "Take-home").
+12. His knee exactly as the doctor left it: the red ACL glows, topics "not opened" left. `YOUR VISIT` opens the take-home summary (*what you have, what happens next, what to watch for*) and the full transcript as time sections with mini drawings, each tappable to fly to its part (3.3; as built: Redirect 2, "Take-home").
 
-**Her open questions (Ask, 3.4)**
-13. The ask box floats at the bottom with suggestions ([1] What is the ACL? [2] Will it heal by itself? [3] How long until I can run again?); she types or talks (same ribbon).
+**His open questions (Ask, 3.4)**
+13. The ask box floats at the bottom with suggestions ([1] What is the ACL? [2] Will it heal by itself? [3] How long until I can run again?); he types or talks (same ribbon).
 14. "What is the kneecap?": the camera flies onto the atlas kneecap, a glass caption answers beside it, breadcrumb `Body › Knee › Kneecap`.
 15. Deeper or back out: "How did this happen?" moves to the ACL (a new F13 picture if needed); "Simpler please" marks the topic unclear; a breadcrumb tap flies back out.
 16. What the visit cannot settle ("Do I need surgery?") ends with "Ask your doctor at the next visit" and is saved.
 17. "Got it" flips a topic to understood; its ring on the knee turns green.
 
 **Next visit (Profile again)**
-18. The doctor opens Maria's profile: coloured knee rings, Understood 3 / 5, 6 questions, Still unclear: Surgery. They know what to talk about.
+18. The doctor opens Lukas's profile: coloured knee rings, Understood 3 / 5, 6 questions, Still unclear: Surgery. They know what to talk about.
 
-**Second way in (D-017):** at step 3 Maria presses "I have my MRI report", pastes the text, and the flow runs from step 7.
+**Second way in (D-017):** at step 3 Lukas presses "I have my MRI report", pastes the text, and the flow runs from step 7.
 
 **Stage demo** (D-019): a partial ACL tear, front view; a teammate plays the doctor and speaks a rehearsed English script into a real mic; the patient side reads Polish; the sample transcript is the fallback button.
 
@@ -196,12 +196,12 @@ Two ways in (D-017): the doctor's live visit, or "I have my MRI report" in the P
 ## 3. Each phase in detail
 
 ### 3.1 Profile (refs 16, 03, 20)
-- **Top**: left a dark pill `PREV ■`, a pale pill `NEXT →` (arrow in a white chip); right a white pill `CLOSE ■`. Centre title in Figtree 300-400: "Maria" in white + " · Left knee" in white 60 %. A small mono label "SAMPLE PATIENT".
+- **Top**: left a dark pill `PREV ■`, a pale pill `NEXT →` (arrow in a white chip); right a white pill `CLOSE ■`. Centre title in Figtree 300-400: "Lukas" in white + " · Left knee" in white 60 %. A small mono label "SAMPLE PATIENT".
 - **Centre**: the particle human (section 6) with **rings** around the knee, one per topic, coloured by status: green understood, amber unclear, white not opened. Rings are bands of brighter particles around the limb (as on ref 16's joints), slowly rotating.
 - **Left column**, heading "Left knee" then topic cards (dark violet glass): title (ACL tear / Meniscus / Surgery or physio / Recovery), status line with a dot (● Understood, ▲ Unclear, ○ Not opened), right-aligned "n / m", a footer line ("Asked 2 questions"), and a segmented progress bar (white segments, amber for unclear). The not-opened card uses a dashed border (ref 16 "Branching Recursion").
 - **Right column**: big-number cards: "Understood 3 / 5" with segmented bar, "Questions 6", "Still unclear" listing the topic + an outlined `Explain` button, "Profile" (age, height, sport: sample).
 - **Bottom centre**: a white pill `Start live visit ●`; next to it a quiet glass pill `I have my MRI report`.
-- **First visit**: before any data, the liquid-glass menu (ref 20) floats right: header "New visit  1 / 2" faint mono, rows with icon + label + value: Patient · Maria (sample), Case · Left knee, **Doctor speaks · English**, **Patient reads · Polski**, `Try the demo instead ›`; the focused row is a solid white pill. The two languages are set here, at the start: *Doctor speaks* sets speech-to-text (`en-US`) and the `language` of `/api/live/prompt`; *Patient reads* sets `/api/live/translate` `to`, and the `language` of answers, summary and suggestions (D-019 demo: English → Polish). Both stay visible as small pills on the stage and can be changed any time.
+- **First visit**: before any data, the liquid-glass menu (ref 20) floats right: header "New visit" with no step count, rows with icon + label + value: Patient · Lukas (sample), Case · Left knee, **Doctor speaks · English**, **Patient reads · Polski**, `Try the demo instead ›`; the focused row is a solid white pill. The two languages are set here, at the start: *Doctor speaks* sets speech-to-text (`en-US`) and the `language` of `/api/live/prompt`; *Patient reads* sets `/api/live/translate` `to`, and the `language` of answers, summary and suggestions (D-019 demo: English → Polish). Both stay visible as small pills on the stage and can be changed any time.
 - Numbers are SAMPLE until Home logs real events: marked so in the data, not on screen (D-031).
 
 ### 3.2 Live (refs 01, 03, 06, Clio)

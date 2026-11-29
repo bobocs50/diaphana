@@ -2,7 +2,7 @@ import { useEffect, useRef, type CSSProperties } from "react";
 import { ClipboardList, MonitorPlay, User } from "lucide-react";
 import { motion } from "motion/react";
 import { DURATION, EASE_ENTER, GlassMenu, type GlassMenuRow } from "../kit";
-import { MENU_ROWS, menuCounter, type MenuRow } from "./machine";
+import { MENU_ROWS, type MenuRow } from "./machine";
 import type { Patient } from "./profile";
 import lockup from "../assets/diaphana-lockup.svg";
 import styles from "./Home.module.css";
@@ -62,7 +62,6 @@ export function VisitMenu({ patient, focused, quick = false, onFocus, onTake }: 
         <div className={styles.menu}>
           <GlassMenu
             title="New visit"
-            counter={menuCounter(focused)}
             rows={rows}
             focused={focused}
             onFocus={(id) => isRow(id) && onFocus(id)}

@@ -19,8 +19,8 @@ describe("the doctor's switches on the knee", () => {
   });
 
   it("takes out what is switched off, the kneecap apart from the other bones", () => {
-    const layers = { ...KNEE_LOOK, bones: false, muscles: true, leg: false };
-    expect(kneeShown(layers, PACK)).toEqual(["patella", "anterior_cruciate_ligament", "popliteus_tendon", "medial_meniscus", "vastus_medialis"]);
+    const layers = { ...KNEE_LOOK, bones: false, leg: false };
+    expect(kneeShown(layers, PACK)).toEqual(["patella", "anterior_cruciate_ligament", "popliteus_tendon", "medial_meniscus"]);
     expect(kneeShown({ ...KNEE_LOOK, kneecap: false }, PACK)).not.toContain("patella");
     expect(bodyHidden(layers)).toEqual(["skeletal"]);
     expect(changed(layers, 0)).toBe(true);
