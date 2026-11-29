@@ -16,7 +16,7 @@ import type { FullBody } from "./fullBody";
 import { openJoint, pullApart, type ApartPiece } from "./apart";
 import { floorView, viewDirection, type ViewAngle } from "./cameraView";
 import { focusPose } from "./focusPose";
-import { MOTIONS, acrossShare, jointSide, motionFrame, motionSeconds, type JointSide, type MotionFrame, type MotionName } from "./motions";
+import { MOTIONS, acrossShare, jointSide, motionFrame, motionHeld, motionSeconds, type JointSide, type MotionFrame, type MotionName } from "./motions";
 import { bodyOpacity, frameMarks, glide, isInner, isLumbarPart, kneeOpacity, swapShares } from "./visibility";
 import { AtlasShin } from "./kneeDrag/AtlasShin";
 import { SoftTissue } from "./kneeDrag/softTissue";
@@ -32,6 +32,15 @@ import { ASSEMBLE_SECONDS, DELAY_SHARE, bodyFlight, columnOf, dust, dustBehind, 
 /** How the doctor marked a structure: the problem itself, or a part worth pointing at (docs/CONTRACTS.md). */
 export type MarkKind = "damaged" | "important";
 export interface Picked { pack: PackId; id: string }
+/**
+ * A slide's own animation, held where its slider stands: `t` 0 is its start, 1 its end (the take-home;
+ * captain, 2026-11-29). A movement of the knee part-way, what an operation puts in part-way in, one shape
+ * after the other, or what lies over a structure part-way gone.
+ */
+export type Scrub =
+  | { kind: "motion"; motion: MotionName; t: number }
+  | { kind: "implants"; ids: readonly string[]; t: number }
+  | { kind: "uncover"; ids: readonly string[]; t: number };
 
 const FOV = 30;
 const SEED = 20261128;
@@ -333,7 +342,12 @@ export class StageScene {
   /** Structures of the open region a treatment has taken away: gone whatever their mark says. */
   private gone = new Set<string>();
   /** A movement of the open region being played (motions.ts), and where the camera stood before it. */
-  private motion: { name: MotionName; t: number; started: boolean; from: Pose | null } | null = null;
+  private motion: { name: MotionName; t: number; started: boolean; from: Pose | null; /** Held here by a slider instead of played (setScrub). */ held?: number } | null = null;
+  private scrub: Scrub | null = null;
+  /** What a slider is taking off the structure under it, and how far it has got (setScrub). */
+  private uncover: { ids: Set<string>; t: number } | null = null;
+  /** The take-home's quiet knee (setCalm). */
+  private calm = false;
   private motionNow: MotionFrame | null = null;
   /** The region's structures at rest: each one's own matrix, and its parent's way into the world and back. */
   private motionPieces: { piece: Piece; side: JointSide; rest: Matrix4; out: Matrix4; back: Matrix4 }[] | null = null;
@@ -674,7 +688,46 @@ export class StageScene {
     this.implantAsks = [...implants];
     this.gone = new Set(gone.filter((id) => this.pieces.knee.has(id)));
     this.implants?.set(this.displayImplants());
+    this.holdImplants();
     this.applyRegion();
+  }
+
+  /**
+   * The quiet knee of the take-home (captain, 2026-11-29): its bones are glass on every slide, whether or not
+   * the slide names a structure and whatever an operation has put in, and a highlight holds steady instead
+   * of breathing, so a slide that shows a still knee is still.
+   */
+  setCalm(on: boolean): void {
+    if (this.calm === on) return;
+    this.calm = on;
+    this.applyRegion();
+  }
+
+  /**
+   * Holds a slide's own animation where its slider stands (Scrub), or lets go of it with null: a movement
+   * goes back to rest, the shapes grow in by themselves again, what was being taken off is as its rules say.
+   * The camera is not touched: the picture is the caller's.
+   */
+  setScrub(scrub: Scrub | null): void {
+    const was = this.scrub;
+    this.scrub = scrub;
+    this.uncover = scrub?.kind === "uncover" ? { ids: new Set(scrub.ids), t: Math.min(1, Math.max(0, scrub.t)) } : null;
+    if (scrub?.kind === "motion") {
+      if (this.region && this.zoomed && this.roots.knee && !this.shin) {
+        if (this.motion?.name === scrub.motion && this.motion.held !== undefined) this.motion.held = scrub.t;
+        else {
+          this.endMotion(false);
+          this.apartGoal = 0;
+          this.motion = { name: scrub.motion, t: 0, started: true, from: null, held: scrub.t };
+        }
+      }
+    } else if (was?.kind === "motion" && this.motion?.held !== undefined) this.endMotion(false);
+    this.holdImplants();
+  }
+
+  private holdImplants(): void {
+    const on = this.scrub?.kind === "implants" ? this.scrub : null;
+    this.implants?.hold(on ? on.ids.flatMap((id) => this.implantAsks.filter((a) => a.id === id)) : [], on?.t ?? 0);
   }
 
   // The shapes are placed from the ligament and hung on the bones as they stand, so they are built only
@@ -684,6 +737,7 @@ export class StageScene {
     if (!this.implants && this.implantAsks.length && open && this.roots.knee && !this.motion && this.apart === 0) {
       this.implants = Implants.forKnee(this.roots.knee, (id) => this.pieces.knee.get(id)?.mesh);
       this.implants?.set(this.displayImplants());
+      this.holdImplants();
     }
     this.implants?.advance(dt, { reduced: this.reduced, level: (open ? 1 - this.apart : 0) * this.solid * this.opacity * (1 - this.away), hush });
   }
@@ -804,6 +858,7 @@ export class StageScene {
       });
     }
     const joint = new Vector3().fromArray(region.focus);
+    const held = m.held !== undefined;
     if (!m.started) {
       m.started = true;
       if (MOTIONS[m.name].fromSide && this.framed && !this.reduced) {
@@ -813,10 +868,10 @@ export class StageScene {
         this.fly({ at: joint.clone().add(dir.multiplyScalar(this.regionDepth(region) * 1.2)), look: joint }, false);
       }
     }
-    // The movement waits for the camera to arrive.
-    if (this.flight) return;
-    m.t = Math.min(1, m.t + dt / motionSeconds(m.name));
-    const f = motionFrame(m.name, m.t, this.reduced);
+    // The movement waits for the camera to arrive; one held by a slider is where the slider is.
+    if (this.flight && !held) return;
+    if (!held) m.t = Math.min(1, m.t + dt / motionSeconds(m.name));
+    const f = held ? motionHeld(m.name, m.held!) : motionFrame(m.name, m.t, this.reduced);
     this.motionNow = f;
     // The lower leg turns round the joint, from side to side through it, and slides forward; the thigh presses down.
     const lower = new Matrix4().makeTranslation(joint.x, joint.y, joint.z + f.slide).multiply(new Matrix4().makeRotationX(f.bend)).multiply(new Matrix4().makeTranslation(-joint.x, -joint.y, -joint.z));
@@ -833,7 +888,7 @@ export class StageScene {
     const inKnee = new Matrix4().copy(root).invert().multiply(lower).multiply(root);
     if (f.bend || f.slide) this.soft?.set(inKnee);
     if (MOTIONS[m.name].bend || MOTIONS[m.name].slide) this.bendBody(inKnee);
-    if (m.t === 1) this.endMotion(true);
+    if (!held && m.t === 1) this.endMotion(true);
   }
 
   // Moves the region's structures to where the slider says, and the camera with them while it still stands
@@ -1274,7 +1329,8 @@ export class StageScene {
     // A structure being compared is looked at like a marked one: it stands solid, and the joint opens for it.
     const shown = new Set([...this.marks.keys(), ...this.compare.keys()]);
     const inner = isInner(shown);
-    const focused = this.zoomed && shown.size > 0;
+    // The quiet knee is glass round what is named on every slide, also one that names nothing (setCalm).
+    const focused = this.zoomed && (shown.size > 0 || this.calm);
     for (const [id, p] of this.pieces.knee) {
       p.want = kneeOpacity({
         group: p.group, base: p.base, region: !!region, marked: shown.has(id), focused, inner,
@@ -1285,7 +1341,7 @@ export class StageScene {
       if (this.gone.has(id) || (this.shin?.mode === "graft" && id === "anterior_cruciate_ligament")) p.want = 0;
       if (this.shin && p.group === "bone" && !this.hiddenGroups.has(p.group)) p.want = Math.max(p.want, IMPLANT_BONE);
       // Tunnels and screws sit in bone: the bones stay clearly there, so the shapes do not float in an empty joint.
-      if (this.implantAsks.length && p.group === "bone" && region && !this.isolated && !this.hiddenGroups.has(p.group)) p.want = Math.max(p.want, IMPLANT_BONE);
+      if (this.implantAsks.length && p.group === "bone" && region && !this.isolated && !this.hiddenGroups.has(p.group) && !this.calm) p.want = Math.max(p.want, IMPLANT_BONE);
     }
     // The body: whole and solid when no region matters; a soft x-ray around the region when one does. It
     // stays when the camera is in on the region, fainter, so the joint is seen inside a leg and not afloat:
@@ -1616,7 +1672,7 @@ export class StageScene {
       u.uOpacity.value = l.opacity * (l.dust ? 1 : this.opacity * (1 - this.solid));
       l.points.visible = l.dust || (!this.fracture && this.solid < 1);
     }
-    const pulse = 0.5 + 0.5 * Math.sin((this.time * 2 * Math.PI) / 1.6);
+    const pulse = this.calm ? 0.5 : 0.5 + 0.5 * Math.sin((this.time * 2 * Math.PI) / 1.6);
     // An even fade over FADE seconds, whatever the distance: toggles, marks and the x-ray all cross-fade.
     const step = this.reduced ? 1 : dt / FADE;
     this.advanceSwap(dt);
@@ -1642,9 +1698,11 @@ export class StageScene {
         // The rigid reference ACL cannot stay attached to a translating tibia (D-028).
         const drawerAcl = this.motion?.name === "anterior-drawer" && pack === "knee" && id === "anterior_cruciate_ligament";
         const bends = pack === "knee" && (this.soft?.covers(id) || (!!this.shin && id === "anterior_cruciate_ligament"));
-        const across = drawerAcl ? 0 : pack === "knee" && jointSide(id, p.group) === "across" ? acrossShare(id, p.group, hush, !!bends) : 1;
+        // Under a slider it goes as the shin starts to slide, not at once.
+        const across = drawerAcl ? (this.motion?.held !== undefined ? 1 - smooth(this.motion.held * 4) : 0) : pack === "knee" && jointSide(id, p.group) === "across" ? acrossShare(id, p.group, hush, !!bends) : 1;
         const shown = this.shown(p, dt);
-        const want = pack === "knee" ? (p.want === 0 ? shown : shown + (1 - shown) * this.apart) * across : shown * aside * veil(p.group);
+        const off = pack === "knee" && this.uncover?.ids.has(id) ? 1 - smooth(this.uncover.t) : 1;
+        const want = pack === "knee" ? (p.want === 0 ? shown : shown + (1 - shown) * this.apart) * across * off : shown * aside * veil(p.group);
         p.level = want * this.solid * this.opacity * (1 - this.away);
         if (this.fracture) p.level *= pack === "knee" || id === "left_tibia" ? 0 : .14;
         const hovered = this.hover?.pack === pack && this.hover.id === id;

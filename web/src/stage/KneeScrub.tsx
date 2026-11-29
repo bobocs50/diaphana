@@ -11,13 +11,23 @@ export type KneeScrubProps = {
   autoPlay?: boolean;
   /** Which walk-through this is: a new one is a new slider, from its start. */
   run?: number;
+  /** Seconds an `autoPlay` waits before it starts: the camera arrives first. */
+  wait?: number;
 };
 
 // The slider under the knee (captain, 2026-11-28): the timeline of the part that is up, the problem or the
 // treatment. Dragged, it moves slowly through its steps and the movements in them, so the doctor can stop
 // exactly where the shin starts to slide; played, it runs the part through. Nothing is written on it.
-export function KneeScrub({ t, onT, seconds, autoPlay = false }: KneeScrubProps) {
-  const [playing, setPlaying] = useState(autoPlay);
+export function KneeScrub({ t, onT, seconds, autoPlay = false, wait = 0 }: KneeScrubProps) {
+  const [playing, setPlaying] = useState(autoPlay && wait <= 0);
+  // Only what was asked for when the slider came up is waited for: a hand on it before then is the last word.
+  const touched = useRef(false);
+  useEffect(() => {
+    if (!autoPlay || wait <= 0) return;
+    const id = window.setTimeout(() => { if (!touched.current) setPlaying(true); }, wait * 1000);
+    return () => window.clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the slider comes up
+  }, []);
   const at = useRef(t ?? 0);
   const tell = useRef(onT);
   useEffect(() => {
@@ -45,6 +55,7 @@ export function KneeScrub({ t, onT, seconds, autoPlay = false }: KneeScrubProps)
         className={styles.scrubPlay}
         aria-label={playing ? "Pause" : "Play"}
         onClick={() => {
+          touched.current = true;
           if (!playing && (t === null || t >= 1)) {
             at.current = 0;
             onT(0);
@@ -65,6 +76,7 @@ export function KneeScrub({ t, onT, seconds, autoPlay = false }: KneeScrubProps)
         value={t ?? 0}
         aria-label="Move through the animation"
         onChange={(e) => {
+          touched.current = true;
           setPlaying(false);
           onT(Number(e.currentTarget.value));
         }}
