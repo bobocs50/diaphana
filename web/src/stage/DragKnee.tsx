@@ -22,12 +22,14 @@ export type DragKneeProps = {
   scrub: number | null;
   /** The doctor took hold of the knee: the slider lets go of it. */
   onGrab: () => void;
+  /** The doctor panel's hold on this knee too (captain, 2026-11-29): what is shown, how far it is pulled apart, the bones as glass. */
+  look?: { shown: readonly string[] | null; apart: number; boneOpacity: number | null };
 };
 
 // The one draggable knee of the live visit (D-030): the knee-drag scene (body3d/kneeDrag) mounted on the
 // stage as it is. A click makes a part current, a drag on the shin moves it by the mode's rules, and a
 // change of mode plays the movement once, so the doctor's choice is seen before anyone drags.
-export function DragKnee({ side, modelUrl, mode, current, show, injury, shown, onPick, scrub, onGrab }: DragKneeProps) {
+export function DragKnee({ side, modelUrl, mode, current, show, injury, shown, onPick, scrub, onGrab, look }: DragKneeProps) {
   const host = useRef<HTMLDivElement>(null);
   const scene = useRef<KneeScene | null>(null);
   const [ready, setReady] = useState(false);
@@ -82,6 +84,17 @@ export function DragKnee({ side, modelUrl, mode, current, show, injury, shown, o
   useEffect(() => {
     scene.current?.setCurrent(current);
   }, [current, ready]);
+  const shownKey = look?.shown ? look.shown.join("|") : null;
+  useEffect(() => {
+    if (!ready) return;
+    scene.current?.setVisible(shownKey === null ? null : shownKey.split("|").filter(Boolean));
+  }, [shownKey, ready]);
+  useEffect(() => {
+    if (ready) scene.current?.setApart(look?.apart ?? 0);
+  }, [look?.apart, ready]);
+  useEffect(() => {
+    if (ready) scene.current?.setBoneOpacity(look?.boneOpacity ?? null);
+  }, [look?.boneOpacity, ready]);
   useEffect(() => {
     if (!show || !ready || !shown) return;
     // The camera has to see it: the movement starts once the knee is on screen.

@@ -113,6 +113,11 @@ export class KneeScene {
   private last = 0;
   private dirty = true;
   private disposed = false;
+  // Added by the frontend lane with Philipp's OK (captain, 2026-11-29; docs/LANES.md section 5): the live
+  // visit's doctor panel drives this knee as it does the stage's, and the bones are glass as there.
+  private shownIds: Set<string> | null = null;
+  private boneOpacity: number | null = null;
+  private readonly outward = new Map<string, Vector3>();
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly host: HTMLElement, private readonly events: KneeSceneEvents, side: "left" | "right") {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: false });
@@ -198,6 +203,7 @@ export class KneeScene {
         this.skinned.push({ mesh, rest, normals: (mesh.geometry.getAttribute("normal").array as Float32Array).slice(), weights });
       }
     }
+    this.measureOutward();
     this.applyMode();
     this.applyCurrent();
     this.applyPose();
@@ -267,6 +273,65 @@ export class KneeScene {
   setCurrent(id: string | null): void {
     this.current = id;
     this.applyCurrent();
+  }
+
+  /** Only these parts are drawn, or all with null: the doctor panel's switches. */
+  setVisible(ids: Iterable<string> | null): void {
+    this.shownIds = ids ? new Set(ids) : null;
+    this.applyMode();
+  }
+
+  /**
+   * Pulls the knee apart round the joint, 0 together to 1 apart: each part moves out from the middle of the
+   * joint along its own direction, a moderate way, so the knee stays a knee (captain, 2026-11-29).
+   */
+  setApart(t: number): void {
+    const k = Math.max(0, Math.min(1, t));
+    for (const part of this.parts.values()) {
+      const out = this.outward.get(part.id);
+      for (const mesh of part.meshes) {
+        if (out) mesh.position.copy(out).multiplyScalar(k);
+        else mesh.position.set(0, 0, 0);
+      }
+    }
+    this.dirty = true;
+  }
+
+  /** The bones and their cartilage see-through at this opacity, or as the prototype draws them with null. */
+  setBoneOpacity(opacity: number | null): void {
+    this.boneOpacity = opacity;
+    this.applyCurrent();
+  }
+
+  private opacityOf(part: Part): number {
+    const group = groups.get(part.id);
+    return this.boneOpacity !== null && (group === "bone" || group === "cartilage") ? this.boneOpacity : part.opacity;
+  }
+
+  private shows(id: string): boolean {
+    return !this.shownIds || this.shownIds.has(id);
+  }
+
+  /** Where each part goes when the knee is pulled apart fully: away from the joint's middle, by its distance. */
+  private measureOutward(): void {
+    const centres = new Map<string, Vector3>();
+    for (const part of this.parts.values()) {
+      const mesh = part.meshes[0];
+      if (!mesh) continue;
+      mesh.geometry.computeBoundingBox();
+      centres.set(part.id, mesh.geometry.boundingBox!.getCenter(new Vector3()));
+    }
+    if (centres.size === 0) return;
+    const middle = new Vector3();
+    centres.forEach((c) => middle.add(c));
+    middle.divideScalar(centres.size);
+    let reach = 0;
+    centres.forEach((c) => { reach = Math.max(reach, c.distanceTo(middle)); });
+    for (const [id, c] of centres) {
+      const dir = c.clone().sub(middle);
+      // A part at the very middle (the cruciate ligaments) stays; the rest go out by half the knee's reach.
+      this.outward.set(id, dir.lengthSq() < 1e-12 ? new Vector3() : dir.normalize().multiplyScalar(reach * 0.5));
+    }
   }
 
   /** Plays "Show movement": the knee bends a little, the shin is pulled forward, held and let go. */
@@ -354,9 +419,14 @@ export class KneeScene {
 
   private applyMode(): void {
     const m = this.mode;
-    if (this.aclHealthy) this.aclHealthy.mesh.visible = m === "healthy";
-    for (const s of this.aclStumps) s.visible = m === "torn";
-    if (this.graft) this.graft.visible = m === "graft";
+    for (const part of this.parts.values()) {
+      if (part.id === ACL) continue;
+      for (const mesh of part.meshes) mesh.visible = this.shows(part.id);
+    }
+    const acl = this.shows(ACL);
+    if (this.aclHealthy) this.aclHealthy.mesh.visible = acl && m === "healthy";
+    for (const s of this.aclStumps) s.visible = acl && m === "torn";
+    if (this.graft) this.graft.visible = acl && m === "graft";
     this.dirty = true;
   }
 
@@ -369,7 +439,7 @@ export class KneeScene {
         mat.emissive.set(on ? CURRENT_RED : "#000000");
         mat.emissiveIntensity = on ? 0.28 : 0;
         // A current part inside the see-through thigh is drawn solid, so its red is not washed out.
-        mat.opacity = on ? 1 : part.opacity;
+        mat.opacity = on ? 1 : this.opacityOf(part);
         mat.transparent = mat.opacity < 1;
         mat.depthWrite = !mat.transparent;
         mat.needsUpdate = true;

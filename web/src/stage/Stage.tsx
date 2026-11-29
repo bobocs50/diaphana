@@ -50,6 +50,8 @@ type Walk = { part: LivePart; steps: Step[]; shots: Shot[]; at: number; n: numbe
 const SAMPLE_PACE = 0.55;
 /** A flight to a board takes this long: unhurried, and over before the pen has finished (docs/FRONTEND.md 4, camera 900-1800 ms). */
 const GLIDE_SECONDS = 1.2;
+// How see-through the bones of the drag knee are: the stage's own glass for a bone round a named part (visibility.ts CONTEXT).
+const GLASS_BONE = 0.24;
 // The knee carries at most this many names at once, the newest; more crowd it (captain, 2026-11-29).
 const MAX_LABELS = 3;
 /**
@@ -1151,6 +1153,8 @@ export function Stage() {
           scrub={scrubT}
           onGrab={() => setScrubT(null)}
           shown={dragOn}
+          // The same knee as on the stage: the panel's switches and pull-apart, the bones as glass (captain, 2026-11-29).
+          look={{ shown: phase === "live" ? kneeShown(layers, ATLAS.knee) : null, apart: phase === "live" ? apart : 0, boneOpacity: GLASS_BONE }}
           onPick={(id) => {
             pinTo(id);
             setPicked(id ? partOf("knee", id) ?? null : null);
