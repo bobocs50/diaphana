@@ -18,6 +18,7 @@ Every fact has one owner; others point at it. When two disagree, the owner is ri
 | [FRONTEND.md](FRONTEND.md) | Pages, flow, must-have look and the firstmate build brief for the knee demo | Screenshots (frontend_references/) | A page, the look or the flow changes |
 | [F13_TRACK.md](F13_TRACK.md) | F13 brief, full workflow, build priority, demo script | Vendor facts | The plan moves |
 | [CONTRACTS.md](CONTRACTS.md) | Request and response shapes between screens and services | Vendor facts | An API changes |
+| [ATTRIBUTION.md](ATTRIBUTION.md) | Third-party anatomy, scans, models and fonts, with licences | How we use them | An asset, dataset or model is added |
 
 ## 2. Register
 
