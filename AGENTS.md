@@ -37,7 +37,7 @@ Paid calls (F13, LLMs) need no approval (D-005). Never commit `.env` or real pat
 
 Keep Aikido connected and scanning the whole weekend (D-002). Every finding gets triaged with a reason:
 fix, autofix PR, or ignore with why. Log each one in docs/AIKIDO_SIDETRACK.md.
-Run the plant → find → fix loop from docs/AIKIDO_STRATEGY.md (D-006): many fixes, many Aikido tools, all weekend.
+No planted risks any more (D-041): the fewest open findings in the final scan wins. Plan: docs/AIKIDO_STRATEGY.md.
 
 # Working loop
 
