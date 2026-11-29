@@ -1,6 +1,6 @@
 // Sending a scan in is how a visit starts on the home screen (D-027, CONTRACTS.md "AI pre-read of a scan"): the
-// scan is dropped anywhere on the page, or chosen by a click on the drop zone; the sample visits are two small
-// glass buttons under it, with no sentence beside them (Vitor, 2026-11-29; D-031). A scan loads here for as long
+// scan is dropped anywhere on the page, or chosen by a click on "Upload MRI" in one small glass panel; the sample
+// visits are the rows under it in the same panel, each with a slice of its scan (captain, 2026-11-29; D-031). A scan loads here for as long
 // as the read runs: the body a cloud with a thin band of its points showing stronger as a sweep passes, and under
 // it, in the middle, one message and a quiet feed of what the read is doing (mriLoading.ts); then a
 // knee opens the profile on what the reader returned and a lumbar scan the spine's visit (captain, 2026-11-29). A
@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useReducedMotion } from "motion/react";
-import { ChevronRight, CircleAlert, Plus, Upload } from "lucide-react";
+import { ChevronRight, Upload } from "lucide-react";
 import { Glass, Pill } from "../kit";
 import { SYSTEM_LOOK, partOf, regionFor, type PackId, type Region } from "../body3d/atlas";
 import { lumbarContext } from "../body3d/spine/entry";
@@ -86,11 +86,9 @@ const FORMATS = "Send a lumbar spine scan as .mha, .nii or .nii.gz, or a knee sc
 
 /** The drop zone at rest, with a file held over the page, and after a scan that could not be loaded. */
 type State = "idle" | "over" | "error";
-const TITLE: Record<State, string> = { idle: "Drop the MRI here", over: "Let go to load it", error: "That did not work" };
-// Temporary: the compact entries the captain is choosing between, by address (?drop=1..4). 0 is the zone as it is.
-const DROP = Math.min(4, Math.max(0, Number(new URLSearchParams(window.location.search).get("drop")) || 0));
-const SLICES = ["/samples/mri/knee-acl-left/slice-2.png", "/samples/mri/spine-spider-4/slice-3.png", "/samples/mri/knee-acl-left/slice-3.png"];
-const ICON = { size: 20, strokeWidth: 1.7, "aria-hidden": true } as const;
+// The pictures beside the two last runs: a slice of each sample's own scan (web/public/samples/mri).
+const SLICE = { knee: "/samples/mri/knee-acl-left/slice-2.png", spine: "/samples/mri/spine-spider-4/slice-3.png" } as const;
+const ICON = { size: 22, strokeWidth: 1.7, "aria-hidden": true } as const;
 
 // What stands on the page while a scan is read: one calm line of type over the floor, a hairline under it that
 // fills with the feed, and under that the one step the read is at, the next taking its place (captain,
@@ -268,79 +266,22 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
     ) : loading ? (
       <Reading loading={loading} since={read.since} kind={read.kind} />
     ) : (
-      DROP ? (
-      <div className={styles.send} data-drop={DROP}>
+      <div className={styles.send}>
         {over && <div className={styles.glow} aria-hidden="true" />}
         <div className={`${styles.slot} hud-right`}>
-          {DROP === 1 && (
-            <label className={styles.slim} data-state={state}>
+          <div className={styles.recent} data-state={state}>
+            <label className={styles.row} data-main>
               <span className={styles.badge}><Upload {...ICON} /></span>
-              <strong>Choose a file</strong>
+              <strong>Upload MRI</strong>
               <input type="file" accept=".mha,.nii,.gz,.npy,.pck" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void pick(f); }} />
             </label>
-          )}
-          {DROP === 2 && (
-            <label className={styles.upload} data-state={state}>
-              <Upload size={17} strokeWidth={1.9} aria-hidden />
-              Upload MRI
-              <input type="file" accept=".mha,.nii,.gz,.npy,.pck" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void pick(f); }} />
-            </label>
-          )}
-          {DROP === 3 && (
-            <label className={styles.stack} data-state={state}>
-              <span className={styles.slices} aria-hidden="true">{SLICES.map((src) => <img key={src} src={src} alt="" />)}</span>
-              <strong>Add MRI</strong>
-              <span className={styles.plus}><Plus size={16} strokeWidth={2} aria-hidden /></span>
-              <input type="file" accept=".mha,.nii,.gz,.npy,.pck" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void pick(f); }} />
-            </label>
-          )}
-          {DROP === 4 && (
-            <div className={styles.recent} data-state={state}>
-              <label className={styles.row} data-main>
-                <span className={styles.badge}><Upload {...ICON} /></span>
-                <strong>Upload MRI</strong>
-                <input type="file" accept=".mha,.nii,.gz,.npy,.pck" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void pick(f); }} />
-              </label>
-              <p className={styles.caption}>Last runs</p>
-              <button type="button" className={styles.row} aria-label="Knee example" onClick={() => openExample("knee")}><img src={SLICES[0]} alt="" />Knee<ChevronRight size={16} strokeWidth={1.8} aria-hidden /></button>
-              <button type="button" className={styles.row} aria-label="Lower back example" onClick={() => openExample("spine")}><img src={SLICES[1]} alt="" />Lower back<ChevronRight size={16} strokeWidth={1.8} aria-hidden /></button>
-            </div>
-          )}
-          {note && <p className={styles.wrong} role="status">{note}</p>}
-          {DROP !== 4 && (
-            <div className={styles.runs}>
-              <p className={styles.caption}>Last runs</p>
-              <div className={styles.examples}>
-                <Pill tone="glass" className={styles.example} aria-label="Knee example" onClick={() => openExample("knee")}>Knee</Pill>
-                <Pill tone="glass" className={styles.example} aria-label="Lower back example" onClick={() => openExample("spine")}>Lower back</Pill>
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-      ) : (
-      <div className={styles.send}>
-        {over && <div className={styles.veil} aria-hidden="true" />}
-        <div className={`${styles.slot} hud-right`}>
-          <label className={styles.zone} data-state={state}>
-            <span className={styles.well} role="status">
-              <span className={styles.badge}>{state === "error" ? <CircleAlert {...ICON} /> : <Upload {...ICON} />}</span>
-              <strong>{TITLE[state]}</strong>
-              {state !== "idle" && <span className={styles.sub}>{state === "error" ? note : "Anywhere on the page"}</span>}
-              {state !== "over" && <span className={styles.cta}>{state === "error" ? "Choose another file" : "Choose a file"}</span>}
-            </span>
-            <input type="file" accept=".mha,.nii,.gz,.npy,.pck" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void pick(f); }} />
-          </label>
-          <div className={styles.runs}>
             <p className={styles.caption}>Last runs</p>
-            <div className={styles.examples}>
-              <Pill tone="glass" className={styles.example} aria-label="Knee example" onClick={() => openExample("knee")}>Knee</Pill>
-              <Pill tone="glass" className={styles.example} aria-label="Lower back example" onClick={() => openExample("spine")}>Lower back</Pill>
-            </div>
+            <button type="button" className={styles.row} aria-label="Knee example" onClick={() => openExample("knee")}><img src={SLICE.knee} alt="" />Knee<ChevronRight size={14} strokeWidth={1.8} aria-hidden /></button>
+            <button type="button" className={styles.row} aria-label="Lower back example" onClick={() => openExample("spine")}><img src={SLICE.spine} alt="" />Lower back<ChevronRight size={14} strokeWidth={1.8} aria-hidden /></button>
           </div>
+          {note && <p className={styles.wrong} role="status">{note}</p>}
         </div>
       </div>
-      )
     ),
     document.body,
   );
