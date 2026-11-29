@@ -172,8 +172,9 @@ So the product shows a ranked list with measurements. It never shows a "no herni
 
 `spineseg.py` runs TotalSpineSeg 20261119 (weights release r20260730) through its Python API, in a child process,
 so nnU-Net can use the Apple GPU and its progress output stays off stdout.
-The shared venv holds torch 2.8.0 (the knee reader's pin). That version lacks one 3D pooling operation on the
-Apple GPU, so the child sets `PYTORCH_ENABLE_MPS_FALLBACK=1` and that operation runs on the CPU.
+The pin is torch 2.15.0, shared with the knee reader. The earlier pin, 2.8.0, lacked one 3D pooling operation on the
+Apple GPU, so the child sets `PYTORCH_ENABLE_MPS_FALLBACK=1` and such an operation runs on the CPU; the setting is kept.
+On patient 4 the reader gave the same six levels, scores and millimetres with 2.8.0 and with 2.15.0.
 The mask it produced for patient 57 was identical, voxel for voxel, to the experiment's mask made with torch 2.15.
 `fetch.py` keeps only the fold-0 checkpoints and drops their optimizer state. It loads them with
 `weights_only=True`, so the copy on disk holds only tensors and plain values.
