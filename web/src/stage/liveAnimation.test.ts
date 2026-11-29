@@ -98,6 +98,16 @@ describe("the live visit's animations", () => {
     expect(half.slide).toBeLessThan(torn.slide);
   });
 
+  it("keeps the shin moving at an even pace to the end of the step, with no hold before it", () => {
+    for (const mode of ["torn", "healthy", "graft"] as const) {
+      const at = (t: number) => scrubPose(mode, t).slide;
+      // Once the knee is bent, each tenth of the step moves the shin about as far as the one before it.
+      const steps = [0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1].map((t) => at(t) - at(t - 0.1));
+      for (const d of steps) expect(d / steps[0], mode).toBeGreaterThan(0.85);
+      expect(at(1), mode).toBeGreaterThan(at(0.9));
+    }
+  });
+
   it("lifts the kneecap off what is behind it, and sees each step from its best side", () => {
     expect(liftedFor([ACL, null])).toEqual(["patella", "patellar_ligament"]);
     expect(liftedFor(["patella", ACL])).toEqual(["patellar_ligament"]);

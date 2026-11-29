@@ -3,7 +3,7 @@
 // treatment the doctor named and the steps of its hand-written script (D-029). Nothing here draws or writes
 // a medical sentence; it only picks among what the knee drag, the stage's movements and the treatment
 // scripts already have. Pure, so it can be tested.
-import { CALIBRATION, respond, type KneeMode, type Pose } from "../body3d/kneeDrag/drag";
+import { CALIBRATION, HELD_SHARE, respond, softStop, tornShare, type KneeMode, type Pose } from "../body3d/kneeDrag/drag";
 import type { MotionName } from "../body3d/motions";
 import type { ViewAngle } from "../body3d/cameraView";
 import { parsePlayed, type Choice, type Step } from "./treatment";
@@ -174,7 +174,14 @@ export function timelineAt(t: number, count: number): { index: number; within: n
 export function scrubPose(mode: KneeMode, t: number): Pose {
   const c = CALIBRATION.clamps, at = Math.min(1, Math.max(0, t));
   const pull = Math.max(0, (at - 0.15) / 0.85);
-  return respond(mode, { forward: pull * c.forward * 1.3, bend: Math.min(1, at / 0.25) * c.bend * 0.3 });
+  const bend = Math.min(1, at / 0.25) * c.bend * 0.3;
+  // The shin slides at an even pace all the way to where it stops at the step's end. Pulled straight into the
+  // soft stop it covered most of the way early and then barely moved, which looked like the slider holding
+  // still near the end of each step (captain, 2026-11-29). Same start, same end, no plateau in between.
+  const stop = c.forward * (mode === "torn" ? tornShare(softStop(bend, c.bend)) : HELD_SHARE);
+  if (stop <= 0) return respond(mode, { forward: 0, bend });
+  const end = softStop(c.forward * 1.3, stop);
+  return respond(mode, { forward: stop * Math.atanh((pull * end) / stop), bend });
 }
 
 /** What stands in front of a structure from the side it is explained from, and lifts off while it is (captain, 2026-11-28). */
