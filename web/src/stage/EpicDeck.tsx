@@ -6,6 +6,7 @@ import { SKETCHES, mirrors, sketchTopic, type SketchTopic } from "./whiteboard";
 import { SHEET, timelinesOf, type Timeline } from "./epic";
 import { roughArrow, roughLine, roughRect } from "./rough";
 import { LIGHT, lightProps } from "../kit";
+import { SourceChips, type ChipSource, type FoundBy } from "./SourceChips";
 import styles from "./EpicDeck.module.css";
 
 /**
@@ -39,7 +40,16 @@ export type EpicDeckProps = {
   onOverview: () => void;
   /** The voice that reads the slides: whether it is off, and the switch. null when there is no voice to switch. */
   voice: { muted: boolean; onMute: (muted: boolean) => void } | null;
+  /** The pages the slide's presentation was checked against, and who found them (D-023). None on a small picture of a slide. */
+  sources?: readonly ChipSource[];
+  foundBy?: FoundBy;
 };
+
+/**
+ * Every source a presentation has was found by Tavily's search: the summary's and an answer's `sources` are its
+ * results by contract (docs/CONTRACTS.md, D-023), and a stand-in list never gets this far (Stage.tsx, groups).
+ */
+export const FOUND_BY: FoundBy = "tavily";
 
 /** A presentation of the deck, for the overview: what it is called, its slides, and the pages its sentences were checked against, when the server found some (D-023). */
 export interface DeckGroup { key: string; label: string; slides: readonly { explainer: Explainer; from: number; to: number }[]; sources: readonly { title: string; url: string; publisher?: string }[] }
@@ -209,7 +219,7 @@ const fitOf = (letters: number) => (letters > 360 ? "l" : letters > 270 ? "m" : 
 // and its sentence, and last the red loop round what the sentence is about. With several it draws them one
 // after another, each in full, and says which one it has come to, so the knee can follow. A slide gone back
 // to is simply there, finished.
-function Sheet({ explainer, from, to, deck, sketches, mirrored, onGo, onBox, onEnd, onOverview, voice, way, ...came }: SheetProps) {
+function Sheet({ explainer, from, to, deck, sketches, mirrored, onGo, onBox, onEnd, onOverview, voice, way, sources, foundBy = null, ...came }: SheetProps) {
   const reduce = useReducedMotion() ?? false;
   const present = useIsPresent();
   const root = useRef<HTMLElement>(null);
@@ -254,6 +264,9 @@ function Sheet({ explainer, from, to, deck, sketches, mirrored, onGo, onBox, onE
   let drawnAt = now;
   while (drawnAt > first && topicOf(drawnAt - 1) === topic) drawnAt--;
   const letters = told.reduce((n, i) => n + steps[i].text.length, 0);
+  // The pages stand on a slide whose words a model wrote with them before it: an answer, or the visit's
+  // summary. A step of the treatment script has its own claims and is not theirs (R3).
+  const read = !came.thumb && (explainer.source === "answer" || explainer.source === "summary") ? sources ?? [] : [];
   return (
     <article
       ref={root}
@@ -296,7 +309,8 @@ function Sheet({ explainer, from, to, deck, sketches, mirrored, onGo, onBox, onE
           {topic && <SketchPicture key={topic} topic={topic} mirrored={mirrored} run={`s${drawnAt}`} at={tlOf(drawnAt).sketch ?? tlOf(drawnAt).loop} />}
         </div>
         <footer className={styles.foot}>
-          <span className={styles.gap} />
+          {/* Where to read on, on the slide itself, once it is drawn (captain, 2026-11-29) */}
+          <div className={styles.read} data-on={drawn || undefined}><SourceChips sources={read} foundBy={foundBy} label="Sources for this slide" /></div>
           {deck && (
             <div className={styles.nav}>
               <button type="button" className={styles.round} aria-label="Back" disabled={deck.n <= 1} onClick={(e) => { e.stopPropagation(); onGo(-1); }}><ArrowLeft size={17} strokeWidth={2.2} aria-hidden="true" /></button>
@@ -439,14 +453,8 @@ export function DeckOverview({ groups, current, sketches, mirrored, onOpen }: { 
               </li>
             ))}
           </ol>
-          {/* Where to read on: one quiet line under the presentation it belongs to, and nowhere on the slides (captain, 2026-11-28) */}
-          {group.sources.length > 0 && (
-            <ul className={styles.sources} aria-label={`Sources for ${group.label}`}>
-              {group.sources.map((source) => (
-                <li key={source.url}><a href={source.url} target="_blank" rel="noreferrer">{source.publisher || source.title}</a></li>
-              ))}
-            </ul>
-          )}
+          {/* Where to read on: the same chips as on the slides, under the presentation they belong to (captain, 2026-11-29) */}
+          <SourceChips className={styles.sources} sources={group.sources} foundBy={FOUND_BY} label={`Sources for ${group.label}`} />
         </motion.li>
       ))}
     </motion.ol>
