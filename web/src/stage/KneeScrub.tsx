@@ -7,7 +7,7 @@ export type KneeScrubProps = {
   onT: (t: number) => void;
   /** Seconds the whole timeline takes when played. */
   seconds: number;
-  /** Starts playing as soon as it is there: the treatment plays when its part opens (D-040). */
+  /** Starts playing as soon as it is there: a part of the live visit plays when it opens (D-040). */
   autoPlay?: boolean;
   /** Which walk-through this is: a new one is a new slider, from its start. */
   run?: number;
