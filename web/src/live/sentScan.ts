@@ -16,3 +16,20 @@ export function startConsultation(scan: SentScan): boolean {
   listeners.forEach((l) => l(scan));
   return listeners.size > 0;
 }
+
+/** The sample visits offered under the home screen's drop zone, for a demo without a scan at hand. */
+export type Example = "knee" | "spine";
+const exampleListeners = new Set<(which: Example) => void>();
+
+/** The stage subscribes; the returned function unsubscribes. */
+export function onExample(listener: (which: Example) => void): () => void {
+  exampleListeners.add(listener);
+  return () => { exampleListeners.delete(listener); };
+}
+
+export function startExample(which: Example): void {
+  exampleListeners.forEach((l) => l(which));
+}
+
+/** The formats the readers take (server/routes/mri_read.mjs): asked before sending, so a wrong file costs no wait. */
+export const isScanFile = (name: string) => /\.(mha|nii|nii\.gz|npy|pck)$/i.test(name);
