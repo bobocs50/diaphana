@@ -29,18 +29,10 @@ diaphana is split into three tightly decoupled layers connected by strict manife
 
 ## How it flows
 
-```mermaid
-flowchart LR
-  A["1. Drop MRI Scan\nVolumetric ML Pre-Read\n0.89 AUC Knee · 0.88 AUC Spine"]
-  B["2. Doctor Talks\nGemini Live Voice (0.9s)\n+ 3D Anatomy Routing"]
-  C["3. Live 3D Glass Stage\nInjury, Instability & Fix\nQuote-Verified Scripts"]
-  D["4. SMS Handover\nVonage 2FA Code"]
-  E["5. Patient Take-Home\nSynced 3D + Narrated Slides\nGradium Voice"]
-  F["6. Ask Out Loud\nGradium + Gemini Q&A\n+ Tavily Medical Sources"]
-
-  A --> B --> C --> D --> E
-  E <--> F
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/flow-on-dark.svg">
+  <img src="docs/brand/flow-on-light.svg" alt="diaphana end-to-end flow: MRI ML pre-read, hands-free Gemini live visit, 3D glass stage, Vonage SMS handover, Gradium narrated take-home, and grounded voice Q&A">
+</picture>
 
 ## Benchmarks & models
 

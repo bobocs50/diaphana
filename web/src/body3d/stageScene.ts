@@ -45,6 +45,12 @@ export type Scrub =
 const FOV = 30;
 const SEED = 20261128;
 const DUST_POINTS = 900;
+/**
+ * While the body is held as a cloud (setAssemble: a scan loads) it is drawn light, so it never stutters
+ * (captain, 2026-11-29): from this share of its points, each this much larger and stronger so the outline
+ * still reads, and at no more than this many device pixels to a CSS pixel.
+ */
+const CLOUD_SHARE = 0.3, CLOUD_GROW = 1.45, CLOUD_DENSE = 1.35, CLOUD_RATIO = 1;
 /** Specks behind the body, across the middle of the field. */
 const DUST_BEHIND = 420;
 /** How strongly the dust shows: quiet, but there. On the light field it is ink, not light, and needs more than light did. */
@@ -423,6 +429,9 @@ export class StageScene {
   private outline!: Mesh;
   /** The dust behind the body. It clears the outline's depth after itself, so the outline is only drawn while it is there. */
   private behind: Layer | null = null;
+  /** The body's own points, and whether they are drawn light right now (CLOUD_SHARE). */
+  private cloud: Layer | null = null;
+  private light = false;
   /** Called after every frame, so labels can follow their structures without going through React state. */
   onFrame: (() => void) | null = null;
   /** A tap on a structure, or on nothing. */
@@ -524,7 +533,17 @@ export class StageScene {
       renderer.state.buffers.depth.setMask(true);
       renderer.clearDepth();
     };
-    this.addLayer(body, false, { size: 1.7, opacity: 0.6, soft: 0.9,  });
+    // The points are drawn in a shuffled order, set once here: any first part of them is then an even
+    // sample of the whole body, so drawing fewer is one draw range and no loop over the points in a frame.
+    const count = pack.points.length / 3, order = new Uint32Array(count), shuffle = mulberry32(SEED + 1);
+    for (let i = 0; i < count; i++) order[i] = i;
+    for (let i = count - 1; i > 0; i--) {
+      const j = Math.floor(shuffle() * (i + 1)), keep = order[i];
+      order[i] = order[j];
+      order[j] = keep;
+    }
+    body.setIndex(new BufferAttribute(order, 1));
+    this.cloud = this.addLayer(body, false, { size: 1.7, opacity: 0.6, soft: 0.9,  });
     this.resize();
   }
 
@@ -1596,7 +1615,7 @@ export class StageScene {
 
   private resize(): void {
     const w = Math.max(1, this.host.clientWidth), h = Math.max(1, this.host.clientHeight);
-    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    const ratio = Math.min(window.devicePixelRatio || 1, this.light ? CLOUD_RATIO : 2);
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
@@ -1613,7 +1632,7 @@ export class StageScene {
     if (this.atHome && !this.flight) this.place(this.home);
     this.camera.updateProjectionMatrix();
     for (const l of this.layers) {
-      l.material.uniforms.uSize.value = l.size * ratio;
+      l.material.uniforms.uSize.value = l.size * ratio * (this.light && l === this.cloud ? CLOUD_GROW : 1);
       l.material.uniforms.uRefDepth.value = this.refDepth;
     }
   }
@@ -1636,6 +1655,15 @@ export class StageScene {
     // The particles hand over to the solid body once they have settled and the anatomy is in.
     const ready = this.formed && this.systems.size > 0 && (this.reduced || this.progress === 1);
     this.solid = approach(this.solid, ready ? 1 : 0, dt / (this.reduced ? FADE_SECONDS : SOLID_SECONDS));
+    // Light from the moment the body is asked to be a cloud, while its points are still unseen, until it is
+    // solid again and they are unseen once more: nothing jumps on the way in or out.
+    const light = this.assembleGoal !== null || (this.light && this.solid < 1);
+    if (light !== this.light && this.cloud) {
+      this.light = light;
+      const all = this.cloud.points.geometry.getIndex()?.count ?? 0;
+      this.cloud.points.geometry.setDrawRange(0, light ? Math.round(all * CLOUD_SHARE) : Infinity);
+      this.resize();
+    }
 
     if (this.flight) {
       this.flight.t = Math.min(1, this.flight.t + dt / this.flight.seconds);
@@ -1680,7 +1708,7 @@ export class StageScene {
       u.uTime.value = this.time;
       // The particles are the opening only: once the body is solid nothing sparkles on it or around it.
       u.uDrift.value = this.reduced ? 0 : 1;
-      u.uOpacity.value = l.opacity * (l.dust ? 1 : this.opacity * (1 - this.solid));
+      u.uOpacity.value = l.opacity * (l.dust ? 1 : this.opacity * (1 - this.solid) * (this.light ? CLOUD_DENSE : 1));
       l.points.visible = l.dust || (!this.fracture && this.solid < 1);
     }
     const pulse = this.calm ? 0.5 : 0.5 + 0.5 * Math.sin((this.time * 2 * Math.PI) / 1.6);
