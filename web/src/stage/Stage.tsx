@@ -187,8 +187,8 @@ export function Stage() {
   // last played for.
   const [injury, setInjury] = useState(0);
   const causePlayed = useRef("");
-  // The sentence the treatment part was last opened for by voice.
-  const treatmentHeard = useRef("");
+  // The transcript whose answer last moved the visit between its two parts by voice.
+  const topicHeard = useRef("");
   // Knee structures the doctor has taken away to show what is behind them (captain, 2026-11-28).
   const [hiddenParts, setHiddenParts] = useState<string[]>([]);
   const [showMove, setShowMove] = useState(0);
@@ -333,7 +333,7 @@ export function Stage() {
     const id = window.setTimeout(() => {
       void routeFindings(visitId, transcript, patient.regionId, ctrl.signal).then((r) => {
         if (!r || ctrl.signal.aborted) return;
-        setRoute(r);
+        setRoute({ ...r, heard: transcript });
         setVisit((v) => ({ ...v, facts: r.facts }));
       });
     }, 600);
@@ -535,10 +535,12 @@ export function Stage() {
   // visit is known to be about the ACL, the telling waits for that instead of being lost.
   useEffect(() => {
     const c = route?.cause;
-    if (!c || c.text === causePlayed.current || phase !== "live") return;
+    // Keyed on where the sentence stands in the transcript, so the same words said again count as a new telling.
+    const told = c ? `${transcript.toLowerCase().lastIndexOf(c.text.toLowerCase())}:${c.text}` : "";
+    if (!c || told === causePlayed.current || phase !== "live") return;
     triggerRef.current = asTrigger(c.trigger) ?? triggerRef.current;
     if (part === "problem" && !canInjure) return;
-    causePlayed.current = c.text;
+    causePlayed.current = told;
     toldRef.current();
   });
   // The treatment: the reconstruction, with the graft the doctor named, step by step in the stage's knee,
@@ -559,14 +561,13 @@ export function Stage() {
       begin("treatment", script.steps, script.shots);
     });
   };
+  // Back to the problem shows it again from its first step: with no button to replay a part (D-040), a
+  // problem that came back already ended would have nothing left to show.
   const backToProblem = () => {
-    clearTimers();
-    run.current++;
     setPart("problem");
     partRef.current = "problem";
-    setWalk(null);
-    setAnim("done");
     bodyRef.current?.setCameraView([]);
+    playProblem();
   };
   // The slider over the part's steps: it shows the step it stands on, and in a step of the knee drag the
   // shin as far through its pull as the slider is through the step.
@@ -583,21 +584,24 @@ export function Stage() {
   useEffect(() => {
     liveRef.current = { goTo, startTreatment };
   });
-  // The doctor turned to the operation: the treatment part opens as if `Next: treatment` had been pressed,
-  // once for each sentence the route heard it in (docs/CONTRACTS.md `treatment`). The route proves the
-  // sentence was said, so nothing opens on a guess (D-028); only surgery opens it, because the reconstruction
-  // is the one treatment the live visit plays. A visit not yet known to be about anything waits.
+  // The visit follows the talk between its two parts (docs/CONTRACTS.md `topic`, `treatment`): when the
+  // doctor's last sentence is about the treatment, the treatment part opens as if `Next: treatment` had been
+  // pressed; when it is about the problem again, the problem comes back. Once per answer of the route, so a
+  // button pressed since is not undone by the same answer. The treatment opens only when the route also
+  // proves a sentence that named an operation (D-028), because the reconstruction is the one treatment the
+  // live visit plays. A visit not yet known to be about anything waits.
   useEffect(() => {
-    const t = route?.treatment;
-    if (!t || t.text === treatmentHeard.current) return;
+    if (!route?.heard || route.heard === topicHeard.current) return;
     if (phase !== "live" || spineDemo || !region || onBody || !entry) return;
-    treatmentHeard.current = t.text;
-    if (t.kind !== "surgery") return;
+    topicHeard.current = route.heard;
+    const t = route.treatment;
+    if (route.topic === "problem" && partRef.current === "treatment") return backToProblem();
+    if (route.topic !== "treatment" || t?.kind !== "surgery") return;
     const up = choiceRef.current;
     const named = treatmentToPlay({ treatment: "acl-reconstruction", variant: t.graft ?? up?.variant ?? null, heard: t.text });
     const changed = entry.id === "acl-tear" && (named.treatment !== up?.treatment || named.variant !== up?.variant);
     if (changed) pick(named);
-    if (partRef.current === "problem" || changed) liveRef.current.startTreatment();
+    if (partRef.current === "problem" || changed) startTreatment();
   });
 
   // The take-home's deck: the visit's own explanation first, then every topic tapped and question asked.
@@ -862,7 +866,7 @@ export function Stage() {
     setVisit(EMPTY_VISIT);
     setTurns([]);
     causePlayed.current = "";
-    treatmentHeard.current = "";
+    topicHeard.current = "";
     setRoute(null);
     pick(null);
     setHiddenGroups(SYSTEM_LOOK.hidden);
