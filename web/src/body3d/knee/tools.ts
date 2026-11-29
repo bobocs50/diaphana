@@ -285,6 +285,8 @@ export interface GraftSqueeze {
   fade: number;
   keep: number;
   push: number;
+  /** Optional inner bore radius so the flattened bundle conforms to the curved circular tunnel wall. */
+  maxRadius?: number;
 }
 
 const _sq = { ln: 0, lb: 0, nScale: 1, dn: 0, db: 0, w: 0 };
@@ -315,6 +317,14 @@ function applySqueeze(q: GraftSqueeze | null, ln: number, lb: number, radius: nu
   const shift = (target - along) * _sq.w;
   _sq.ln = ln + shift * _sq.dn;
   _sq.lb = lb + shift * _sq.db;
+  if (q.maxRadius !== undefined) {
+    const r = Math.hypot(_sq.ln, _sq.lb);
+    if (r > q.maxRadius) {
+      const k = 1 + (q.maxRadius / r - 1) * _sq.w;
+      _sq.ln *= k;
+      _sq.lb *= k;
+    }
+  }
   _sq.nScale = 1 + (1 / Math.max(0.2, q.keep) - 1) * _sq.w;
 }
 

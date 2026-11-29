@@ -702,6 +702,39 @@ describe("Implants on the real knee", () => {
     }
     implants.dispose();
   });
+
+  it("keeps the braided graft inside both tunnel walls and entry collars with zero poking out", async () => {
+    const { root, implants } = await loadKnee();
+    implants.setSurgery({ step: "graft-heals", variant: "hamstring", progress: 1, key: "heals" });
+    implants.advance(0.016, { reduced: false, level: 1, hush: 0 });
+    root.updateMatrixWorld(true);
+
+    const graft = root.getObjectByName("graft-hamstring") as Mesh;
+    expect(graft).toBeDefined();
+    const pos = graft.geometry.getAttribute("position");
+    const plan = implants.plan;
+    const tunnels = [
+      { name: "femoral", from: new Vector3(...plan.femoralSocket.from), to: new Vector3(...plan.femoralSocket.to), r: plan.femoralSocket.radius },
+      { name: "tibial", from: new Vector3(...plan.tunnel.tibia.from), to: new Vector3(...plan.tunnel.tibia.to), r: plan.tunnel.tibia.radius },
+    ];
+    const v = new Vector3(), rel = new Vector3(), dir = new Vector3();
+    for (const t of tunnels) {
+      dir.copy(t.to).sub(t.from);
+      const len = dir.length();
+      dir.divideScalar(len);
+      let maxR = 0;
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i);
+        rel.copy(v).sub(t.from);
+        const along = rel.dot(dir);
+        if (along < 0 || along > len) continue;
+        const radial = rel.addScaledVector(dir, -along).length();
+        if (radial > maxR) maxR = radial;
+      }
+      expect(maxR, `${t.name} tunnel max graft radius`).toBeLessThanOrEqual(t.r * 1.005);
+    }
+    implants.dispose();
+  });
 });
 
 describe("hardware geometry", () => {

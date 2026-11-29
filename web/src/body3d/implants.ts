@@ -313,8 +313,21 @@ export function planImplants(a: LigamentAxis, raycast?: BoneRaycast): ImplantPla
     // Straight across the joint from one tunnel mouth to the other, as a pulled graft runs: the ligament's own
     // slice centres wander, and following them drew the graft as an S.
     graft: {
-      // Its tail reaches right to the tibial cortical mouth so the interference screw lies beside the full bundle.
-      line: [inTibia(0.96), inTibia(0.5), inTibia(0.08), mid(a.tibial, a.femoral), inFemur(0.08), inFemur(0.38), socketEnd],
+      // Collinear lead-in points right across both tunnel mouths keep the braided graft dead-center through
+      // each aperture collar instead of cutting the corner and poking through the tunnel wall.
+      line: [
+        inTibia(0.96),
+        inTibia(0.52),
+        inTibia(0.14),
+        a.tibial,
+        inTibia(-0.06),
+        mid(a.tibial, a.femoral),
+        inFemur(-0.08),
+        a.femoral,
+        inFemur(0.14),
+        inFemur(0.42),
+        socketEnd,
+      ],
       radius: a.radius,
     },
     // Screws stay strictly collinear with their tunnel axes (inside bone); `screwOffset` shifts rendering eccentrically.

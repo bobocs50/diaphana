@@ -231,12 +231,12 @@ function donorTrack(flat: Float32Array | null, fallback: [Vector3, Vector3], rad
  * thread bites into the graft. With a fixed squeeze the graft kept the middle of the hole and the screw ran
  * through it or stood outside the wall.
  */
-function besideScrew(tunnel: number, graft: number, screw: number): { keep: number; push: number } {
+function besideScrew(tunnel: number, graft: number, screw: number): { keep: number; push: number; maxRadius: number } {
   // Let the screw's helical threads bite cleanly into the graft flank so the compressed bundle hugs the screw with zero gap.
   const bite = screw * (SCREW_CORE_RATIO + (1 - SCREW_CORE_RATIO) * 0.32);
   const near = tunnel * SCREW_OFFSET_RATIO - bite;
   const far = -tunnel * SCREW_FIT;
-  return { keep: (near - far) / 2 / (graft * GRAFT_REACH), push: -(near + far) / 2 / graft };
+  return { keep: (near - far) / 2 / (graft * GRAFT_REACH), push: -(near + far) / 2 / graft, maxRadius: tunnel * SCREW_FIT };
 }
 
 function shareNear(points: readonly Vector3[], p: Vector3): number {
