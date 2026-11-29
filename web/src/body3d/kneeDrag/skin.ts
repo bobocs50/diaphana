@@ -71,16 +71,21 @@ export function hash(i: number, salt: number): number {
 export const STUMP_SHRINK = 0.72;
 
 /**
- * The torn ACL as two ends. `triangles` is a non-indexed position list; each triangle goes to the end its middle
- * is nearer, each end draws back towards its own attachment, and the points near the cut are roughed up.
+ * Splits the ACL into thigh and shin halves, returning both the just-split rest vertices (`recoil = 0`) and
+ * the frayed retracted ends (`recoil = 1`) so recoil can be animated without per-frame allocations.
  */
-export function stumps(triangles: Float32Array, from: Vec3, to: Vec3): { thigh: Float32Array; shin: Float32Array } {
+export function stumpPairs(
+  triangles: Float32Array,
+  from: Vec3,
+  to: Vec3,
+): { thighRest: Float32Array; thigh: Float32Array; shinRest: Float32Array; shin: Float32Array } {
   const along = alongLine(triangles, from, to);
-  const thigh: number[] = [], shin: number[] = [];
+  const thighRest: number[] = [], thigh: number[] = [], shinRest: number[] = [], shin: number[] = [];
   const d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
   for (let tri = 0; tri < along.length / 3; tri++) {
     const mid = (along[tri * 3] + along[tri * 3 + 1] + along[tri * 3 + 2]) / 3;
     const upper = mid < 0.5;
+    const targetRest = upper ? thighRest : shinRest;
     const target = upper ? thigh : shin;
     for (let k = 0; k < 3; k++) {
       const i = tri * 3 + k, t = along[i];
@@ -92,12 +97,65 @@ export function stumps(triangles: Float32Array, from: Vec3, to: Vec3): { thigh: 
       const rag = nearCut ** 3 * 0.12 * hash(i, 1);
       for (let a = 0; a < 3; a++) {
         const p = triangles[i * 3 + a];
+        targetRest.push(p);
         const pulled = anchor[a] + (p - anchor[a]) * shrink;
         target.push(pulled + (upper ? -1 : 1) * rag * d[a] * 0.5 + nearCut ** 2 * 0.006 * hash(i * 3 + a, 2));
       }
     }
   }
-  return { thigh: new Float32Array(thigh), shin: new Float32Array(shin) };
+  return {
+    thighRest: new Float32Array(thighRest),
+    thigh: new Float32Array(thigh),
+    shinRest: new Float32Array(shinRest),
+    shin: new Float32Array(shin),
+  };
+}
+
+/**
+ * The torn ACL as two ends. `triangles` is a non-indexed position list; each triangle goes to the end its middle
+ * is nearer, each end draws back towards its own attachment, and the points near the cut are roughed up.
+ */
+export function stumps(triangles: Float32Array, from: Vec3, to: Vec3): { thigh: Float32Array; shin: Float32Array } {
+  const { thigh, shin } = stumpPairs(triangles, from, to);
+  return { thigh, shin };
+}
+
+/**
+ * Interpolates a torn stump buffer from just-split (`recoil = 0`) to retracted frayed ends (`recoil = 1`) in
+ * place without allocations. Optional `scale < 1` around `anchor` shrinks the remnant during surgical clearing.
+ */
+export function recoilStumps(
+  rest: ArrayLike<number>,
+  retracted: ArrayLike<number>,
+  recoil: number,
+  out: Float32Array,
+  scale = 1,
+  anchor?: Vec3,
+): void {
+  const r = Math.min(1, Math.max(0, recoil));
+  const s = Math.min(1, Math.max(0, scale));
+  if (anchor && s !== 1) {
+    for (let i = 0; i < out.length; i += 3) {
+      for (let a = 0; a < 3; a++) {
+        const p = rest[i + a] + (retracted[i + a] - rest[i + a]) * r;
+        out[i + a] = anchor[a] + (p - anchor[a]) * s;
+      }
+    }
+    return;
+  }
+  for (let i = 0; i < out.length; i++) {
+    out[i] = rest[i] + (retracted[i] - rest[i]) * r;
+  }
+}
+
+/** Pure helper returning the two torn ACL ends at a given recoil progress (`0` just split, `1` fully retracted). */
+export function stumpsAt(triangles: Float32Array, from: Vec3, to: Vec3, recoil: number): { thigh: Float32Array; shin: Float32Array } {
+  const pairs = stumpPairs(triangles, from, to);
+  const thigh = new Float32Array(pairs.thigh.length);
+  const shin = new Float32Array(pairs.shin.length);
+  recoilStumps(pairs.thighRest, pairs.thigh, recoil, thigh);
+  recoilStumps(pairs.shinRest, pairs.shin, recoil, shin);
+  return { thigh, shin };
 }
 
 /** The source geometry stays intact for the visit, picking, and implant planning. */
@@ -105,9 +163,13 @@ export function weightedGeometry(geometry: BufferGeometry, weights: Float32Array
   const positions = geometry.getAttribute("position") as BufferAttribute;
   const normals = geometry.getAttribute("normal") as BufferAttribute;
   const rest = Float32Array.from(positions.array), restNormals = Float32Array.from(normals.array);
-  return { geometry, move(matrix: Matrix4) {
-    blend(rest, restNormals, weights, matrix, positions.array as Float32Array, normals.array as Float32Array);
-    positions.needsUpdate = normals.needsUpdate = true;
-    geometry.computeBoundingSphere();
-  }};
+  return {
+    geometry,
+    rest,
+    move(matrix: Matrix4, thin?: Thinning) {
+      blend(rest, restNormals, weights, matrix, positions.array as Float32Array, normals.array as Float32Array, thin);
+      positions.needsUpdate = normals.needsUpdate = true;
+      geometry.computeBoundingSphere();
+    },
+  };
 }

@@ -5,9 +5,9 @@
 // of the same turn round the same axis (a screw), not as a point part-way along a straight line: a straight
 // line cuts the corner of the turn, so what bends would thin and the kneecap would sink into the thigh bone.
 // Illustration, not measurement (D-028).
-import { Matrix4, Quaternion, Vector3, type Box3, type BufferAttribute, type Mesh, Sphere } from "three";
+import { Euler, Matrix4, Quaternion, Vector3, type Box3, type BufferAttribute, type Mesh, Sphere } from "three";
 import { jointSide } from "../motions";
-import { CALIBRATION, spanWeight, type Calibration } from "./drag";
+import { CALIBRATION, spanWeight, type Calibration, type Vec3 } from "./drag";
 
 /**
  * How tall the stretch round the joint line is over which what crosses the knee goes from the thigh to the
@@ -59,6 +59,7 @@ export function shares(id: string, positions: ArrayLike<number>, cal: Calibratio
 }
 
 const _t = new Vector3(), _q = new Quaternion(), _s = new Vector3(), _turn = new Quaternion(), _c = new Vector3();
+const _euler = new Euler(0, 0, 0, "XZY"), _kM = new Matrix4(), _kRot = new Matrix4(), _kBack = new Matrix4();
 
 /**
  * A rigid movement taken apart as a screw: a turn round one axis and a slide along it. `at(share)` is that
@@ -76,8 +77,9 @@ export class Screw {
     m.decompose(_t, _q, _s);
     if (_q.w < 0) _q.set(-_q.x, -_q.y, -_q.z, -_q.w);
     const sin = Math.hypot(_q.x, _q.y, _q.z), half = Math.atan2(sin, _q.w);
-    // Below this the axis cannot be placed with any accuracy, and a share of a pure shift is as good.
-    if (sin < 1e-7) {
+    // Below this the axis cannot be placed with any accuracy, and a share of a pure shift is as good
+    // (matches TINY_TURN in bodyLeg.ts to prevent 1/tan(half) float jitter on near-pure anterior slide).
+    if (sin < 1e-4) {
       this.angle = 0;
       this.along.copy(_t);
       return this;
@@ -125,7 +127,7 @@ interface Bend {
 }
 
 /** A mesh that moves whole, by one share: the kneecap, and what lies wholly below or above the bend. */
-interface Lump { mesh: Mesh; rest: Matrix4; auto: boolean; share: number }
+interface Lump { mesh: Mesh; rest: Matrix4; auto: boolean; share: number; kneecap: boolean }
 
 const REST = -1;
 const _m = new Matrix4();
@@ -146,6 +148,7 @@ export class SoftTissue {
   private readonly bends: Bend[] = [];
   private readonly lumps: Lump[] = [];
   private readonly ids = new Set<string>();
+  private readonly pivot: Vec3;
   private readonly target = new Matrix4();
   private readonly screw = new Screw();
   private readonly table = new Float32Array(STEPS * 16);
@@ -154,6 +157,7 @@ export class SoftTissue {
   private resting = true;
 
   constructor(meshes: Iterable<{ id: string; group: string; mesh: Mesh }>, cal: Calibration = CALIBRATION) {
+    this.pivot = cal.pivot;
     for (const { id, group, mesh } of meshes) {
       const position = mesh.geometry.getAttribute("position") as BufferAttribute | undefined;
       const normal = mesh.geometry.getAttribute("normal") as BufferAttribute | undefined;
@@ -179,7 +183,7 @@ export class SoftTissue {
       // All above the bend: it stays with the thigh as it is, and costs nothing.
       if (hi === 0) continue;
       if (lo === hi) {
-        this.lumps.push({ mesh, rest: mesh.matrix.clone(), auto: mesh.matrixAutoUpdate, share: lo / (STEPS - 1) });
+        this.lumps.push({ mesh, rest: mesh.matrix.clone(), auto: mesh.matrixAutoUpdate, share: lo / (STEPS - 1), kneecap: KNEECAP.has(id) });
         continue;
       }
       const moving: number[] = [];
@@ -212,9 +216,25 @@ export class SoftTissue {
     // Whole pieces are placed every time: the older movement (stageScene.ts advanceMotion) puts every piece
     // back to rest each frame before it gets here.
     this.screw.set(lower);
+    // Extract pure sagittal flexion (X in XZY order matches lowerMatrix/injuryMatrix) so the kneecap rides in
+    // the femoral trochlear groove during flexion without detaching anteriorly on tibial slide (Lachman/Pivot Shift).
+    lower.decompose(_t, _q, _s);
+    const flex = _euler.setFromQuaternion(_q, "XZY").x;
+    const [px, py, pz] = this.pivot;
     for (const lump of this.lumps) {
       lump.mesh.matrixAutoUpdate = false;
-      lump.mesh.matrix.multiplyMatrices(this.screw.at(lump.share, _m), lump.rest);
+      if (lump.kneecap) {
+        if (Math.abs(flex) < 1e-4) {
+          lump.mesh.matrix.copy(lump.rest);
+        } else {
+          _kM.makeTranslation(px, py, pz)
+            .multiply(_kRot.makeRotationX(flex * lump.share))
+            .multiply(_kBack.makeTranslation(-px, -py, -pz));
+          lump.mesh.matrix.multiplyMatrices(_kM, lump.rest);
+        }
+      } else {
+        lump.mesh.matrix.multiplyMatrices(this.screw.at(lump.share, _m), lump.rest);
+      }
       lump.mesh.matrixWorldNeedsUpdate = true;
     }
   }

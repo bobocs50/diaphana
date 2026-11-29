@@ -163,6 +163,7 @@ export function pictureOf(steps: readonly Step[], index: number): Picture {
   for (const a of step.actions) {
     if (a.do === "flex" && a.state === "healthy") motion = "knee-bend";
     if (a.do === "compare" && a.motion === "forward-slide") motion = "anterior-drawer";
+    if (a.do === "compare" && a.motion === "pivot-shift") motion = "pivot-shift";
   }
   return { implants: [...implants.values()], gone: [...gone], lit: soft, look: soft.length ? soft : named, motion };
 }

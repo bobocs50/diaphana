@@ -131,13 +131,14 @@ describe("pictureOf", () => {
     expect(pictureOf([step("x", { partIds: ["femur", "medial_meniscus"] })], 0)).toMatchObject({ lit: ["medial_meniscus"], look: ["medial_meniscus"] });
   });
 
-  it("plays the bend for a knee that is steady again, and the slide for one that gives way", () => {
+  it("plays the bend for a knee that is steady again, the slide for one that gives way, and pivot shift for rotatory slip", () => {
     expect(pictureOf(steps, 5).motion).toBe("knee-bend");
     expect(pictureOf([step("x", { actions: [{ do: "compare", motion: "forward-slide" }] })], 0).motion).toBe("anterior-drawer");
+    expect(pictureOf([step("x", { actions: [{ do: "compare", motion: "pivot-shift" }] })], 0).motion).toBe("pivot-shift");
   });
 
   it("skips an action the stage cannot draw and a pin with no bone", () => {
-    const p = pictureOf([step("x", { actions: [{ do: "move", partId: "gracilis_tendon" }, { do: "add_pin", id: "loose", role: "screw" }, { do: "compare", motion: "pivot-shift" }] })], 0);
+    const p = pictureOf([step("x", { actions: [{ do: "move", partId: "gracilis_tendon" }, { do: "add_pin", id: "loose", role: "screw" }, { do: "compare", motion: "unknown-motion" }] })], 0);
     expect(p).toEqual({ implants: [], gone: [], lit: [], look: [], motion: null });
   });
 

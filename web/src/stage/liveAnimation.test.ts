@@ -20,31 +20,35 @@ describe("the live visit's animations", () => {
     expect(treatmentToPlay({ treatment: "acl-rehabilitation", variant: null, heard: null }).treatment).toBe("acl-reconstruction");
   });
 
-  it("animates only the steps that draw, take away or move something", () => {
+  it("animates only the steps that draw, harvest, open keyhole, take away or move something", () => {
     const steps = [
       step("why", [{ do: "focus", id: ACL }, { do: "mark", id: ACL }]),
-      step("keyhole", [{ do: "fade" }]),
+      step("note", [{ do: "fade" }]),
+      step("keyhole", [{ do: "fade", group: "muscle" }]),
+      step("harvest-hamstring", [{ do: "move", partId: "semitendinosus_tendon" }]),
       step("clear", [{ do: "fade", partId: ACL }]),
       step("tunnels", [{ do: "add_pin", id: "femoral-tunnel" }]),
       step("graft", [{ do: "add_tube", id: "graft" }]),
       step("heals", [{ do: "flex" }]),
     ];
-    expect(animatedSteps(steps)).toEqual([2, 3, 4, 5]);
+    expect(animatedSteps(steps)).toEqual([2, 3, 4, 5, 6, 7]);
     expect(animatedSteps([steps[0], steps[1]])).toEqual([0, 1]);
   });
 
-  it("plays the chapters' focus and bend in the stage's knee, and the injury and giving way in the torn drag", () => {
+  it("plays the chapters' focus and bend in the stage's knee, and the injury, Lachman, and pivot shift on the torn shin", () => {
     const shots = problemShots([
       step("acl-where", [{ do: "focus", partId: ACL }, { do: "mark", partId: ACL, kind: "important" }]),
       step("acl-job", [{ do: "flex", state: "healthy" }]),
       step("injury-movement", [{ do: "flex", state: "injury" }]),
       step("slides-forward", [{ do: "compare", a: "healthy", b: "torn", motion: "forward-slide" }]),
+      step("pivot-shift", [{ do: "compare", a: "healthy", b: "torn", motion: "pivot-shift" }]),
       step("giving-way", [{ do: "caption", partId: "tibia" }]),
       step("partial-tear", [{ do: "compare", a: "healthy", b: "partial", motion: "forward-slide" }]),
     ]);
-    expect(shots.map((s) => [s.index, s.view, s.mode])).toEqual([[0, "stage", "healthy"], [1, "stage", "healthy"], [2, "drag", "torn"], [3, "drag", "torn"]]);
-    // How it happened plays the injury movement itself (D-032); giving way pulls on the torn knee.
-    expect(shots.map((s) => !!s.injury)).toEqual([false, false, true, false]);
+    expect(shots.map((s) => [s.index, s.view, s.mode])).toEqual([[0, "stage", "healthy"], [1, "stage", "healthy"], [2, "drag", "torn"], [3, "drag", "torn"], [4, "drag", "torn"]]);
+    // How it happened plays the injury movement itself (D-032); pivot-shift plays rotatory subluxation + clunk.
+    expect(shots.map((s) => !!s.injury)).toEqual([false, false, true, false, false]);
+    expect(shots.map((s) => !!s.pivotShift)).toEqual([false, false, false, false, true]);
   });
 
   it("takes the route's trigger only when the chapter has a sentence for it", () => {
@@ -113,7 +117,9 @@ describe("the live visit's animations", () => {
     expect(liftedFor(["patella", ACL])).toEqual(["patellar_ligament"]);
     expect(liftedFor(["tibia"])).toEqual([]);
     expect(angleFor(step("graft", [{ do: "add_tube", id: "g" }]))).toBe("outer");
-    expect(angleFor(step("tunnels", [{ do: "add_pin", id: "t" }]))).toBe("front");
+    expect(angleFor(step("tunnels", [{ do: "add_pin", id: "t" }]))).toBe("outer");
+    expect(angleFor(step("harvest-hamstring", [{ do: "move", partId: "semitendinosus_tendon" }]))).toBe("inner");
+    expect(angleFor(step("keyhole", [{ do: "fade", group: "muscle" }]))).toBe("front");
     expect(angleFor(step("heals", [{ do: "flex" }]))).toBeUndefined();
   });
 

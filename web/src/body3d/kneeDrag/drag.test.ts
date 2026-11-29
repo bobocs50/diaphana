@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Vector3 } from "three";
 import {
-  BACK_SHARE, CALIBRATION, HELD_SHARE, INJURY, INJURY_SECONDS, MODES, REST, SHOW_SECONDS, atRest, clampPose, injuryFrame, injuryMatrix, lowerMatrix, respond, showInput,
+  BACK_SHARE, CALIBRATION, HELD_SHARE, INJURY, INJURY_SECONDS, MODES, PIVOT_SHIFT_SECONDS, REST, SHOW_SECONDS, atRest, clampPose, injuryFrame, injuryMatrix, lowerMatrix, pivotShiftMatrix, pivotShiftPose, respond, showInput,
   softStop, spanWeight, springBack, tension, tornShare,
 } from "./drag";
 
@@ -154,5 +154,78 @@ describe("the injury movement (D-032)", () => {
     const m = injuryMatrix({ bend: 0, twist: 0, buckle: INJURY.buckle, torn: true });
     expect(new Vector3(x, line - 0.5, z).applyMatrix4(m).x).toBeGreaterThan(x);
     expect(new Vector3(x, line, z).applyMatrix4(m).distanceTo(new Vector3(x, line, z))).toBeCloseTo(0, 9);
+  });
+
+  it("ramps stress into rupture, adds anterior shear give within forward clamp, recoils elastically and fades bone bruise", () => {
+    const before = injuryFrame(0.43 * INJURY_SECONDS);
+    const after = injuryFrame(0.50 * INJURY_SECONDS);
+    const end = injuryFrame(INJURY_SECONDS);
+    expect(before.torn).toBe(false);
+    expect(before.stress).toBeGreaterThan(0.95);
+    expect(before.recoil).toBe(0);
+    expect(before.bruise).toBe(0);
+
+    expect(after.torn).toBe(true);
+    expect(after.stress).toBe(0);
+    expect(after.slide).toBeGreaterThan(before.slide * 1.4);
+    expect(after.slide).toBeLessThanOrEqual(c.forward);
+    expect(after.recoil).toBeGreaterThan(0.5);
+    expect(after.bruise).toBeGreaterThan(0.5);
+
+    expect(end.slide).toBeCloseTo(0, 9);
+    expect(end.drop).toBeCloseTo(0, 9);
+    expect(end.stress).toBe(0);
+    expect(end.recoil).toBe(1);
+    expect(end.bruise).toBeCloseTo(0, 9);
+  });
+
+  it("weights injury mechanisms by trigger while keeping anterior shear inside forward clamp", () => {
+    const peakOf = (trigger: "turning" | "landing" | "contact" | null) => {
+      const frames = Array.from({ length: 101 }, (_, i) => injuryFrame((i / 100) * INJURY_SECONDS, CALIBRATION, trigger));
+      return {
+        twist: Math.max(...frames.map((f) => f.twist)),
+        buckle: Math.max(...frames.map((f) => f.buckle)),
+        slide: Math.max(...frames.map((f) => f.slide)),
+        drop: Math.max(...frames.map((f) => f.drop)),
+        bend: Math.max(...frames.map((f) => f.bend)),
+      };
+    };
+    const base = peakOf(null), turn = peakOf("turning"), land = peakOf("landing"), contact = peakOf("contact");
+    expect(turn.twist).toBeGreaterThan(base.twist * 1.15);
+    expect(turn.buckle).toBeGreaterThan(base.buckle * 1.04);
+    expect(land.drop).toBeGreaterThan(base.drop * 1.35);
+    expect(land.slide).toBeGreaterThan(base.slide * 1.1);
+    expect(land.slide).toBeLessThanOrEqual(c.forward);
+    expect(land.bend).toBeGreaterThan(base.bend * 1.05);
+    expect(contact.buckle).toBeGreaterThan(base.buckle * 1.18);
+  });
+});
+
+describe("pivotShiftPose", () => {
+  it("starts and ends at rest, subluxates in flexion, and snaps back cleanly during the reduction clunk", () => {
+    const first = pivotShiftPose(0), last = pivotShiftPose(PIVOT_SHIFT_SECONDS);
+    expect(atRest(first.pose)).toBe(true);
+    expect(atRest(last.pose)).toBe(true);
+    expect(first.buckle).toBe(0);
+    expect(last.buckle).toBe(0);
+
+    const subluxed = pivotShiftPose(0.45 * PIVOT_SHIFT_SECONDS);
+    const clunking = pivotShiftPose(0.605 * PIVOT_SHIFT_SECONDS);
+    const reduced = pivotShiftPose(0.68 * PIVOT_SHIFT_SECONDS);
+
+    expect(subluxed.pose.slide).toBeGreaterThan(c.forward * 0.6);
+    expect(subluxed.pose.twist).toBeGreaterThan(c.twist * 0.7);
+    expect(subluxed.buckle).toBeCloseTo(0.065, 4);
+    expect(clunking.clunk).toBeGreaterThan(0.95);
+    expect(reduced.pose.slide).toBeCloseTo(0, 6);
+    expect(reduced.pose.twist).toBeCloseTo(0, 6);
+    expect(reduced.clunk).toBe(0);
+
+    for (let i = 0; i <= 100; i++) {
+      const f = pivotShiftPose((i / 100) * PIVOT_SHIFT_SECONDS);
+      expect(clampPose(f.pose)).toEqual(f.pose);
+    }
+    const id = pivotShiftMatrix(last);
+    expect(new Vector3(0.2, -0.4, 0.1).applyMatrix4(id).distanceTo(new Vector3(0.2, -0.4, 0.1))).toBeCloseTo(0, 9);
   });
 });

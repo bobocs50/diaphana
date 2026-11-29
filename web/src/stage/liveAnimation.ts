@@ -36,14 +36,14 @@ export function treatmentToPlay(named: Choice | null): Choice {
 }
 
 /** Actions that change what the knee shows; the others only light or caption, and the doctor's words do that. */
-const DRAWS = new Set(["add_pin", "add_tube", "flex", "compare"]);
+const DRAWS = new Set(["add_pin", "add_tube", "flex", "compare", "move"]);
 
 /**
- * The steps worth a moment of animation, by index: those that draw a shape, take a structure away, or move
- * the knee. A script with none of them is played whole.
+ * The steps worth a moment of animation, by index: those that draw a shape, harvest a graft, open the keyhole
+ * view, take a structure away, or move the knee. A script with none of them is played whole.
  */
 export function animatedSteps(steps: readonly Step[]): number[] {
-  const shown = steps.flatMap((s, i) => (s.actions.some((a) => DRAWS.has(a.do) || (a.do === "fade" && !!a.partId)) ? [i] : []));
+  const shown = steps.flatMap((s, i) => (s.id === "keyhole" || s.actions.some((a) => DRAWS.has(a.do) || (a.do === "fade" && !!a.partId)) ? [i] : []));
   return shown.length ? shown : steps.map((_, i) => i);
 }
 
@@ -78,19 +78,21 @@ export interface Shot {
    */
   view: "stage" | "drag";
   mode: KneeMode;
-  /** How it happened (D-032): the drag knee plays the injury movement itself, which tears the ACL, instead of a pull on it. */
+  /** How it happened (D-032): the knee plays the 4-beat injury movement itself, which tears the ACL, instead of a pull on it. */
   injury?: true;
+  /** Pivot shift rotatory instability (lateral tibial plateau subluxation and spontaneous reduction clunk). */
+  pivotShift?: true;
 }
 
 /**
- * The chapters' steps as shots. The ACL's place and job play in the stage's knee; the injury and the knee
- * giving way play in the knee drag with the ligament torn, so the shin is seen sliding forward. A
- * comparison with a partial tear, a caption alone and the muscles' marks are not played: the patient's knee
- * is torn, and the doctor's words carry the rest.
+ * The chapters' steps as shots. The ACL's place and job play in the stage's knee; the injury, Lachman slide,
+ * and pivot shift play on the stage's own shin rig with the ligament torn. A comparison with a partial tear,
+ * a caption alone and the muscles' marks are not played: the patient's knee is torn, and the doctor's words carry the rest.
  */
 export function problemShots(steps: readonly Step[]): Shot[] {
   return steps.flatMap((s, index): Shot[] => {
     if (s.actions.some((a) => a.do === "flex" && a.state === "injury")) return [{ index, view: "drag", mode: "torn", injury: true }];
+    if (s.actions.some((a) => a.do === "compare" && (a as { b?: string }).b === "torn" && a.motion === "pivot-shift")) return [{ index, view: "drag", mode: "torn", pivotShift: true }];
     if (s.actions.some((a) => a.do === "compare" && (a as { b?: string }).b === "torn")) return [{ index, view: "drag", mode: "torn" }];
     if (s.actions.some((a) => a.do === "focus" || (a.do === "flex" && a.state === "healthy"))) return [{ index, view: "stage", mode: "healthy" }];
     return [];
@@ -199,14 +201,16 @@ export function liftedFor(ids: readonly (string | null | undefined)[]): string[]
 }
 
 /**
- * The side a step is best seen from: the graft from the outside, where it runs across the joint; the
- * tunnels, the fixing and a structure pointed at from the front, with what blocks it lifted away. A step
- * that moves the knee frames itself.
+ * The side a step is best seen from: one continuous outer-oblique camera across tunnels, graft passage, and
+ * fixation so the whole diagonal axis, lateral cortical button, and tibial tunnel read without camera whip;
+ * hamstring harvest from the inner medial side; keyhole/remnant/patellar harvest/focus from the front.
  */
 export function angleFor(step: Step | undefined): ViewAngle | undefined {
   if (!step) return undefined;
-  if (step.actions.some((a) => a.do === "add_tube")) return "outer";
-  if (step.actions.some((a) => a.do === "add_pin" || a.do === "focus")) return "front";
+  if (step.id === "harvest-hamstring") return "inner";
+  if (step.id === "keyhole" || step.id === "clear-remnant" || step.id === "harvest-patellar") return "front";
+  if (step.actions.some((a) => a.do === "add_tube" || a.do === "add_pin")) return "outer";
+  if (step.actions.some((a) => a.do === "focus")) return "front";
   return undefined;
 }
 

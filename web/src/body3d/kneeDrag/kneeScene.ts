@@ -4,8 +4,8 @@
 // is bent along by skin.ts. Illustration only, never measurement (D-028).
 import {
   ACESFilmicToneMapping, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DirectionalLight, DoubleSide, Group,
-  HemisphereLight, Matrix4, Mesh, MeshStandardMaterial, PMREMGenerator, PerspectiveCamera, type PointLight, Quaternion,
-  Raycaster, Scene, Vector2, Vector3, WebGLRenderer, type Object3D,
+  HemisphereLight, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PMREMGenerator, PerspectiveCamera, type PointLight, Quaternion,
+  Raycaster, Scene, SphereGeometry, Vector2, Vector3, WebGLRenderer, type Object3D,
 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -14,10 +14,10 @@ import kneeParts from "../../../../frontend/public/anatomy/knee.manifest.json";
 const groups = new Map(kneeParts.map(part => [part.id, part.group]));
 import { jointSide } from "../motions";
 import {
-  CALIBRATION, INJURY, INJURY_SECONDS, REST, SHOW_SECONDS, atRest, clampPose, injuryFrame, injuryMatrix, lowerMatrix, respond, showInput, spanWeight, springBack, tension,
-  type DragInput, type KneeMode, type Pose,
+  CALIBRATION, INJURY_SECONDS, REST, SHOW_SECONDS, atRest, clampPose, injuryFrame, injuryMatrix, lowerMatrix, respond, showInput, spanWeight, springBack, tension,
+  type DragInput, type InjuryTrigger, type KneeMode, type Pose,
 } from "./drag";
-import { aclWeights, alongLine, blend, stumps } from "./skin";
+import { aclWeights, alongLine, blend, recoilStumps, stumpPairs } from "./skin";
 
 export const ACL = "anterior_cruciate_ligament";
 /** The doctor's red for the part being talked about (tokens.css --mark-damaged). */
@@ -64,6 +64,12 @@ const UPPER_OPACITY = 0.2;
 /** The ligaments on the outside of the joint are see-through too, for the same reason. */
 const OUTER_LIGAMENT_OPACITY = 0.42;
 const OUTER_LIGAMENTS = new Set(["tibial_collateral_ligament", "fibular_collateral_ligament", "patellar_ligament"]);
+const STRESS_IVORY = new Color("#f5efe4");
+const STRESS_AMBER = new Color("#f2b233");
+const STRESS_CORAL = new Color("#ff3b22");
+const BRUISE_COLOR = "#ff4d2e";
+const BRUISE_FEMUR: readonly [number, number, number] = [0.26, -0.06, -0.04];
+const BRUISE_TIBIA: readonly [number, number, number] = [0.26, -0.18, -0.10];
 
 export interface KneeSceneEvents {
   /** A part was clicked: its id, or null for empty space. */
@@ -81,7 +87,7 @@ type Driver =
   | { kind: "show"; t: number }
   // How it happened (D-032): `t` runs from before 0, while the camera turns to the front, to past the end, while it turns back.
   // `held` is the mode the knee was in before it, which an injury cut short goes back to.
-  | { kind: "injury"; t: number; side: Vector3; held: KneeMode; done?: () => void }
+  | { kind: "injury"; t: number; side: Vector3; held: KneeMode; done?: () => void; trigger: InjuryTrigger | null }
   | { kind: "outside" };
 
 /** Seconds the camera takes to turn to the front before the injury movement, and back after it. */
@@ -100,6 +106,8 @@ export class KneeScene {
   private readonly skinned: Skinned[] = [];
   private aclHealthy: Skinned | null = null;
   private readonly aclStumps: Mesh[] = [];
+  private readonly aclStumpData: { mesh: Mesh; split: Float32Array; retracted: Float32Array; pos: Float32Array; recoil: number }[] = [];
+  private readonly bruiseHalos: { mesh: Mesh; material: MeshBasicMaterial }[] = [];
   private graft: Mesh | null = null;
   private aclMaterial: MeshStandardMaterial | null = null;
   private readonly pickables: Mesh[] = [];
@@ -230,17 +238,34 @@ export class KneeScene {
     const along = alongLine(rest, femur, tibia);
     this.aclHealthy = { mesh: healthy, rest, normals: (healthy.geometry.getAttribute("normal").array as Float32Array).slice(), weights: aclWeights(along), along };
     this.model.add(healthy);
-    // Torn: the same ligament in two frayed ends, one with each bone.
+    // Torn: the same ligament in two frayed ends, one with each bone, storing split and retracted poses for elastic recoil.
     const flat = geometry.index ? geometry.toNonIndexed() : geometry.clone();
-    const ends = stumps(flat.getAttribute("position").array as Float32Array, femur, tibia);
-    for (const [key, positions] of [["thigh", ends.thigh], ["shin", ends.shin]] as const) {
+    const ends = stumpPairs(flat.getAttribute("position").array as Float32Array, femur, tibia);
+    if (flat !== geometry) flat.dispose();
+    for (const [key, split, retracted] of [
+      ["thigh", ends.thighRest, ends.thigh],
+      ["shin", ends.shinRest, ends.shin],
+    ] as const) {
+      const pos = new Float32Array(retracted);
       const g = new BufferGeometry();
-      g.setAttribute("position", new BufferAttribute(positions, 3));
+      g.setAttribute("position", new BufferAttribute(pos, 3));
       g.computeVertexNormals();
       const mesh = new Mesh(g, material);
       mesh.name = ACL;
       (key === "shin" ? this.lower : this.model).add(mesh);
       this.aclStumps.push(mesh);
+      this.aclStumpData.push({ mesh, split, retracted, pos, recoil: 1 });
+    }
+    // Lateral-compartment kissing bone-bruise halos (visible only during post-rupture edema peak).
+    const bruiseGeo = new SphereGeometry(0.075, 20, 16);
+    for (const [parent, at] of [[this.model, BRUISE_FEMUR], [this.lower, BRUISE_TIBIA]] as const) {
+      const mat = new MeshBasicMaterial({ color: BRUISE_COLOR, transparent: true, opacity: 0, depthWrite: false });
+      const halo = new Mesh(bruiseGeo, mat);
+      halo.position.set(...at);
+      halo.visible = false;
+      halo.renderOrder = 4;
+      parent.add(halo);
+      this.bruiseHalos.push({ mesh: halo, material: mat });
     }
     // New ligament: a plain band between the same two points, redrawn every frame (docs/FRONTEND.md 3.2b).
     let spread = 0;
@@ -345,14 +370,21 @@ export class KneeScene {
    * and the knee is left torn. `done` is called when it is back at rest, seen from the side again. Whoever
    * holds the mode outside sets it to torn then, or the next change of mode would mend it.
    */
-  showInjury(done?: () => void): void {
+  showInjury(done?: () => void, trigger?: InjuryTrigger | null): void {
     this.cancelDrag();
     const held = this.driver.kind === "injury" ? this.driver.held : this.mode;
     this.mode = "healthy";
     this.pose = { ...REST };
     this.applyMode();
     this.applyPose();
-    this.driver = { kind: "injury", t: -INJURY_TURN, side: this.driver.kind === "injury" ? this.driver.side : this.camera.position.clone(), held, done };
+    this.driver = {
+      kind: "injury",
+      t: -INJURY_TURN,
+      side: this.driver.kind === "injury" ? this.driver.side : this.camera.position.clone(),
+      held,
+      done,
+      trigger: trigger ?? null,
+    };
   }
 
   /**
@@ -449,22 +481,44 @@ export class KneeScene {
   }
 
   private readonly lowerM = new Matrix4();
-  /** Puts the lower leg where the pose says; the injury movement gives its own transform and how tight the ACL is. */
-  private applyPose(injury?: { matrix: Matrix4; tight: number }): void {
+  /** Puts the lower leg where the pose says; the injury movement gives its own transform, stress, recoil and bruise glow. */
+  private applyPose(injury?: { matrix: Matrix4; tight: number; stress?: number; recoil?: number; bruise?: number }): void {
     if (injury) this.lowerM.copy(injury.matrix);
     else lowerMatrix(this.pose, CALIBRATION, this.lowerM);
     this.lower.matrix.copy(this.lowerM);
     this.lower.matrixWorldNeedsUpdate = true;
     for (const s of this.skinned) this.skin(s);
     const tight = injury ? injury.tight : tension(this.mode, this.pose);
+    const stress = injury?.stress ?? 0;
     if (this.aclHealthy) {
       const { femur, tibia } = CALIBRATION.acl;
-      this.skin(this.aclHealthy, { from: femur, to: tibia, along: this.aclHealthy.along!, factor: 1 - 0.22 * tight });
+      const factor = stress > 0 ? 1 - 0.32 * stress : 1 - 0.22 * tight;
+      this.skin(this.aclHealthy, { from: femur, to: tibia, along: this.aclHealthy.along!, factor });
     }
-    if (this.aclMaterial && this.current !== ACL) {
-      // Pulled tight, the band brightens a little: the stop is the ligament holding.
-      const base = this.parts.get(ACL)?.base ?? new Color("#f2b233");
-      this.aclMaterial.color.copy(base).lerp(new Color("#fff4cf"), 0.5 * tight);
+    this.setStumpRecoil(injury ? (injury.recoil ?? 1) : 1);
+    const bruise = injury?.bruise ?? 0;
+    for (const h of this.bruiseHalos) {
+      h.mesh.visible = bruise > 0.01;
+      h.material.opacity = Math.min(0.36, bruise * 0.34);
+    }
+    if (this.aclMaterial) {
+      if (stress > 0 && this.mode === "healthy") {
+        // Pre-rupture stress ramp (ivory -> strained amber -> glowing coral-red) overrides flat mark red even when ACL is current.
+        if (stress <= 0.5) this.aclMaterial.color.copy(STRESS_IVORY).lerp(STRESS_AMBER, stress * 2);
+        else this.aclMaterial.color.copy(STRESS_AMBER).lerp(STRESS_CORAL, (stress - 0.5) * 2);
+        this.aclMaterial.emissive.copy(STRESS_AMBER).lerp(STRESS_CORAL, stress);
+        this.aclMaterial.emissiveIntensity = 0.18 + 0.72 * stress * stress;
+      } else if (this.current !== ACL) {
+        // Pulled tight, the band brightens a little: the stop is the ligament holding.
+        const base = this.parts.get(ACL)?.base ?? new Color("#f2b233");
+        this.aclMaterial.color.copy(base).lerp(new Color("#fff4cf"), 0.5 * tight);
+        this.aclMaterial.emissive.set("#000000");
+        this.aclMaterial.emissiveIntensity = 0;
+      } else {
+        this.aclMaterial.color.set(CURRENT_RED);
+        this.aclMaterial.emissive.set(CURRENT_RED);
+        this.aclMaterial.emissiveIntensity = 0.28;
+      }
     }
     if (this.graft && this.mode === "graft") {
       const a = new Vector3(...CALIBRATION.acl.femur), b = new Vector3(...CALIBRATION.acl.tibia).applyMatrix4(this.lowerM);
@@ -474,6 +528,18 @@ export class KneeScene {
       this.graft.scale.set(1 - 0.18 * tight, d.length(), 1 - 0.18 * tight);
     }
     this.dirty = true;
+  }
+
+  private setStumpRecoil(recoil: number): void {
+    const clamped = Math.min(1, Math.max(0, recoil));
+    for (const d of this.aclStumpData) {
+      if (Math.abs(clamped - d.recoil) < 1e-4) continue;
+      d.recoil = clamped;
+      recoilStumps(d.split, d.retracted, clamped, d.pos);
+      (d.mesh.geometry.getAttribute("position") as BufferAttribute).needsUpdate = true;
+      d.mesh.geometry.computeVertexNormals();
+      d.mesh.geometry.computeBoundingSphere();
+    }
   }
 
   private skin(s: Skinned, thin?: Parameters<typeof blend>[6]): void {
@@ -511,12 +577,18 @@ export class KneeScene {
       d.done?.();
       return;
     }
-    const frame = injuryFrame(Math.max(0, d.t));
+    const frame = injuryFrame(Math.max(0, d.t), CALIBRATION, d.trigger);
     if (frame.torn && this.mode !== "torn") {
       this.mode = "torn";
       this.applyMode();
     }
-    this.applyPose({ matrix: injuryMatrix(frame, CALIBRATION, this.injuryM), tight: this.mode === "healthy" ? frame.buckle / INJURY.buckle : 0 });
+    this.applyPose({
+      matrix: injuryMatrix(frame, CALIBRATION, this.injuryM),
+      tight: this.mode === "healthy" ? frame.stress : 0,
+      stress: frame.stress,
+      recoil: frame.recoil,
+      bruise: frame.bruise,
+    });
   }
 
   private advance(dt: number): void {

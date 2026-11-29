@@ -21,10 +21,10 @@ import { bodyOpacity, frameMarks, glide, isInner, isLumbarPart, kneeOpacity, swa
 import { AtlasShin } from "./kneeDrag/AtlasShin";
 import { SoftTissue } from "./kneeDrag/softTissue";
 import { BodyLeg, pieceShare } from "./kneeDrag/bodyLeg";
-import type { KneeMode, Pose as ShinPose } from "./kneeDrag/drag";
+import { CALIBRATION, REST as SHIN_REST, type InjuryTrigger, type KneeMode, type Pose as ShinPose } from "./kneeDrag/drag";
 import { fractureMeshes } from "./tibia/meshes";
 import type { TibiaModel } from "./tibia/model";
-import { Implants } from "./implantMeshes";
+import { Implants, type KneeSurgeryPlayback } from "./implantMeshes";
 import { LUMBAR_FLEX_WEIGHTS, LUMBAR_FRAGMENT, LUMBAR_NERVE, LUMBAR_SECONDS, herniatedDisc, lumbarDisc, lumbarFrame, lumbarIllustration, lumbarLevels, lumbarRotation, lumbarSettledFrame, lumbarVertebra, type LumbarPlayback } from "./spine/motion";
 import type { ImplantAsk } from "./implants";
 import { ASSEMBLE_SECONDS, DELAY_SHARE, bodyFlight, columnOf, dust, dustBehind, mulberry32, type Column } from "./particles";
@@ -221,8 +221,8 @@ const XRAY = 0.11;
 const AROUND_NEAR = 0.12;
 const smooth = (t: number) => { const c = Math.min(1, Math.max(0, t)); return c * c * (3 - 2 * c); };
 const TINT_AT = new Vector3();
-/** How solid a bone stays while a treatment's shapes are drawn in it: enough to read as bone, see-through enough for what is inside. */
-const IMPLANT_BONE = 0.5;
+/** How solid a bone stays while a treatment's shapes are drawn in it: frosted glass so internal tunnels and screws read in 3D. */
+const IMPLANT_BONE = 0.36;
 
 export class StageScene {
   private readonly renderer: WebGLRenderer;
@@ -268,7 +268,15 @@ export class StageScene {
   }
 
   private displayImplants(): readonly ImplantAsk[] {
-    if (this.shin?.mode === "graft" && !this.implantAsks.length) return [{id:"replacement", kind:"graft"}];
+    if (this.shin?.mode === "graft" && !this.implantAsks.length) {
+      return [
+        { id: "femoral-tunnel", kind: "tunnel", bone: "femur" },
+        { id: "tibial-tunnel", kind: "tunnel", bone: "tibia" },
+        { id: "graft", kind: "graft" },
+        { id: "femoral-fixation", kind: "button", bone: "femur" },
+        { id: "tibial-fixation", kind: "screw", bone: "tibia" },
+      ];
+    }
     return this.implantAsks;
   }
 
@@ -278,27 +286,65 @@ export class StageScene {
       this.shin.dispose();
       this.shin = null;
       this.wholeBody = false;
+      this.implants?.setTension(0);
     } else {
       const root = this.roots.knee, acl = this.pieces.knee.get("anterior_cruciate_ligament")?.mesh;
       if (!root || !acl || !this.zoomed || this.apartGoal > 0) return;
       if (!this.shin) {
         this.endMotion(false);
         this.implants ??= Implants.forKnee(root, id => this.pieces.knee.get(id)?.mesh);
+        if (this.kneeSurgery) this.implants?.setSurgery(this.kneeSurgery);
         const lower = [...this.pieces.knee].filter(([id,p]) => jointSide(id,p.group) === "lower").map(([,p]) => p.mesh);
         this.soft ??= this.softTissue();
-        this.shin = new AtlasShin(this.canvas,this.camera,this.controls,root,acl,lower,this.soft,(pose,matrix) => {
+        this.shin = new AtlasShin(this.canvas,this.camera,this.controls,root,acl,lower,this.soft,(pose,matrix,taut) => {
           this.implants?.moveShin(matrix);
+          this.implants?.setTension(taut ?? 0);
           this.bendBody(matrix);
           this.onShinPose?.(pose);
         });
       }
-      this.shin.setMode(mode);
+      if (this.shin.mode !== mode) this.shin.setMode(mode);
     }
     this.implants?.set(this.displayImplants());
     this.applyRegion();
   }
 
   showShinMovement() { this.shin?.show(this.reduced); }
+
+  /** Holds the stage knee's shin at a scrubbed pose, or releases it to rest (D-040). */
+  setShinPose(pose: ShinPose | null): void {
+    if (!this.shin) return;
+    this.shin.apply(pose ?? SHIN_REST);
+  }
+
+  /** Scrubs the 4-beat ACL injury movement directly inside the stage knee (0..1). */
+  setScrubInjury(t: number, trigger?: InjuryTrigger | null): void {
+    if (!this.shin) this.setShin("healthy");
+    this.shin?.setScrubInjury(t, trigger);
+  }
+
+  /** Plays the 4-beat pivot shift (lateral plateau anterior subluxation + reduction clunk) inside the stage knee. */
+  showPivotShift(done?: () => void): void {
+    if (!this.shin) this.setShin("torn");
+    this.shin?.showPivotShift(this.reduced, done);
+  }
+
+  /** Scrubs the 4-beat pivot shift inside the stage knee (0..1). */
+  setScrubPivotShift(t: number): void {
+    if (!this.shin) this.setShin("torn");
+    this.shin?.setScrubPivotShift(t);
+  }
+
+  /** Drives the procedural knee ACL reconstruction choreography (knee/surgeryMotion.ts) from a named step. */
+  setKneeSurgery(playback: KneeSurgeryPlayback | null): void {
+    this.kneeSurgery = playback;
+    this.implants?.setSurgery(playback);
+    if (!playback) {
+      this.implants?.setHealed(0);
+      this.shin?.setRemnantScale(1);
+    }
+    this.applyRegion();
+  }
 
   private softTissue(): SoftTissue {
     return new SoftTissue([...this.pieces.knee].map(([id, p]) => ({ id, group: p.group, mesh: p.mesh })));
@@ -324,7 +370,7 @@ export class StageScene {
    * the whole knee gives way, the ACL tears and stays torn. `done` is called when the knee is back at rest.
    * Returns false, and calls nothing, while the knee is not open.
    */
-  playInjury(done?: () => void): boolean {
+  playInjury(done?: () => void, trigger?: InjuryTrigger | null): boolean {
     this.setShin("healthy");
     if (!this.shin || !this.region) return false;
     if (!this.reduced) {
@@ -337,7 +383,7 @@ export class StageScene {
       // The drag that follows is seen from the side again.
       if (!this.reduced && this.shin) this.frameShin(false);
       done?.();
-    });
+    }, 0.7, trigger);
     return true;
   }
 
@@ -348,6 +394,7 @@ export class StageScene {
   /** Keeps the lumbar neural canal & settled L3-L4 herniation visible across adjacent lumbar steps (no vanish on Step 2). */
   private lumbarHold = false;
   private implants: Implants | null = null;
+  private kneeSurgery: KneeSurgeryPlayback | null = null;
   private implantAsks: ImplantAsk[] = [];
   /** Structures of the open region a treatment has taken away: gone whatever their mark says. */
   private gone = new Set<string>();
@@ -759,12 +806,16 @@ export class StageScene {
   // while the knee is open and at rest: not mid-movement and not pulled apart.
   private advanceImplants(dt: number, hush: number): void {
     const open = !!this.region && this.zoomed;
-    if (!this.implants && this.implantAsks.length && open && this.roots.knee && !this.motion && this.apart === 0) {
+    if (!this.implants && (this.implantAsks.length || this.kneeSurgery) && open && this.roots.knee && (!this.motion || !!this.kneeSurgery) && this.apart === 0) {
       this.implants = Implants.forKnee(this.roots.knee, (id) => this.pieces.knee.get(id)?.mesh);
       this.implants?.set(this.displayImplants());
+      this.implants?.setSurgery(this.kneeSurgery);
       this.holdImplants();
     }
-    this.implants?.advance(dt, { reduced: this.reduced, level: (open ? 1 - this.apart : 0) * this.solid * this.opacity * (1 - this.away), hush });
+    this.implants?.advance(dt, { reduced: this.reduced, level: (open ? 1 - this.apart : 0) * this.solid * this.opacity * (1 - this.away), hush, timeSec: this.time });
+    if (this.kneeSurgery?.step === "clear-remnant" && this.implants && this.shin) {
+      this.shin.setRemnantScale(this.implants.remnantOpacity());
+    }
   }
 
   /**
@@ -898,8 +949,19 @@ export class StageScene {
     if (!held) m.t = Math.min(1, m.t + dt / motionSeconds(m.name));
     const f = held ? motionHeld(m.name, m.held!) : motionFrame(m.name, m.t, this.reduced);
     this.motionNow = f;
-    // The lower leg turns round the joint, from side to side through it, and slides forward; the thigh presses down.
-    const lower = new Matrix4().makeTranslation(joint.x, joint.y, joint.z + f.slide).multiply(new Matrix4().makeRotationX(f.bend)).multiply(new Matrix4().makeTranslation(-joint.x, -joint.y, -joint.z));
+    // The lower leg turns round the calibrated joint pivot (with screw-home twist, valgus buckle & anterior slide); the thigh presses down.
+    const root = this.roots.knee.matrixWorld;
+    const rootInv = new Matrix4().copy(root).invert();
+    const [px, py, pz] = CALIBRATION.pivot;
+    const slidePack = f.slide / Math.max(1e-4, Math.abs(region.scale[2]));
+    const inKnee = new Matrix4()
+      .makeTranslation(px, py, pz)
+      .multiply(new Matrix4().makeRotationX(f.bend))
+      .multiply(new Matrix4().makeRotationZ(f.buckle))
+      .multiply(new Matrix4().makeRotationY(-f.twist))
+      .multiply(new Matrix4().makeTranslation(0, 0, slidePack))
+      .multiply(new Matrix4().makeTranslation(-px, -py, -pz));
+    const lower = new Matrix4().copy(root).multiply(inKnee).multiply(rootInv);
     const upper = new Matrix4().makeTranslation(0, -f.press, 0);
     for (const { piece, side, rest, out, back } of this.motionPieces) {
       piece.mesh.matrixAutoUpdate = false;
@@ -907,12 +969,13 @@ export class StageScene {
       else piece.mesh.matrix.copy(back).multiply(side === "lower" ? lower : upper).multiply(out).multiply(rest);
       piece.mesh.matrixWorldNeedsUpdate = true;
     }
-    // The same movement of the lower leg, seen from the knee's own space, for what crosses the joint and for the
-    // body's leg round it. A press alone moves no lower leg, and leaves the body's leg where a shin put it.
-    const root = this.roots.knee.matrixWorld;
-    const inKnee = new Matrix4().copy(root).invert().multiply(lower).multiply(root);
-    if (f.bend || f.slide) this.soft?.set(inKnee);
-    if (MOTIONS[m.name].bend || MOTIONS[m.name].slide) this.bendBody(inKnee);
+    // The same movement of the lower leg, seen from the knee's own space, for what crosses the joint, the braided graft, and the body's leg.
+    const moved = Boolean(f.bend || f.slide || f.twist || f.buckle);
+    if (moved) {
+      this.soft?.set(inKnee);
+      this.implants?.moveShin(inKnee);
+    }
+    if (MOTIONS[m.name].bend || MOTIONS[m.name].slide || m.name === "pivot-shift") this.bendBody(inKnee);
     if (!held && m.t === 1) this.endMotion(true);
   }
 
@@ -1275,6 +1338,10 @@ export class StageScene {
 
   /** Where a structure is on the canvas in CSS pixels, or null while it is not shown. */
   project(picked: Picked): { x: number; y: number } | null {
+    if (picked.pack === "knee" && picked.id.startsWith("implant:")) {
+      const v = this.implants?.anchor(picked.id)?.project(this.camera);
+      return v && Math.abs(v.z) <= 1 ? { x: (v.x + 1) * this.host.clientWidth / 2, y: (1 - v.y) * this.host.clientHeight / 2 } : null;
+    }
     if (picked.pack === "body" && (picked.id === LUMBAR_FRAGMENT || picked.id === LUMBAR_NERVE)) {
       const v = this.lumbarArt?.anchor(picked.id)?.project(this.camera);
       return v && Math.abs(v.z) <= 1 ? { x: (v.x + 1) * this.host.clientWidth / 2, y: (1 - v.y) * this.host.clientHeight / 2 } : null;
@@ -1398,10 +1465,14 @@ export class StageScene {
       });
       // Isolated: the named structures whole, the rest gone or a faint trace, whatever the other rules say.
       if (this.isolated && region) p.want = this.isolated.ids.has(id) ? 1 : this.isolated.trace ? 0.04 : 0;
-      if (this.gone.has(id) || (this.shin?.mode === "graft" && id === "anterior_cruciate_ligament")) p.want = 0;
-      if (this.shin && p.group === "bone" && !this.hiddenGroups.has(p.group)) p.want = Math.max(p.want, IMPLANT_BONE);
-      // Tunnels and screws sit in bone: the bones stay clearly there, so the shapes do not float in an empty joint.
-      if (this.implantAsks.length && p.group === "bone" && region && !this.isolated && !this.hiddenGroups.has(p.group) && !this.calm) p.want = Math.max(p.want, IMPLANT_BONE);
+      const clearingAcl = this.kneeSurgery?.step === "clear-remnant" && id === "anterior_cruciate_ligament";
+      if ((this.gone.has(id) && !clearingAcl) || (this.shin?.mode === "graft" && id === "anterior_cruciate_ligament")) p.want = 0;
+      if (clearingAcl && region) p.want = 1;
+      // Show donor tendons cleanly during hamstring / patellar harvest steps even when soft tissues are hidden.
+      if (region && this.kneeSurgery?.step === "harvest-hamstring" && (id === "semitendinosus_tendon" || id === "gracilis_tendon")) p.want = 1;
+      if (region && this.kneeSurgery?.step === "harvest-patellar" && id === "patellar_ligament") p.want = 1;
+      const surgeryBones = (this.implantAsks.length > 0 || !!this.kneeSurgery || !!this.shin) && p.group === "bone" && region && !this.isolated && !this.hiddenGroups.has(p.group);
+      if (surgeryBones) p.want = this.calm ? Math.min(p.want || 0.24, 0.28) : IMPLANT_BONE;
     }
     // The body: whole and solid when no region matters; a soft x-ray around the region when one does. It
     // stays when the camera is in on the region, fainter, so the joint is seen inside a leg and not afloat:
@@ -1779,29 +1850,32 @@ export class StageScene {
         const across = drawerAcl ? (this.motion?.held !== undefined ? 1 - smooth(this.motion.held * 4) : 0) : pack === "knee" && jointSide(id, p.group) === "across" ? acrossShare(id, p.group, hush, !!bends) : 1;
         const shown = this.shown(p, dt);
         const off = pack === "knee" && this.uncover?.ids.has(id) ? 1 - smooth(this.uncover.t) : 1;
-        const want = pack === "knee" ? (p.want === 0 ? shown : shown + (1 - shown) * this.apart) * across * off : shown * aside * veil(p.group);
+        const remnant = pack === "knee" && id === "anterior_cruciate_ligament" && this.kneeSurgery?.step === "clear-remnant" ? (this.implants?.remnantOpacity() ?? 1) : 1;
+        const want = pack === "knee" ? (p.want === 0 ? shown : shown + (1 - shown) * this.apart) * across * off * remnant : shown * aside * veil(p.group);
         p.level = want * this.solid * this.opacity * (1 - this.away);
         if (this.fracture) p.level *= pack === "knee" || id === "left_tibia" ? 0 : .14;
         const hovered = this.hover?.pack === pack && this.hover.id === id;
         // While a structure is compared, the piece itself is the healthy one; its red copy is drawn below.
         const compared = pack === "knee" ? this.compare.get(id) : undefined;
-        const intactComparison = this.shin && this.shin.mode !== "torn" && id === "anterior_cruciate_ligament";
-        const mark = pack === "knee" && !compared && !intactComparison ? this.marks.get(id) : undefined;
+        // Let AtlasShin drive PBR stress/injury visuals on the ACL instead of paintDamaged flattening it to unlit red.
+        const shinOwnsAcl = !!this.shin && id === "anterior_cruciate_ligament";
+        const donorActive = pack === "knee" && ((this.kneeSurgery?.step === "harvest-hamstring" && (id === "semitendinosus_tendon" || id === "gracilis_tendon")) || (this.kneeSurgery?.step === "harvest-patellar" && id === "patellar_ligament"));
+        const mark = pack === "knee" && !compared && !shinOwnsAcl && !donorActive ? this.marks.get(id) : undefined;
         // Colour and glow ease to where they belong; a mark never switches on like a lamp.
         const ease = Math.min(1, step * 2.5);
         // Round a damaged structure the rest of the region steps back in colour too, so the red is the one colour
         // there; pulled apart, each piece is looked at for itself and has its own colour again.
         const rest = pack === "knee" && damaged && !compared ? TINT.copy(p.baseColor).lerp(MUTED, 0.6 * (1 - this.apart)) : p.baseColor;
-        // Menisci under load light up like the region does when it is pointed at, as strongly as they are loaded.
+        // Menisci under load light up with warm amber-coral compressive load + subtle hoop expansion.
         const loaded = pack === "knee" && p.group === "meniscus" && !mark && !hovered ? load : 0;
         const nudged = pack === "knee" && (this.nudged || loaded > 0) && !mark && !hovered;
-        p.glow = approach(p.glow ?? 0, mark || hovered || nudged ? 1 : 0, step);
+        p.glow = approach(p.glow ?? 0, mark || hovered || nudged || donorActive ? 1 : 0, step);
         if (mark === "damaged") this.paintDamaged(p.material, ease, p.glow, pulse);
         else {
           this.lit(p.material);
-          p.material.color.lerp(mark ? this.colors[mark] : rest, ease);
-          p.material.emissive.lerp(mark ? this.colors[mark] : hovered || nudged ? this.colors.hover : BLACK, ease);
-          p.material.emissiveIntensity = p.glow * (mark ? 0.25 + 0.5 * pulse : loaded > 0 ? 0.1 + 0.6 * loaded : nudged ? (this.reduced ? 0.3 : 0.12 + 0.4 * pulse) : 0.35);
+          p.material.color.lerp(donorActive ? TINT.set("#e6aa48") : loaded > 0 ? TINT.set("#f28c38") : mark ? this.colors[mark] : rest, ease);
+          p.material.emissive.lerp(donorActive ? TINT.set("#c77b1e") : loaded > 0 ? TINT.set("#d95b26") : mark ? this.colors[mark] : hovered || nudged ? this.colors.hover : BLACK, ease);
+          p.material.emissiveIntensity = p.glow * (donorActive ? 0.32 + 0.16 * pulse : mark ? 0.25 + 0.5 * pulse : loaded > 0 ? 0.18 + 0.55 * loaded : nudged ? (this.reduced ? 0.3 : 0.12 + 0.4 * pulse) : 0.35);
         }
         if (p.old) {
           p.old.material.color.copy(p.material.color);
@@ -1810,6 +1884,10 @@ export class StageScene {
         }
         this.draw(p);
         if (pack === "body") this.uncull(p, bent);
+        // Frosted-glass knee bones draw at renderOrder 4 AFTER internal tunnels (1), hardware (2), and rims (3) for true embedded-in-bone 3D depth.
+        if (pack === "knee" && p.group === "bone" && p.level < 0.99 && (this.implantAsks.length > 0 || !!this.kneeSurgery || !!this.shin)) {
+          p.mesh.renderOrder = 4;
+        }
         if (mark === "damaged") p.mesh.renderOrder = ON_TOP;
         if (compared) {
           compared.fade = approach(compared.fade, compared.look === "yours" ? 1 : 0, step);

@@ -77,6 +77,26 @@ describe("the soft parts of the knee", () => {
     soft.sync();
     expect([...piece.mesh.geometry.getAttribute("position").array]).toEqual(rest);
   });
+
+  it("keeps the kneecap seated in the trochlear groove during pure anterior tibial slide while gliding normally in flexion", () => {
+    const patella = { ...strip("patella", [0.02, -0.02]), group: "bone" };
+    const soft = new SoftTissue([patella]);
+    const p = new Vector3(0, 0, 0.25);
+
+    // Pure anterior tibial slide (Lachman without flexion): kneecap must stay seated (dz ~ 0).
+    soft.set(lowerMatrix({ slide: 0.08, twist: 0, bend: 0 }));
+    const afterSlide = p.clone().applyMatrix4(patella.mesh.matrix);
+    expect(afterSlide.z - p.z).toBeCloseTo(0, 6);
+    expect(afterSlide.distanceTo(p)).toBeCloseTo(0, 6);
+
+    // Pure flexion (bend = 1 rad): kneecap glides smoothly down the trochlea by KNEECAP_SHARE (0.4).
+    const flex = lowerMatrix({ slide: 0, twist: 0, bend: 1 });
+    soft.set(flex);
+    const expected = p.clone().applyMatrix4(new Screw().set(flex).at(KNEECAP_SHARE, new Matrix4()));
+    const afterFlex = p.clone().applyMatrix4(patella.mesh.matrix);
+    expect(afterFlex.distanceTo(expected)).toBeLessThan(1e-2);
+    expect(afterFlex.y).toBeLessThan(p.y);
+  });
 });
 
 describe("stepping back for a movement", () => {

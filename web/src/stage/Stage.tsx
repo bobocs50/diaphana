@@ -5,7 +5,9 @@ import { LEG_FLIGHT, legView } from "./legView";
 import { motionSeconds } from "../body3d/motions";
 import { ATLAS, KNEE_IDS, SYSTEM_LOOK, partOf, regionFor } from "../body3d/atlas";
 import type { KneeMode } from "../body3d/kneeDrag/drag";
-import { StageBody, type Anchor, type MarkKind, type Part, type Picked, type Scrub, type StageBodyHandle } from "../body3d/StageBody";
+import type { KneeSurgeryPlayback } from "../body3d/implantMeshes";
+import { kneeSurgeryStepOf, type GraftVariant } from "../body3d/knee/surgeryMotion";
+import { StageBody, type Anchor, type MarkKind, type Part, type Picked, type Scrub, type ShinScrub, type ShinTrigger, type StageBodyHandle } from "../body3d/StageBody";
 import { lumbarContext, spineBoard, spineFindings, spineMotionFor } from "../body3d/spine/entry";
 import { MICRODISCECTOMY, heardSpineFindings, spineFindingsWith, spineSheetMotion, spineTreatmentBoards, spineTreatmentFromText } from "../body3d/spine/voice";
 import { useSpineVisit } from "../body3d/spine/useSpineVisit";
@@ -21,7 +23,6 @@ import { useNarration } from "./useNarration";
 import type { Deck } from "./ReportPhase";
 import { HomeLight } from "./HomeLight";
 import { JOINT, KNEE_SOFT } from "./kneeLook";
-import { DragKnee } from "./DragKnee";
 import { LivePhase, type AnimState, type LivePart } from "./LivePhase";
 import { onConsultation, onExample } from "../live/sentScan";
 import { loadMriCase, readMri, type MriCase, type MriRead } from "./mri";
@@ -34,7 +35,7 @@ import { SAMPLE_PATIENT, SAMPLE_QUESTIONS, SAMPLE_SCRIPT, SAMPLE_VISIT, SAMPLE_V
 import { StageApiContext, createTapHub, type StageApi, type ViewAngle } from "./stageApi";
 import { digestOf, segmentsOf } from "./summary";
 import { pictureOf, treatmentFor, treatmentFromText, type Choice, type Played, type Step } from "./treatment";
-import { ACL, BETWEEN_SECONDS, followsTopic, SHOT_SECONDS, timelineAt, angleFor, asTrigger, liftedFor, matchShot, talksOfTheKnee, problemAnimation, treatmentToPlay, triggerFromText, type Shot, type Trigger } from "./liveAnimation";
+import { ACL, BETWEEN_SECONDS, followsTopic, SHOT_SECONDS, timelineAt, angleFor, asTrigger, liftedFor, matchShot, scrubPose, talksOfTheKnee, problemAnimation, treatmentToPlay, triggerFromText, type Shot, type Trigger } from "./liveAnimation";
 import { entryFor } from "./library";
 import { KNEE_LOOK, bodyHidden, kneeShown, type Layers } from "./kneeLayers";
 import { addressWith, openTakeHome, saveTakeHome, startTakeHome, visitInAddress, type TakeHome } from "./takeHome";
@@ -50,8 +51,6 @@ type Walk = { part: LivePart; steps: Step[]; shots: Shot[]; at: number; n: numbe
 const SAMPLE_PACE = 0.55;
 /** A flight to a board takes this long: unhurried, and over before the pen has finished (docs/FRONTEND.md 4, camera 900-1800 ms). */
 const GLIDE_SECONDS = 1.2;
-// How see-through the bones of the drag knee are: the stage's own glass for a bone round a named part (visibility.ts CONTEXT).
-const GLASS_BONE = 0.24;
 // The knee carries at most this many names at once, the newest; more crowd it (captain, 2026-11-29).
 const MAX_LABELS = 3;
 /** How much of the picture's height and free width the knee takes in the take-home: it is the picture there. */
@@ -416,9 +415,9 @@ export function Stage() {
   const onProfile = phase === "profile";
   // The spine's profile shows its scan's findings before anyone speaks, as the knee's shows its MRI's.
   const shownFindings = useMemo(() => (phase === "menu" ? [] : spineDemo ? (onProfile ? spineFindings : spineSeen) : onProfile ? (mriRead?.findings ?? []) : onBody ? elsewhere : mergeFindings(mriRead?.findings ?? [], findings)), [phase, spineDemo, onProfile, onBody, elsewhere, mriRead, findings, spineSeen]);
-  // The step that is up, and what the stage's knee shows for it: the shapes drawn so far, what is lit, where the camera looks.
+  // The step that is up, and what the stage's knee shows for it: keep placed hardware on drag shots too (D-040).
   const shot = walk && walk.part === part && phase === "live" && !!region && !onBody ? walk.shots[walk.at] ?? null : null;
-  const picture = useMemo(() => (walk && shot?.view === "stage" ? pictureOf(walk.steps, shot.index) : null), [walk, shot]);
+  const picture = useMemo(() => (walk && shot ? pictureOf(walk.steps, shot.index) : null), [walk, shot]);
   // The problem to show, from what the visit calls damaged (the transcript route's marks and the MRI).
   const damagedIds = useMemo(() => shownFindings.filter((f) => f.pack === (spineDemo ? "body" : "knee") && f.kind === "damaged").map((f) => f.id), [shownFindings, spineDemo]);
   const problem = useMemo(() => problemAnimation(damagedIds), [damagedIds]);
@@ -453,7 +452,6 @@ export function Stage() {
   // In the take-home what the slide is about is lit too (kneeAction.ts); a damaged structure keeps its red.
   const marks = useMemo(() => ({ ...Object.fromEntries((kneeAct?.lit ?? []).map((id) => [id, "important"] as [string, MarkKind])), ...Object.fromEntries((shownPicture?.lit ?? []).map((id) => [id, "important"] as [string, MarkKind])), ...Object.fromEntries(shownFindings.filter((f) => f.pack === "knee").map((f) => [f.id, f.kind] as [string, MarkKind])), ...(phase === "live" && current ? { [current]: "damaged" as MarkKind } : {}) }), [shownFindings, shownPicture, phase, current, kneeAct]);
   const spineLiveStep = spineDemo && phase === "live" && walk ? walk.steps[walk.shots[walk.at].index] : null;
-  const spineClaim = spineLiveStep?.claims[0];
   const spineReportMotion = spineDemo && phase === "report" && !overview && board
     ? spineSheetMotion(board.explainer?.key, board.step, spine.sheets) : null;
   const spineMotion = spineMotionFor(spineLiveStep) ?? spineReportMotion;
@@ -488,18 +486,29 @@ export function Stage() {
   const autoLook: Picked | null = zoomed && lastMarked && !onBody && (!picture || anim !== "playing") ? { pack: "knee", id: lastMarked } : null;
 
   // Each step turns the camera to what it is about from its best side, or plays its movement, which frames
-  // the knee itself. The knee keeps one look in every step: nothing turns to glass (D-040).
+  // the knee itself. The knee stays inside the translucent person on every step, including drag shots (D-040).
   const lookKey = picture ? picture.look.join(" ") : null, stepMotion = picture?.motion ?? null;
-  const stepAngle = walk && shot ? angleFor(walk.steps[shot.index]) : undefined;
+  const stepAngle = walk && shot ? (shot.view === "drag" ? "outer" : angleFor(walk.steps[shot.index])) : undefined;
   const jointAt = region?.focus;
+  const shotView = shot?.view ?? null;
+  const shotInjury = !!shot?.injury;
   useEffect(() => {
     if (lookKey === null) return;
+    if (shotView === "drag") {
+      // Injury plays its own front-oblique flight inside StageScene.playInjury; Lachman, pivot-shift, and
+      // post-op graft stability share the continuous outer-oblique camera with tunnels/graft/fixation.
+      if (!shotInjury) bodyRef.current?.setCameraView(["femur", "tibia"], "outer");
+      return;
+    }
     const ids = lookKey ? lookKey.split(" ") : [];
     if (stepMotion) {
-      // A leg movement is watched from far enough back for thigh and shin, and the camera stays put while it
-      // plays: the movement waits for the camera to arrive and does not turn it (legView.ts, D-040). Once it
-      // is over the camera comes back to the knee, so the knee is never left small on the screen.
+      // During treatment autoplay/scrubbing, graft-heals drives knee-bend continuously via liveScrub without
+      // a 6.8 s timer that would get chopped at SHOT_SECONDS; just frame the leg cleanly once.
       if (stepMotion !== "meniscus-load" && jointAt) {
+        if (part === "treatment") {
+          bodyRef.current?.setCameraView(ids.length ? ids : ["femur", "tibia"], "outer");
+          return;
+        }
         const view = legView(jointAt);
         bodyRef.current?.flyTo(view.at, view.look, LEG_FLIGHT);
         bodyRef.current?.playMotion(stepMotion);
@@ -508,11 +517,11 @@ export function Stage() {
       }
       bodyRef.current?.playMotion(stepMotion);
     } else bodyRef.current?.setCameraView(ids, stepAngle);
-  }, [lookKey, stepMotion, stepAngle, walk?.n, jointAt]);
+  }, [lookKey, stepMotion, stepAngle, walk?.n, jointAt, shotView, shotInjury, part]);
   // What stands in front of the structure talked about lifts off while it is (liveAnimation.ts).
   const lifted = useMemo(() => (phase === "live" ? liftedFor([...(picture?.look ?? []), current]) : phase === "report" ? kneeAct?.lifted ?? [] : []), [phase, picture, current, kneeAct]);
-  // The live visit opens on the see-through body zooming in to the knee (captain, 2026-11-28); the knee drag
-  // stands only for a step that shows the shin, torn and giving way or held by the new ligament.
+  // Unified stage knee (D-040): drag/injury/pivot-shift/graft-stability run directly inside StageBody so the
+  // translucent leg and placed surgical hardware never disappear on any step.
   const dragOn = shot?.view === "drag";
   const kneeMode: KneeMode = shot?.mode ?? (part === "problem" ? "torn" : "graft");
   const clearTimers = () => {
@@ -632,15 +641,14 @@ export function Stage() {
     bodyRef.current?.setCameraView([]);
     playProblem();
   };
-  // The slider over the part's steps: it shows the step it stands on, and in a step of the knee drag the
-  // shin as far through its pull as the slider is through the step.
+  // The slider over the part's steps: scrubs every knee surgery beat, shin pull, injury tear, pivot shift, and spine step 0..1.
   const onTimeline = (t: number) => {
     const w = walkRef.current;
     if (!w) return;
     const { index, within } = timelineAt(t, w.shots.length);
     if (index !== w.at) goTo(index, true);
     setTimeT(t);
-    setScrubT(w.shots[index].view === "drag" || spineDemo ? within : null);
+    setScrubT(within);
   };
   // A part chosen by hand is not undone by the talk said before it: an answer of the route still on its way
   // for what had been said by then is taken as already followed (Vitor's lane, 2026-11-29).
@@ -1116,6 +1124,50 @@ export function Stage() {
     };
   }, [spineMotion, phase, board?.turn, board?.step, spineReplay, walk, scrubT]);
 
+  const liveStep = phase === "live" && walk && shot ? walk.steps[shot.index] ?? null : null;
+  const surgeryStep = !spineDemo
+    ? phase === "live" && part === "treatment" && shot?.view === "stage" && liveStep
+      ? kneeSurgeryStepOf(liveStep.id)
+      : phase === "report" && script && stepUp !== null
+      ? kneeSurgeryStepOf(script.steps[stepUp]?.id ?? "")
+      : null
+    : null;
+  const surgeryVariant: GraftVariant = (choice?.variant ?? told?.variant ?? "hamstring") === "patellar-tendon" ? "patellar-tendon" : "hamstring";
+  const kneeSurgery = useMemo<KneeSurgeryPlayback | null>(() => {
+    if (!surgeryStep) return null;
+    return {
+      step: surgeryStep,
+      variant: surgeryVariant,
+      progress: phase === "live" ? scrubT : animated ? slideT : null,
+      key: phase === "report" ? `report:${board?.turn}:${board?.step}` : `live:${run.current}:${walk?.n}`,
+    };
+  }, [surgeryStep, surgeryVariant, phase, scrubT, animated, slideT, board?.turn, board?.step, walk?.n]);
+
+  // Scrub knee-bend cleanly across 0..1 during live graft-heals so it never truncates mid-bend.
+  const effectiveScrub = useMemo<Scrub | null>(() => {
+    if (phase === "live" && !spineDemo && shot?.view === "stage" && stepMotion === "knee-bend" && scrubT !== null) {
+      return { kind: "motion", motion: "knee-bend", t: Math.sin(Math.PI * scrubT) ** 2 };
+    }
+    return scrub;
+  }, [phase, spineDemo, shot?.view, stepMotion, scrubT, scrub]);
+
+  const shinMode = phase === "live" && dragOn ? kneeMode : null;
+  const shinScrub = useMemo<ShinScrub | null>(() => {
+    if (phase !== "live" || !dragOn || scrubT === null || !shot) return null;
+    if (shot.injury) return { kind: "injury", t: scrubT, trigger: triggerRef.current };
+    if (shot.pivotShift) return { kind: "pivot-shift", t: scrubT };
+    return { kind: "pose", pose: scrubPose(kneeMode, scrubT) };
+  }, [phase, dragOn, scrubT, shot, kneeMode]);
+  const shinTrigger = useMemo<ShinTrigger | null>(() => {
+    if (phase !== "live" || !dragOn || scrubT !== null || !shot) return null;
+    if (shot.injury) return injury > 0 ? { kind: "injury", n: injury, trigger: triggerRef.current } : null;
+    if (shot.pivotShift) return showMove > 0 ? { kind: "pivot-shift", n: showMove } : null;
+    return showMove > 0 ? { kind: "show", n: showMove } : null;
+  }, [phase, dragOn, scrubT, shot, injury, showMove]);
+
+  const activeLiveStep = spineDemo ? spineLiveStep : liveStep;
+  const activeLiveClaim = activeLiveStep?.claims[0];
+
   return (
     <main className={styles.stage} data-phase={phase} data-part={phase === "live" ? part : undefined} data-overview={allSlides || undefined} style={kneeAt} {...holdFrame} {...letLook}>
       <div className={styles.field} aria-hidden="true">
@@ -1127,8 +1179,12 @@ export function Stage() {
       <StageBody
         ref={bodyRef}
         lumbar={lumbar}
-        className={dragOn ? `${styles.body} ${styles.bodyAway}` : styles.body}
-        away={dragOn}
+        kneeSurgery={kneeSurgery}
+        shinMode={shinMode}
+        shinScrub={shinScrub}
+        shinTrigger={shinTrigger}
+        className={styles.body}
+        away={false}
         formed
         region={region}
         zoomed={zoomed}
@@ -1147,7 +1203,7 @@ export function Stage() {
         apartHow={onDeck || phase === "live" ? "joint" : "sheet"}
         // What a slide's slider is taking off stays in the scene's hands until it is off (stageScene.ts, setScrub).
         treatment={shownPicture || (hides && (hiddenParts.length || lifted.length)) || switchedOff.length || reportOff.length ? { implants: shownPicture?.implants ?? [], gone: [...(shownPicture?.gone ?? []), ...(hides ? [...hiddenParts, ...lifted] : []), ...switchedOff, ...reportOff].filter((id) => !covers.includes(id)) } : null}
-        scrub={scrub}
+        scrub={effectiveScrub}
         // The take-home's knee is glass on every slide and holds still where the slide does (captain, 2026-11-29).
         calm={onDeck && !spineDemo}
         nudge={phase === "profile" && nudge}
@@ -1163,33 +1219,13 @@ export function Stage() {
         }}
         onHover={setHover}
       />
-      {phase === "live" && region && (
-        <DragKnee
-          side={patient.side}
-          modelUrl={ATLAS.kneeUrl}
-          mode={kneeMode}
-          // The new ligament is shown as itself, not in the red of the torn one it replaces.
-          current={kneeMode === "graft" && current === ACL ? null : current}
-          show={showMove}
-          injury={injury}
-          scrub={scrubT}
-          onGrab={() => setScrubT(null)}
-          shown={dragOn}
-          // The same knee as on the stage: the panel's switches and pull-apart, the bones as glass (captain, 2026-11-29).
-          look={{ shown: phase === "live" ? kneeShown(layers, ATLAS.knee) : null, apart: phase === "live" ? apart : 0, boneOpacity: GLASS_BONE }}
-          onPick={(id) => {
-            pinTo(id);
-            setPicked(id ? partOf("knee", id) ?? null : null);
-          }}
-        />
-      )}
       {/* The voice band is not part of the live phase's panels, so it stays put while they change. */}
       <AnimatePresence>
         {phase === "live" && (
           <motion.div key="voice" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }}>
             {/* Without a microphone the recorded visit takes over at once, so its failure is not shown. */}
             <VoiceBand bubbles={shownVisit.bubbles} error={playing || noMic ? "" : speech.error} level={playing ? 0.5 : level}
-              explanation={spineLiveStep && spineClaim ? { id: spineLiveStep.id, text: spineLiveStep.text, url: spineClaim.url, publisher: spineClaim.publisher } : undefined} />
+              explanation={activeLiveStep && activeLiveClaim ? { id: activeLiveStep.id, text: activeLiveStep.text, url: activeLiveClaim.url, publisher: activeLiveClaim.publisher } : undefined} />
           </motion.div>
         )}
       </AnimatePresence>

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { MOTIONS, MOTION_LOOPS, jointSide, motionFrame, motionHeld, motionSeconds, type MotionName } from "./motions";
 
 const names = Object.keys(MOTIONS) as MotionName[];
-const REST = { bend: 0, slide: 0, press: 0, glow: 0, hush: 0 };
+const REST = { bend: 0, slide: 0, press: 0, glow: 0, hush: 0, twist: 0, buckle: 0, clunk: 0 };
 
 describe("jointSide", () => {
   it("moves the shin, the calf bone, their cartilage and the menisci with the lower leg", () => {
@@ -37,23 +37,37 @@ describe("motionFrame", () => {
   it("reaches the furthest point once in every loop", () => {
     expect(motionFrame("knee-bend", 0.25).bend).toBeCloseTo(Math.PI / 3, 9);
     expect(motionFrame("knee-bend", 0.75).bend).toBeCloseTo(Math.PI / 3, 9);
-    expect(motionFrame("anterior-drawer", 0.25).slide).toBeCloseTo(0.008, 9);
+    expect(motionFrame("knee-bend", 0.25).twist).toBeCloseTo(0.09, 9);
+    // Lachman biomechanics: ~24 deg flexion (0.42 rad) with 10 mm anterior slide and slight inward twist.
+    expect(motionFrame("anterior-drawer", 0.25).slide).toBeCloseTo(0.01, 9);
+    expect(motionFrame("anterior-drawer", 0.25).bend).toBeCloseTo(0.42, 9);
+    expect(motionFrame("anterior-drawer", 0.25).twist).toBeCloseTo(0.06, 9);
     expect(motionFrame("meniscus-load", 0.25)).toMatchObject({ glow: 1 });
     expect(motionFrame("meniscus-load", 0.25).press).toBeGreaterThan(0);
+    // Pivot shift: anterior subluxation in Beat 2 and abrupt reduction clunk in Beat 3.
+    expect(motionFrame("pivot-shift", 0.22).slide).toBeCloseTo(0.011, 5);
+    expect(motionFrame("pivot-shift", 0.3025).clunk).toBeGreaterThan(0.95);
+    expect(motionFrame("pivot-shift", 0.34).slide).toBeCloseTo(0, 6);
     expect(MOTION_LOOPS).toBe(2);
   });
 
   it("moves only what the movement is about", () => {
-    expect(motionFrame("knee-bend", 0.25)).toMatchObject({ slide: 0, press: 0, glow: 0 });
-    expect(motionFrame("anterior-drawer", 0.25)).toMatchObject({ bend: 0, press: 0, glow: 0, hush: 0 });
-    expect(motionFrame("meniscus-load", 0.25)).toMatchObject({ bend: 0, slide: 0, hush: 0 });
+    expect(motionFrame("knee-bend", 0.25)).toMatchObject({ slide: 0, press: 0, glow: 0, buckle: 0, clunk: 0 });
+    // Lachman posture includes ~24 deg flexion and slight internal twist during the anterior pull, with no press/glow/hush/buckle/clunk.
+    expect(motionFrame("anterior-drawer", 0.25)).toMatchObject({ press: 0, glow: 0, hush: 0, buckle: 0, clunk: 0 });
+    expect(motionFrame("meniscus-load", 0.25)).toMatchObject({ bend: 0, slide: 0, hush: 0, twist: 0, buckle: 0, clunk: 0 });
+    expect(motionFrame("pivot-shift", 0.22)).toMatchObject({ press: 0, glow: 0, hush: 0 });
   });
 
-  it("is smooth: no step from one frame to the next", () => {
+  it("is smooth: no step from one frame to the next (except the intentional pivot-shift reduction clunk)", () => {
     for (const name of names) for (let t = 0; t < 1; t += 0.005) {
       const a = motionFrame(name, t), b = motionFrame(name, t + 0.005);
       expect(Math.abs(b.bend - a.bend)).toBeLessThan(0.04);
-      expect(Math.abs(b.slide - a.slide)).toBeLessThan(0.0003);
+      if (name === "pivot-shift") {
+        if (a.clunk === 0 && b.clunk === 0) expect(Math.abs(b.slide - a.slide)).toBeLessThan(0.0007);
+      } else {
+        expect(Math.abs(b.slide - a.slide)).toBeLessThan(0.0005);
+      }
       expect(Math.abs(b.hush - a.hush)).toBeLessThan(0.08);
     }
   });

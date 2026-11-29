@@ -152,6 +152,9 @@ export const INJURY_SECONDS = 4.4;
 /** How far the knee bends and buckles in it, in radians: chosen to be seen, not measured (D-028). */
 export const INJURY = { bend: 0.3, buckle: 0.13 };
 
+/** Clinical mechanism that triggers the non-contact or contact ACL tear. */
+export type InjuryTrigger = "turning" | "landing" | "contact";
+
 /** One moment of the injury movement. */
 export interface InjuryFrame {
   /** Round the joint: bent back is positive. */
@@ -162,37 +165,158 @@ export interface InjuryFrame {
   buckle: number;
   /** Whether the ACL has torn by now. It stays torn to the end. */
   torn: boolean;
+  /** Anterior tibial shear along the shin's front, in pack units (within cal.clamps.forward). */
+  slide: number;
+  /** Subtle axial compression at impact, in pack units. */
+  drop: number;
+  /** 0..1 pre-rupture ligament tension ramp, dropping to 0 once torn. */
+  stress: number;
+  /** 0..1 elastic stump retraction after rupture (0 before tear). */
+  recoil: number;
+  /** 0..1 lateral-compartment kissing bone-bruise edema glow after rupture. */
+  bruise: number;
+}
+
+const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+const smoothStep = (s: number, a: number, b: number) => {
+  const u = clamp01((s - a) / (b - a));
+  return u * u * (3 - 2 * u);
+};
+
+/** Fast C1 sigmoid snap from 0 at `a` to 1 at `b`, concentrating transition in the middle. */
+function fastSnap(s: number, a: number, b: number, k = 8): number {
+  const u = clamp01((s - a) / (b - a));
+  if (u <= 0) return 0;
+  if (u >= 1) return 1;
+  const lo = 1 / (1 + Math.exp(k * 0.5));
+  const hi = 1 / (1 + Math.exp(-k * 0.5));
+  return (1 / (1 + Math.exp(-k * (u - 0.5))) - lo) / (hi - lo);
 }
 
 /**
- * How it happened (D-032), one movement for every trigger: the knee is a little bent, it buckles inward while
- * the shin twists inward, the ACL tears near the furthest point, and the leg comes back with the ligament torn.
- * The sources give that pattern and nothing to draw per trigger (server/treatments/knee.json "injury-movement").
- * Hand-written like the drag; it ends at rest.
+ * 4-beat clinical ACL tear (D-032): the knee plants slightly flexed with axial load, buckles into valgus with
+ * internal tibial rotation and building anterior shear while ligament stress peaks, ruptures at s = 0.44 with
+ * a sharp post-rupture anterior give, underdamped elastic stump recoil and lateral kissing bone-bruise glow,
+ * then settles back to rest torn. Optional `trigger` weights the dominant clinical mechanism.
  */
-export function injuryFrame(t: number, cal: Calibration = CALIBRATION): InjuryFrame {
-  const s = Math.min(1, Math.max(0, t / INJURY_SECONDS));
-  const ease = (a: number, b: number) => {
-    const u = Math.min(1, Math.max(0, (s - a) / (b - a)));
-    return u * u * (3 - 2 * u);
-  };
+export function injuryFrame(t: number, cal: Calibration = CALIBRATION, trigger?: InjuryTrigger | null): InjuryFrame {
+  const s = clamp01(t / INJURY_SECONDS);
+  const ease = (a: number, b: number) => smoothStep(s, a, b);
+
+  const bendScale = trigger === "landing" ? 1.1 : 1;
+  const twistScale = trigger === "turning" ? 1.18 : 1;
+  const buckleScale = trigger === "contact" ? 1.2 : trigger === "turning" ? 1.05 : 1;
+  const slideScale = trigger === "landing" ? 1.15 : 1;
+  const dropScale = trigger === "landing" ? 1.4 : 1;
+
   const bent = ease(0, 0.18) * (1 - ease(0.8, 1));
-  // It gives way faster than it comes back: the squared rise starts slowly and ends suddenly.
+  // Contact valgus snaps in faster; otherwise it gives way slowly at first and suddenly near rupture.
   const gave = ease(0.2, 0.46) ** 2 * (1 - ease(0.72, 0.95));
-  return { bend: bent * INJURY.bend, twist: gave * cal.clamps.twist, buckle: gave * INJURY.buckle, torn: s >= 0.44 };
+  const buckleEnv = trigger === "contact" ? ease(0.24, 0.45) ** 2 * (1 - ease(0.72, 0.95)) : gave;
+  const torn = s >= 0.44;
+
+  // Anterior tibial shear builds into rupture, then surges briefly once ligament restraint drops to zero.
+  const postGive = ease(0.44, 0.50) * (1 - ease(0.70, 0.93));
+  const rawSlide = cal.clamps.forward * (0.42 * gave + 0.42 * postGive) * slideScale;
+  const slide = Math.min(cal.clamps.forward, rawSlide);
+
+  // Subtle axial compression peaking across impact (0.0055 base, ~0.0077 on landing).
+  const impact = ease(0.14, 0.36) * (1 - ease(0.56, 0.88));
+  const drop = impact * 0.0055 * dropScale;
+
+  // Pre-rupture ligament stress ramps smoothly up to rupture, then drops cleanly to zero once torn.
+  const stress = torn ? 0 : ease(0.15, 0.44);
+
+  // Underdamped elastic stump snap over s = 0.44..0.58 instead of a static pop.
+  const uRecoil = clamp01((s - 0.44) / (0.58 - 0.44));
+  const recoil = !torn ? 0 : uRecoil >= 1 ? 1 : clamp01(1 - Math.exp(-10 * uRecoil) * Math.cos(14 * uRecoil));
+
+  // Lateral-compartment kissing bone-bruise edema peaks right after rupture and fades gently.
+  const bruise = torn ? ease(0.44, 0.54) * (1 - ease(0.62, 0.96)) : 0;
+
+  return {
+    bend: bent * INJURY.bend * bendScale,
+    twist: gave * cal.clamps.twist * twistScale,
+    buckle: buckleEnv * INJURY.buckle * buckleScale,
+    torn,
+    slide,
+    drop,
+    stress,
+    recoil,
+    bruise,
+  };
 }
 
 /**
- * The lower leg's transform in the injury movement: it angles outward and twists inward at the joint line, then
- * bends round the pivot. Medial is -x, so buckling inward swings the foot towards +x.
+ * The lower leg's transform in the injury movement: it shifts by anterior shear, angles outward and twists inward
+ * at the joint line with subtle axial compression, then bends round the pivot. Medial is -x, so buckling inward
+ * swings the foot towards +x.
  */
-export function injuryMatrix(f: InjuryFrame, cal: Calibration = CALIBRATION, out = new Matrix4()): Matrix4 {
+export function injuryMatrix(
+  f: Pick<InjuryFrame, "bend" | "twist" | "buckle" | "torn"> & Partial<Pick<InjuryFrame, "slide" | "drop">>,
+  cal: Calibration = CALIBRATION,
+  out = new Matrix4(),
+): Matrix4 {
   const [x, y, z] = cal.pivot, line = cal.joint.line;
+  const slide = f.slide ?? 0;
+  const drop = f.drop ?? 0;
   return out
     .makeTranslation(x, y, z)
     .multiply(new Matrix4().makeRotationX(f.bend))
-    .multiply(new Matrix4().makeTranslation(0, line - y, 0))
+    .multiply(new Matrix4().makeTranslation(0, line - y + drop, 0))
     .multiply(new Matrix4().makeRotationZ(f.buckle))
     .multiply(new Matrix4().makeRotationY(-f.twist))
+    .multiply(new Matrix4().makeTranslation(0, 0, slide))
+    .multiply(new Matrix4().makeTranslation(-x, -line, -z));
+}
+
+/** Seconds one clinical Pivot Shift cycle takes. */
+export const PIVOT_SHIFT_SECONDS = 3.6;
+
+/** One moment of the clinical Pivot Shift test in pack units. */
+export interface PivotShiftFrame {
+  pose: Pose;
+  /** Mild valgus angle at the joint line, in radians. */
+  buckle: number;
+  /** 0..1 brief pulse at the abrupt reduction clunk (s = 0.56..0.65). */
+  clunk: number;
+}
+
+/**
+ * Pure 4-beat clinical Pivot Shift in pack units (within calibration clamps): near-extension valgus + internal
+ * rotation + anterior lateral subluxation, smooth flexion to ~28 deg holding subluxation, abrupt reduction clunk
+ * as the ITB pulls the lateral tibial plateau back, then gentle flexion to ~38 deg and return to rest.
+ */
+export function pivotShiftPose(t: number, cal: Calibration = CALIBRATION): PivotShiftFrame {
+  const s = clamp01(t / PIVOT_SHIFT_SECONDS);
+  const ease = (a: number, b: number) => smoothStep(s, a, b);
+
+  // Beat 1: 0->5 deg (0.08 rad), Beat 2: 5->28 deg (0.49 rad), Beat 4: 28->38 deg (0.66 rad) and back to rest.
+  const bendUp = ease(0, 0.24) * 0.08 + ease(0.28, 0.56) * (0.49 - 0.08) + ease(0.56, 0.74) * (0.66 - 0.49);
+  const bend = Math.min(cal.clamps.bend, bendUp * (1 - ease(0.74, 1)));
+
+  // Beat 1-2: lateral plateau subluxates anteriorly under internal rotation; Beat 3: abrupt sigmoid reduction clunk.
+  const sublux = ease(0.04, 0.28) * (1 - fastSnap(s, 0.56, 0.65));
+  const share = tornShare(bend, cal);
+  const slide = sublux * cal.clamps.forward * share * 0.88;
+  const twist = sublux * cal.clamps.twist * share;
+  const buckle = 0.065 * ease(0.04, 0.26) * (1 - ease(0.65, 0.92));
+
+  const uClunk = clamp01((s - 0.56) / (0.65 - 0.56));
+  const clunk = s > 0.56 && s < 0.65 ? Math.sin(Math.PI * uClunk) ** 2 : 0;
+
+  return { pose: { slide, twist, bend }, buckle, clunk };
+}
+
+/** Lower leg transform for a Pivot Shift frame, combining flexion, valgus buckle, internal twist and anterior slide. */
+export function pivotShiftMatrix(f: PivotShiftFrame, cal: Calibration = CALIBRATION, out = new Matrix4()): Matrix4 {
+  const [x, y, z] = cal.pivot, line = cal.joint.line;
+  return out
+    .makeTranslation(x, y, z)
+    .multiply(new Matrix4().makeRotationX(f.pose.bend))
+    .multiply(new Matrix4().makeTranslation(0, line - y, 0))
+    .multiply(new Matrix4().makeRotationZ(f.buckle))
+    .multiply(new Matrix4().makeRotationY(-f.pose.twist))
+    .multiply(new Matrix4().makeTranslation(0, 0, f.pose.slide))
     .multiply(new Matrix4().makeTranslation(-x, -line, -z));
 }

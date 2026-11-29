@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Matrix4 } from "three";
-import { STUMP_SHRINK, aclWeights, alongLine, blend, hash, stumps } from "./skin";
+import { STUMP_SHRINK, aclWeights, alongLine, blend, hash, recoilStumps, stumpPairs, stumps, stumpsAt } from "./skin";
 import type { Vec3 } from "./drag";
 
 const from: Vec3 = [0, 1, 0], to: Vec3 = [0, 0, 0];
@@ -55,5 +55,26 @@ describe("stumps", () => {
     expect(stumps(new Float32Array(tris), from, to).thigh).toEqual(thigh);
     expect(hash(3, 1)).toBe(hash(3, 1));
     expect(Math.abs(hash(7, 2))).toBeLessThanOrEqual(1);
+  });
+
+  it("interpolates cleanly from just-split (recoil 0) to retracted frayed ends (recoil 1) and supports remnant scaling", () => {
+    const pairs = stumpPairs(new Float32Array(tris), from, to);
+    const at0 = stumpsAt(new Float32Array(tris), from, to, 0);
+    const at1 = stumpsAt(new Float32Array(tris), from, to, 1);
+    expect(at0.thigh).toEqual(pairs.thighRest);
+    expect(at0.shin).toEqual(pairs.shinRest);
+    expect(at1.thigh).toEqual(thigh);
+    expect(at1.shin).toEqual(shin);
+
+    const out = new Float32Array(pairs.thigh.length);
+    recoilStumps(pairs.thighRest, pairs.thigh, 0.5, out);
+    for (let i = 0; i < out.length; i++) {
+      expect(out[i]).toBeCloseTo((pairs.thighRest[i] + pairs.thigh[i]) / 2, 5);
+    }
+
+    recoilStumps(pairs.thighRest, pairs.thigh, 1, out, 0, from);
+    for (let i = 0; i < out.length; i += 3) {
+      expect([out[i], out[i + 1], out[i + 2]]).toEqual(from);
+    }
   });
 });

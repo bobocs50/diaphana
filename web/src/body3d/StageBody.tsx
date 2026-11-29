@@ -12,7 +12,9 @@ import type { ViewAngle } from "./cameraView";
 import type { TibiaModel } from "./tibia/model";
 import { LUMBAR_FRAGMENT, LUMBAR_NERVE, type LumbarPlayback } from "./spine/motion";
 import type { ImplantAsk } from "./implants";
+import type { KneeSurgeryPlayback } from "./implantMeshes";
 import type { MotionName } from "./motions";
+import type { InjuryTrigger, KneeMode, Pose as ShinPose } from "./kneeDrag/drag";
 import { ShinControls } from "./kneeDrag/ShinControls";
 import type { MovementMemory } from "./kneeDrag/movementShare";
 import { StageScene, type MarkKind, type Picked, type Scrub } from "./stageScene";
@@ -28,6 +30,24 @@ const LUMBAR_LABELS = [
   { id: LUMBAR_FRAGMENT, text: "Disc fragment from L3-L4" },
   { id: LUMBAR_NERVE, text: "Nearby nerve" },
 ];
+const KNEE_SURGERY_LABELS = (variant: "hamstring" | "patellar-tendon") => [
+  { id: "implant:femoral-tunnel", text: "Femoral socket" },
+  { id: "implant:tibial-tunnel", text: "Tibial tunnel" },
+  { id: "implant:graft", text: variant === "patellar-tendon" ? "Patellar tendon graft" : "4-strand hamstring graft" },
+  { id: "implant:button", text: "Cortical button" },
+  { id: "implant:screw-tibia", text: "Interference screw" },
+  { id: "implant:screw-femur", text: "Femoral screw" },
+];
+
+export type ShinScrub =
+  | { kind: "pose"; pose: ShinPose }
+  | { kind: "injury"; t: number; trigger?: InjuryTrigger | null }
+  | { kind: "pivot-shift"; t: number };
+
+export type ShinTrigger =
+  | { kind: "show"; n: number }
+  | { kind: "injury"; n: number; trigger?: InjuryTrigger | null }
+  | { kind: "pivot-shift"; n: number };
 /** What can be asked of the body from outside, beyond its props (see stage/stageApi.ts). */
 export interface StageBodyHandle {
   playMotion(name: MotionName): void;
@@ -55,6 +75,14 @@ export interface StageBodyProps {
   assemble?: number | null;
   tibia?: { model: TibiaModel; time: number } | null;
   lumbar?: LumbarPlayback | null;
+  /** Procedural knee ACL reconstruction step choreography (knee/surgeryMotion.ts). */
+  kneeSurgery?: KneeSurgeryPlayback | null;
+  /** Drives the stage's own knee shin (healthy / torn / graft) inside the translucent body (D-040). */
+  shinMode?: KneeMode | null;
+  /** Scrubs the stage's own knee shin pose, ACL tear, or pivot shift directly (0..1). */
+  shinScrub?: ShinScrub | null;
+  /** One-shot playback trigger for the stage's own shin (show pull, injury tear, or pivot shift). */
+  shinTrigger?: ShinTrigger | null;
   /** The region that matters: the body turns into an x-ray around it and the detailed pack stands in it. */
   region?: Region | null;
   /** Fly the camera into the region. */
@@ -166,7 +194,7 @@ export function StageBody(props: StageBodyProps & { ref?: Ref<StageBodyHandle> }
   );
 }
 
-function StageBodyInner({ formed, assemble = null, tibia, lumbar = null, region = null, zoomed = false, marks, bodyMarks, bodyContext, hiddenGroups, keep, only = null, look = null, focus = null, atHome = false, shift = 0, apart = 0, apartHow = "sheet", treatment = null, scrub = null, calm = false, nudge = false, away = false, shinControls = false, anchors, onPick, onHover, className, ref }: StageBodyProps & { ref?: Ref<StageBodyHandle> }) {
+function StageBodyInner({ formed, assemble = null, tibia, lumbar = null, kneeSurgery = null, shinMode = null, shinScrub = null, shinTrigger = null, region = null, zoomed = false, marks, bodyMarks, bodyContext, hiddenGroups, keep, only = null, look = null, focus = null, atHome = false, shift = 0, apart = 0, apartHow = "sheet", treatment = null, scrub = null, calm = false, nudge = false, away = false, shinControls = false, anchors, onPick, onHover, className, ref }: StageBodyProps & { ref?: Ref<StageBodyHandle> }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const anchorsRef = useRef<HTMLDivElement>(null);
@@ -360,9 +388,38 @@ function StageBodyInner({ formed, assemble = null, tibia, lumbar = null, region 
   useEffect(() => {
     sceneRef.current?.setLumbarPlayback(lumbar);
   }, [lumbar, webgl]);
+  const kneeSurgeryKey = JSON.stringify(kneeSurgery);
+  useEffect(() => {
+    sceneRef.current?.setKneeSurgery(JSON.parse(kneeSurgeryKey) as KneeSurgeryPlayback | null);
+  }, [kneeSurgeryKey, regionKey, zoomed, solid]);
+  useEffect(() => {
+    const scene = sceneRef.current;
+    if (!scene || shinControls) return;
+    scene.setShin(zoomed && apart === 0 ? shinMode : null);
+  }, [shinMode, shinControls, zoomed, apart, regionKey, solid]);
+  const shinScrubKey = JSON.stringify(shinScrub);
+  useEffect(() => {
+    const scene = sceneRef.current;
+    const s = JSON.parse(shinScrubKey) as ShinScrub | null;
+    if (!scene || !s || !zoomed || apart > 0) return;
+    if (s.kind === "pose") scene.setShinPose(s.pose);
+    else if (s.kind === "injury") scene.setScrubInjury(s.t, s.trigger);
+    else if (s.kind === "pivot-shift") scene.setScrubPivotShift(s.t);
+  }, [shinScrubKey, zoomed, apart, solid]);
+  const shinTriggerKey = JSON.stringify(shinTrigger);
+  useEffect(() => {
+    const scene = sceneRef.current;
+    const tr = JSON.parse(shinTriggerKey) as ShinTrigger | null;
+    if (!scene || !tr || !zoomed || apart > 0) return;
+    if (tr.kind === "injury") scene.playInjury(undefined, tr.trigger);
+    else if (tr.kind === "pivot-shift") scene.showPivotShift();
+    else scene.showShinMovement();
+  }, [shinTriggerKey, zoomed, apart, solid]);
 
   const cls = [styles.host, className].filter(Boolean).join(" ");
   if (!webgl) return <div className={cls}><p className={styles.note}>This browser cannot show the 3D body.</p></div>;
+
+  const surgeryLabels = kneeSurgery || shinMode === "graft" ? KNEE_SURGERY_LABELS(kneeSurgery?.variant ?? "hamstring") : null;
 
   return (
     <div ref={hostRef} className={cls}>
@@ -373,6 +430,11 @@ function StageBodyInner({ formed, assemble = null, tibia, lumbar = null, region 
         ))}
         {lumbar && LUMBAR_LABELS.map(({ id, text }) => (
           <div key={id} data-pack="body" data-id={id} className={styles.anchor}>
+            <span className={styles.motionLabel}>{text}<i className={styles.motionLeader} aria-hidden="true" /></span>
+          </div>
+        ))}
+        {surgeryLabels && surgeryLabels.map(({ id, text }) => (
+          <div key={id} data-pack="knee" data-id={id} className={styles.anchor}>
             <span className={styles.motionLabel}>{text}<i className={styles.motionLeader} aria-hidden="true" /></span>
           </div>
         ))}

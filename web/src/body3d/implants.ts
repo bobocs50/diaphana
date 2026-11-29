@@ -1,8 +1,9 @@
-// Where the shapes of a reconstruction go in the open knee: two tunnels, the graft, and what holds it (D-029).
-// The pack has no implants, so they are drawn as simple shapes placed from the anterior cruciate ligament's
-// own mesh: the graft lies where the ligament lay, the tunnels carry on from its two ends. These are standard
-// positions for an illustration, never a plan for one person's operation (docs/FRONTEND.md 3.2b, 3.2c).
-// Kept apart from three.js so the placing can be tested.
+// Where the shapes of a reconstruction go in the open knee: stepped tunnels, braided or BTB graft,
+// eccentric interference screws, and lateral cortical button (D-029).
+// Anchored to the real femur and tibia cortices via optional BoneRaycast so hardware sits inside bone
+// and exits flush on the outer cortex rather than extrapolating noisy ligament end tangents.
+// Standard illustration positions, never a plan for one person's operation (docs/FRONTEND.md 3.2b, 3.2c).
+// Kept apart from three.js so placing and raycast anchoring can be tested in isolation.
 
 export type Vec3 = [number, number, number];
 
@@ -13,23 +14,42 @@ export interface ImplantAsk { id: string; kind: ImplantKind; bone?: "femur" | "t
 /** A ligament as a line: its end on the thigh bone, its end on the shin bone, the points between, and how thick it is. */
 export interface LigamentAxis { femoral: Vec3; tibial: Vec3; line: Vec3[]; radius: number; length: number }
 export interface Segment { from: Vec3; to: Vec3; radius: number }
+
+/** Surface-exit probe against the real knee bone meshes in knee-root space (+X lateral, +Y superior, +Z anterior). */
+export interface BoneRaycast {
+  /** Returns the farthest surface exit point along `dir` from `origin` (inside or near the bone), or null. */
+  exit(bone: "femur" | "tibia", origin: Vec3, dir: Vec3): Vec3 | null;
+}
+
 export interface ImplantPlan {
-  /** Each tunnel from the joint outwards. */
+  /** Each tunnel from the joint outwards to the outer bone cortex. */
   tunnel: { femur: Segment; tibia: Segment };
-  /** From deep in the shin bone's tunnel, through the joint, into the thigh bone's tunnel: the way the graft is pulled. */
+  /** Wider blind graft socket in the lateral femoral condyle (~68% of femoral tunnel length). */
+  femoralSocket: Segment;
+  /** Narrow 4.5 mm cortical passing channel from the socket top to the outer lateral femoral cortex. */
+  femoralChannel: Segment;
+  /** From deep in the shin bone's tunnel, through the joint, to the top of the femoral graft socket. */
   graft: { line: Vec3[]; radius: number };
-  /** Where a screw comes to rest in each tunnel; `from` is the end it is driven in from. */
+  /** Where an interference screw comes to rest along each tunnel axis; `from` is the end it is driven in from. */
   screw: { femur: Segment; tibia: Segment };
-  /** A button lies flat on the far end of the thigh bone's tunnel. */
-  button: { at: Vec3; axis: Vec3; radius: number };
+  /** Perpendicular eccentric offset (~0.42 * tunnel radius) so interference screws wedge the graft against the tunnel wall. */
+  screwOffset: { femur: Vec3; tibia: Vec3 };
+  /** Cortical suspension button resting flush on the outer lateral femoral cortex, with its loop reaching `socketEnd`. */
+  button: { at: Vec3; axis: Vec3; radius: number; socketEnd: Vec3 };
 }
 
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const mul = (a: Vec3, s: number): Vec3 => [a[0] * s, a[1] * s, a[2] * s];
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: Vec3, b: Vec3): Vec3 => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+];
 const len = (a: Vec3) => Math.hypot(a[0], a[1], a[2]);
 const unit = (a: Vec3): Vec3 => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** Slices along a ligament; enough for a gentle curve, few enough that each holds many vertices. */
 const SLICES = 7;
@@ -90,22 +110,135 @@ export function ligamentAxis(positions: ArrayLike<number>): LigamentAxis | null 
 
 /** A tunnel is a little wider than the graft it takes. */
 const TUNNEL_WIDER = 1.25;
-/** How far each tunnel runs on from the ligament's end, as a share of the ligament's length. */
-const TUNNEL_FEMUR = 0.75, TUNNEL_TIBIA = 1.05;
+/** Default tunnel lengths (as shares of ACL length) when no bone mesh raycast is supplied. */
+const DEFAULT_FEMUR_SHARE = 0.85;
+const DEFAULT_TIBIA_SHARE = 0.85;
+/** Share of the femoral tunnel devoted to the wider blind graft socket; the remainder is the narrow cortical channel. */
+const FEMORAL_SOCKET_SHARE = 0.68;
+/** Cortical passing channel (~4.5 mm) relative to the wider graft tunnel (~9 mm). */
+const CHANNEL_RATIO = 0.5;
+/** Eccentric interference screw offset relative to tunnel radius so it wedges the graft against the tunnel wall. */
+const SCREW_OFFSET_RATIO = 0.42;
 
-/** Where every shape of a reconstruction goes, from the ligament it replaces. */
-export function planImplants(a: LigamentAxis): ImplantPlan {
-  const last = a.line.length - 1;
-  const up = unit(sub(a.femoral, a.line[last - 1])), down = unit(sub(a.tibial, a.line[1]));
+/**
+ * Candidate anatomical tunnel axes in knee-root space (+X lateral, +Y superior, +Z anterior).
+ * Femoral tunnel aims superolaterally and slightly anteriorly into the lateral femoral condyle so it
+ * exits cleanly through the outer lateral femoral cortex instead of breaking out posteriorly.
+ * Tibial tunnel aims infero-anteromedially (~55 degrees) to exit flush on the proximal anteromedial tibial cortex.
+ */
+const FEMUR_CANDIDATES: readonly Vec3[] = [
+  unit([0.72, 0.62, 0.31]),
+  unit([0.75, 0.60, 0.22]),
+  unit([0.70, 0.65, 0.14]),
+  unit([0.66, 0.70, 0.26]),
+];
+const TIBIA_CANDIDATES: readonly Vec3[] = [
+  unit([-0.42, -0.82, 0.39]),
+  unit([-0.42, -0.84, 0.34]),
+  unit([-0.45, -0.80, 0.32]),
+  unit([-0.38, -0.86, 0.28]),
+];
+
+/**
+ * Resolves a bone tunnel's direction and outer-cortex endpoint by probing anatomical candidate rays
+ * against the real bone mesh when available, clamping fallback lengths safely to `[minLen, maxLen]`.
+ */
+function resolveTunnel(
+  bone: "femur" | "tibia",
+  origin: Vec3,
+  candidates: readonly Vec3[],
+  defaultLen: number,
+  minLen: number,
+  maxLen: number,
+  raycast?: BoneRaycast,
+): { dir: Vec3; end: Vec3; length: number } {
+  if (raycast) {
+    let bestFallback: { dir: Vec3; d: number } | null = null;
+    for (const dir of candidates) {
+      const hit = raycast.exit(bone, origin, dir);
+      if (!hit) continue;
+      const d = dot(sub(hit, origin), dir);
+      if (!(d > 0)) continue;
+      // Prefer the first anatomical ray whose actual cortex exit sits squarely in the physiological length band.
+      if (d >= minLen && d <= maxLen) {
+        return { dir, end: hit, length: d };
+      }
+      if (!bestFallback || d > bestFallback.d) {
+        bestFallback = { dir, d };
+      }
+    }
+    if (bestFallback) {
+      const clamped = clamp(bestFallback.d, minLen, maxLen);
+      return { dir: bestFallback.dir, end: add(origin, mul(bestFallback.dir, clamped)), length: clamped };
+    }
+  }
+  const dir = candidates[0];
+  return { dir, end: add(origin, mul(dir, defaultLen)), length: defaultLen };
+}
+
+/** Unit vector perpendicular to `dir`, biased anteriorly/laterally away from the posterior cortex. */
+function eccentricOffset(dir: Vec3, radius: number, ref: Vec3): Vec3 {
+  let perp = cross(dir, ref);
+  if (len(perp) < 1e-4) perp = cross(dir, [1, 0, 0]);
+  return mul(unit(perp), radius * SCREW_OFFSET_RATIO);
+}
+
+/** Where every shape of a reconstruction goes, anchored to the ACL and (when given) real bone cortices. */
+export function planImplants(a: LigamentAxis, raycast?: BoneRaycast): ImplantPlan {
   const wide = a.radius * TUNNEL_WIDER;
-  const femurEnd = add(a.femoral, mul(up, a.length * TUNNEL_FEMUR)), tibiaEnd = add(a.tibial, mul(down, a.length * TUNNEL_TIBIA));
-  const inTibia = (share: number) => add(a.tibial, mul(down, a.length * TUNNEL_TIBIA * share));
-  const inFemur = (share: number) => add(a.femoral, mul(up, a.length * TUNNEL_FEMUR * share));
+  // Femoral tunnel stays inside `[0.62, 1.15] * a.length`; tibial tunnel allows `0.62 * a.length` so a flush
+  // ~0.645 * a.length anteromedial cortex exit on knee.glb never pokes through the anterior shin cortex.
+  const femur = resolveTunnel(
+    "femur",
+    a.femoral,
+    FEMUR_CANDIDATES,
+    a.length * DEFAULT_FEMUR_SHARE,
+    a.length * 0.62,
+    a.length * 1.15,
+    raycast,
+  );
+  const tibia = resolveTunnel(
+    "tibia",
+    a.tibial,
+    TIBIA_CANDIDATES,
+    a.length * DEFAULT_TIBIA_SHARE,
+    a.length * 0.62,
+    a.length * 1.15,
+    raycast,
+  );
+
+  const inFemur = (share: number): Vec3 => add(a.femoral, mul(femur.dir, femur.length * share));
+  const inTibia = (share: number): Vec3 => add(a.tibial, mul(tibia.dir, tibia.length * share));
+
+  const socketEnd = inFemur(FEMORAL_SOCKET_SHARE);
+
   return {
-    tunnel: { femur: { from: a.femoral, to: femurEnd, radius: wide }, tibia: { from: a.tibial, to: tibiaEnd, radius: wide } },
-    graft: { line: [inTibia(0.8), inTibia(0.4), ...a.line, inFemur(0.45), inFemur(0.85)], radius: a.radius },
-    // A screw is driven in from the open end of its tunnel: from below in the shin bone, from the joint in the thigh bone.
-    screw: { tibia: { from: inTibia(0.95), to: inTibia(0.5), radius: wide * 0.9 }, femur: { from: inFemur(0.1), to: inFemur(0.6), radius: wide * 0.9 } },
-    button: { at: femurEnd, axis: up, radius: wide * 1.9 },
+    tunnel: {
+      femur: { from: a.femoral, to: femur.end, radius: wide },
+      tibia: { from: a.tibial, to: tibia.end, radius: wide },
+    },
+    femoralSocket: { from: a.femoral, to: socketEnd, radius: wide },
+    femoralChannel: { from: socketEnd, to: femur.end, radius: wide * CHANNEL_RATIO },
+    graft: {
+      line: [inTibia(0.78), inTibia(0.38), ...a.line, inFemur(0.36), socketEnd],
+      radius: a.radius,
+    },
+    // Screws stay strictly collinear with their tunnel axes (inside bone); `screwOffset` shifts rendering eccentrically.
+    screw: {
+      tibia: { from: inTibia(0.88), to: inTibia(0.32), radius: wide * 0.85 },
+      femur: { from: inFemur(0.08), to: inFemur(0.56), radius: wide * 0.85 },
+    },
+    screwOffset: {
+      // Shift femoral screw anterolaterally (+X, +Z) away from both the intercondylar notch and posterior wall.
+      femur: eccentricOffset(femur.dir, wide, [0, 0.45, 0.89]),
+      // Shift tibial screw anterolaterally into the broad proximal tibial metaphysis.
+      tibia: eccentricOffset(tibia.dir, wide, [0, 0, -1]),
+    },
+    button: {
+      at: femur.end,
+      axis: femur.dir,
+      radius: wide * 1.9,
+      socketEnd,
+    },
   };
 }
