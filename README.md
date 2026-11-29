@@ -43,24 +43,35 @@ At home the patient opens the same knee, taps a part, reads what was said, and a
 ## What happens in a visit
 
 1. **Open** the patient: who they are, why they came, their MRI.
-2. **Show how it happened.** The doctor names the trigger; the knee plays the injury movement.
-3. **Click what is broken.** The ACL turns red, and what the doctor says is pinned to it.
-4. **Drag the shin.** Healthy, the ligament holds. Torn, the shin slides forward and twists.
-5. **Show the fix.** The new ligament and its screws go in; the same drag holds again.
-6. **Hand over** a six-digit code. The patient opens the visit with it.
-7. **Take home.** The same knee to explore, the doctor's words, a summary, and a box to ask more.
+2. **Say how it happened.** The doctor or the patient tells it; the knee plays the injury movement.
+3. **Show what is broken.** The torn ligament is red in the 3D knee, and what the doctor says is pinned to it.
+4. **Show why it gives way.** The healthy knee holds. The torn one lets the shin slide forward and twist.
+5. **Show the fix.** The new ligament and its screws go in, and the knee holds again.
+6. **Hand over** a code. The patient opens the visit with it.
+7. **Take home.** The same knee, and a slide deck that replays the visit and answers new questions.
 
-The doctor does three things: click, talk, drag. The 2D drawing step is gone (D-030).
+The doctor talks, and the stage follows what is said. One slider moves through the steps, and a panel lets the doctor pull the knee apart and hide structures while explaining (D-040).
 
 ## The core idea
 
 ```
-0:42  doctor clicks the ACL and says "This band is completely torn"
+0:42  doctor: "This band here, the cruciate ligament, is completely torn"
       -> the sentence is pinned to the anterior cruciate ligament
-Home: tap the ACL -> what your doctor said about it -> ask more
+Home: open the visit -> what your doctor said about it -> ask more
 ```
 
 Nothing is invented for the patient: an answer is what was said in the visit, a sourced treatment step, or "ask your doctor" (D-025, D-029).
+
+## Reading a scan
+
+`Submit an MRI` on the home screen sends a knee scan to an open research model on the server. It answers with one score for the cruciate ligament, and the knee opens with that part marked. It is an AI pre-read that the doctor confirms, not a diagnosis (D-027). Setup: `sh mri/knee/setup.sh` (about 1.7 GB). Details and measured results: [mri/knee/README.md](mri/knee/README.md).
+
+## Cases
+
+| Case | State |
+| --- | --- |
+| Knee, torn ACL | The main case: problem, treatment, take-home |
+| Lumbar spine, herniated disc | A second case that follows the doctor's voice, opened with `?demo=spine` |
 
 ## Partners
 
@@ -72,7 +83,7 @@ Nothing is invented for the patient: an answer is what was said in the visit, a 
 | ClickHouse | Stores what the patient tapped and asked, for the doctor |
 | Tavily | Finds patient pages from an agreed list of medical sites |
 | F13 | Draws anatomy as vector graphics with named parts |
-| Aikido | Scans this repository; every round is logged in [AIKIDO_SIDETRACK.md](docs/AIKIDO_SIDETRACK.md) |
+| Aikido | Scans this repository; findings and what we did with each are in [AIKIDO_SIDETRACK.md](docs/AIKIDO_SIDETRACK.md) |
 
 What each service receives and returns: [docs/CONTRACTS.md](docs/CONTRACTS.md).
 
@@ -83,15 +94,20 @@ node server/server.mjs              # the API, http://localhost:8787
 cd web && npm ci && npm run dev     # the app, http://127.0.0.1:5173
 ```
 
-Node 20 or newer. Keys are optional: copy `.env.example` to `.env` to use the partner services; without keys the app runs on its sample visit. Never commit a key.
+Node 20 or newer. Copy `.env.example` to `.env` and fill in the keys you have; never commit a key. The live visit needs `GEMINI_API_KEY` to follow what the doctor says.
 
 Checks: `scripts/gate.sh` at the top, `npm test` and `npm run lint` in `web/`.
 
+## Security
+
+Aikido scans every push. The side track is won by the fewest open findings in the final scan, so we fix or justify each one (D-041). Earlier in the weekend we also planted 22 flaws on labelled commits to see what each scanner catches; that table is in the log too.
+
 ## Limits
 
-- One case: a left knee with a torn ACL, on a sample patient.
+- Two cases, on sample patients. The knee is the finished one.
 - The movements are hand-written illustrations, not a simulation. No numbers.
 - No clinician has checked the treatment steps yet (Q-018).
+- The scan model is for research use and scores the cruciate ligament only.
 - Not medical advice. It does not diagnose.
 
 ## Team
@@ -101,14 +117,14 @@ Checks: `scripts/gate.sh` at the top, `npm test` and `npm run lint` in `web/`.
 | Philipp | Frontend: the stage in `web/` |
 | Artem | 3D anatomy and the server core |
 | Vitor | Transcript to structures, MRI pre-read, treatment steps |
-| Amina | Keys, phone code, ClickHouse, Tavily, voice assistant, Aikido rounds |
+| Amina | Keys, phone code, ClickHouse, Tavily, voice assistant, Aikido |
 
 Who owns which files: [docs/LANES.md](docs/LANES.md).
 
 ## Branches
 
 - `main`: what everything is merged into.
-- `philipp_ui`: the frontend, the stage in `web/`. New stage work lands there first and is merged into `main`.
+- `philipp_ui`: the source of truth for the UI (D-036). A merge into `main` keeps its UI and takes the backend from `main`.
 - Other lanes work on branches of their own.
 
 ## More
