@@ -41,14 +41,14 @@ const LUMBAR_LABELS: readonly MotionLabel[] = [
  * the doctor's sentence does not (D-029). Null names the finished graft.
  */
 function kneeSurgeryLabels(step: KneeSurgeryPlayback["step"] | null, variant: KneeSurgeryPlayback["variant"]): MotionLabel[] {
-  const graft: MotionLabel = { id: "implant:graft", text: variant === "patellar-tendon" ? "Graft from the patellar tendon" : "Graft of four strands", tone: "neutral" };
+  const graft: MotionLabel = { id: "implant:graft", text: variant === "patellar-tendon" ? "Graft from the patellar tendon" : "Folded hamstring graft", tone: "neutral" };
   // The knee held by its new ligament, after the operation's last step.
   if (step === null) return [{ id: "implant:graft", text: "The graft", tone: "neutral" }];
   // The thin tube with a light and a camera, in the script's own word.
   if (step === "keyhole") return [{ id: "implant:scope", text: "Camera", tone: "neutral" }];
   // Harvest and remnant clearance, in the script's own words (server/treatments/knee.json).
-  if (step === "harvest-hamstring") return [{ id: "semitendinosus_tendon", text: "Hamstring tendon", tone: "neutral" }, { id: "implant:stripper", text: "Tendon stripper", tone: "neutral" }];
-  if (step === "harvest-patellar") return [{ id: "patellar_ligament", text: "Patellar tendon", tone: "neutral" }];
+  if (step === "harvest-hamstring") return [{ id: "semitendinosus_tendon", text: "Hamstring tendon (for graft)", tone: "neutral" }, { id: "implant:stripper", text: "Tendon stripper", tone: "neutral" }];
+  if (step === "harvest-patellar") return [{ id: "patellar_ligament", text: "Patellar tendon (for graft)", tone: "neutral" }];
   if (step === "clear-remnant") return [{ id: "implant:shaver", text: "Clearing torn ACL", tone: "damage" }];
   if (step === "tunnels") return [{ id: "implant:femoral-tunnel", text: "Tunnel in the thigh bone", tone: "neutral" }, { id: "implant:tibial-tunnel", text: "Tunnel in the shin bone", tone: "neutral" }];
   if (step === "pass-graft") return [graft];
