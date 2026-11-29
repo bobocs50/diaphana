@@ -9,7 +9,7 @@ const LIVE = ORDER.indexOf("live");
 
 export const MENU_ROWS = ["patient", "case", "demo"] as const;
 export type MenuRow = (typeof MENU_ROWS)[number];
-/** The rows that are steps of "New visit n / 2"; the demo row is the way round them. */
+/** The rows that are steps of a new visit; the demo row is the way round them. */
 const STEPS: readonly MenuRow[] = ["patient", "case"];
 
 export interface StageState { phase: Phase; menuRow: MenuRow }
@@ -54,10 +54,4 @@ export function reduce(state: StageState, action: StageAction): StageState {
  */
 export function regionOpen(phase: Phase, zoomedOut: boolean): boolean {
   return phase === "live" || (phase === "report" && !zoomedOut);
-}
-
-/** "1 / 2" while the patient row is focused, "2 / 2" from the case row on. */
-export function menuCounter(row: MenuRow): string {
-  const step = STEPS.indexOf(row);
-  return `${(step < 0 ? STEPS.length - 1 : step) + 1} / ${STEPS.length}`;
 }
