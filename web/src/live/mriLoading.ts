@@ -68,8 +68,11 @@ export function withStep(now: Loading, step: unknown): Loading {
 export type ScanKind = "knee" | "spine";
 export const scanKind = (name: string): ScanKind => (/\.(npy|pck)$/i.test(name) ? "knee" : "spine");
 
-/** A new line of the feed comes every STEP_SECONDS while the read runs and every AFTER_SECONDS once the answer is back. */
-export const STEP_SECONDS = 2.2, AFTER_SECONDS = 1.3;
+/**
+ * A new line comes every STEP_SECONDS while the read runs and every AFTER_SECONDS once the answer is back; a line
+ * the answer finds on the page stands LINE_SECONDS at least, so none is gone before it is read.
+ */
+export const STEP_SECONDS = 2.2, AFTER_SECONDS = 1.3, LINE_SECONDS = 1.3;
 /**
  * Once the answer is back: the cloud stops turning and comes round to the front for SETTLE_MS (the scene's turn
  * fades out in about that long), builds up slowly into the body over BUILD_MS, and the solid body is given
@@ -82,33 +85,33 @@ export function buildUpAt(from: number, ms: number): number {
   const t = Math.min(1, Math.max(0, ms / BUILD_MS));
   return from + (1 - from) * t * t * (3 - 2 * t);
 }
-/** The message the load opens on, before the big line goes over to the feed's steps. */
-export const READING = "Reading your scan";
-/** How long READING stands before the first step takes its place. */
-export const READING_SECONDS = 1.8;
+/** The line a load opens on, and the first of its steps. */
+export const READING = "Reading your MRI";
 
 /**
- * What the upload route does with a scan, in its own order (server/routes/mri_read.mjs uploadOne): it takes the
- * file, renders a few of its slices, has them checked for the part of the body they show, and runs the reader:
- * the knee's scores the anterior cruciate ligament, the spine's measures the lumbar discs and ranks them.
+ * What the upload route does with a scan, in its own order and in plain words (server/routes/mri_read.mjs
+ * uploadOne): it takes the file and makes pictures of it, has them checked for the part of the body they show,
+ * and runs the reader: the knee's scores the anterior cruciate ligament and nothing else that is shown
+ * (mri/knee/README.md), the spine's measures the lumbar discs.
  */
 const STEPS: Record<ScanKind, readonly string[]> = {
-  knee: ["Sending the scan", "Rendering the slices", "Checking it shows a knee", "Checking the anterior cruciate ligament"],
-  spine: ["Sending the scan", "Rendering the slices", "Checking it shows the lower back", "Measuring the lumbar discs", "Ranking the discs"],
+  knee: [READING, "Finding the knee", "Looking at the ACL"],
+  spine: [READING, "Finding the lower back", "Measuring the discs"],
 };
-/** What the page does once the answer is back (MriSubmit.tsx pick). */
-const AFTER: readonly string[] = ["Matching to the 3D body", "Opening the visit"];
+/** What the page does once the answer is back: the body builds up, then the visit opens (MriSubmit.tsx pick). */
+const AFTER: readonly string[] = ["Building the 3D view", "Almost ready"];
 
 /**
- * The feed under a load, `seconds` in, oldest line first. The route does not tell its steps, so they come by
- * time, in the route's order, and the last of them stands until the answer is back; the lines of what follows
- * the answer never come before it.
+ * The lines of a load, `seconds` in, oldest first. The route does not tell its steps, so they come by time, in
+ * the route's order, and the last of them stands until the answer is back; the lines of what follows the answer
+ * never come before it, and wait until the line it found has stood LINE_SECONDS.
  */
 export function feedLines(loading: Loading, seconds: number, kind: ScanKind): string[] {
   const steps = STEPS[kind];
-  if (loading.back === undefined) return steps.slice(0, Math.min(steps.length, 1 + Math.floor(Math.max(0, seconds) / STEP_SECONDS)));
-  const shown = steps.slice(0, Math.min(steps.length, 1 + Math.floor(loading.back / STEP_SECONDS)));
-  return [...shown, ...AFTER.slice(0, Math.min(AFTER.length, 1 + Math.floor(Math.max(0, seconds - loading.back) / AFTER_SECONDS)))];
+  const upTo = (s: number) => Math.min(steps.length, 1 + Math.floor(Math.max(0, s) / STEP_SECONDS));
+  if (loading.back === undefined) return steps.slice(0, upTo(seconds));
+  const shown = upTo(loading.back), after = seconds - Math.max(loading.back, (shown - 1) * STEP_SECONDS + LINE_SECONDS);
+  return [...steps.slice(0, shown), ...(after < 0 ? [] : AFTER.slice(0, Math.min(AFTER.length, 1 + Math.floor(after / AFTER_SECONDS))))];
 }
 
 /**
@@ -160,11 +163,9 @@ export async function readAnswer(res: Response, onStep: (step: unknown) => void)
 }
 
 /**
- * What the big line of a load says `seconds` in, and the line before it (oldest first, at most two): READING, then
- * each step of the feed in its place, where people look (captain, 2026-11-29). The older one fades out as the newer
- * fades in.
+ * What the big line of a load says `seconds` in, and the line before it (oldest first, at most two), where people
+ * look (captain, 2026-11-29). The older one fades out as the newer fades in.
  */
 export function headlines(loading: Loading, seconds: number, kind: ScanKind): string[] {
-  if (seconds < READING_SECONDS && loading.back === undefined) return [READING];
-  return [READING, ...feedLines(loading, seconds, kind)].slice(-2);
+  return feedLines(loading, seconds, kind).slice(-2);
 }

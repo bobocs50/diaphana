@@ -92,7 +92,7 @@ const SLICE = { knee: "/samples/mri/knee-acl-left/slice-2.png", spine: "/samples
 const ICON = { size: 22, strokeWidth: 1.7, "aria-hidden": true } as const;
 
 // What stands on the page while a scan is read: one big calm line at the foot of the page, under the floor's rings,
-// that opens on "Reading your scan" and then says each step the read is at, the next fading in where the last
+// that opens on "Reading your MRI" and then says each step the read is at, the next fading in where the last
 // fades out, and a hairline under it that fills with the feed (captain, 2026-11-29: no pill, nothing over the body). Reduced motion has the same, standing still.
 function Reading({ loading, since, kind }: { loading: Loading; since: number; kind: ScanKind }) {
   const [seconds, setSeconds] = useState(0);

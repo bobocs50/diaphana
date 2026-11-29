@@ -1,6 +1,6 @@
 import { pointProgress } from "../body3d/particles";
 import { describe, expect, it } from "vitest";
-import { AFTER_SECONDS, ALMOST, BUILD_MS, CLOUD, READING, READING_SECONDS, buildUpAt, headlines, DISSOLVE_SECONDS, NOTHING_YET, STEP_SECONDS, feedLines, feedShare, readAnswer, rebuildAt, scanKind, withStep } from "./mriLoading";
+import { AFTER_SECONDS, ALMOST, BUILD_MS, CLOUD, LINE_SECONDS, READING, buildUpAt, headlines, DISSOLVE_SECONDS, NOTHING_YET, STEP_SECONDS, feedLines, feedShare, readAnswer, rebuildAt, scanKind, withStep } from "./mriLoading";
 
 describe("rebuildAt", () => {
   it("holds the cloud while the body falls back to it, then only ever builds up", () => {
@@ -88,18 +88,34 @@ describe("the feed under a load", () => {
     expect([scanKind("a.npy"), scanKind("a.PCK"), scanKind("a.mha"), scanKind("a.nii.gz")]).toEqual(["knee", "knee", "spine", "spine"]);
   });
   it("gives one more of the route's steps as time passes, and holds the last one", () => {
-    expect(feedLines(NOTHING_YET, 0, "knee")).toEqual(["Sending the scan"]);
+    expect(feedLines(NOTHING_YET, 0, "knee")).toEqual([READING]);
     expect(feedLines(NOTHING_YET, STEP_SECONDS * 2, "knee")).toHaveLength(3);
-    expect(feedLines(NOTHING_YET, 500, "knee").at(-1)).toBe("Checking the anterior cruciate ligament");
-    expect(feedLines(NOTHING_YET, 500, "spine").at(-1)).toBe("Ranking the discs");
+    expect(feedLines(NOTHING_YET, 500, "knee").at(-1)).toBe("Looking at the ACL");
+    expect(feedLines(NOTHING_YET, 500, "spine").at(-1)).toBe("Measuring the discs");
   });
   it("says what follows the answer only once it is back, and keeps the lines that stood", () => {
-    expect(feedLines(NOTHING_YET, 500, "knee")).not.toContain("Opening the visit");
-    const back = { ...NOTHING_YET, back: 3 };
-    const before = feedLines(NOTHING_YET, 3, "knee");
-    expect(feedLines(back, 3, "knee")).toEqual([...before, "Matching to the 3D body"]);
-    expect(feedLines(back, 3.1 + AFTER_SECONDS, "knee").at(-1)).toBe("Opening the visit");
-    expect(feedLines(back, 60, "knee")).toHaveLength(before.length + 2);
+    expect(feedLines(NOTHING_YET, 500, "knee")).not.toContain("Almost ready");
+    const back = { ...NOTHING_YET, back: 30 };
+    const before = feedLines(NOTHING_YET, 30, "knee");
+    expect(feedLines(back, 30, "knee")).toEqual([...before, "Building the 3D view"]);
+    expect(feedLines(back, 30.1 + AFTER_SECONDS, "knee").at(-1)).toBe("Almost ready");
+    expect(feedLines(back, 90, "knee")).toHaveLength(before.length + 2);
+  });
+  it("lets a line the answer finds stand long enough to be read, every line after it too", () => {
+    // The answer lands 0.1 s after "Finding the knee" came: that line stays, then each of the last two has its time.
+    const back = { ...NOTHING_YET, back: STEP_SECONDS + 0.1 };
+    expect(LINE_SECONDS).toBeGreaterThanOrEqual(1.2);
+    expect(AFTER_SECONDS).toBeGreaterThanOrEqual(1.2);
+    expect(feedLines(back, STEP_SECONDS + LINE_SECONDS - 0.05, "knee").at(-1)).toBe("Finding the knee");
+    expect(feedLines(back, STEP_SECONDS + LINE_SECONDS + 0.05, "knee").at(-1)).toBe("Building the 3D view");
+    expect(feedLines(back, STEP_SECONDS + LINE_SECONDS + AFTER_SECONDS - 0.05, "knee").at(-1)).toBe("Building the 3D view");
+    expect(feedLines(back, STEP_SECONDS + LINE_SECONDS + AFTER_SECONDS + 0.05, "knee").at(-1)).toBe("Almost ready");
+  });
+  it("keeps every line short and plain", () => {
+    for (const kind of ["knee", "spine"] as const) for (const line of feedLines({ ...NOTHING_YET, back: 500 }, 900, kind)) {
+      expect(line.split(" ").length).toBeLessThanOrEqual(4);
+      expect(line).toMatch(/^[A-Z][a-z]/);
+    }
   });
 });
 
@@ -119,12 +135,12 @@ describe("the body while a scan loads", () => {
 });
 
 describe("feedShare", () => {
-  it("fills with the feed, stands still on the read's last step, and is full only once the visit opens", () => {
-    expect(feedShare(NOTHING_YET, 0, "knee")).toBeCloseTo(1 / 6);
-    expect(feedShare(NOTHING_YET, 500, "knee")).toBeCloseTo(4 / 6);
-    expect(feedShare(NOTHING_YET, 500, "spine")).toBeCloseTo(5 / 7);
+  it("fills with the lines, stands still on the read's last step, and is full only once the visit opens", () => {
+    expect(feedShare(NOTHING_YET, 0, "knee")).toBeCloseTo(1 / 5);
+    expect(feedShare(NOTHING_YET, 500, "knee")).toBeCloseTo(3 / 5);
+    expect(feedShare(NOTHING_YET, 500, "spine")).toBeCloseTo(3 / 5);
     const back = { ...NOTHING_YET, back: 3 };
-    expect(feedShare(back, 60, "knee")).toBeLessThan(1);
+    expect(feedShare(back, 3, "knee")).toBeLessThan(1);
     expect(feedShare({ ...NOTHING_YET, back: 500 }, 560, "knee")).toBe(1);
   });
 });
@@ -132,8 +148,9 @@ describe("feedShare", () => {
 describe("headlines", () => {
   it("open on the message, then say each step in the big line, the one before fading out", () => {
     expect(headlines(NOTHING_YET, 0, "knee")).toEqual([READING]);
-    expect(headlines(NOTHING_YET, READING_SECONDS, "knee")).toEqual([READING, "Sending the scan"]);
-    expect(headlines(NOTHING_YET, 500, "knee")).toEqual(["Checking it shows a knee", "Checking the anterior cruciate ligament"]);
-    expect(headlines({ ...NOTHING_YET, back: 3 }, 60, "knee")).toEqual(["Matching to the 3D body", "Opening the visit"]);
+    expect(headlines(NOTHING_YET, STEP_SECONDS, "knee")).toEqual([READING, "Finding the knee"]);
+    expect(headlines(NOTHING_YET, 500, "knee")).toEqual(["Finding the knee", "Looking at the ACL"]);
+    expect(headlines(NOTHING_YET, 500, "spine")).toEqual(["Finding the lower back", "Measuring the discs"]);
+    expect(headlines({ ...NOTHING_YET, back: 3 }, 60, "knee")).toEqual(["Building the 3D view", "Almost ready"]);
   });
 });
