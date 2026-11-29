@@ -61,13 +61,19 @@ For optional services, copy [`.env.example`](.env.example) to `.env` and set the
 
 | Partner | Where it runs |
 | --- | --- |
-| **Gemini** | Transcribes doctor and patient speech, routes the live stage to anatomy, and generates visit summaries and answers from available visit context. Patient voice input starts with a tap and sends with another tap. Configure `GEMINI_API_KEY` and `GEMINI_MODEL`. |
+| **Google DeepMind (Gemini)** | Transcribes doctor and patient speech, routes the live stage to anatomy, and generates visit summaries and answers from available visit context. Patient voice input starts with a tap and sends with another tap. Configure `GEMINI_API_KEY` and `GEMINI_MODEL`. |
 | **Gradium** | Generates audio for knee take-home narration and spoken answers. Set `GRADIUM_API_KEY`. |
 | **Tavily** | Looks up general background from allowlisted medical sites and provides links for take-home answers. Set `TAVILY_API_KEY`. |
 | **Vonage** | Optional stage handover with a visit PIN from the doctor and a separate six-digit SMS code. Set `STAGE_TAKEHOME_2FA=1`, `VONAGE_API_KEY`, and `VONAGE_API_SECRET`. |
-| **Aikido** | Repository scanning and optional Zen runtime protection via `npm --prefix server ci` and `npm --prefix server start`. See the [side-track log](docs/AIKIDO_SIDETRACK.md). |
+| **Aikido** | Repository scanning, dependency AutoFix, and optional Zen runtime protection via `npm --prefix server ci` and `npm --prefix server start`. See the [side-track log](docs/AIKIDO_SIDETRACK.md). |
 | **ClickHouse** | Optional backend storage for visit metadata and exploration events through `/api/events`. The doctor activity dashboard is outside the current stage. |
 | **F13 Espresso** | Optional SVG generation through `/api/diagram`. The main take-home uses bundled illustrations. |
+
+### Aikido scan evidence
+
+Aikido opened two dependency AutoFix PRs for the side-track demonstration. The repository view below shows zero open issues on Diaphana’s `main` branch at the time of capture.
+
+![Aikido repository view for Diaphana’s main branch showing zero open issues](docs/screenshots/08_aikido_main.png)
 
 ## Architecture and limits
 
