@@ -200,18 +200,37 @@ export function liftedFor(ids: readonly (string | null | undefined)[]): string[]
   return [...new Set([...about].flatMap((id) => BLOCKERS[id] ?? []))].filter((id) => !about.has(id));
 }
 
+/** The steps of an operation that work at the front of the joint, through the small cuts there, before a tunnel is drilled. */
+const AT_THE_PORTALS = new Set(["keyhole", "look-inside", "clear-remnant"]);
+const HARVESTS = new Set(["harvest-hamstring", "harvest-patellar"]);
+
 /**
- * The side a step is best seen from: one continuous outer-oblique camera across tunnels, graft passage, and
- * fixation so the whole diagonal axis, lateral cortical button, and tibial tunnel read without camera whip;
- * hamstring harvest from the inner medial side; keyhole/remnant/patellar harvest/focus from the front.
+ * The side a step of the live visit is best seen from. An operation is watched in one slow turn round the
+ * knee: the camera and the instruments that come in at the front, and the tendons taken for the graft, from
+ * the inner side, where each is seen along its length and not end on; then the tunnels, the graft and what
+ * fixes it from the front, where the graft runs as one slanted line from the thigh bone to the shin bone.
+ * A structure pointed at is seen from the front; a step that moves the knee frames itself.
  */
 export function angleFor(step: Step | undefined): ViewAngle | undefined {
   if (!step) return undefined;
-  if (step.id === "harvest-hamstring") return "inner";
-  if (step.id === "keyhole" || step.id === "clear-remnant" || step.id === "harvest-patellar") return "front";
-  if (step.actions.some((a) => a.do === "add_tube" || a.do === "add_pin")) return "outer";
-  if (step.actions.some((a) => a.do === "focus")) return "front";
+  if (AT_THE_PORTALS.has(step.id) || HARVESTS.has(step.id)) return "inner";
+  if (step.actions.some((a) => a.do === "add_tube" || a.do === "add_pin" || a.do === "focus")) return "front";
   return undefined;
+}
+
+/** What of an operation the camera frames in a step: the bones are far larger than either, and would leave it small. */
+export type SurgeryFrame = "hardware" | "portals";
+
+/**
+ * What a step of an operation is framed on (stageScene.ts, setSurgeryView): the front of the joint with room
+ * for the instruments while they work there, the tunnels and what goes into them once they are drilled.
+ * Null for a step that frames structures of the knee itself, as taking the tendons does.
+ */
+export function surgeryFrameFor(step: Step | undefined): SurgeryFrame | null {
+  if (!step) return null;
+  if (AT_THE_PORTALS.has(step.id)) return "portals";
+  if (step.actions.some((a) => a.do === "add_tube" || a.do === "add_pin")) return "hardware";
+  return null;
 }
 
 /**

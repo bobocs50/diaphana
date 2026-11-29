@@ -30,14 +30,22 @@ const LUMBAR_LABELS = [
   { id: LUMBAR_FRAGMENT, text: "Disc fragment from L3-L4" },
   { id: LUMBAR_NERVE, text: "Nearby nerve" },
 ];
-const KNEE_SURGERY_LABELS = (variant: "hamstring" | "patellar-tendon") => [
-  { id: "implant:femoral-tunnel", text: "Femoral socket" },
-  { id: "implant:tibial-tunnel", text: "Tibial tunnel" },
-  { id: "implant:graft", text: variant === "patellar-tendon" ? "Patellar tendon graft" : "4-strand hamstring graft" },
-  { id: "implant:button", text: "Cortical button" },
-  { id: "implant:screw-tibia", text: "Interference screw" },
-  { id: "implant:screw-femur", text: "Femoral screw" },
-];
+/**
+ * The names an operation's step carries on the knee: only what that step puts in, two at most, in the words
+ * of the script's own sentences (server/treatments/knee.json), so the picture is not crowded and names nothing
+ * the doctor's sentence does not. Null leaves the step without names.
+ */
+function kneeSurgeryLabels(step: KneeSurgeryPlayback["step"] | null, variant: KneeSurgeryPlayback["variant"]): { id: string; text: string }[] {
+  const graft = { id: "implant:graft", text: variant === "patellar-tendon" ? "Graft from the patellar tendon" : "Graft of four strands" };
+  // The knee held by its new ligament, after the operation's last step.
+  if (step === null) return [{ id: "implant:graft", text: "The graft" }];
+  if (step === "tunnels") return [{ id: "implant:femoral-tunnel", text: "Tunnel in the thigh bone" }, { id: "implant:tibial-tunnel", text: "Tunnel in the shin bone" }];
+  if (step === "pass-graft") return [graft];
+  if (step === "fix-hamstring") return [{ id: "implant:button", text: "Metal button" }, { id: "implant:screw-tibia", text: "Screw" }];
+  if (step === "fix-patellar") return [{ id: "implant:screw-femur", text: "Screw" }, { id: "implant:screw-tibia", text: "Screw" }];
+  if (step === "graft-heals") return [{ id: "implant:graft", text: "The graft" }];
+  return [];
+}
 
 export type ShinScrub =
   | { kind: "pose"; pose: ShinPose }
@@ -63,6 +71,8 @@ export interface StageBodyHandle {
   /** `withBody` keeps the see-through body round the isolated structures (stageScene.ts, isolate). */
   isolate(ids: readonly string[] | null, fadeOthers?: boolean, withBody?: boolean): void;
   setCameraView(ids: readonly string[], angle?: ViewAngle): void;
+  /** Frames what an operation works on instead of the bones round it (stageScene.ts, setSurgeryView); false when it cannot. */
+  setSurgeryView(frame: "hardware" | "portals", angle: ViewAngle): boolean;
   /** Where the camera is and what it looks at, or null before the scene is there. */
   pose(): { at: number[]; look: number[] } | null;
   flyTo(at: readonly number[], look: readonly number[], seconds?: number): void;
@@ -201,7 +211,7 @@ function StageBodyInner({ formed, assemble = null, tibia, lumbar = null, kneeSur
   const sceneRef = useRef<StageScene | null>(null);
   const [injury, setInjury] = useState(0);
   const [live, setLive] = useState(false);
-  useImperativeHandle(ref, () => ({ playMotion: (name) => sceneRef.current?.playMotion(name), playInjury: () => { if (live) setInjury((n) => n + 1); else sceneRef.current?.playInjury(); }, endInjury: () => { if (!live) sceneRef.current?.setShin(null); }, setCompare: (id, look) => sceneRef.current?.setCompare(id, look), isolate: (ids, fadeOthers, withBody) => sceneRef.current?.isolate(ids, fadeOthers, withBody), setCameraView: (ids, angle) => sceneRef.current?.setCameraView(ids, angle), pose: () => sceneRef.current?.pose ?? null, flyTo: (at, look, seconds) => sceneRef.current?.flyTo(at, look, seconds) }), [live]);
+  useImperativeHandle(ref, () => ({ playMotion: (name) => sceneRef.current?.playMotion(name), playInjury: () => { if (live) setInjury((n) => n + 1); else sceneRef.current?.playInjury(); }, endInjury: () => { if (!live) sceneRef.current?.setShin(null); }, setCompare: (id, look) => sceneRef.current?.setCompare(id, look), isolate: (ids, fadeOthers, withBody) => sceneRef.current?.isolate(ids, fadeOthers, withBody), setCameraView: (ids, angle) => sceneRef.current?.setCameraView(ids, angle), setSurgeryView: (frame, angle) => sceneRef.current?.setSurgeryView(frame, angle) ?? false, pose: () => sceneRef.current?.pose ?? null, flyTo: (at, look, seconds) => sceneRef.current?.flyTo(at, look, seconds) }), [live]);
   const pickRef = useRef(onPick);
   const hoverRef = useRef(onHover);
   useEffect(() => {
@@ -419,7 +429,7 @@ function StageBodyInner({ formed, assemble = null, tibia, lumbar = null, kneeSur
   const cls = [styles.host, className].filter(Boolean).join(" ");
   if (!webgl) return <div className={cls}><p className={styles.note}>This browser cannot show the 3D body.</p></div>;
 
-  const surgeryLabels = kneeSurgery || shinMode === "graft" ? KNEE_SURGERY_LABELS(kneeSurgery?.variant ?? "hamstring") : null;
+  const surgeryLabels = kneeSurgery || shinMode === "graft" ? kneeSurgeryLabels(kneeSurgery?.step ?? null, kneeSurgery?.variant ?? "hamstring") : null;
 
   return (
     <div ref={hostRef} className={cls}>

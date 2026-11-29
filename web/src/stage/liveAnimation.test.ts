@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACL, angleFor, followsTopic, timelineAt, animatedSteps, asTrigger, liftedFor, matchShot, scrubPose, talksOfTheKnee, problemAnimation, problemShots, treatmentShots, treatmentToPlay, triggerFromText } from "./liveAnimation";
+import { ACL, angleFor, followsTopic, timelineAt, animatedSteps, asTrigger, liftedFor, matchShot, scrubPose, talksOfTheKnee, problemAnimation, problemShots, surgeryFrameFor, treatmentShots, treatmentToPlay, triggerFromText } from "./liveAnimation";
 import type { Step } from "./treatment";
 
 type Act = Step["actions"][number] & { a?: string; b?: string };
@@ -116,11 +116,25 @@ describe("the live visit's animations", () => {
     expect(liftedFor([ACL, null])).toEqual(["patella", "patellar_ligament"]);
     expect(liftedFor(["patella", ACL])).toEqual(["patellar_ligament"]);
     expect(liftedFor(["tibia"])).toEqual([]);
-    expect(angleFor(step("graft", [{ do: "add_tube", id: "g" }]))).toBe("outer");
-    expect(angleFor(step("tunnels", [{ do: "add_pin", id: "t" }]))).toBe("outer");
-    expect(angleFor(step("harvest-hamstring", [{ do: "move", partId: "semitendinosus_tendon" }]))).toBe("inner");
-    expect(angleFor(step("keyhole", [{ do: "fade", group: "muscle" }]))).toBe("front");
     expect(angleFor(step("heals", [{ do: "flex" }]))).toBeUndefined();
+  });
+
+  it("watches an operation in one turn round the knee: the front of the joint and the tendons from the inner side, the tunnels and the graft from the front", () => {
+    const keyhole = step("keyhole", [{ do: "fade", group: "muscle" }, { do: "focus", partId: ACL }]);
+    const harvest = step("harvest-hamstring", [{ do: "move", partId: "semitendinosus_tendon" }]);
+    const clear = step("clear-remnant", [{ do: "fade", partId: ACL }]);
+    const tunnels = step("tunnels", [{ do: "add_pin", id: "t" }]);
+    const graft = step("pass-graft", [{ do: "add_tube", id: "g" }]);
+    const fix = step("fix-hamstring", [{ do: "add_pin", id: "b" }]);
+    expect([keyhole, harvest, clear].map(angleFor)).toEqual(["inner", "inner", "inner"]);
+    expect([tunnels, graft, fix].map(angleFor)).toEqual(["front", "front", "front"]);
+    expect(angleFor(step("why", [{ do: "focus", partId: ACL }]))).toBe("front");
+    // The camera frames the instruments' way in, then the tunnels; taking the tendons frames the tendons themselves.
+    expect([keyhole, clear].map(surgeryFrameFor)).toEqual(["portals", "portals"]);
+    expect([tunnels, graft, fix].map(surgeryFrameFor)).toEqual(["hardware", "hardware", "hardware"]);
+    expect(surgeryFrameFor(harvest)).toBeNull();
+    expect(surgeryFrameFor(step("heals", [{ do: "flex" }]))).toBeNull();
+    expect(surgeryFrameFor(undefined)).toBeNull();
   });
 
   it("lays a part's steps end to end on the slider", () => {

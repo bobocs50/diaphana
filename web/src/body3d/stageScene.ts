@@ -223,6 +223,8 @@ const smooth = (t: number) => { const c = Math.min(1, Math.max(0, t)); return c 
 const TINT_AT = new Vector3();
 /** How solid a bone stays while a treatment's shapes are drawn in it: frosted glass so internal tunnels and screws read in 3D. */
 const IMPLANT_BONE = 0.36;
+/** How much of the picture an operation's tunnels, or the front of the joint with its instruments, may take (setSurgeryView). */
+const SURGERY_FILL = { hardware: { tall: 0.74, wide: 0.6 }, portals: { tall: 0.8, wide: 0.66 } } as const;
 
 export class StageScene {
   private readonly renderer: WebGLRenderer;
@@ -395,6 +397,8 @@ export class StageScene {
   private lumbarHold = false;
   private implants: Implants | null = null;
   private kneeSurgery: KneeSurgeryPlayback | null = null;
+  /** A surgery view asked for before the operation's shapes were placed (setSurgeryView). */
+  private surgeryViewAsk: { frame: "hardware" | "portals"; angle: ViewAngle; seconds: number } | null = null;
   private implantAsks: ImplantAsk[] = [];
   /** Structures of the open region a treatment has taken away: gone whatever their mark says. */
   private gone = new Set<string>();
@@ -811,6 +815,8 @@ export class StageScene {
       this.implants?.set(this.displayImplants());
       this.implants?.setSurgery(this.kneeSurgery);
       this.holdImplants();
+      const ask = this.surgeryViewAsk;
+      if (ask && this.implants) this.setSurgeryView(ask.frame, ask.angle, ask.seconds);
     }
     this.implants?.advance(dt, { reduced: this.reduced, level: (open ? 1 - this.apart : 0) * this.solid * this.opacity * (1 - this.away), hush, timeSec: this.time });
     if (this.kneeSurgery?.step === "clear-remnant" && this.implants && this.shin) {
@@ -824,6 +830,7 @@ export class StageScene {
    * looks from there, near enough that they are the picture. An empty list goes back to the open region.
    */
   setCameraView(ids: readonly string[], angle?: ViewAngle, seconds = FLIGHT_SECONDS, fill?: { tall: number; wide: number }): void {
+    this.surgeryViewAsk = null;
     const picked = ids.filter((id) => this.pieces.knee.has(id)).map((id): Picked => ({ pack: "knee", id }));
     const region = this.region && this.zoomed ? this.region : null;
     if (!angle || !region || picked.length === 0) return this.focusOn(picked, seconds, fill);
@@ -838,6 +845,43 @@ export class StageScene {
     // The picture is now the caller's, as after focusOn.
     this.framed = false;
     this.fly({ at: new Vector3().fromArray(pose.at), look: new Vector3().fromArray(pose.look) }, false, seconds);
+  }
+
+  /**
+   * Flies the camera to what an operation works on, from a named side: the tunnels and what goes into them
+   * ("hardware"), or the front of the joint with room for the instruments that come in there ("portals").
+   * The bones are far larger than either, so a picture framed on them leaves the hardware small (D-029).
+   * The shapes are placed a frame after they are first asked for; until then the ask is kept and flown once
+   * they stand. False when no knee is open to fly to.
+   */
+  setSurgeryView(frame: "hardware" | "portals", angle: ViewAngle, seconds = FLIGHT_SECONDS): boolean {
+    const region = this.region && this.zoomed ? this.region : null;
+    const root = this.roots.knee;
+    if (!region || !root) return false;
+    if (this.apartHow !== "joint" && (this.apartGoal > 0 || this.apart > 0)) return false;
+    if (!this.implants) {
+      this.surgeryViewAsk = { frame, angle, seconds };
+      return true;
+    }
+    this.surgeryViewAsk = null;
+    const plan = this.implants.plan;
+    const foot = new Vector3().fromArray(plan.tunnel.tibia.from), roof = new Vector3().fromArray(plan.tunnel.femur.from);
+    const reach = foot.distanceTo(roof), mid = foot.clone().lerp(roof, 0.5);
+    // In the knee's own space (+x outer, +y up, +z front): mirrored with the knee for a right leg by its matrix.
+    const points = frame === "hardware"
+      ? [plan.tunnel.femur.from, plan.tunnel.femur.to, plan.tunnel.tibia.from, plan.tunnel.tibia.to, ...plan.graft.line].map((v) => new Vector3().fromArray(v))
+      // The instruments stand in front of the joint and reach back into it: more room to the front than behind.
+      : [new Vector3(-0.8, -0.65, -0.35), new Vector3(0.8, 0.65, 1.25)].map((v) => v.multiplyScalar(reach).add(mid));
+    root.updateMatrixWorld(true);
+    const box = new Box3();
+    for (const v of points) box.expandByPoint(v.applyMatrix4(root.matrixWorld));
+    const pose = focusPose({
+      box: [...box.min.toArray(), ...box.max.toArray()], region: null, from: viewDirection(angle, Math.sign(region.focus[0]) || 1),
+      farthest: this.regionDepth(region), tan: Math.tan((FOV * Math.PI) / 360), aspect: this.camera.aspect, free: this.free, fill: SURGERY_FILL[frame],
+    });
+    this.framed = false;
+    this.fly({ at: new Vector3().fromArray(pose.at), look: new Vector3().fromArray(pose.look) }, false, seconds);
+    return true;
   }
 
   /**
@@ -1884,10 +1928,6 @@ export class StageScene {
         }
         this.draw(p);
         if (pack === "body") this.uncull(p, bent);
-        // Frosted-glass knee bones draw at renderOrder 4 AFTER internal tunnels (1), hardware (2), and rims (3) for true embedded-in-bone 3D depth.
-        if (pack === "knee" && p.group === "bone" && p.level < 0.99 && (this.implantAsks.length > 0 || !!this.kneeSurgery || !!this.shin)) {
-          p.mesh.renderOrder = 4;
-        }
         if (mark === "damaged") p.mesh.renderOrder = ON_TOP;
         if (compared) {
           compared.fade = approach(compared.fade, compared.look === "yours" ? 1 : 0, step);

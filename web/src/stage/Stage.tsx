@@ -35,7 +35,7 @@ import { SAMPLE_PATIENT, SAMPLE_QUESTIONS, SAMPLE_SCRIPT, SAMPLE_VISIT, SAMPLE_V
 import { StageApiContext, createTapHub, type StageApi, type ViewAngle } from "./stageApi";
 import { digestOf, segmentsOf } from "./summary";
 import { pictureOf, treatmentFor, treatmentFromText, type Choice, type Played, type Step } from "./treatment";
-import { ACL, BETWEEN_SECONDS, followsTopic, SHOT_SECONDS, timelineAt, angleFor, asTrigger, liftedFor, matchShot, scrubPose, talksOfTheKnee, problemAnimation, treatmentToPlay, triggerFromText, type Shot, type Trigger } from "./liveAnimation";
+import { ACL, BETWEEN_SECONDS, followsTopic, SHOT_SECONDS, timelineAt, angleFor, asTrigger, liftedFor, matchShot, scrubPose, surgeryFrameFor, talksOfTheKnee, problemAnimation, treatmentToPlay, triggerFromText, type Shot, type Trigger } from "./liveAnimation";
 import { entryFor } from "./library";
 import { KNEE_LOOK, bodyHidden, kneeShown, type Layers } from "./kneeLayers";
 import { addressWith, openTakeHome, saveTakeHome, startTakeHome, visitInAddress, type TakeHome } from "./takeHome";
@@ -492,21 +492,25 @@ export function Stage() {
   const jointAt = region?.focus;
   const shotView = shot?.view ?? null;
   const shotInjury = !!shot?.injury;
+  // An operation's step is framed on what it works on, not on the two bones: they would leave it small (liveAnimation.ts).
+  const stepFrame = walk && shot && shot.view === "stage" && part === "treatment" ? surgeryFrameFor(walk.steps[shot.index]) : null;
   useEffect(() => {
     if (lookKey === null) return;
     if (shotView === "drag") {
-      // Injury plays its own front-oblique flight inside StageScene.playInjury; Lachman, pivot-shift, and
-      // post-op graft stability share the continuous outer-oblique camera with tunnels/graft/fixation.
+      // Injury plays its own front-oblique flight inside StageScene.playInjury; the shin's pull, the pivot
+      // shift and the knee held by its graft are watched from the outer side, where a slide forward is seen.
       if (!shotInjury) bodyRef.current?.setCameraView(["femur", "tibia"], "outer");
       return;
     }
     const ids = lookKey ? lookKey.split(" ") : [];
+    if (stepFrame && stepAngle && bodyRef.current?.setSurgeryView(stepFrame, stepAngle)) return;
     if (stepMotion) {
       // During treatment autoplay/scrubbing, graft-heals drives knee-bend continuously via liveScrub without
-      // a 6.8 s timer that would get chopped at SHOT_SECONDS; just frame the leg cleanly once.
+      // a 6.8 s timer that would get chopped at SHOT_SECONDS; just frame the leg cleanly once, from the
+      // outer side, where a bend is seen as a bend.
       if (stepMotion !== "meniscus-load" && jointAt) {
         if (part === "treatment") {
-          bodyRef.current?.setCameraView(ids.length ? ids : ["femur", "tibia"], "outer");
+          bodyRef.current?.setCameraView(["femur", "tibia"], "outer");
           return;
         }
         const view = legView(jointAt);
@@ -517,7 +521,7 @@ export function Stage() {
       }
       bodyRef.current?.playMotion(stepMotion);
     } else bodyRef.current?.setCameraView(ids, stepAngle);
-  }, [lookKey, stepMotion, stepAngle, walk?.n, jointAt, shotView, shotInjury, part]);
+  }, [lookKey, stepMotion, stepAngle, stepFrame, walk?.n, jointAt, shotView, shotInjury, part]);
   // What stands in front of the structure talked about lifts off while it is (liveAnimation.ts).
   const lifted = useMemo(() => (phase === "live" ? liftedFor([...(picture?.look ?? []), current]) : phase === "report" ? kneeAct?.lifted ?? [] : []), [phase, picture, current, kneeAct]);
   // Unified stage knee (D-040): drag/injury/pivot-shift/graft-stability run directly inside StageBody so the
