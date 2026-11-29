@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import { motion } from "motion/react";
 import { DURATION, EASE_ENTER } from "../kit";
 import lockup from "../assets/diaphana-lockup.svg";
+import pill from "../kit/Pill.module.css";
 import styles from "./Home.module.css";
 
 // The team's own line, from the top of the README: nothing is said here that the README does not say.
@@ -28,7 +29,10 @@ export type VisitMenuProps = {
 export function VisitMenu({ quick = false }: VisitMenuProps) {
   return (
     <div className={styles.home} data-quick={quick}>
-      <motion.div className={styles.wordmark} {...LEAVE}><span {...arrive(0, 0)}><img className={styles.lockup} src={lockup} alt="diaphana" /></span></motion.div>
+      <motion.div className={styles.wordmark} {...LEAVE}>
+        <span {...arrive(0, 0)}><img className={styles.lockup} src={lockup} alt="diaphana" /></span>
+        <a className={`${pill.pill} ${pill.glass} ${styles.waitlistLink}`} href="/waitlist">Join the waitlist</a>
+      </motion.div>
       <motion.section className={styles.hero} {...LEAVE}>
         <h1 className={styles.headline}>
           {HEADLINE.map((line, i) => (

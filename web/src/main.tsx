@@ -15,7 +15,16 @@ import App from './App.tsx'
 
 // ?knee=drag opens the knee drag prototype on its own; without it the stage is exactly as before.
 const root = createRoot(document.getElementById('root')!)
-if (new URLSearchParams(window.location.search).get('knee') === 'drag') {
+if (window.location.pathname === '/waitlist' || window.location.pathname === '/waitlist/') {
+  document.title = 'Join the waitlist | Diaphana'
+  import('./waitlist/WaitlistPage').then(({ WaitlistPage }) =>
+    root.render(
+      <StrictMode>
+        <WaitlistPage />
+      </StrictMode>,
+    ),
+  )
+} else if (new URLSearchParams(window.location.search).get('knee') === 'drag') {
   import('./kneedrag/KneeDragPage').then(({ KneeDragPage }) =>
     root.render(
       <StrictMode>
