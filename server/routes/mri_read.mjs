@@ -21,6 +21,28 @@ const DATA = () => process.env.MRI_DATA_DIR || path.join(MRI, "data");
 // A reader may bring its own environment when its pinned packages clash with the shared one.
 const python = (reader) => process.env.MRI_PYTHON || [path.join(MRI, reader, ".venv"), path.join(MRI, ".venv")].map((v) => path.join(v, "bin", "python")).find(existsSync) || "";
 const script = (reader) => process.env[`MRI_${reader.toUpperCase()}_READER`] || path.join(MRI, reader, "read.py");
+const installed = (reader) => Boolean(python(reader)) && existsSync(script(reader));
+
+// ---- the knee model on another machine (D-046) ----
+// With MODEL_URL set, a knee scan is read by the machine at that address: these same routes there, served by
+// mri/serve/server.mjs behind a token. Unset, every scan is read on this machine, as before.
+const far = () => String(process.env.MODEL_URL || "").trim().replace(/\/+$/, "");
+const lent = (reader) => reader === "knee" && Boolean(far());
+const readerOf = (sampleId) => (/^kneemri-/.test(sampleId) ? "knee" : /^spider-/.test(sampleId) ? "spine" : null);
+const UNREACHABLE = { error: { code: "reader_unreachable", message: "The machine that reads these scans cannot be reached right now." } };
+/** The lending machine's answer as { status, body }, or null when it gave none: the caller then tries this machine's own reader. */
+async function ask(pathname, { method = "POST", body, timeoutMs }) {
+  try {
+    const r = await fetch(far() + pathname, { method, body, headers: { authorization: `Bearer ${process.env.MODEL_TOKEN || ""}` }, signal: AbortSignal.timeout(timeoutMs) });
+    if (r.status === 401) throw new Error("it refused MODEL_TOKEN");
+    return { status: r.status, body: await r.json() }; // a tunnel with nothing behind it answers with a page, not JSON: that throws too
+  } catch (e) {
+    const late = e.name === "TimeoutError";
+    console.error(`${method} ${pathname.split("?")[0]} on the lending machine: ${late ? "no answer in time" : e.message}`);
+    // Late is not the same as away: the scan may still be running there, so it is not started a second time here.
+    return late ? { status: 504, body: { error: { code: "timeout", message: "The reader took too long." } } } : null;
+  }
+}
 
 const ORD = { 1: "first", 2: "second", 3: "third", 4: "fourth", 5: "fifth" };
 // BodyParts3D names a disc after the vertebra above it; T12-L1 is its one unnamed "intervertebral_disk".
@@ -100,9 +122,19 @@ async function read(req, res) {
   if (readsOver(caller(req))) return send(res, 429, TOO_MANY);
   let body;
   try { body = await readJson(req, 2_000); } catch (e) { return send(res, 400, { error: { code: "bad_request", message: e.message } }); }
-  const s = samples().find((x) => x.id === String(body.sample || ""));
+  const id = String(body.sample || "");
+  if (cache.has(id)) return send(res, 200, cache.get(id));
+  const s = samples().find((x) => x.id === id), away = lent(readerOf(id));
+  if (away) {
+    const a = await ask("/api/mri/read", { body: JSON.stringify({ sample: id }), timeoutMs: 150_000 });
+    // Its answer stands, unless it lacks a scan that this machine holds.
+    if (a && !(a.status === 404 && s)) {
+      if (a.status === 200) cache.set(id, a.body);
+      return send(res, a.status, a.body);
+    }
+    if (!s || !installed(s.reader)) return send(res, 502, UNREACHABLE);
+  }
   if (!s) return send(res, 404, { error: { code: "no_sample", message: "No such sample scan on this machine. GET /api/mri/samples lists them." } });
-  if (cache.has(s.id)) return send(res, 200, cache.get(s.id));
   try {
     const args = s.reader === "spine" ? [s.file, ...(s.mask ? ["--mask", s.mask, "--mask-kind", "spider"] : [])] : [s.file];
     const out = await run(s.reader, args, s.reader === "spine" && !s.mask ? 300_000 : 120_000);
@@ -138,13 +170,14 @@ function knownSpine(buf) {
   }
   return null;
 }
+const pngs = (list) => (Array.isArray(list) ? list.filter((u) => /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(u)).slice(0, 6) : []);
 function preview(reader, file) {
   return new Promise((resolve) => {
     const py = python(reader), sc = process.env.MRI_PREVIEW || path.join(MRI, "preview.py");
     if (!py || !existsSync(sc)) return resolve([]);
     execFile(py, [sc, file], { timeout: 60_000, maxBuffer: 20_000_000, cwd: ROOT }, (err, stdout) => {
       let out = null; try { out = JSON.parse(stdout); } catch {}
-      resolve(Array.isArray(out?.images) ? out.images.filter((u) => /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(u)).slice(0, 6) : []);
+      resolve(pngs(out?.images));
     });
   });
 }
@@ -168,6 +201,13 @@ async function otherPart(reader, images) {
     return part === "not-sure" || part === WANTED[reader] ? null : part;
   } catch { return null; } // the check is a guard, not a gate: without an answer the reading goes ahead
 }
+function refusal(reader, wrong) {
+  const shows = wrong === "other" ? "another part of the body" : `a ${wrong.replace("-", " ")}`;
+  // One of our two regions in the other one's file format: say which format it needs, not that we cannot read it.
+  return Object.values(WANTED).includes(wrong)
+    ? `This scan looks like ${shows}, but it was sent in the file format for a ${reader === "knee" ? "knee" : "lumbar spine"}. Send a ${wrong === "knee" ? "knee as .npy or .pck" : "lumbar spine as .mha or .nii"}.`
+    : `This scan looks like ${shows}. For now we can read a knee or a lumbar spine.`;
+}
 
 const uploadsOver = budget(30);
 // An upload is held in memory (up to 150 MB) and then runs a model, so only a few run at once (Aikido AI pentest 64455773)
@@ -186,6 +226,16 @@ async function uploadOne(req, res) {
   let buf;
   try { buf = await readRaw(req, MAX_UPLOAD); } catch (e) { return send(res, e.message === "too large" ? 413 : 400, { error: { code: "bad_request", message: e.message } }); }
   if (!buf.length) return send(res, 400, { error: { code: "bad_request", message: "The file is empty." } });
+  if (lent(reader)) {
+    const a = await ask(`/api/mri/upload?name=${encodeURIComponent(name)}`, { body: buf, timeoutMs: reader === "spine" ? 450_000 : 150_000 });
+    if (a?.status === 200) {
+      // The lending machine holds no Gemini key, so which part of the body the pictures show is asked from here.
+      const images = pngs(a.body.images), wrong = reader === "spine" && knownSpine(buf) ? null : await otherPart(reader, images);
+      return wrong ? send(res, 422, { error: { code: "other_part", message: refusal(reader, wrong) }, images }) : send(res, 200, { ...a.body, images });
+    }
+    if (a) return send(res, a.status, a.body);
+    if (!installed(reader)) return send(res, 502, UNREACHABLE);
+  }
   const dir = await mkdtemp(path.join(os.tmpdir(), "mri-upload-"));
   const file = path.join(dir, "scan" + (/\.nii\.gz$/i.test(name) ? ".nii.gz" : path.extname(name).toLowerCase()));
   try {
@@ -198,14 +248,7 @@ async function uploadOne(req, res) {
     const reading = run(reader, args, reader === "spine" && !known ? 420_000 : 120_000);
     reading.catch(() => {}); // settled below, or dropped when the part is the wrong one
     const wrong = known ? null : await otherPart(reader, images);
-    if (wrong) {
-      const shows = wrong === "other" ? "another part of the body" : `a ${wrong.replace("-", " ")}`;
-      // One of our two regions in the other one's file format: say which format it needs, not that we cannot read it.
-      const message = Object.values(WANTED).includes(wrong)
-        ? `This scan looks like ${shows}, but it was sent in the file format for a ${reader === "knee" ? "knee" : "lumbar spine"}. Send a ${wrong === "knee" ? "knee as .npy or .pck" : "lumbar spine as .mha or .nii"}.`
-        : `This scan looks like ${shows}. For now we can read a knee or a lumbar spine.`;
-      return send(res, 422, { error: { code: "other_part", message }, images });
-    }
+    if (wrong) return send(res, 422, { error: { code: "other_part", message: refusal(reader, wrong) }, images });
     const out = await reading;
     // Filed as the left knee: the file does not say which, and the visit a sent-in scan opens is the left knee's (web/src/stage/sample.ts).
     send(res, 200, { name, ...answerFor(reader, reader === "spine" ? "lumbar-spine" : "left-knee", out), images });
@@ -216,7 +259,14 @@ async function uploadOne(req, res) {
   }
 }
 
-const listSamples = (req, res) => send(res, 200, { samples: samples().map(({ id, region, title, reader }) => ({ id, region, title, ready: Boolean(python(reader)) && existsSync(script(reader)) })) });
+async function listSamples(req, res) {
+  const here = samples().map(({ id, region, title, reader }) => ({ id, region, title, ready: installed(reader) }));
+  const a = far() ? await ask("/api/mri/samples", { method: "GET", timeoutMs: 5_000 }) : null;
+  // A lent reader's scans are the ones on the machine that reads them: its row replaces this machine's for the same scan.
+  const theirs = (a?.status === 200 && Array.isArray(a.body?.samples) ? a.body.samples : []).filter((x) => lent(readerOf(String(x?.id))))
+    .slice(0, 50).map((x) => ({ id: String(x.id).slice(0, 80), region: String(x.region).slice(0, 40), title: String(x.title ?? "").slice(0, 120), ready: Boolean(x.ready) }));
+  send(res, 200, { samples: [...here.filter((h) => !theirs.some((t) => t.id === h.id)), ...theirs] });
+}
 
 export const routes = { "GET /api/mri/samples": listSamples, "POST /api/mri/read": read, "POST /api/mri/upload": upload };
-export const health = () => ({ mriReaders: ["spine", "knee"].some((r) => Boolean(python(r)) && existsSync(script(r))) });
+export const health = () => ({ mriReaders: Boolean(far()) || ["spine", "knee"].some(installed) });

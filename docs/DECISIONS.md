@@ -272,3 +272,16 @@ Measured 2026-11-29 with generated speech (macOS voices: a sample, not a person)
 Replaces: in D-033 the button as the only way to start each animation, and the talk turning the visit back to the problem (CONTRACTS.md `topic`); in D-040 "The treatment starts playing as soon as the treatment part opens" after its first step, and the problem playing through by itself (Vitor, the morning of 2026-11-29). Settles Q-024 as a hold on every step of both parts.
 Rejected: five anchors with the slider flowing on between them (Q-024): two rules for the doctor to keep in mind where one will do.
 Source: user, 2026-11-29 · Decided: 2026-11-29 · Detail: `web/src/stage/liveAnimation.test.ts`, `server/test/live_cues_eval.mjs`
+
+## D-046 — The knee reader can be lent by Vitor's Mac mini, at a public address
+Rationale: "i want to export an endpoint on my macmini ... that exposes the knee scanning model so that we dont rely on exxternal compute"; "i want someone outside of my network to be able to access it" (Vitor, 2026-11-29). The reader needs Python, PyTorch and 0.9 GB of weights (`mri/knee/README.md`); the Docker image is Node only, and a teammate's machine has the reader only after `mri/knee/setup.sh`.
+Rules:
+- The lending machine runs `mri/serve/server.mjs`: the three routes of `server/routes/mri_read.mjs` and nothing else, on its own loopback port, made public by a tunnel that starts on that machine (Tailscale Funnel in `mri/serve/setup.sh`). No port is opened on a router.
+- Every call but the health check needs the machine's token (`MODEL_TOKEN`, 32 characters or more, in that machine's `.env`). The service does not start without one. A caller without it is refused before its upload is read.
+- A server borrows the reader with `MODEL_URL` and `MODEL_TOKEN` in its `.env` ("an .env that has a MODEL_URL that we can set, if unset we drfault to local", Vitor, 2026-11-29). Set, knee scans go to the lending machine; unset, every scan is read on the server itself, as before. Spine scans always stay on the server. The browser never sees the address or the token.
+- With `MODEL_URL` unset nothing in the server behaves differently: that is the condition on which it is on main ("u can keep in main but w the url", Vitor, 2026-11-29, after "do not change my code").
+- When the lending machine gives no answer, the server's own reader reads the scan if it is installed; otherwise the answer is 502 `reader_unreachable`.
+- The lending machine holds no partner key. The check of which body part a sent-in scan shows (Gemini) stays on the borrowing server.
+- A sent-in scan is deleted on the lending machine when its answer is sent, as on any server (CONTRACTS.md "AI pre-read of a scan"); the borrowing server holds it in memory only.
+- The pre-read stays what D-027 made it: research use, labelled, for the doctor to confirm (R3). The model's licence question is unchanged (Q-016).
+Source: user, 2026-11-29 · Decided: 2026-11-29 · Detail: `mri/serve/README.md`, `server/test/mri_lend.test.mjs`

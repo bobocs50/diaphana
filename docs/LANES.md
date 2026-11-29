@@ -141,3 +141,4 @@ Run it: `node server/server.mjs`, then open http://localhost:8787. No install ne
 - One real-phone test of the phone code. The Vonage account has little credit left (docs/PLATFORM_CONSTRAINTS.md).
 - The demo script, the 2-minute video and the submission README (R4). The stage demo needs a rehearsed English doctor script for the partial ACL tear (D-019).
 - Making the repository public before the deadline. Only the repository owner can do this.
+| Transcript to structures (Vitor) | Keys and accounts (Amina, `.env.example`) | Two optional lines for a server that borrows the knee reader from another machine (D-046): `MODEL_URL=` and `MODEL_TOKEN=`. Vitor hands out the address and the token privately. Nothing changes without them: every scan is read on the server itself | Done on main at Vitor's instruction ("an .env that has a MODEL_URL that we can set", 29 Nov); for Amina to review |

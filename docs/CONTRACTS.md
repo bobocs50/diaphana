@@ -178,6 +178,7 @@ The phone number and the patient's name are not stored in ClickHouse.
 - Before an answer is given, Gemini is shown the pictures and asked which part of the body they show. A clear other part (a shoulder, a brain) is refused with 422 `other_part` and a sentence saying so; `not-sure`, no Gemini key or a failed call lets the reading go ahead. The demo scans skip the check.
 - No login, so each address has a budget per ten minutes: 30 calls of `POST /api/mri`, 30 uploads, 60 of `POST /api/mri/read`; past it the answer is 429 `too_many_scans`. Two uploads are read at once; a third gets 429 `busy` (Aikido AI pentest 64455773).
 - Errors as above, and 415 `unsupported` for another kind of file, 413 over 150 MB. The file is deleted when the answer is sent. DICOM is not read.
+- The knee reader may run on another machine (D-046): with `MODEL_URL` and `MODEL_TOKEN` set, `POST /api/mri/read` for a knee sample and a sent-in knee scan are answered by that machine, in the same shape, and `GET /api/mri/samples` lists that machine's knee scans. When it gives no answer the server's own reader is used; with none installed the answer is 502 `reader_unreachable`. How to lend a reader: `mri/serve/README.md`.
 
 ## Transcript to the structures to point at (LLM, D-022)
 
