@@ -34,6 +34,18 @@ diaphana is split into three tightly decoupled layers connected by strict manife
   <img src="docs/brand/flow-on-light.svg" alt="diaphana end-to-end flow: MRI ML pre-read, hands-free Gemini live visit, 3D glass stage, Vonage SMS handover, Gradium narrated take-home, and grounded voice Q&A">
 </picture>
 
+## In action
+
+Captured live from the running app using sample patients and public KneeMRI (`482432-6.pck`) / SPIDER scans.
+
+| **1. Drop an MRI on the home stage** | **2. Patient profile & real sagittal MRI scan** |
+| :---: | :---: |
+| ![Home screen with 3D body and MRI drop zone](docs/screenshots/01_home.png) | ![Profile with tilted glass HUD cards, translucent 3D body, and knee MRI slices](docs/screenshots/03_profile.png) |
+| **3. Live 3D problem & instability (doctor talks)** | **4. Live 3D ACL reconstruction (tunnels, graft, screw & button)** |
+| ![Live 3D knee showing torn ACL, doctor panel, and live transcript ribbon](docs/screenshots/04_live_problem.gif) | ![Live 3D ACL reconstruction animation with timeline scrubber and pull-apart panel](docs/screenshots/05_live_treatment.gif) |
+| **5. Narrated pen-drawn take-home & voice Q&A** | **6. Second region: lumbar spine herniation (`?demo=spine`)** |
+| ![Take-home screen with pen-drawn slides sketching in sync with the 3D knee and voice ribbon](docs/screenshots/06_takehome.gif) | ![Lumbar spine 3D view showing L3-L4 herniated disc fragment, cauda equina, and deflecting nerve root](docs/screenshots/07_spine_3d.png) |
+
 ## Benchmarks & models
 
 ### Why we evaluated and trained our own models
