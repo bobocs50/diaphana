@@ -221,6 +221,8 @@ export function Stage() {
   const causePlayed = useRef("");
   // The transcript whose answer last moved the visit between its two parts by voice.
   const topicHeard = useRef("");
+  // Whether the treatment's walk has left its first step: from then on nothing said starts it over (D-045).
+  const treatmentBegun = () => partRef.current === "treatment" && walkRef.current?.part === "treatment" && walkRef.current.at > 0;
   // Set when a phrase has just opened a part by itself (D-045), until the transcript holds that phrase.
   const partOpened = useRef(false);
   // The presenter's switch: off, the doctor's words still mark and are written down, but nothing moves on
@@ -300,9 +302,11 @@ export function Stage() {
       if (which === "problem") liveRef.current.playProblem();
       else liveRef.current.startTreatment();
     };
-    if (named && (named.treatment !== up?.treatment || named.variant !== up?.variant)) {
+    // A graft named once the treatment has left its first step changes nothing: its steps would start over
+    // from the first, and the visit never goes back by a word (D-045).
+    if (named && (named.treatment !== up?.treatment || named.variant !== up?.variant) && !treatmentBegun()) {
       pick(named);
-      // A graft named while the treatment is up plays that graft's steps from the start.
+      // A graft named while the treatment is still on its first step plays that graft's steps from the start.
       if (partRef.current === "treatment" && voiceNavRef.current) liveRef.current.startTreatment();
       else if (opens === "treatment") open("treatment");
       return;
@@ -672,9 +676,11 @@ export function Stage() {
     toldRef.current = () => {
       if (!canInjure) return;
       const w = walkRef.current;
-      if (anim === "playing") {
+      // Once the problem's own walk is up, a telling only ever moves it forward (D-045): told again on a
+      // later step, also the last one, the injury is not shown again in the walk's place.
+      if (anim === "playing" || (w && w.part === "problem" && w.shots.length > 1)) {
         const to = w && w.part === "problem" ? w.shots.findIndex((s) => s.injury) : -1;
-        if (w && to > w.at) goTo(to);
+        if (w && anim === "playing" && to > w.at) goTo(to);
         return;
       }
       clearTimers();
@@ -822,7 +828,7 @@ export function Stage() {
     topicHeard.current = route.heard;
     if (!voiceNav) return;
     const t = route.treatment;
-    if (route.topic !== "treatment" || t?.kind !== "surgery") return;
+    if (route.topic !== "treatment" || t?.kind !== "surgery" || treatmentBegun()) return;
     const up = choiceRef.current;
     const named = treatmentToPlay({ treatment: "acl-reconstruction", variant: t.graft ?? up?.variant ?? null, heard: t.text });
     const changed = entry.id === "acl-tear" && (named.treatment !== up?.treatment || named.variant !== up?.variant);
