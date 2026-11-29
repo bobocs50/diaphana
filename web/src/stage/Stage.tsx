@@ -48,9 +48,8 @@ const SAMPLE_PACE = 0.55;
 /** A flight to a board takes this long: unhurried, and over before the pen has finished (docs/FRONTEND.md 4, camera 900-1800 ms). */
 const GLIDE_SECONDS = 1.2;
 /**
- * The knee as the live visit and the take-home show it, in every step (D-040; captain, 2026-11-29): the joint
- * in the knee drag's look, its bones white, its ligaments and tendons coloured, the torn one red, all solid,
- * by the knee pack's own groups. The rest of the pack is a faint trace.
+ * The knee joint by the knee pack's own groups: what the take-home shows, and what the live visit's panel
+ * switches take out. In the live visit it keeps the scene's own look (captain, 2026-11-29, "like before").
  */
 // The knee carries at most this many names at once, the newest; more crowd it (captain, 2026-11-29).
 const MAX_LABELS = 3;
@@ -1003,6 +1002,13 @@ export function Stage() {
   // A knee structure can be taken out of the picture to see what is behind it, and all brought back: by the
   // doctor in the visit, and by the patient on every slide of the take-home (captain, 2026-11-28).
   const hides = phase === "live" || (onDeck && !allSlides);
+  // The knee keeps the scene's own look in the live visit (captain, 2026-11-29, "like before"): what was named
+  // solid, the bones pale glass round it, the rest a faint trace. The panel's switches take structures out.
+  const switchedOff = useMemo(() => {
+    if (phase !== "live" || !zoomed || onBody) return [];
+    const shown = new Set(kneeShown(layers, ATLAS.knee));
+    return JOINT.filter((id) => !shown.has(id));
+  }, [phase, zoomed, onBody, layers]);
   // In the take-home the knee stands left of the middle: the name of a tapped part and "Show all" stand over it, not over the paper.
   const kneeAt = onDeck && width > NARROW ? ({ "--knee-x": `${(0.5 + reportShift(width)) * 100}%` } as CSSProperties) : undefined;
   // A hand on the knee means "let me look": the whole knee comes back, so any part of it can be tapped. The
@@ -1077,14 +1083,14 @@ export function Stage() {
         keep={keep}
         look={autoLook}
         focus={phase === "report" ? focus : null}
-        only={phase === "live" && zoomed && !onBody ? kneeShown(layers, ATLAS.knee) : null}
+        only={null}
         atHome={phase === "menu"}
         shift={phase === "report" && width > NARROW ? reportShift(width) : 0}
         // Pulled apart by the doctor in the visit, and in the take-home by a slide, to show what it is about (captain, 2026-11-28).
         apart={phase === "live" && zoomed ? apart : onDeck && !allSlides ? spread : 0}
         // The take-home opens the knee along the leg, as a joint; the doctor's slider lays it out on a sheet.
-        apartHow={onDeck ? "joint" : "sheet"}
-        treatment={shownPicture || (hides && (hiddenParts.length || lifted.length)) ? { implants: shownPicture?.implants ?? [], gone: [...(shownPicture?.gone ?? []), ...(hides ? [...hiddenParts, ...lifted] : [])] } : null}
+        apartHow={onDeck || phase === "live" ? "joint" : "sheet"}
+        treatment={shownPicture || (hides && (hiddenParts.length || lifted.length)) || switchedOff.length ? { implants: shownPicture?.implants ?? [], gone: [...(shownPicture?.gone ?? []), ...(hides ? [...hiddenParts, ...lifted] : []), ...switchedOff] } : null}
         nudge={phase === "profile" && nudge}
         anchors={anchors}
         onPick={(p) => {
