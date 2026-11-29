@@ -179,11 +179,11 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
         {busy && <div className={styles.sweep} aria-hidden="true" />}
         <div className={styles.slot}>
           <label className={styles.zone} data-state={state} aria-busy={busy}>
-            <span className={styles.top}><span>New visit</span><span>MRI</span></span>
+            <span className={styles.top}>New visit</span>
             <span className={styles.well} role="status">
               <span className={styles.badge}>{state === "error" ? <CircleAlert {...ICON} /> : state === "busy" ? <ScanLine {...ICON} /> : <Upload {...ICON} />}</span>
               <strong>{TITLE[state]}</strong>
-              <span className={styles.sub}>{state === "busy" && wait ? `${wait.name} · ${sizeOf(wait.size)}` : state === "error" ? error : state === "over" ? "Anywhere on the page" : <>Knee as .npy or .pck<br />Lower back as .mha or .nii</>}</span>
+              {state !== "idle" && <span className={styles.sub}>{state === "busy" && wait ? `${wait.name} · ${sizeOf(wait.size)}` : state === "error" ? error : "Anywhere on the page"}</span>}
               {state === "busy" && wait ? (
                 <>
                   <span className={styles.bar} data-run={wait.share >= 1}><i style={{ width: `${Math.round(wait.share * 100)}%` }} /></span>
