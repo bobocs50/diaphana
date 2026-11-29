@@ -212,7 +212,7 @@ function showDiagram(d) {
     if (/^on/i.test(a.name) || (/href$/i.test(a.name) && !a.value.startsWith("#"))) n.removeAttribute(a.name);
   }));
   // The stored F13 reference is a front view of a right knee. Mirror its geometry and
-  // move its labels separately when illustrating Maria's left knee (D-028).
+  // move its labels separately when illustrating Lukas's left knee (D-028).
   if (visitId === "sample" && record.region === "left-knee" && d.request === "labelled front view of a right knee joint") {
     const [x, , width] = svg.getAttribute("viewBox").split(/\s+/).map(Number);
     const axis = 2 * x + width;

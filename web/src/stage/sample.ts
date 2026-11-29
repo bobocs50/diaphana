@@ -1,7 +1,7 @@
-// SAMPLE DATA. Maria is not a real patient. Her intake data and complaints are stand-ins for what a
+// SAMPLE DATA. Lukas is not a real patient. His intake data and complaints are stand-ins for what a
 // practice would have on file, and the doctor's words are the knee script the transcript lane wrote for
 // its own test page (web/src/live/live.js, SCRIPTS.knee), cut into sentences with made-up times. The tear
-// is called complete, not partial, because the sample scan she brings shows a full-thickness ACL rupture
+// is called complete, not partial, because the sample scan he brings shows a full-thickness ACL rupture
 // (web/public/samples/mri/knee-acl-left/case.json).
 //
 // The sample visit is a whole take-home on its own (captain, 2026-11-28), so the demo works without a
@@ -18,7 +18,7 @@ import type { BoardStep } from "./visit";
 
 export const SAMPLE_PATIENT: Patient = {
   id: "knee",
-  name: "Maria",
+  name: "Lukas",
   age: 34,
   caseLabel: "Left knee",
   region: "knee",
@@ -53,7 +53,7 @@ export const SAMPLE_SCRIPT: { at: number; text: string }[] = [
   { at: 19, text: "It runs from the thigh bone to the shin bone." },
   { at: 24, text: "Without it the shin bone can slide forward under the thigh bone, so the knee can give way when you turn." },
   { at: 31, text: "The menisci, the two C-shaped pads of cartilage between the thigh bone and the shin bone, look fine." },
-  // SAMPLE (captain, 2026-11-28): Maria's visit includes the reconstruction. The second sentence is the treatment
+  // SAMPLE (captain, 2026-11-28): Lukas's visit includes the reconstruction. The second sentence is the treatment
   // script's own summary (server/treatments/knee.json, acl-reconstruction); the first and third only name the
   // treatment and the graft the script calls "Hamstring tendon". Sample wording, to be read by the team before it ships.
   { at: 38, text: "The treatment is an ACL reconstruction." },
@@ -145,7 +145,7 @@ export const SAMPLE_QUESTIONS = ["What is the ACL?", "Why does my knee give way?
 /**
  * Whether what is on the stage is the sample visit: nothing was said at all, or only sentences of the
  * sample script, in its order (played to the end or stopped on the way). A visit with a word of anyone's
- * own in it is not: the sample's summary and explanations are about Maria's case and nothing else.
+ * own in it is not: the sample's summary and explanations are about Lukas's case and nothing else.
  */
 export function isSampleVisit(bubbles: readonly { text: string }[]): boolean {
   return bubbles.every((b, i) => b.text === SAMPLE_SCRIPT[i]?.text);
