@@ -22,6 +22,7 @@ import { AtlasShin } from "./kneeDrag/AtlasShin";
 import { SoftTissue } from "./kneeDrag/softTissue";
 import { BodyLeg, pieceShare } from "./kneeDrag/bodyLeg";
 import { CALIBRATION, REST as SHIN_REST, type InjuryTrigger, type KneeMode, type Pose as ShinPose } from "./kneeDrag/drag";
+import { createProblemVisuals, healthyStopPose, jointMatrix, problemVisualFrame, type KneeProblemPlayback, type ProblemAnchorId, type ProblemVisualFrame, type ProblemVisualInput, type ProblemVisualsRig } from "./knee/problemVisuals";
 import { fractureMeshes } from "./tibia/meshes";
 import type { TibiaModel } from "./tibia/model";
 import { Implants, type KneeSurgeryPlayback } from "./implantMeshes";
@@ -282,7 +283,16 @@ export class StageScene {
     return this.implantAsks;
   }
 
+  /** The shin the stage asks for (D-040): this mode is held on every pose, show and pivot shift applied to it. */
   setShin(mode: KneeMode | null) {
+    // A new ask is a new start, also when the shin already shows that mode because an injury left it there.
+    const asked = mode !== this.shinAsk;
+    this.shinAsk = mode;
+    this.raiseShin(mode, asked);
+  }
+
+  // The injury raises a healthy shin to tear it, without changing what the stage asked for.
+  private raiseShin(mode: KneeMode | null, fresh = false) {
     if (!mode) {
       if (!this.shin) return;
       this.shin.dispose();
@@ -305,36 +315,101 @@ export class StageScene {
           this.onShinPose?.(pose);
         });
       }
-      if (this.shin.mode !== mode) this.shin.setMode(mode);
+      if (this.shin.mode !== mode || fresh) this.shin.setMode(mode);
     }
     this.implants?.set(this.displayImplants());
     this.applyRegion();
   }
 
-  showShinMovement() { this.shin?.show(this.reduced); }
+  showShinMovement() {
+    this.holdShinMode();
+    this.shin?.show(this.reduced);
+  }
+
+  /**
+   * A slider scrubbed out of the injury leaves the shin in whatever mode the tear had reached, while the
+   * stage, its prop unchanged, still asks for the other: so the asked mode is put back before anything else
+   * is shown on the shin (D-040).
+   */
+  private holdShinMode(): void {
+    if (!this.shin || !this.shinAsk || this.shin.mode === this.shinAsk) return;
+    this.shin.setMode(this.shinAsk);
+    this.applyRegion();
+  }
 
   /** Holds the stage knee's shin at a scrubbed pose, or releases it to rest (D-040). */
   setShinPose(pose: ShinPose | null): void {
     if (!this.shin) return;
-    this.shin.apply(pose ?? SHIN_REST);
+    this.holdShinMode();
+    this.shin.hold(pose ?? SHIN_REST);
   }
 
   /** Scrubs the 4-beat ACL injury movement directly inside the stage knee (0..1). */
   setScrubInjury(t: number, trigger?: InjuryTrigger | null): void {
-    if (!this.shin) this.setShin("healthy");
+    if (!this.shin) this.raiseShin("healthy");
     this.shin?.setScrubInjury(t, trigger);
   }
 
   /** Plays the 4-beat pivot shift (lateral plateau anterior subluxation + reduction clunk) inside the stage knee. */
   showPivotShift(done?: () => void): void {
-    if (!this.shin) this.setShin("torn");
+    if (!this.shin) this.raiseShin(this.shinAsk ?? "torn");
+    this.holdShinMode();
     this.shin?.showPivotShift(this.reduced, done);
   }
 
   /** Scrubs the 4-beat pivot shift inside the stage knee (0..1). */
   setScrubPivotShift(t: number): void {
-    if (!this.shin) this.setShin("torn");
+    if (!this.shin) this.raiseShin(this.shinAsk ?? "torn");
+    this.holdShinMode();
     this.shin?.setScrubPivotShift(t);
+  }
+
+  /**
+   * The knee problem's step that is up (D-028, D-032), in the style of setLumbarPlayback. It names the step
+   * and lets its labels show; what is drawn follows the shin's own last frame, so it is no second clock.
+   */
+  setKneeProblem(playback: KneeProblemPlayback | null): void {
+    this.kneeProblem = playback;
+  }
+
+  // The problem's overlays, drawn from the frame the shin last put on screen (AtlasShin.shown): they are up
+  // while the shin is, healthy or torn, in the open knee, together, with no operation on it.
+  private advanceKneeProblem(): void {
+    const shin = this.shin, knee = this.roots.knee;
+    const on = !!shin && !!knee && !!this.region && this.zoomed && !this.kneeSurgery && this.apart === 0 && this.apartGoal === 0 && !this.motion && (shin.mode === "healthy" || shin.mode === "torn");
+    if (!on && !this.problemArt) return;
+    if (!this.problemArt && knee) {
+      this.problemArt = createProblemVisuals({ tibiaGeometry: this.pieces.knee.get("tibia")?.mesh.geometry, meniscusGeometry: this.pieces.knee.get("medial_meniscus")?.mesh.geometry, cal: CALIBRATION });
+      knee.add(this.problemArt.root);
+    }
+    const art = this.problemArt!;
+    if (!on || !shin) {
+      art.update({ frame: problemVisualFrame(PROBLEM_IDLE, CALIBRATION, PROBLEM_FRAME), lowerMatrix: PROBLEM_STOP, opacity: 0 });
+      this.problemLabels = 0;
+      return;
+    }
+    // One bruise: the overlay's, inside the bone, not the shin's own plain spheres.
+    if (shin.bruiseOverlay) shin.bruiseOverlay = false;
+    const seen = shin.shown, input = PROBLEM_INPUT;
+    input.progress = 0; input.trigger = null; input.mode = seen.mode; input.pose = seen.pose; input.injury = undefined; input.clunk = undefined; input.timeSec = this.time;
+    let stop: typeof PROBLEM_STOP | null = null;
+    if (seen.motion === "injury" && seen.injury) {
+      input.kind = "injury"; input.progress = seen.injuryT; input.injury = seen.injury; input.trigger = seen.trigger;
+    } else if (seen.motion === "pivot-shift" && seen.pivot) {
+      input.kind = "pivot-shift"; input.progress = seen.pivotT; input.pose = seen.pivot.pose; input.clunk = seen.pivot.clunk;
+      // Where the outer side drops back to at the same bend: the shin with no slip.
+      stop = jointMatrix(seen.pivot.pose.bend, seen.pivot.buckle, 0, 0, CALIBRATION.joint.line, PROBLEM_STOP, CALIBRATION);
+    } else if (this.kneeProblem?.kind === "meniscus-load") {
+      input.kind = "meniscus-load";
+    } else if (seen.mode === "torn") {
+      input.kind = "lachman";
+      const held = healthyStopPose(seen.pose, PROBLEM_STOP_POSE, CALIBRATION);
+      stop = jointMatrix(held.bend, 0, held.twist, held.slide, CALIBRATION.pivot[1], PROBLEM_STOP, CALIBRATION);
+    } else input.kind = "healthy-check";
+    const frame = problemVisualFrame(input, CALIBRATION, PROBLEM_FRAME);
+    const acl = this.pieces.knee.get("anterior_cruciate_ligament");
+    art.update({ frame, lowerMatrix: seen.lower as typeof PROBLEM_STOP, healthyStopMatrix: stop, opacity: this.solid * this.opacity * (1 - this.away), aclOpacity: acl ? Math.min(1, acl.level) : 1, timeSec: this.time });
+    this.problemLabels = this.kneeProblem ? problemLabelsFor(input.kind, frame) : 0;
   }
 
   /** Drives the procedural knee ACL reconstruction choreography (knee/surgeryMotion.ts) from a named step. */
@@ -373,9 +448,11 @@ export class StageScene {
    * Returns false, and calls nothing, while the knee is not open.
    */
   playInjury(done?: () => void, trigger?: InjuryTrigger | null): boolean {
-    this.setShin("healthy");
+    this.raiseShin("healthy");
     if (!this.shin || !this.region) return false;
-    if (!this.reduced) {
+    // In the live visit the stage frames every shot itself (D-040): one camera, no flight of the scene's own.
+    const ownCamera = !this.shinAsk;
+    if (!this.reduced && ownCamera) {
       const look = new Vector3().fromArray(this.region.position);
       const front = new Vector3(Math.sign(this.region.scale[0]) * .22, .1, 1).normalize();
       this.framed = false;
@@ -383,7 +460,7 @@ export class StageScene {
     }
     this.shin.showInjury(this.reduced, () => {
       // The drag that follows is seen from the side again.
-      if (!this.reduced && this.shin) this.frameShin(false);
+      if (!this.reduced && this.shin && ownCamera) this.frameShin(false);
       done?.();
     }, 0.7, trigger);
     return true;
@@ -399,6 +476,12 @@ export class StageScene {
   private kneeSurgery: KneeSurgeryPlayback | null = null;
   /** A surgery view asked for before the operation's shapes were placed (setSurgeryView). */
   private surgeryViewAsk: { frame: "hardware" | "portals"; angle: ViewAngle; seconds: number } | null = null;
+  /** The shin mode the stage last asked for (setShin), held whatever a played or scrubbed injury left on it. */
+  private shinAsk: KneeMode | null = null;
+  private kneeProblem: KneeProblemPlayback | null = null;
+  private problemArt: ProblemVisualsRig | null = null;
+  /** Which of the problem's labels may show this frame, as bits of PROBLEM_LABEL_BITS: at most two at once. */
+  private problemLabels = 0;
   private implantAsks: ImplantAsk[] = [];
   /** Structures of the open region a treatment has taken away: gone whatever their mark says. */
   private gone = new Set<string>();
@@ -1382,6 +1465,12 @@ export class StageScene {
 
   /** Where a structure is on the canvas in CSS pixels, or null while it is not shown. */
   project(picked: Picked): { x: number; y: number } | null {
+    if (picked.pack === "knee" && picked.id.startsWith("problem:")) {
+      const id = picked.id.slice("problem:".length) as ProblemAnchorId;
+      if (!(this.problemLabels & (PROBLEM_LABEL_BITS[id] ?? 0))) return null;
+      const v = this.problemArt?.anchor(id, PROBLEM_AT)?.project(this.camera);
+      return v && Math.abs(v.z) <= 1 ? { x: (v.x + 1) * this.host.clientWidth / 2, y: (1 - v.y) * this.host.clientHeight / 2 } : null;
+    }
     if (picked.pack === "knee" && picked.id.startsWith("implant:")) {
       const v = this.implants?.anchor(picked.id)?.project(this.camera);
       return v && Math.abs(v.z) <= 1 ? { x: (v.x + 1) * this.host.clientWidth / 2, y: (1 - v.y) * this.host.clientHeight / 2 } : null;
@@ -1451,6 +1540,7 @@ export class StageScene {
     for (const single of this.singles.values()) single.material.dispose();
     this.fracture?.art.dispose();
     this.lumbarArt?.dispose();
+    this.problemArt?.dispose();
     this.implants?.dispose();
     this.ground.geometry.dispose();
     (this.ground.material as MeshBasicMaterial).map?.dispose();
@@ -1515,7 +1605,7 @@ export class StageScene {
       // Show donor tendons cleanly during hamstring / patellar harvest steps even when soft tissues are hidden.
       if (region && this.kneeSurgery?.step === "harvest-hamstring" && (id === "semitendinosus_tendon" || id === "gracilis_tendon")) p.want = 1;
       if (region && this.kneeSurgery?.step === "harvest-patellar" && id === "patellar_ligament") p.want = 1;
-      const surgeryBones = (this.implantAsks.length > 0 || !!this.kneeSurgery || !!this.shin) && p.group === "bone" && region && !this.isolated && !this.hiddenGroups.has(p.group);
+      const surgeryBones = (this.implantAsks.length > 0 || !!this.kneeSurgery || !!this.shin) && p.group === "bone" && region && !this.isolated && !this.hiddenGroups.has(p.group) && !this.gone.has(id);
       if (surgeryBones) p.want = this.calm ? Math.min(p.want || 0.24, 0.28) : IMPLANT_BONE;
     }
     // The body: whole and solid when no region matters; a soft x-ray around the region when one does. It
@@ -1927,6 +2017,8 @@ export class StageScene {
           p.old.material.emissiveIntensity = p.material.emissiveIntensity;
         }
         this.draw(p);
+        // Held by the shin, the ligament draws after the glass bones and writes depth, so they do not veil it white.
+        if (shinOwnsAcl) p.mesh.renderOrder = SHIN_ACL_ORDER;
         if (pack === "body") this.uncull(p, bent);
         if (mark === "damaged") p.mesh.renderOrder = ON_TOP;
         if (compared) {
@@ -1950,6 +2042,7 @@ export class StageScene {
     }
     // After the pieces know whether they are seen: a hidden one is not bent.
     this.soft?.sync();
+    this.advanceKneeProblem();
     for (const [group, p] of this.systems) {
       p.level = this.shown(p, dt) * aside * veil(group) * this.solid * this.opacity * (1 - this.away);
       if (this.fracture) p.level *= .065;
@@ -1994,6 +2087,30 @@ const MUTED = new Color("#d8d4e6");
 const TINT = new Color();
 /** Drawn after everything else in the scene. */
 const ON_TOP = 6;
+/** The ligament the shin holds: after the glass bones, before the problem's glows (problemVisuals.ts). */
+const SHIN_ACL_ORDER = 5;
+// The problem's per-frame scratch, so drawing it makes nothing new.
+const PROBLEM_INPUT: ProblemVisualInput = { kind: "idle", progress: 0 };
+const PROBLEM_IDLE: ProblemVisualInput = { kind: "idle", progress: 0 };
+const PROBLEM_FRAME: ProblemVisualFrame = problemVisualFrame(PROBLEM_IDLE);
+const PROBLEM_STOP = new Matrix4();
+const PROBLEM_STOP_POSE: ShinPose = { slide: 0, twist: 0, bend: 0 };
+const PROBLEM_AT = new Vector3();
+const PROBLEM_LABEL_BITS: Partial<Record<ProblemAnchorId, number>> = { "knee-acl-tear": 1, "knee-bone-bruise": 2, "knee-meniscus-shear": 4, "knee-tibial-slip": 8 };
+
+/**
+ * The problem's labels that may show for what is drawn, never more than two: the tear and its bruise as it
+ * happens, the tear and the slide past the healthy stop, the slip and the meniscus it puts at risk when the
+ * knee gives way ("risk-instability", server/treatments/knee.json).
+ */
+function problemLabelsFor(kind: ProblemVisualInput["kind"], f: ProblemVisualFrame): number {
+  const tear = f.aclTorn > 0.5 && f.wispFlare > 0.3 ? 1 : 0;
+  if (kind === "injury") return tear | (tear && f.bruiseFemur > 0.25 ? 2 : 0);
+  const slip = f.glideCueOpacity > 0.25 || f.ghostOpacity > 0.4 ? 8 : 0;
+  if (kind === "pivot-shift") return slip ? slip | (f.meniscusShear > 0.3 ? 4 : 0) : tear;
+  if (kind === "meniscus-load") return f.meniscusShear > 0.3 ? 4 : 0;
+  return slip | tear;
+}
 
 /** Many meshes as one geometry, each moved to where it stands in the world: positions, normals, indices. */
 function mergeMeshes(meshes: readonly Mesh[]): BufferGeometry {

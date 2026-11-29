@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  Box3,
   BoxGeometry,
   BufferAttribute,
   BufferGeometry,
@@ -211,26 +210,26 @@ describe("problemVisualFrame choreographer", () => {
 });
 
 describe("ACL PBR vertex colors", () => {
-  it("initializes an RGB color attribute to pearlescent ivory and reuses it without reallocating", () => {
+  it("initializes an RGB color attribute to the calm ligament colour and reuses it without reallocating", () => {
     const { geometry } = makeAclStripGeometry(5);
     const first = ensureAclVertexColors(geometry);
     const second = ensureAclVertexColors(geometry);
     expect(first).toBe(second);
     expect(first.length).toBe(15);
 
-    const ivory = new Color("#f2e5cb");
+    const ivory = new Color("#ef9a62");
     expect(first[0]).toBeCloseTo(ivory.r, 4);
     expect(first[1]).toBeCloseTo(ivory.g, 4);
     expect(first[2]).toBeCloseTo(ivory.b, 4);
     geometry.dispose();
   });
 
-  it("paints a Gaussian mid-substance hotspot under pre-rupture stress while keeping bone attachments ivory", () => {
+  it("paints a Gaussian mid-substance hotspot under pre-rupture stress while keeping bone attachments calm", () => {
     const { geometry, along } = makeAclStripGeometry(11);
     paintAclVertexColors(geometry, along, { stress: 1, torn: false, bundleShimmer: 0 });
     const colors = geometry.getAttribute("color") as BufferAttribute;
-    const ivory = new Color("#f2e5cb");
-    const coral = new Color("#ee3f32");
+    const ivory = new Color("#ef9a62");
+    const coral = new Color("#f04a2c");
 
     // Bone ends (u = 0, u = 1) remain calm ivory; mid-substance (u = 0.5, index 5) peaks at coral-red.
     expect(colors.getX(0)).toBeCloseTo(ivory.r, 2);
@@ -242,12 +241,12 @@ describe("ACL PBR vertex colors", () => {
     geometry.dispose();
   });
 
-  it("keeps torn ACL bone attachments calm ivory while reddening frayed mid-substance tips", () => {
+  it("keeps torn ACL bone attachments calm while inflaming the frayed mid-substance tips", () => {
     const { geometry, along } = makeAclStripGeometry(11);
     paintAclVertexColors(geometry, along, { stress: 0, torn: true, bundleShimmer: 0 });
     const colors = geometry.getAttribute("color") as BufferAttribute;
-    const ivory = new Color("#f2e5cb");
-    const coral = new Color("#ee3f32");
+    const ivory = new Color("#e6a07a");
+    const coral = new Color("#d81e2a");
 
     // u = 0.0 and u = 0.1 (idx 0, 1) and u = 0.9, 1.0 (idx 9, 10) stay calm ivory.
     for (const idx of [0, 1, 9, 10]) {
@@ -265,10 +264,10 @@ describe("ACL PBR vertex colors", () => {
   it("modulates calm ivory with subtle AM/PL shimmer when healthy", () => {
     const { geometry, along } = makeAclStripGeometry(11);
     paintAclVertexColors(geometry, along, { stress: 0, torn: false, bundleShimmer: 0 });
-    const calmB = (geometry.getAttribute("color") as BufferAttribute).getZ(5);
+    const calmB = (geometry.getAttribute("color") as BufferAttribute).getZ(4);
 
     paintAclVertexColors(geometry, along, { stress: 0, torn: false, bundleShimmer: 1, timeSec: 0 });
-    const shimmerB = (geometry.getAttribute("color") as BufferAttribute).getZ(5);
+    const shimmerB = (geometry.getAttribute("color") as BufferAttribute).getZ(4);
     expect(shimmerB).not.toBeCloseTo(calmB, 3);
     geometry.dispose();
   });
@@ -342,7 +341,7 @@ describe("createProblemVisuals 3D rig", () => {
     const parent = new Group();
     const rig = createProblemVisuals({
       tibiaGeometry: borrowedGeo,
-      meniscusBox: new Box3(new Vector3(-0.24, -0.24, -0.22), new Vector3(-0.08, -0.18, -0.02)),
+      meniscusGeometry: new BoxGeometry(0.16, 0.06, 0.2),
     });
     parent.add(rig.root);
 
@@ -371,7 +370,7 @@ describe("createProblemVisuals 3D rig", () => {
 
   it("reports world-space anchors only when active and mirrors cleanly under right-knee scale.x = -1", () => {
     const parent = new Group();
-    const rig = createProblemVisuals();
+    const rig = createProblemVisuals({ meniscusGeometry: new BoxGeometry(0.3, 0.08, 0.4).translate(-0.15, -0.22, 0.04) });
     parent.add(rig.root);
     const allIds: readonly ProblemAnchorId[] = [
       "knee-acl-tear",

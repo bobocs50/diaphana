@@ -48,6 +48,14 @@ function kneeSurgeryLabels(step: KneeSurgeryPlayback["step"] | null, variant: Kn
   return [];
 }
 
+/** The knee problem's labels (D-028): exactly these words, no numbers; the scene shows at most two at once. */
+const KNEE_PROBLEM_LABELS = [
+  { id: "problem:knee-acl-tear", text: "Torn ACL" },
+  { id: "problem:knee-bone-bruise", text: "Bone bruise" },
+  { id: "problem:knee-meniscus-shear", text: "Meniscus at risk" },
+  { id: "problem:knee-tibial-slip", text: "Shin slides forward" },
+];
+
 export type ShinScrub =
   | { kind: "pose"; pose: ShinPose }
   | { kind: "injury"; t: number; trigger?: InjuryTrigger | null }
@@ -207,7 +215,7 @@ export function StageBody(props: StageBodyProps & { ref?: Ref<StageBodyHandle> }
   );
 }
 
-function StageBodyInner({ formed, assemble = null, tibia, lumbar = null, kneeSurgery = null, shinMode = null, shinScrub = null, shinTrigger = null, region = null, zoomed = false, marks, bodyMarks, bodyContext, hiddenGroups, keep, only = null, look = null, focus = null, atHome = false, shift = 0, apart = 0, apartHow = "sheet", treatment = null, scrub = null, calm = false, nudge = false, away = false, shinControls = false, anchors, onPick, onHover, className, ref }: StageBodyProps & { ref?: Ref<StageBodyHandle> }) {
+function StageBodyInner({ formed, assemble = null, tibia, lumbar = null, kneeSurgery = null, kneeProblem = null, shinMode = null, shinScrub = null, shinTrigger = null, region = null, zoomed = false, marks, bodyMarks, bodyContext, hiddenGroups, keep, only = null, look = null, focus = null, atHome = false, shift = 0, apart = 0, apartHow = "sheet", treatment = null, scrub = null, calm = false, nudge = false, away = false, shinControls = false, anchors, onPick, onHover, className, ref }: StageBodyProps & { ref?: Ref<StageBodyHandle> }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const anchorsRef = useRef<HTMLDivElement>(null);
@@ -405,6 +413,10 @@ function StageBodyInner({ formed, assemble = null, tibia, lumbar = null, kneeSur
   useEffect(() => {
     sceneRef.current?.setKneeSurgery(JSON.parse(kneeSurgeryKey) as KneeSurgeryPlayback | null);
   }, [kneeSurgeryKey, regionKey, zoomed, solid]);
+  const kneeProblemKey = JSON.stringify(kneeProblem);
+  useEffect(() => {
+    sceneRef.current?.setKneeProblem(JSON.parse(kneeProblemKey) as KneeProblemPlayback | null);
+  }, [kneeProblemKey, regionKey, zoomed, solid]);
   useEffect(() => {
     const scene = sceneRef.current;
     if (!scene || shinControls) return;
@@ -420,10 +432,13 @@ function StageBodyInner({ formed, assemble = null, tibia, lumbar = null, kneeSur
     else if (s.kind === "pivot-shift") scene.setScrubPivotShift(s.t);
   }, [shinScrubKey, zoomed, apart, solid]);
   const shinTriggerKey = JSON.stringify(shinTrigger);
+  // A trigger plays once per `n`: pulling the knee apart and back, or the body settling, must not replay it.
+  const firedRef = useRef<string | null>(null);
   useEffect(() => {
     const scene = sceneRef.current;
     const tr = JSON.parse(shinTriggerKey) as ShinTrigger | null;
-    if (!scene || !tr || !zoomed || apart > 0) return;
+    if (!scene || !tr || !zoomed || apart > 0 || firedRef.current === shinTriggerKey) return;
+    firedRef.current = shinTriggerKey;
     if (tr.kind === "injury") scene.playInjury(undefined, tr.trigger);
     else if (tr.kind === "pivot-shift") scene.showPivotShift();
     else scene.showShinMovement();
@@ -433,6 +448,7 @@ function StageBodyInner({ formed, assemble = null, tibia, lumbar = null, kneeSur
   if (!webgl) return <div className={cls}><p className={styles.note}>This browser cannot show the 3D body.</p></div>;
 
   const surgeryLabels = kneeSurgery || shinMode === "graft" ? kneeSurgeryLabels(kneeSurgery?.step ?? null, kneeSurgery?.variant ?? "hamstring") : null;
+  const problemLabels = kneeProblem && !kneeSurgery && shinMode !== "graft" ? KNEE_PROBLEM_LABELS : null;
 
   return (
     <div ref={hostRef} className={cls}>
@@ -443,6 +459,11 @@ function StageBodyInner({ formed, assemble = null, tibia, lumbar = null, kneeSur
         ))}
         {lumbar && LUMBAR_LABELS.map(({ id, text }) => (
           <div key={id} data-pack="body" data-id={id} className={styles.anchor}>
+            <span className={styles.motionLabel}>{text}<i className={styles.motionLeader} aria-hidden="true" /></span>
+          </div>
+        ))}
+        {problemLabels && problemLabels.map(({ id, text }) => (
+          <div key={id} data-pack="knee" data-id={id} className={styles.anchor}>
             <span className={styles.motionLabel}>{text}<i className={styles.motionLeader} aria-hidden="true" /></span>
           </div>
         ))}

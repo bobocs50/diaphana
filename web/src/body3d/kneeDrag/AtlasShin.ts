@@ -10,17 +10,52 @@ import { aclWeights, alongLine, recoilStumps, stumpPairs, weightedGeometry, type
 import {
   atRest, CALIBRATION, clampPose, injuryFrame, injuryMatrix, INJURY_SECONDS, lowerMatrix, pivotShiftMatrix,
   pivotShiftPose, PIVOT_SHIFT_SECONDS, respond, REST, showInput, SHOW_SECONDS, springBack, tension,
-  type InjuryFrame, type InjuryTrigger, type KneeMode, type Pose,
+  type InjuryFrame, type InjuryTrigger, type KneeMode, type PivotShiftFrame, type Pose,
 } from "./drag";
+import { aroundLine, ensureAclVertexColors, paintAclVertexColors } from "../knee/problemVisuals";
 import { motionFrame, motionSeconds } from "../motions";
 import { dragInput } from "./kneeScene";
 import type { SoftTissue } from "./softTissue";
 
 const { femur, tibia } = CALIBRATION.acl;
 
-const STRESS_IVORY = new Color("#f5efe4");
-const STRESS_AMBER = new Color("#f2b233");
-const STRESS_CORAL = new Color("#ff3b22");
+/** What the shin is doing in the frame it last put on screen. */
+export type ShinMotion = "rest" | "pose" | "show" | "injury" | "pivot-shift";
+
+/**
+ * The shin's last applied frame, the one source the knee problem's overlays are drawn from (D-028, D-032):
+ * they cannot disagree with the knee, whether it plays or is scrubbed, forwards or backwards.
+ */
+export interface ShinShown {
+  readonly mode: KneeMode;
+  readonly motion: ShinMotion;
+  /** true when the frame came from the shin playing by itself, false when it was set from outside (a slider, a drag). */
+  readonly played: boolean;
+  /** Where the lower leg stands: for the injury, its bend, twist and forward slide. */
+  readonly pose: Readonly<Pose>;
+  /** The lower leg's transform in the knee root's space. */
+  readonly lower: Readonly<Matrix4>;
+  readonly injury: Readonly<InjuryFrame> | null;
+  /** How far through the injury, 0 to 1. */
+  readonly injuryT: number;
+  readonly trigger: InjuryTrigger | null;
+  readonly pivot: Readonly<PivotShiftFrame> | null;
+  /** How far through the pivot shift, 0 to 1. */
+  readonly pivotT: number;
+}
+
+// The ligament's glow takes the colour it is painted, so torn ends burn and the parts on the bone stay calm.
+function glowFollowsPaint(shader: { fragmentShader: string }): void {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    "#include <emissivemap_fragment>",
+    "#include <emissivemap_fragment>\n\t#ifdef USE_COLOR\n\ttotalEmissiveRadiance *= vColor.rgb;\n\t#endif",
+  );
+}
+
+const ACL_EMISSIVE_CALM = new Color("#e07a3c");
+const ACL_EMISSIVE_HOT = new Color("#ff4a24");
+const ACL_EMISSIVE_TORN = new Color("#ff3a26");
+const WHITE = new Color(1, 1, 1);
 const BRUISE_COLOR = "#ff4d2e";
 const BRUISE_FEMUR: readonly [number, number, number] = [0.26, -0.06, -0.04];
 const BRUISE_TIBIA: readonly [number, number, number] = [0.26, -0.18, -0.10];
@@ -43,10 +78,16 @@ export class AtlasShin {
   private readonly bruiseTibia: Mesh;
   private readonly bruiseTibiaRest: Matrix4;
   private readonly origAclOnBeforeRender: Mesh["onBeforeRender"];
+  private readonly tornAlong: Float32Array;
+  private readonly aclAround: Float32Array;
+  /** The ACL material as the stage had it, put back exactly when the shin lets go of the ligament. */
+  private readonly savedMaterial: { vertexColors: boolean; onBeforeCompile: MeshStandardMaterial["onBeforeCompile"]; color: Color; emissive: Color; emissiveIntensity: number; roughness: number; metalness: number } | null;
+  private readonly view: { mode: KneeMode; motion: ShinMotion; played: boolean; pose: Pose; lower: Matrix4; injury: InjuryFrame | null; injuryT: number; trigger: InjuryTrigger | null; pivot: PivotShiftFrame | null; pivotT: number };
+  private clock = 0;
+  private ownBruise = true;
   private readonly ray = new Raycaster();
   private readonly transform = new Matrix4();
   private readonly thin: Thinning;
-  private savedAclLook: { color: Color; emissive: Color; emissiveIntensity: number } | null = null;
   private pointer: { id: number; x: number; y: number; front: Vector2 } | null = null;
   private pose: Pose = { ...REST };
   private velocity: Pose = { ...REST };
@@ -57,7 +98,6 @@ export class AtlasShin {
   private injury: { t: number; done?: () => void; trigger: InjuryTrigger | null } | null = null;
   private pivotShift: { t: number; done?: () => void } | null = null;
   private stress = 0;
-  private stressPhase = 0;
   private stumpRecoil = 1;
   private remnantScale = 1;
   private bruise = 0;
@@ -65,6 +105,11 @@ export class AtlasShin {
   /** Optional listener for real-time ligament/graft tension (0..1) so StageScene can forward to Implants.setTension. */
   onTension?: (t: number) => void;
   get moving() { return !atRest(this.pose); }
+  /** The frame the shin last put on screen (ShinShown). */
+  get shown(): ShinShown { this.view.mode = this.mode; return this.view; }
+  /** Whether the shin draws its own bruise; off while the knee problem's visuals draw a better one. */
+  get bruiseOverlay(): boolean { return this.ownBruise; }
+  set bruiseOverlay(on: boolean) { this.ownBruise = on; this.setBruise(this.bruise); }
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly camera: PerspectiveCamera,
     private readonly orbit: OrbitControls, private readonly root: Object3D, private readonly acl: Mesh,
@@ -89,6 +134,22 @@ export class AtlasShin {
     cut.setAttribute("position", new BufferAttribute(positions, 3));
     cut.computeVertexNormals();
     this.torn = weightedGeometry(cut, new Float32Array(positions.length / 3).fill(1, ends.thigh.length / 3));
+    const split = new Float32Array(positions.length);
+    split.set(ends.thighRest); split.set(ends.shinRest, ends.thighRest.length);
+    this.tornAlong = alongLine(split, femur, tibia);
+    this.aclAround = aroundLine(healthy.getAttribute("position").array, femur, tibia);
+    ensureAclVertexColors(this.intact.geometry);
+    ensureAclVertexColors(this.torn.geometry);
+    this.view = { mode: this.mode, motion: "rest", played: false, pose: { ...REST }, lower: this.transform, injury: null, injuryT: 0, trigger: null, pivot: null, pivotT: 0 };
+
+    // Lit and painted while the shin holds the ligament: no flat sticker over the glass (D-040).
+    const mat = acl.material as MeshStandardMaterial;
+    this.savedMaterial = mat?.isMeshStandardMaterial ? { vertexColors: mat.vertexColors, onBeforeCompile: mat.onBeforeCompile, color: mat.color.clone(), emissive: mat.emissive.clone(), emissiveIntensity: mat.emissiveIntensity, roughness: mat.roughness, metalness: mat.metalness } : null;
+    if (this.savedMaterial) {
+      mat.vertexColors = true;
+      mat.onBeforeCompile = glowFollowsPaint;
+      mat.needsUpdate = true;
+    }
 
     // Lateral-compartment kissing bone-bruise halos (femoral condyle + posterolateral tibial plateau).
     this.bruiseGeo = new SphereGeometry(0.075, 20, 16);
@@ -106,10 +167,10 @@ export class AtlasShin {
     this.bruiseTibia.renderOrder = 4;
     this.root.add(this.bruiseFemur, this.bruiseTibia);
 
-    // Override flat mark red right before draw while pre-rupture stress is active so StageScene's tint loop cannot hide it.
+    // The stage's tint loop writes the ligament's colour every frame; the shin's look is put on last, at draw time.
     this.origAclOnBeforeRender = this.acl.onBeforeRender;
     this.acl.onBeforeRender = (renderer, scene, cam, geometry, material, group) => {
-      if (this.stress > 0.001 && this.mode === "healthy") this.paintAclStress(material as MeshStandardMaterial);
+      if (this.savedMaterial && material === this.acl.material) this.dressAcl(material as MeshStandardMaterial);
       this.origAclOnBeforeRender.call(this.acl, renderer, scene, cam, geometry, material, group);
     };
 
@@ -140,17 +201,39 @@ export class AtlasShin {
     return clampPose({ ...REST, bend: frame.bend, twist: frame.twist });
   }
 
-  show(reduced: boolean, bendOnly = false) {
+  /**
+   * Plays the pull (or the bend) once and lets go. It waits `lead` seconds at rest first, as the injury does,
+   * so it starts when the camera has arrived: the angle does not change during a movement (D-040).
+   */
+  show(reduced: boolean, bendOnly = false, lead = 0.6) {
     this.bendOnly = bendOnly;
+    this.calm();
+    if (reduced) this.applyAs(this.demonstration(bendOnly ? motionSeconds("knee-bend") / 4 : SHOW_SECONDS / 2), "show", false);
+    else {
+      this.showTime = -lead;
+      this.applyAs(REST, "rest", true);
+    }
+  }
+
+  /**
+   * Holds the shin at a pose given from outside (a slider), with nothing of another shot left on it: no
+   * strain, no bruise, the torn ends where they come to rest (D-040).
+   */
+  hold(pose: Pose) {
+    this.calm();
+    this.applyAs(pose, atRest(pose) ? "rest" : "pose", false);
+  }
+
+  /** Stops whatever plays and takes off what another shot left: strain, bruise, stumps mid-recoil, a shrunk remnant. */
+  private calm() {
+    this.release();
     this.injury = null;
     this.pivotShift = null;
-    this.settling = false;
     this.showTime = null;
+    this.settling = false;
     this.setStress(0);
     this.setBruise(0);
-    this.release();
-    if (reduced) this.apply(this.demonstration(bendOnly ? motionSeconds("knee-bend") / 4 : SHOW_SECONDS / 2));
-    else this.showTime = 0;
+    this.updateStumps(1, 1);
   }
 
   /**
@@ -171,18 +254,14 @@ export class AtlasShin {
     this.pivotShift = null;
     this.showTime = null;
     this.settling = false;
+    this.updateStumps(this.stumpRecoil, 1);
     const s = Math.min(1, Math.max(0, t));
-    this.applyInjuryFrame(injuryFrame(s * INJURY_SECONDS, CALIBRATION, trigger));
+    this.applyInjuryFrame(injuryFrame(s * INJURY_SECONDS, CALIBRATION, trigger), s, trigger ?? null, false);
   }
 
   /** Plays the 4-beat clinical Pivot Shift test with anterior lateral subluxation and abrupt reduction clunk. */
   showPivotShift(reduced: boolean, done?: () => void) {
-    this.release();
-    this.injury = null;
-    this.showTime = null;
-    this.settling = false;
-    this.setStress(0);
-    this.setBruise(0);
+    this.calm();
     if (reduced) {
       this.setScrubPivotShift(0.45);
       done?.();
@@ -193,16 +272,9 @@ export class AtlasShin {
 
   /** Scrubs the 4-beat clinical Pivot Shift frame-for-frame (`t` in 0..1). */
   setScrubPivotShift(t: number) {
-    this.release();
-    this.injury = null;
-    this.pivotShift = null;
-    this.showTime = null;
-    this.settling = false;
-    this.setStress(0);
-    this.setBruise(0);
+    this.calm();
     const s = Math.min(1, Math.max(0, t));
-    const frame = pivotShiftPose(s * PIVOT_SHIFT_SECONDS, CALIBRATION);
-    this.place(pivotShiftMatrix(frame, CALIBRATION, this.transform), frame.pose);
+    this.placePivot(pivotShiftPose(s * PIVOT_SHIFT_SECONDS, CALIBRATION), s, false);
   }
 
   /** Smoothly shrinks the frayed torn stumps into their bone attachments during arthroscopic clear-remnant (0..1). */
@@ -212,7 +284,7 @@ export class AtlasShin {
     if (this.mode === "torn") this.torn.move(this.transform);
   }
 
-  private applyInjuryFrame(frame: InjuryFrame) {
+  private applyInjuryFrame(frame: InjuryFrame, s: number, trigger: InjuryTrigger | null, played: boolean) {
     if (frame.torn && this.mode !== "torn") {
       this.mode = "torn";
       this.acl.geometry = this.torn.geometry;
@@ -225,12 +297,20 @@ export class AtlasShin {
     if (frame.torn) this.updateStumps(frame.recoil, this.remnantScale);
     // The recorded replay knows slide, twist and bend only, so this movement is kept out of it: it is replayed by name.
     this.place(injuryMatrix(frame, CALIBRATION, this.transform), REST);
+    const v = this.view;
+    v.motion = "injury"; v.played = played; v.injury = frame; v.injuryT = s; v.trigger = trigger; v.pivot = null;
+    v.pose.slide = frame.slide; v.pose.twist = frame.twist; v.pose.bend = frame.bend;
+  }
+
+  private placePivot(frame: PivotShiftFrame, s: number, played: boolean) {
+    this.place(pivotShiftMatrix(frame, CALIBRATION, this.transform), frame.pose);
+    const v = this.view;
+    v.motion = "pivot-shift"; v.played = played; v.pivot = frame; v.pivotT = s; v.injury = null;
   }
 
   private advanceInjury(dt: number) {
     const play = this.injury!;
     play.t += dt;
-    this.stressPhase += dt * 16;
     if (play.t < 0) return;
     if (play.t >= INJURY_SECONDS) {
       this.injury = null;
@@ -239,11 +319,11 @@ export class AtlasShin {
       this.updateStumps(1, this.remnantScale);
       this.mode = "torn";
       this.acl.geometry = this.torn.geometry;
-      this.apply(REST);
+      this.applyAs(REST, "rest", true);
       play.done?.();
       return;
     }
-    this.applyInjuryFrame(injuryFrame(play.t, CALIBRATION, play.trigger));
+    this.applyInjuryFrame(injuryFrame(play.t, CALIBRATION, play.trigger), play.t / INJURY_SECONDS, play.trigger, true);
   }
 
   private advancePivotShift(dt: number) {
@@ -251,31 +331,38 @@ export class AtlasShin {
     play.t += dt;
     if (play.t >= PIVOT_SHIFT_SECONDS) {
       this.pivotShift = null;
-      this.apply(REST);
+      this.applyAs(REST, "rest", true);
       play.done?.();
       return;
     }
-    const frame = pivotShiftPose(play.t, CALIBRATION);
-    this.place(pivotShiftMatrix(frame, CALIBRATION, this.transform), frame.pose);
+    this.placePivot(pivotShiftPose(play.t, CALIBRATION), play.t / PIVOT_SHIFT_SECONDS, true);
   }
 
   advance(dt: number) {
+    this.clock += dt;
     if (this.injury) this.advanceInjury(dt);
     else if (this.pivotShift) this.advancePivotShift(dt);
     else if (this.showTime !== null) {
       this.showTime += dt;
-      this.apply(this.demonstration(this.showTime));
-      if (this.showTime >= (this.bendOnly ? motionSeconds("knee-bend") : SHOW_SECONDS)) { this.showTime = null; this.apply(REST); }
+      if (this.showTime < 0) return;
+      this.applyAs(this.demonstration(this.showTime), "show", true);
+      if (this.showTime >= (this.bendOnly ? motionSeconds("knee-bend") : SHOW_SECONDS)) { this.showTime = null; this.applyAs(REST, "rest", true); }
     } else if (this.settling) {
       const {pose, vel} = springBack(this.pose, this.velocity, dt);
       this.velocity = vel;
       this.settling = !atRest(pose);
-      this.apply(this.settling ? pose : REST);
+      this.applyAs(this.settling ? pose : REST, this.settling ? "pose" : "rest", true);
     }
   }
 
   apply(pose: Pose) {
+    this.applyAs(pose, atRest(pose) ? "rest" : "pose", false);
+  }
+
+  private applyAs(pose: Pose, motion: ShinMotion, played: boolean) {
     this.place(lowerMatrix(pose, CALIBRATION, this.transform), pose);
+    const v = this.view;
+    v.motion = motion; v.played = played; v.injury = null; v.pivot = null;
   }
 
   private updateStumps(recoil: number, remnantScale: number) {
@@ -286,36 +373,37 @@ export class AtlasShin {
     recoilStumps(this.stumpShinSplit, this.stumpShinRetracted, recoil, this.torn.rest.subarray(this.thighFloats), remnantScale, tibia);
   }
 
-  private paintAclStress(mat: MeshStandardMaterial) {
-    const s = this.stress;
-    if (s <= 0.5) mat.color.copy(STRESS_IVORY).lerp(STRESS_AMBER, s * 2);
-    else mat.color.copy(STRESS_AMBER).lerp(STRESS_CORAL, (s - 0.5) * 2);
-    mat.emissive.copy(STRESS_AMBER).lerp(STRESS_CORAL, s);
-    mat.emissiveIntensity = (0.18 + 0.85 * s * s) * (0.9 + 0.1 * Math.sin(this.stressPhase));
+  /**
+   * Puts the shin's look on the ligament at draw time: painted along its length under the stage's light,
+   * warm and alive when healthy, amber to coral in its middle as it is pulled, its torn ends inflamed.
+   */
+  private dressAcl(mat: MeshStandardMaterial) {
+    const torn = this.acl.geometry === this.torn.geometry;
+    const pulled = tension(this.mode, this.pose);
+    const strain = this.stress > 0 ? this.stress : 0.5 * pulled;
+    const shimmer = torn || this.stress > 0 ? 0 : 0.8 - 0.45 * pulled;
+    if (torn) paintAclVertexColors(this.torn.geometry, this.tornAlong, { stress: 0, torn: true, bundleShimmer: 0 });
+    else paintAclVertexColors(this.intact.geometry, this.aclAlong, { stress: strain, torn: false, bundleShimmer: shimmer, timeSec: this.clock }, this.aclAround);
+    mat.color.copy(WHITE);
+    mat.roughness = 0.4;
+    mat.metalness = 0.02;
+    if (torn) {
+      // Just torn, the ends flare; then they keep a steady inflamed glow.
+      mat.emissive.copy(ACL_EMISSIVE_TORN);
+      mat.emissiveIntensity = 0.55 + 0.35 * (1 - this.stumpRecoil);
+    } else {
+      mat.emissive.copy(ACL_EMISSIVE_CALM).lerp(ACL_EMISSIVE_HOT, strain);
+      mat.emissiveIntensity = 0.3 + 0.55 * strain * strain * (0.9 + 0.1 * Math.sin(this.clock * 16));
+    }
   }
 
   private setStress(level: number) {
-    const next = Math.min(1, Math.max(0, level));
-    const mat = this.acl.material as MeshStandardMaterial | undefined;
-    if (next > 0.001 && !this.savedAclLook && mat?.color && mat?.emissive) {
-      this.savedAclLook = { color: mat.color.clone(), emissive: mat.emissive.clone(), emissiveIntensity: mat.emissiveIntensity };
-    }
-    this.stress = next;
-    if (mat?.color && mat?.emissive) {
-      if (next > 0.001 && this.mode === "healthy") {
-        this.paintAclStress(mat);
-      } else if (this.savedAclLook) {
-        mat.color.copy(this.savedAclLook.color);
-        mat.emissive.copy(this.savedAclLook.emissive);
-        mat.emissiveIntensity = this.savedAclLook.emissiveIntensity;
-        this.savedAclLook = null;
-      }
-    }
+    this.stress = Math.min(1, Math.max(0, level));
   }
 
   private setBruise(level: number) {
     this.bruise = Math.min(1, Math.max(0, level));
-    const shown = this.bruise > 0.01;
+    const shown = this.ownBruise && this.bruise > 0.01;
     const opacity = Math.min(0.36, this.bruise * 0.34);
     this.bruiseFemur.visible = shown;
     this.bruiseTibia.visible = shown;
@@ -325,6 +413,8 @@ export class AtlasShin {
 
   private place(transform: Matrix4, pose: Pose) {
     this.pose = pose;
+    const seen = this.view.pose;
+    seen.slide = pose.slide; seen.twist = pose.twist; seen.bend = pose.bend;
     for (const {mesh, rest} of this.lower) {
       mesh.matrixAutoUpdate = false;
       mesh.matrix.multiplyMatrices(transform, rest);
@@ -383,6 +473,19 @@ export class AtlasShin {
     this.setStress(0);
     this.setBruise(0);
     this.acl.onBeforeRender = this.origAclOnBeforeRender;
+    const mat = this.acl.material as MeshStandardMaterial;
+    const saved = this.savedMaterial;
+    if (saved) {
+      // The stage's own geometry has no colours: left on, vertex colours would draw it black.
+      mat.vertexColors = saved.vertexColors;
+      mat.onBeforeCompile = saved.onBeforeCompile;
+      mat.color.copy(saved.color);
+      mat.emissive.copy(saved.emissive);
+      mat.emissiveIntensity = saved.emissiveIntensity;
+      mat.roughness = saved.roughness;
+      mat.metalness = saved.metalness;
+      mat.needsUpdate = true;
+    }
     this.bruiseFemur.removeFromParent();
     this.bruiseTibia.removeFromParent();
     this.bruiseGeo.dispose();
