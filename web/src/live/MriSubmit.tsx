@@ -58,8 +58,10 @@ export function parseSent(json: unknown, fallbackName = ""): SentScan | null {
  * nothing marked and nothing named. Anything else: the body as it stands.
  */
 export function viewOf(sent: SentScan): SentView {
+  // A sent-in knee's side is not known. The left one, because the visit this scan opens is the left knee's
+  // (web/src/stage/sample.ts): the knee must not change sides when the consultation starts.
   return sent.pack === "knee"
-    ? { region: regionFor("right", "knee"), zoomed: true, atHome: false, marks: {}, look: null, anchors: [], hiddenGroups: [...SYSTEM_LOOK.hidden, ...KNEE_SOFT], calm: true }
+    ? { region: regionFor("left", "knee"), zoomed: true, atHome: false, marks: {}, look: null, anchors: [], hiddenGroups: [...SYSTEM_LOOK.hidden, ...KNEE_SOFT], calm: true }
     : { region: null, zoomed: false, atHome: false, marks: {}, look: null, anchors: [] };
 }
 

@@ -27,34 +27,19 @@ diaphana is split into three tightly decoupled layers connected by strict manife
 - **API server (`server/`):** Zero-dependency `node:http` server (`server/server.mjs`) with one route module per capability (`server/routes/*.mjs`). Enforces manifest-ID allowlisting on all LLM outputs, server-side citation phrase verification, write-token protected take-home persistence, per-IP rate budgets, and optional Aikido Zen runtime protection (`server/package.json`).
 - **Volumetric MRI readers (`mri/`):** Isolated Python 3.12 environment invoked by the Node server over a structured JSON subprocess contract (`mri/knee/read.py`, `mri/spine/read.py`). Checkpoints are SHA-256 verified and loaded with `weights_only=True` (and a numpy-only unpickler for `.pck` volumes).
 
-## Data flow
+## How it flows
 
 ```mermaid
 flowchart LR
-  subgraph Intake["1. Scan Intake & ML Pre-Read"]
-    MRI["MRI Volume Drop\n.pck / .npy / .mha / DICOM"] --> UP["POST /api/mri/upload"]
-    UP --> KML["Knee Reader\nrsna-knee-c9cu x8"]
-    UP --> SML["Spine Reader\nspine-geometry-v1 + TotalSpineSeg"]
-    KML --> PRE["Manifest-checked Pre-Read\n3D Glass Highlight"]
-    SML --> PRE
-  end
+  A["1. Drop MRI Scan\nVolumetric ML Pre-Read\n0.89 AUC Knee · 0.88 AUC Spine"]
+  B["2. Doctor Talks\nGemini Live Voice (0.9s)\n+ 3D Anatomy Routing"]
+  C["3. Live 3D Glass Stage\nInjury, Instability & Fix\nQuote-Verified Scripts"]
+  D["4. SMS Handover\nVonage 2FA Code"]
+  E["5. Patient Take-Home\nSynced 3D + Narrated Slides\nGradium Voice"]
+  F["6. Ask Out Loud\nGradium + Gemini Q&A\n+ Tavily Medical Sources"]
 
-  subgraph Live["2. Hands-Free Live Visit"]
-    MIC["Doctor Mic\n0.4s pause cutter"] --> STT["POST /api/live/transcribe\ngemini-3.5-flash-lite · 0.9s"]
-    STT --> ROUTE["POST /api/live/prompt\ngemini-3.1-flash-lite · allowlisted IDs"]
-    ROUTE --> LIB["Treatment & Chapter Library\nGET /api/treatments · 81 quotes"]
-    LIB --> STAGE["3D Stage + Timeline Slider\nPull-Apart & Layer Panel"]
-    PRE --> STAGE
-  end
-
-  subgraph Home["3. SMS Handover & Take-Home"]
-    STAGE --> SAVE["POST /api/takehome\nwrite-token protected"]
-    SAVE --> SMS["Vonage Verify 2FA\nPOST /api/verify/start & check"]
-    SMS --> DECK["Synced 3D + Pen-Drawn Deck\nGradium Narration · POST /api/speak"]
-    QA["Patient Voice Q&A\nPOST /api/transcribe"] --> ANS["POST /api/assistant\nGemini + pre-warmed Tavily"]
-    ANS --> VER["Phrase-Verified Citations\nor askDoctor guardrail"]
-    VER --> DECK
-  end
+  A --> B --> C --> D --> E
+  E <--> F
 ```
 
 ## Benchmarks & models
