@@ -6,8 +6,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { partOf, regionFor, type PackId, type Region } from "../body3d/atlas";
-import { Upload } from "lucide-react";
-import glass from "../kit/Glass.module.css";
+import { CircleAlert, ScanLine, Upload } from "lucide-react";
 import { isScanFile, startConsultation, startExample } from "./sentScan";
 import styles from "./MriSubmit.module.css";
 
@@ -61,23 +60,43 @@ export function viewOf(sent: SentScan): SentView {
 
 const FORMATS = "Send a lumbar spine scan as .mha, .nii or .nii.gz, or a knee scan as .npy or .pck.";
 
-async function send(file: File): Promise<SentScan | { error: string }> {
-  try {
-    const res = await fetch(`/api/mri/upload?name=${encodeURIComponent(file.name)}`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file });
-    const json = (await res.json()) as Record<string, unknown>;
-    if (!res.ok) return { error: str((json.error as Record<string, unknown> | undefined)?.message) || "The scan could not be read." };
-    return parseSent(json, file.name) ?? { error: "The scan could not be read." };
-  } catch {
-    return { error: "The server could not be reached." };
-  }
+const FAILED = "The scan could not be read.";
+/** XMLHttpRequest, not fetch: it is the one that says how much of the file has left, so the wait can be shown. */
+function send(file: File, onSent: (share: number) => void): Promise<SentScan | { error: string }> {
+  return new Promise((resolve) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `/api/mri/upload?name=${encodeURIComponent(file.name)}`);
+    xhr.setRequestHeader("Content-Type", "application/octet-stream");
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) onSent(e.loaded / e.total); };
+    xhr.upload.onload = () => onSent(1);
+    xhr.onerror = () => resolve({ error: "The server could not be reached." });
+    xhr.onload = () => {
+      let json: Record<string, unknown>;
+      try { json = JSON.parse(xhr.responseText) as Record<string, unknown>; } catch { json = {}; }
+      if (xhr.status < 200 || xhr.status >= 300) return resolve({ error: str((json.error as Record<string, unknown> | undefined)?.message) || FAILED });
+      resolve(parseSent(json, file.name) ?? { error: FAILED });
+    };
+    xhr.send(file);
+  });
 }
+
+const sizeOf = (bytes: number) => (bytes >= 1e6 ? `${(bytes / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1e3))} kB`);
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+/** What is being waited for: the file on its way, then the reader at work. null when nothing is. */
+type Wait = { name: string; size: number; share: number } | null;
+
+type State = "idle" | "over" | "busy" | "error";
+const TITLE: Record<State, string> = { idle: "Drop the MRI here", over: "Let go to read it", busy: "Reading the scan…", error: "That did not work" };
+const ICON = { size: 20, strokeWidth: 1.7, "aria-hidden": true } as const;
 
 export function MriSubmit({ onView }: { onView: (view: SentView | null) => void }) {
   const [sent, setSent] = useState<SentScan | null>(null);
-  const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [wait, setWait] = useState<Wait>(null);
+  const [seconds, setSeconds] = useState(0);
   const [over, setOver] = useState(false);
   const reading = useRef(false);
+  const busy = wait !== null;
   // The home screen's own words and menu are hidden while the answer stands in their place (MriSubmit.module.css).
   useEffect(() => {
     if (!sent) return;
@@ -85,15 +104,22 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
     return () => { delete document.body.dataset.mriSent; };
   }, [sent]);
   useEffect(() => () => onView(null), [onView]);
+  // The reader says nothing until it is done, so the clock is what shows that it is still at work.
+  useEffect(() => {
+    if (!busy) return;
+    const from = Date.now();
+    const tick = window.setInterval(() => setSeconds(Math.floor((Date.now() - from) / 1000)), 250);
+    return () => window.clearInterval(tick);
+  }, [busy]);
 
   const pick = useCallback(async (file: File) => {
     if (reading.current) return;
-    if (!isScanFile(file.name)) return setNote(FORMATS);
-    reading.current = true; setBusy(true); setNote(file.name);
-    const answer = await send(file);
-    reading.current = false; setBusy(false);
-    if ("error" in answer) return setNote(answer.error);
-    setNote(""); setSent(answer); onView(viewOf(answer));
+    if (!isScanFile(file.name)) return setError(FORMATS);
+    reading.current = true; setError(""); setSeconds(0); setWait({ name: file.name, size: file.size, share: 0 });
+    const answer = await send(file, (share) => setWait((w) => w && { ...w, share }));
+    reading.current = false; setWait(null);
+    if ("error" in answer) return setError(answer.error);
+    setSent(answer); onView(viewOf(answer));
   }, [onView]);
   // The whole page takes the drop, so nobody has to aim; and a file let go beside the zone is never opened by the browser.
   useEffect(() => {
@@ -125,11 +151,13 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
     if (startConsultation(sent)) { setSent(null); onView(null); }
   };
 
+  const state: State = busy ? "busy" : over ? "over" : error ? "error" : "idle";
+
   return createPortal(
     sent ? (
       <aside className={styles.sheet} data-keeps-clear aria-label="Your MRI">
         <div className={styles.panel}>
-          <p className={styles.head}>Your MRI · {REGION[sent.region] ?? "scan"}<span>AI READ</span></p>
+          <p className={styles.top}><span>Your MRI · {REGION[sent.region] ?? "scan"}</span><span>AI read</span></p>
           <ul className={styles.rows}>
             {sent.items.length === 0 && <li><i /><span>Nothing marked on this scan</span></li>}
             {sent.items.map((p) => (
@@ -141,20 +169,30 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
           <p className={styles.file}>{sent.name}</p>
         </div>
         <div className={styles.go}>
-          {(sent.pack === "body" || sent.items.length > 0) && <button type="button" className={styles.pick} onClick={consult}>Start consultation</button>}
-          <button type="button" className={`${styles.pick} ${styles.quiet}`} onClick={back}>Back</button>
+          {(sent.pack === "body" || sent.items.length > 0) && <button type="button" className={styles.cta} onClick={consult}>Start consultation</button>}
+          <button type="button" className={`${styles.cta} ${styles.quiet}`} onClick={back}>Back</button>
         </div>
       </aside>
     ) : (
       <div className={styles.send}>
+        {over && <div className={styles.veil} aria-hidden="true" />}
+        {busy && <div className={styles.sweep} aria-hidden="true" />}
         <div className={styles.slot}>
-          <label className={`${glass.glass} ${styles.drop}`} data-over={over} aria-busy={busy}>
-            <Upload size={22} strokeWidth={1.6} aria-hidden="true" />
-            <strong>{busy ? "Reading the scan…" : over ? "Let go to read it" : "Drop an MRI here"}</strong>
-            <span>{busy ? note : "or click to choose a file"}</span>
+          <label className={styles.zone} data-state={state} aria-busy={busy}>
+            <span className={styles.top}><span>New visit</span><span>MRI</span></span>
+            <span className={styles.well} role="status">
+              <span className={styles.badge}>{state === "error" ? <CircleAlert {...ICON} /> : state === "busy" ? <ScanLine {...ICON} /> : <Upload {...ICON} />}</span>
+              <strong>{TITLE[state]}</strong>
+              <span className={styles.sub}>{state === "busy" && wait ? `${wait.name} · ${sizeOf(wait.size)}` : state === "error" ? error : state === "over" ? "Anywhere on the page" : <>Knee as .npy or .pck<br />Lower back as .mha or .nii</>}</span>
+              {state === "busy" && wait ? (
+                <>
+                  <span className={styles.bar} data-run={wait.share >= 1}><i style={{ width: `${Math.round(wait.share * 100)}%` }} /></span>
+                  <span className={styles.meta}><span>{wait.share < 1 ? `Sending · ${Math.round(wait.share * 100)} %` : "Reading"}</span><span>{clock(seconds)}</span></span>
+                </>
+              ) : state !== "over" && <span className={styles.cta}>{state === "error" ? "Choose another file" : "Choose a file"}</span>}
+            </span>
             <input type="file" accept=".mha,.nii,.gz,.npy,.pck" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void pick(f); }} />
           </label>
-          {note && !busy && <p className={styles.note} role="status">{note}</p>}
           <p className={styles.examples}>
             No scan at hand? Try an example:{" "}
             <button type="button" onClick={() => startExample("knee")}>Knee</button> · <button type="button" onClick={() => startExample("spine")}>Lower back</button>

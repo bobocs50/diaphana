@@ -1,57 +1,94 @@
-/* Sending a scan in from the home screen (D-027). Everything here is drawn outside the stage's own layout. */
+/* Sending a scan in from the home screen (D-027). Everything here is drawn outside the stage's own layout, in the
+   stage's own tokens (styles/tokens.css): violet glass for the panel, white for a card, the one violet for the action.
+   No class here is called card, pill, chip or menu: styles/palette.css repaints every class with those stems. */
+
 /* The drop zone stands where the home screen's menu stood: the same three columns as Home.module.css .home, the
    middle one left to the body. Only the zone takes the pointer, so the body can still be turned. */
 .send { position: fixed; inset: 0; z-index: 5; display: grid; grid-template-columns: minmax(0, 1fr) clamp(220px, 34vh, 420px) minmax(0, 1fr); align-items: center; padding: var(--space-5) var(--page-pad) var(--space-6); pointer-events: none; }
-.slot { grid-column: 3; justify-self: center; width: min(320px, 100%); display: flex; flex-direction: column; gap: var(--space-3); pointer-events: auto; animation: rise 560ms var(--ease-enter) 480ms backwards; }
+.slot { grid-column: 3; justify-self: center; width: min(340px, 100%); display: flex; flex-direction: column; gap: var(--space-3); pointer-events: auto; animation: rise 560ms var(--ease-enter) 480ms backwards; }
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
-.drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 184px; padding: var(--space-5) var(--space-4); border-radius: 22px; text-align: center; color: var(--ink); cursor: pointer; transition: transform var(--duration-base) var(--ease-enter), box-shadow var(--duration-base) var(--ease); }
-/* The dashed line says "put it here"; it sits inside the glass rim */
-.drop::after { content: ""; position: absolute; inset: 8px; border-radius: 15px; border: 1.5px dashed color-mix(in srgb, var(--ink) 30%, transparent); pointer-events: none; transition: border-color var(--duration-base) var(--ease); }
-.drop:hover::after, .drop[data-over="true"]::after { border-color: var(--accent, #5a48d6); }
-.drop[data-over="true"] { transform: scale(1.03); box-shadow: var(--glass-shadow), 0 0 0 4px color-mix(in srgb, var(--accent, #5a48d6) 22%, transparent); }
-.drop[aria-busy="true"] { cursor: progress; }
-.drop[aria-busy="true"]::after { animation: reading 1.2s var(--ease) infinite alternate; }
-@keyframes reading { to { border-color: var(--accent, #5a48d6); } }
-.drop svg { opacity: .8; margin-bottom: 4px; }
-.drop strong { font-size: var(--text-card); font-weight: var(--weight-medium); letter-spacing: -.01em; }
-.drop span { font-size: 13px; color: var(--muted); word-break: break-all; }
-.drop input { display: none; }
-.pick { display: inline-flex; align-items: center; gap: 10px; padding: 12px 18px; border: 0; border-radius: 999px; font: inherit; font-size: 15px; color: #fff; background: #5a48d6; box-shadow: 0 10px 30px rgba(60, 40, 160, .28); cursor: pointer; }
-.note { margin: 0; font-size: 12px; line-height: 1.4; text-align: center; color: var(--ink-80); }
+
+/* The panel: the stage's secondary surface, as the MRI panel of the profile (palette.css "SECONDARY") */
+.zone { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border-radius: var(--glass-radius); background: var(--soft-fill); box-shadow: inset 0 0 0 1px var(--soft-edge), var(--soft-shadow); backdrop-filter: blur(20px) saturate(1.25); -webkit-backdrop-filter: blur(20px) saturate(1.25); color: var(--soft-ink); cursor: pointer; transition: transform var(--duration-base) var(--ease-enter), box-shadow var(--duration-base) var(--ease); }
+.zone input { display: none; }
+.zone[aria-busy="true"] { cursor: progress; }
+.zone[data-state="over"] { transform: scale(1.03); box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 0 5px color-mix(in srgb, var(--accent) 16%, transparent), var(--soft-shadow); }
+.top { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); margin: 0; padding: var(--space-1) var(--space-2) 0; font-size: var(--text-label); color: var(--soft-ink-80); }
+.top span:last-child { font-family: var(--font-mono); font-size: var(--text-mono); font-weight: var(--weight-medium); letter-spacing: var(--eyebrow-tracking); text-transform: uppercase; color: var(--soft-muted); }
+
+/* Where the file goes: a white well with a dashed edge, the one thing on the panel */
+.well { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 236px; padding: var(--space-4); border-radius: var(--radius); background: rgba(255, 255, 255, .62); outline: 1.5px dashed color-mix(in srgb, var(--accent) 38%, transparent); outline-offset: -1.5px; text-align: center; transition: background-color var(--duration-base) var(--ease), outline-color var(--duration-base) var(--ease); }
+.zone:hover .well { background: rgba(255, 255, 255, .8); outline-color: var(--accent); }
+.zone[data-state="over"] .well { background: color-mix(in srgb, var(--accent) 12%, #fff); outline-color: var(--accent); outline-style: solid; }
+.zone[data-state="busy"] .well { background: rgba(255, 255, 255, .8); outline-color: transparent; }
+.zone[data-state="error"] .well { outline-color: color-mix(in srgb, var(--mark-damaged) 60%, transparent); }
+.badge { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: 6px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); transition: transform var(--duration-base) var(--ease-enter), background-color var(--duration-base) var(--ease), color var(--duration-base) var(--ease); }
+.zone[data-state="over"] .badge { background: var(--accent); color: #fff; transform: translateY(-4px) scale(1.08); }
+.zone[data-state="busy"] .badge { animation: pulse 1.4s var(--ease) infinite alternate; }
+.zone[data-state="error"] .badge { background: color-mix(in srgb, var(--mark-damaged) 12%, transparent); color: var(--mark-damaged); }
+@keyframes pulse { to { background: color-mix(in srgb, var(--accent) 24%, transparent); transform: scale(1.06); } }
+.well strong { font-size: var(--text-card); font-weight: var(--weight-medium); letter-spacing: -.01em; }
+.sub { max-width: 30ch; font-size: 13px; line-height: 1.4; color: var(--soft-muted); overflow-wrap: anywhere; }
+
+/* The one action, as "Start live visit" on the profile (palette.css, Pill .white) */
+.cta { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; margin-top: var(--space-3); padding: 0 var(--space-4); border: 0; border-radius: var(--radius-pill); background: var(--primary-fill); color: var(--primary-ink); box-shadow: var(--primary-shadow); font: inherit; font-size: var(--text-label); font-weight: var(--weight-medium); cursor: pointer; transition: transform var(--duration-fast) var(--ease-enter); }
+.cta:active, .zone:active .cta { transform: scale(var(--press-scale, .97)); }
+.quiet { background: var(--pill-white); color: var(--ink); box-shadow: var(--button-quiet-shadow), inset 0 0 0 1px var(--card-edge); }
+
+/* The wait: how much of the file has left, then a bar that keeps moving while the reader works, and a clock */
+.bar { position: relative; width: 100%; height: 4px; margin-top: var(--space-4); border-radius: 2px; background: color-mix(in srgb, var(--accent) 16%, transparent); overflow: hidden; }
+.bar i { position: absolute; inset: 0 auto 0 0; border-radius: 2px; background: var(--accent); transition: width var(--duration-base) var(--ease); }
+.bar[data-run="true"] i { width: 36% !important; animation: run 1.3s var(--ease) infinite; }
+@keyframes run { from { left: -36%; } to { left: 100%; } }
+.meta { display: flex; justify-content: space-between; width: 100%; font-family: var(--font-mono); font-size: var(--text-mono); font-weight: var(--weight-medium); letter-spacing: var(--eyebrow-tracking); text-transform: uppercase; font-variant-numeric: tabular-nums; color: var(--soft-muted); }
+
 /* For the demo only, so it stays small: text, not a second button */
 .examples { margin: 0; font-size: 13px; text-align: center; color: var(--muted); }
-.examples button { padding: 0; border: 0; background: none; font: inherit; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.examples button:hover { color: var(--accent, #5a48d6); }
-@media (max-width: 900px) {
-  .send { display: flex; align-items: flex-end; justify-content: center; padding-bottom: var(--space-5); }
-  .drop { min-height: 120px; }
-}
-@media (prefers-reduced-motion: reduce) { .slot, .drop[aria-busy="true"]::after { animation: none; } .drop { transition: none; } }
+.examples button { padding: 0; border: 0; background: none; font: inherit; color: var(--ink); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--ink) 40%, transparent); text-underline-offset: 3px; cursor: pointer; }
+.examples button:hover { color: var(--accent); text-decoration-color: currentColor; }
 
-/* The answer. Not called "card": the app's palette (styles/palette.css) paints every class with "_card_" in its name white. */
-.sheet { position: fixed; z-index: 5; right: clamp(24px, 6vw, 96px); top: 0; bottom: 0; width: min(360px, calc(100% - 48px)); display: flex; flex-direction: column; justify-content: center; gap: 14px; align-items: flex-start; pointer-events: none; }
-.sheet > * { pointer-events: auto; }
-.panel { width: 100%; max-height: 82vh; overflow: auto; padding: 18px 18px 14px; border-radius: 22px; background: rgba(236, 232, 252, .92); border: 1px solid rgba(120, 100, 220, .35); box-shadow: 0 18px 50px rgba(60, 40, 160, .18); color: #1f1b3a; }
-.head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 0 0 12px; font-size: 16px; }
-.head span { font: 500 11px/1 ui-monospace, monospace; letter-spacing: .14em; opacity: .6; }
-.rows { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-.rows li { display: grid; grid-template-columns: 12px 1fr; gap: 10px; align-items: baseline; font-size: 15px; }
-.rows i { width: 10px; height: 10px; border-radius: 50%; background: #eda100; }
-.rows li[data-first="true"] i { background: #e23d2d; }
-.rows small { display: block; font-size: 13px; opacity: .7; }
-.strip { display: flex; gap: 6px; overflow-x: auto; margin: 0 0 10px; }
-.strip img { height: 132px; border-radius: 8px; background: #000; flex: none; }
-.notice { margin: 0; font-size: 12px; line-height: 1.45; opacity: .72; }
-.file { margin: 4px 0 0; font-size: 11px; opacity: .5; word-break: break-all; }
+/* A file over the page: the whole page says it will take it, so nobody has to aim */
+.veil { position: fixed; inset: var(--space-3); border-radius: var(--glass-radius); background: color-mix(in srgb, var(--accent) 7%, transparent); outline: 2px dashed color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: -2px; animation: appear var(--duration-base) var(--ease) backwards; }
+/* While the reader works a line travels over the body, as a scanner's would */
+.sweep { position: fixed; left: 50%; top: 12%; bottom: 14%; width: clamp(220px, 34vh, 420px); translate: -50% 0; animation: appear var(--duration-slow) var(--ease) backwards; }
+.sweep::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; border-radius: 1px; background: linear-gradient(90deg, transparent, var(--accent) 22%, var(--accent) 78%, transparent); box-shadow: 0 0 18px 3px color-mix(in srgb, var(--accent) 45%, transparent); animation: sweep 2.4s var(--ease) infinite alternate; }
+@keyframes sweep { to { top: 100%; } }
+@keyframes appear { from { opacity: 0; } }
+
+/* The answer: a white card, as the patient's cards on the profile */
+.sheet { position: fixed; z-index: 5; right: clamp(24px, 6vw, 96px); top: 0; bottom: 0; width: min(360px, calc(100% - 48px)); display: flex; flex-direction: column; justify-content: center; gap: var(--space-3); align-items: flex-start; pointer-events: none; }
+.sheet > * { pointer-events: auto; animation: rise 420ms var(--ease-enter) backwards; }
+.sheet > :last-child { animation-delay: 90ms; }
+.panel { width: 100%; max-height: 82vh; overflow: auto; padding: var(--space-3) var(--space-3) var(--space-4); border-radius: var(--glass-radius); background: var(--card-fill); box-shadow: inset 0 0 0 1px var(--card-edge), var(--glass-shadow-panel); color: var(--ink); }
+.panel .top { padding-bottom: var(--space-3); font-size: var(--text-card); color: var(--ink); }
+.rows { list-style: none; margin: 0 0 var(--space-3); padding: 0 var(--space-2); display: flex; flex-direction: column; gap: 10px; }
+.rows li { display: grid; grid-template-columns: 12px 1fr; gap: 10px; align-items: baseline; font-size: var(--text-body); }
+.rows i { width: 10px; height: 10px; border-radius: 50%; background: var(--mark-important); }
+.rows li[data-first="true"] i { background: var(--mark-damaged); }
+.rows small { display: block; font-size: 13px; color: var(--muted); }
+.strip { display: flex; gap: 6px; overflow-x: auto; margin: 0 0 var(--space-3); padding: 0 var(--space-2); }
+.strip img { height: 132px; border-radius: var(--radius-small); background: #07060f; flex: none; }
+.notice { margin: 0; padding: 0 var(--space-2); font-size: 12px; line-height: 1.45; color: var(--muted); }
+.file { margin: 4px 0 0; padding: 0 var(--space-2); font-family: var(--font-mono); font-size: var(--text-mono); color: var(--faint); word-break: break-all; }
+.go { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.go .cta { margin-top: 0; min-height: var(--pill-height); }
 
 /* On the body: the name of what was found, beside the structure. */
-.label { position: absolute; left: 22px; top: -14px; padding: 5px 10px; border-radius: 10px; background: rgba(255, 255, 255, .94); box-shadow: 0 6px 18px rgba(40, 30, 90, .16); font-size: 13px; white-space: nowrap; color: #1f1b3a; }
-.label small { display: block; font: 500 10px/1.3 ui-monospace, monospace; letter-spacing: .1em; text-transform: uppercase; opacity: .6; }
-.label::before { content: ""; position: absolute; left: -26px; top: 10px; width: 9px; height: 9px; border-radius: 50%; background: #eda100; box-shadow: 0 0 0 1.5px #fff; }
-.label[data-first="true"]::before { background: #e23d2d; }
+.label { position: absolute; left: 22px; top: -14px; padding: 5px 10px; border-radius: var(--radius-small); background: rgba(255, 255, 255, .94); box-shadow: 0 6px 18px rgba(40, 30, 90, .16); font-size: 13px; white-space: nowrap; color: var(--ink); }
+.label small { display: block; font: 500 10px/1.3 var(--font-mono); letter-spacing: .1em; text-transform: uppercase; opacity: .6; }
+.label::before { content: ""; position: absolute; left: -26px; top: 10px; width: 9px; height: 9px; border-radius: 50%; background: var(--mark-important); box-shadow: 0 0 0 1.5px #fff; }
+.label[data-first="true"]::before { background: var(--mark-damaged); }
 
-/* While an answer is shown the home screen's words and menu step aside: they are the stage's, so they are only hidden, not touched. */
+/* While an answer is shown the home screen's words step aside: they are the stage's, so they are only hidden, not touched. */
 :global(body[data-mri-sent] [class*="_home_"]) { visibility: hidden; }
 
-.go { display: flex; gap: 10px; flex-wrap: wrap; }
-.quiet { background: rgba(255, 255, 255, .7); color: #2a2450; box-shadow: none; border: 1px solid rgba(120, 100, 220, .35); }
+@media (max-width: 900px) {
+  .send { display: flex; align-items: flex-end; justify-content: center; padding-bottom: var(--space-5); }
+  .well { min-height: 148px; }
+  .sweep { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .slot, .sheet > *, .veil, .sweep, .zone[data-state="busy"] .badge { animation: none; }
+  .sweep::before { animation: none; top: 50%; }
+  .zone { transition: none; }
+}
