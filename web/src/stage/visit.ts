@@ -28,7 +28,16 @@ export interface Finding {
 }
 
 /** A page to read on, from the agreed medical sites (docs/CONTRACTS.md "Trusted sources"). */
-export interface Source { title: string; url: string; /** A fixed stand-in list, not a live search. */ sample: boolean }
+export interface Source { title: string; url: string; /** Whose page it is, when the route says so. */ publisher?: string; /** A fixed stand-in list, not a live search. */ sample: boolean }
+
+/** Reads a route's list of sources defensively. http(s) pages only: a link is opened by the patient. */
+export function sourcesOf(json: unknown): Source[] {
+  const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+  return (Array.isArray(json) ? (json as Record<string, unknown>[]) : []).flatMap((x) => {
+    const url = str(x?.url), publisher = str(x?.publisher);
+    return /^https?:\/\//i.test(url) ? [{ title: str(x?.title) || url, url, ...(publisher ? { publisher } : {}), sample: x?.sample === true }] : [];
+  });
+}
 
 /** One box of an explainer board: one plain sentence, and the structures it is about. */
 export interface BoardStep { text: string; partIds: string[] }

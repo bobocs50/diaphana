@@ -13,6 +13,7 @@ const vonage = (method, requestId, body) => fetch(`${vonageUrl()}/${encodeURICom
   body: body && JSON.stringify(body), signal: AbortSignal.timeout(20_000),
 });
 const visits = new Map();
+export const forgetVisit = (visitId) => visits.delete(visitId);
 const MAX_VISITS = 500, MAX_CODE_TRIES = 5, RESEND_WAIT_MS = 30_000, SETTLE_MS = 10_000;
 const COOKIE_SECONDS = 3600;
 

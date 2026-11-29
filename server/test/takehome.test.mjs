@@ -2,14 +2,16 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { randomUUID } from "node:crypto";
-import { existsSync, rmSync } from "node:fs";
-import { routes as takeHomeRoutes } from "../routes/takehome.mjs";
-import { routes as visitRoutes } from "../routes/visits.mjs";
-import { routes as liveRoutes } from "../routes/live.mjs";
-import { routes as assistantRoutes } from "../routes/assistant.mjs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
-const DIR = new URL("../../data/takehome/", import.meta.url);
-const written = [];
+const DIR = mkdtempSync(join(tmpdir(), "diaphana-takehome-"));
+Object.assign(process.env, { TAKEHOME_DIR: DIR, TAKEHOME_MAX_ENTRIES: "5", TAKEHOME_MAX_BYTES: "4000", TAKEHOME_MAX_AGE_DAYS: "30" });
+const { routes: takeHomeRoutes } = await import("../routes/takehome.mjs");
+const { routes: visitRoutes } = await import("../routes/visits.mjs");
+const { routes: liveRoutes } = await import("../routes/live.mjs");
+const { routes: assistantRoutes } = await import("../routes/assistant.mjs");
 const routes = { ...takeHomeRoutes, ...visitRoutes, ...liveRoutes, ...assistantRoutes };
 const TAKE_HOME = { visit: { bubbles: [{ id: 1, at: 0, text: "Sample sentence." }], findings: [], facts: [], asked: [] }, choice: null, choices: [], turns: [] };
 const SMS = "398271";
@@ -42,7 +44,7 @@ before(async () => {
 after(() => {
   app.close();
   vonage.close();
-  for (const visitId of written) rmSync(new URL(`${visitId}.json`, DIR), { force: true });
+  rmSync(DIR, { recursive: true, force: true });
 });
 
 const post = async (path, body, cookie) => {
@@ -53,18 +55,15 @@ const post = async (path, body, cookie) => {
   });
   return { status: response.status, body: await response.json(), cookie: response.headers.get("set-cookie")?.split(";")[0] };
 };
-const newVisit = () => {
-  const visitId = `stage-${randomUUID()}`;
-  written.push(visitId);
-  return visitId;
-};
+const newVisit = () => `stage-${randomUUID()}`;
+const fileFor = (visitId) => join(DIR, `${visitId}.json`);
 
 test("stage live handover uses a PIN, then SMS, then a browser session for the take-home", async () => {
   const visitId = newVisit();
   const request = { visitId, saveKey: randomUUID(), phone: "+1 (555) 010-0100", takeHome: TAKE_HOME };
   const created = await post("/api/takehome", request);
   assert.equal(created.status, 200);
-  assert.ok(existsSync(new URL(`${visitId}.json`, DIR)));
+  assert.ok(existsSync(fileFor(visitId)));
   const { accessPin } = created.body;
   assert.match(accessPin, /^\d{6}$/);
   assert.notEqual(accessPin, "123456");
@@ -88,6 +87,10 @@ test("stage live handover uses a PIN, then SMS, then a browser session for the t
   assert.notEqual(verified.cookie, pending.cookie);
   assert.deepEqual((await post("/api/takehome/open", { visitId }, verified.cookie)).body, { takeHome: TAKE_HOME });
   assert.equal((await post("/api/takehome/open", { visitId }, pending.cookie)).status, 403);
+  const updated = { ...TAKE_HOME, choice: { treatment: "acl-reconstruction" } };
+  assert.equal((await post("/api/takehome", { ...request, saveKey: randomUUID(), takeHome: updated }, verified.cookie)).status, 403);
+  assert.deepEqual((await post("/api/takehome", { ...request, takeHome: updated })).body, { accessPin });
+  assert.deepEqual((await post("/api/takehome/open", { visitId }, verified.cookie)).body, { takeHome: updated });
 });
 
 test("a shared sample is disabled by default and the creating browser can open it when enabled", async (t) => {
@@ -119,4 +122,26 @@ test("invalid visit details cannot create a take-home", async () => {
   assert.equal((await post("/api/takehome", { ...input, visitId: newVisit() })).status, 400);
   assert.equal((await post("/api/takehome/open", { visitId: "../../etc/passwd" })).status, 400);
   assert.equal((await post("/api/verify/start", { visitId: newVisit(), accessPin: "123456" })).status, 404);
+});
+
+test("the size, age and count limits hold for stage take-homes and expiry clears live context", async () => {
+  const save = (visitId, takeHome = TAKE_HOME) => post("/api/takehome", { visitId, saveKey: randomUUID(), phone: "+15550100100", takeHome });
+  assert.equal((await save(newVisit(), { ...TAKE_HOME, text: "a".repeat(4000) })).status, 413);
+  const expired = newVisit();
+  assert.equal((await post("/api/live/prompt", { visitId: expired, transcript: "Sample sentence." })).status, 200);
+  await save(expired);
+  const entry = JSON.parse(readFileSync(fileFor(expired), "utf8"));
+  entry.at = Date.now() - 31 * 86_400_000;
+  writeFileSync(fileFor(expired), JSON.stringify(entry));
+  assert.equal((await post("/api/takehome/open", { visitId: expired })).status, 404);
+  assert.equal(existsSync(fileFor(expired)), false);
+  assert.equal((await post("/api/live/answer", { visitId: expired, question: "What did the doctor say?" })).body.error.code, "no_visit");
+
+  const evicted = newVisit();
+  await save(evicted);
+  const old = new Date(Date.now() - 86_400_000);
+  utimesSync(fileFor(evicted), old, old);
+  for (let i = 0; i < 5; i++) assert.equal((await save(newVisit())).status, 200);
+  assert.equal(readdirSync(DIR).length, 5);
+  assert.equal(existsSync(fileFor(evicted)), false);
 });

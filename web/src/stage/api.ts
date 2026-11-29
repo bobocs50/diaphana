@@ -1,7 +1,7 @@
 // The stage's calls to the server. Each one is optional: without the route the stage still works on the
 // plain rules of body3d/findings.js and on labelled samples (docs/CONTRACTS.md).
 import { summaryFrom, type Summary } from "./summary";
-import type { BoardStep, Source } from "./visit";
+import { sourcesOf, type BoardStep, type Source } from "./visit";
 
 export interface RouteMark { id: string; kind: "damaged" | "important"; note: string }
 
@@ -116,14 +116,6 @@ export interface AnswerJson {
   speech?: string;
 }
 
-/** http(s) pages only: a link in the chat is opened by the patient. */
-function sourcesFrom(json: unknown): Source[] {
-  return (Array.isArray(json) ? (json as Record<string, unknown>[]) : []).flatMap((x) => {
-    const url = str(x?.url);
-    return /^https?:\/\//i.test(url) ? [{ title: str(x?.title) || url, url, sample: x?.sample === true }] : [];
-  });
-}
-
 /** Reads the route's board defensively: fewer than two usable steps is no board, as the contract says. */
 export function boardFrom(json: unknown): AnswerJson["board"] {
   const j = (json ?? {}) as Record<string, unknown>;
@@ -153,7 +145,7 @@ export async function answerFor(visitId: string, question: string, partId: strin
     const body = str(j.body);
     return body ? {
       head: str(j.head), body, askDoctor: j.askDoctor === true, partId: part === "none" ? "" : part,
-      board: j.askDoctor === true ? null : boardFrom(j.board), sources: sourcesFrom(j.sources),
+      board: j.askDoctor === true ? null : boardFrom(j.board), sources: sourcesOf(j.sources),
       ...(voiceSignal ? { speech: str(j.speech) } : {}),
     } : null;
   } catch {
@@ -169,7 +161,7 @@ export async function sourcesFor(diagnosis: string, signal?: AbortSignal): Promi
   if (!diagnosis) return [];
   try {
     const res = await fetch(`/api/sources?diagnosis=${encodeURIComponent(diagnosis.slice(0, 200))}`, { signal });
-    return res.ok ? sourcesFrom(await res.json()) : [];
+    return res.ok ? sourcesOf(await res.json()) : [];
   } catch {
     return [];
   }
