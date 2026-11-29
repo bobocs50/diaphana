@@ -65,6 +65,17 @@ MODEL_TOKEN=<the lending Mac's MODEL_TOKEN>
   through the tunnel from the same address, so its budget is one for all callers: 30 uploads and 60 sample reads
   per ten minutes, two uploads at once.
 
+## Measured
+
+On Vitor's Mac mini (Apple M4, 16 GB), 2026-11-29, with the ruptured demo knee `482432-6`:
+
+- The reader alone: 25.9 s the first time after the install, 5.9 s the second time, on the Apple GPU. ACL score 0.935,
+  `likely`, as on the laptop.
+- Through a borrowing server on another machine with no reader of its own: a sample read came back in 6.4 s, and a
+  knee sent in as a 6.8 MB file in 10.1 s with its five pictures. These went over an SSH forward on the tailnet, not
+  over the public address, which was not yet allowed when this was written.
+- Without the token the service answers 401; with it, anything but the three reader routes is 404.
+
 ## Check it
 
 ```sh
