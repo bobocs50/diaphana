@@ -512,7 +512,7 @@ export function Stage() {
       // outer side, where a bend is seen as a bend.
       if (stepMotion !== "meniscus-load" && jointAt) {
         if (part === "treatment") {
-          bodyRef.current?.setCameraView(["femur", "tibia"], "outer");
+          if (!bodyRef.current?.setSurgeryView("joint", "outer")) bodyRef.current?.setCameraView(["femur", "tibia"], "outer");
           return;
         }
         const view = legView(jointAt);

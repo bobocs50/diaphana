@@ -74,7 +74,7 @@ export interface StageBodyHandle {
   isolate(ids: readonly string[] | null, fadeOthers?: boolean, withBody?: boolean): void;
   setCameraView(ids: readonly string[], angle?: ViewAngle): void;
   /** Frames what an operation works on instead of the bones round it (stageScene.ts, setSurgeryView); false when it cannot. */
-  setSurgeryView(frame: "hardware" | "portals", angle: ViewAngle): boolean;
+  setSurgeryView(frame: "hardware" | "portals" | "joint", angle: ViewAngle): boolean;
   /** Where the camera is and what it looks at, or null before the scene is there. */
   pose(): { at: number[]; look: number[] } | null;
   flyTo(at: readonly number[], look: readonly number[], seconds?: number): void;

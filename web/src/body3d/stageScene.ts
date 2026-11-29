@@ -225,7 +225,7 @@ const UNMOVED = new Matrix4();
 /** How solid a bone stays while a treatment's shapes are drawn in it: frosted glass so internal tunnels and screws read in 3D. */
 const IMPLANT_BONE = 0.36;
 /** How much of the picture an operation's tunnels, or the front of the joint with its instruments, may take (setSurgeryView). */
-const SURGERY_FILL = { hardware: { tall: 0.7, wide: 0.58 }, portals: { tall: 0.8, wide: 0.66 } } as const;
+const SURGERY_FILL = { hardware: { tall: 0.7, wide: 0.58 }, portals: { tall: 0.8, wide: 0.66 }, joint: { tall: 0.86, wide: 0.7 } } as const;
 
 export class StageScene {
   private readonly renderer: WebGLRenderer;
@@ -407,7 +407,7 @@ export class StageScene {
   private implants: Implants | null = null;
   private kneeSurgery: KneeSurgeryPlayback | null = null;
   /** A surgery view asked for before the operation's shapes were placed (setSurgeryView). */
-  private surgeryViewAsk: { frame: "hardware" | "portals"; angle: ViewAngle; seconds: number } | null = null;
+  private surgeryViewAsk: { frame: "hardware" | "portals" | "joint"; angle: ViewAngle; seconds: number } | null = null;
   private implantAsks: ImplantAsk[] = [];
   /** Structures of the open region a treatment has taken away: gone whatever their mark says. */
   private gone = new Set<string>();
@@ -862,12 +862,13 @@ export class StageScene {
 
   /**
    * Flies the camera to what an operation works on, from a named side: the tunnels and what goes into them
-   * ("hardware"), or the front of the joint with room for the instruments that come in there ("portals").
+   * ("hardware"), the front of the joint with room for the instruments that come in there ("portals"), or the
+   * joint with room for the lower leg to bend in ("joint").
    * The bones are far larger than either, so a picture framed on them leaves the hardware small (D-029).
    * The shapes are placed a frame after they are first asked for; until then the ask is kept and flown once
    * they stand. False when no knee is open to fly to.
    */
-  setSurgeryView(frame: "hardware" | "portals", angle: ViewAngle, seconds = FLIGHT_SECONDS): boolean {
+  setSurgeryView(frame: "hardware" | "portals" | "joint", angle: ViewAngle, seconds = FLIGHT_SECONDS): boolean {
     const region = this.region && this.zoomed ? this.region : null;
     const root = this.roots.knee;
     if (!region || !root) return false;
@@ -886,7 +887,9 @@ export class StageScene {
     const points = frame === "hardware"
       ? [...[plan.tunnel.femur.from, plan.tunnel.femur.to, plan.tunnel.tibia.from, plan.tunnel.tibia.to, ...plan.graft.line].map((v) => new Vector3().fromArray(v)), beyond]
       // The instruments stand in front of the joint and reach back into it: more room to the front than behind.
-      : [new Vector3(-0.8, -0.65, -0.35), new Vector3(0.8, 0.65, 1.25)].map((v) => v.multiplyScalar(reach).add(mid));
+      : frame === "portals" ? [new Vector3(-0.8, -0.65, -0.35), new Vector3(0.8, 0.65, 1.25)].map((v) => v.multiplyScalar(reach).add(mid))
+      // The knee bending with the graft in it: the lower leg swings back and up, so there is more room behind and below.
+      : [new Vector3(-0.9, -1.9, -1.9), new Vector3(0.9, 1.5, 1.1)].map((v) => v.multiplyScalar(reach).add(mid));
     root.updateMatrixWorld(true);
     const box = new Box3();
     for (const v of points) box.expandByPoint(v.applyMatrix4(root.matrixWorld));
