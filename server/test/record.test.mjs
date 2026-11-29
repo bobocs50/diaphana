@@ -1,10 +1,13 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import http from "node:http";
 import { existsSync, mkdirSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 
 // record.mjs reaches events.mjs through visits.mjs, and lib/env.mjs fills every unset variable from .env.
 // Pinned empty before they load, so no visit of these tests is written to the real ClickHouse.
+const writer = randomBytes(24).toString("hex");
+process.env.RECORD_WRITE_TOKEN = writer;
 process.env.CLICKHOUSE_URL = "";
 const { routes: recordRoutes, recordFor } = await import("../routes/record.mjs");
 const { routes: visitRoutes } = await import("../routes/visits.mjs");
@@ -50,9 +53,9 @@ after(() => {
   for (const [dir, had] of [[RECORDS, hadRecords], [DATA, hadData]]) if (!had) try { rmdirSync(dir); } catch { /* not empty */ }
 });
 
-const call = async (path, body) => {
+const call = async (path, body, authenticated = true) => {
   const res = await fetch(`http://localhost:${app.address().port}${path}`, body === undefined ? {} : {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    method: "POST", headers: { "Content-Type": "application/json", ...(path === "/api/record" && authenticated ? { Authorization: `Bearer ${writer}` } : {}) }, body: JSON.stringify(body),
   });
   return { status: res.status, body: await res.json() };
 };
@@ -210,4 +213,11 @@ test("an imaging finding does not select a treatment and a locked visit does not
   assert.equal((await call("/api/record", { visitId, ...SAVED, discussedTreatments: [{ treatment: "acl-rehabilitation" }] })).status, 200);
   assert.equal((await call(`/api/record?visitId=${visitId}`)).status, 403);
   assert.equal(recordFor(visitId), null);
+});
+
+test("the patient can read a record but cannot overwrite it without the writer token", async () => {
+  const { visitId, record } = await savedThenRead({});
+  const res = await call("/api/record", { visitId, ...SAVED, diagnosis: "Changed diagnosis" }, false);
+  assert.equal(res.status, 401);
+  assert.equal((await call(`/api/record?visitId=${visitId}`)).body.diagnosis, record.diagnosis);
 });
