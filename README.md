@@ -75,9 +75,9 @@ Aikido opened two dependency AutoFix PRs for the side-track demonstration. The r
 
 ![Aikido repository view for Diaphana’s main branch showing zero open issues](docs/screenshots/08_aikido_main.png)
 
-The separate Aikido Issue Summary shows **326 solved** and **61 new** in the preceding seven days, alongside **16 AutoFixed** and **188 Auto-Ignored**. Its selected view shows **1 single issue**. The summary capture leaves the repository scope unspecified.
+The separate Aikido Issue Summary shows **326 solved** and **61 new** in the preceding seven days, alongside **16 AutoFixed** and **188 Auto-Ignored**. The summary capture leaves the repository scope unspecified.
 
-![Aikido Issue Summary showing 326 solved, 61 new, 16 AutoFixed, 188 Auto-Ignored, and one single issue](docs/screenshots/09_aikido_issue_summary.png)
+![Aikido Issue Summary in Single view, with the activity totals listed above](docs/screenshots/09_aikido_issue_summary.png)
 
 ## Architecture and limits
 
