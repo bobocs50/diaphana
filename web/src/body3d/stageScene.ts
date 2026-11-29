@@ -1701,7 +1701,11 @@ export class StageScene {
     // While structures of the region are isolated the body round it is not part of the picture, unless the isolate keeps it.
     const alone = !!region && !!this.isolated && !this.isolated.body;
     // On the knee problem's close shots the other leg stands at the edge of the picture: quieter, so the knee leads.
-    const hero = near && this.problemHero() ? HERO_QUIET : 1;
+    // So also while an operation's first steps are watched from the inner side, where the other leg stands
+    // between the camera and the knee.
+    const step = this.kneeSurgery?.step;
+    const pastOtherLeg = step === "keyhole" || step === "look-inside" || step === "clear-remnant" || step === "harvest-hamstring" || step === "harvest-patellar";
+    const hero = near && (this.problemHero() || pastOtherLeg) ? HERO_QUIET : 1;
     const xray = (base: number, group: string) => Math.min(base, this.wholeBody ? (group === "skeletal" ? .75 : .22) : near ? (group === "skeletal" ? 0.12 : 0.04) * hero : base > 0.5 ? XRAY : XRAY / 2);
     for (const [group, p] of this.systems) {
       p.want = this.hiddenGroups.has(group) || alone ? 0 : onBody ? Math.min(p.base, backdrop) : region ? xray(p.base, group) : p.base;
