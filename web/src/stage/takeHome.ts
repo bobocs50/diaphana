@@ -13,6 +13,7 @@ export interface TakeHome<Turn = unknown> {
   visit: Visit;
   route: RouteFindings | null;
   choice: Choice | null;
+  choices?: Choice[];
   turns: Turn[];
   mriRead: MriRead | null;
   trigger: Trigger | null;
@@ -34,23 +35,29 @@ export function addressWith(href: string, visitId: string | null): string {
   return url.pathname + url.search + url.hash;
 }
 
-/** Saves the take-home under the visit and its code; false when the server did not keep it. */
-export async function saveTakeHome<Turn>(visitId: string, code: string, takeHome: TakeHome<Turn>): Promise<boolean> {
+type VisitError = { error: string; code?: string };
+type Handover = { sample: true } | { phone: string };
+
+async function request<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T | VisitError> {
   try {
-    const r = await fetch("/api/takehome", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ visitId, code, takeHome }) });
-    return r.ok;
+    const response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal });
+    const result = await response.json();
+    if (!response.ok) return { error: result.error?.message ?? "The visit could not be opened. Try again.", code: result.error?.code };
+    if (result.ok === false) return { error: "That SMS code is not right. Check the message and try again." };
+    return result as T;
   } catch {
-    return false;
+    return { error: "The visit service could not be reached. Try again." };
   }
 }
 
-/** The visit's take-home for this code, or why it did not open. */
-export async function openTakeHome<Turn>(visitId: string, code: string): Promise<{ takeHome: TakeHome<Turn> } | { error: "wrong" | "missing" | "shut" | "offline" }> {
-  try {
-    const r = await fetch("/api/takehome/open", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ visitId, code }) });
-    if (r.ok) return { takeHome: ((await r.json()) as { takeHome: TakeHome<Turn> }).takeHome };
-    return { error: r.status === 403 ? "wrong" : r.status === 404 ? "missing" : r.status === 429 ? "shut" : "offline" };
-  } catch {
-    return { error: "offline" };
-  }
-}
+export const saveTakeHome = <Turn>(visitId: string, saveKey: string, handover: Handover, takeHome: TakeHome<Turn>) =>
+  request<{ accessPin: string }>("/api/takehome", { visitId, saveKey, ...handover, takeHome });
+
+export const startTakeHome = (visitId: string, accessPin: string) =>
+  request<{ sent: true } | { opened: true }>("/api/verify/start", { visitId, accessPin });
+
+export const checkTakeHome = (visitId: string, code: string) =>
+  request<{ ok: true }>("/api/verify/check", { visitId, code });
+
+export const openTakeHome = <Turn>(visitId: string, signal?: AbortSignal) =>
+  request<{ takeHome: TakeHome<Turn> }>("/api/takehome/open", { visitId }, signal);

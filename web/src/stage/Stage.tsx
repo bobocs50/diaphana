@@ -23,7 +23,7 @@ import { INITIAL, reduce, regionOpen } from "./machine";
 import { OpenPhase } from "./OpenPhase";
 import { ProfilePhase } from "./ProfilePhase";
 import { ReportPhase } from "./ReportPhase";
-import { SAMPLE_PATIENT, SAMPLE_QUESTIONS, SAMPLE_SCRIPT, SAMPLE_VISIT, SAMPLE_VISIT_CODE, SPINE_PATIENT, SPINE_SCRIPT, isSampleVisit, sampleExplanation } from "./sample";
+import { SAMPLE_PATIENT, SAMPLE_QUESTIONS, SAMPLE_SCRIPT, SAMPLE_VISIT, SPINE_PATIENT, SPINE_SCRIPT, isSampleVisit, sampleExplanation } from "./sample";
 import { StageApiContext, createTapHub, type StageApi, type ViewAngle } from "./stageApi";
 import { digestOf, segmentsOf } from "./summary";
 import { pictureOf, treatmentFor, treatmentFromText, type Choice, type Played, type Step } from "./treatment";
@@ -107,6 +107,8 @@ export function Stage() {
   // One id per stage session, so the server can ground answers in what it was told about this visit; the
   // visit the address names keeps its own.
   const [visitId, setVisitId] = useState(() => fromAddress ?? `stage-${crypto.randomUUID()}`);
+  const [saveKey, setSaveKey] = useState(() => crypto.randomUUID());
+  const handover = useRef<TakeHome<Turn> | null>(null);
   const [playing, setPlaying] = useState(false);
   // The groups the user has switched off. Only the switches change this: a finding never does.
   const [hiddenGroups, setHiddenGroups] = useState<string[]>(SYSTEM_LOOK.hidden);
@@ -846,6 +848,8 @@ export function Stage() {
     setAddress(null);
     setFromAddress(null);
     setVisitId(`stage-${crypto.randomUUID()}`);
+    setSaveKey(crypto.randomUUID());
+    handover.current = null;
     setVisit(EMPTY_VISIT);
     setTurns([]);
     causePlayed.current = "";
@@ -858,22 +862,19 @@ export function Stage() {
     dispatch({ type: "close" });
   };
   // The patient's address stands in the address bar while the take-home is open, so it can be opened again elsewhere.
-  const setAddress = (id: string | null) => window.history.replaceState(window.history.state, "", addressWith(window.location.href, id));
-  // What the take-home is drawn from, kept on the server under the visit and its code when the doctor finishes.
+  const setAddress = useCallback((id: string | null) => window.history.replaceState(window.history.state, "", addressWith(window.location.href, id)), []);
   const finish = () => {
-    const takeHome: TakeHome<Turn> = { visit, route, choice: choiceRef.current, turns, mriRead, trigger: triggerRef.current };
-    void saveTakeHome(visitId, SAMPLE_VISIT_CODE, takeHome);
+    handover.current = { visit, route, choice: choiceRef.current, turns, mriRead, trigger: triggerRef.current };
     step("next");
   };
-  // The visit opened from its address: the code is checked by the server, which hands back the take-home.
-  const openFromAddress = async (typed: string): Promise<string | null> => {
-    const opened = await openTakeHome<Turn>(visitId, typed);
-    if ("error" in opened) {
-      if (opened.error === "wrong") return "That code is not right. Check it with your doctor and try again.";
-      if (opened.error === "missing") return "Your doctor has not finished this visit yet.";
-      if (opened.error === "shut") return "Too many wrong codes. Ask your doctor for the visit again.";
-      return "The visit did not open. Check the connection and try again.";
-    }
+  const prepareTakeHome = async (phone: string) => {
+    if (!handover.current) return { error: "Finish the visit before sharing it." };
+    return saveTakeHome(visitId, saveKey, demoMode ? { sample: true } : { phone }, handover.current);
+  };
+  const openFromAddress = useCallback(async (signal?: AbortSignal): Promise<string | null> => {
+    const opened = await openTakeHome<Turn>(visitId, signal);
+    if (signal?.aborted) return null;
+    if ("error" in opened) return opened.error;
     const t = opened.takeHome;
     setVisit(t.visit);
     setRoute(t.route);
@@ -881,9 +882,11 @@ export function Stage() {
     setTurns(t.turns);
     setMriRead(t.mriRead);
     triggerRef.current = t.trigger;
+    setFromAddress(visitId);
+    setAddress(visitId);
     dispatch({ type: "next" });
     return null;
-  };
+  }, [pick, setAddress, visitId]);
   const step = (type: "next" | "prev") => {
     leave();
     if (type === "prev") setAddress(null);
@@ -1133,15 +1136,13 @@ export function Stage() {
           <OpenPhase
             key="open"
             patient={patient}
-            code={SAMPLE_VISIT_CODE}
-            sample
+            visitId={visitId}
+            sample={demoMode}
             patientFirst={!!fromAddress}
-            check={fromAddress ? openFromAddress : undefined}
-            onPrev={fromAddress ? close : () => step("prev")}
-            onOpen={() => {
-              setAddress(visitId);
-              step("next");
-            }}
+            onLoad={openFromAddress}
+            onSave={prepareTakeHome}
+            onBack={(saved) => fromAddress || saved ? close() : step("prev")}
+            onSamplePreview={() => step("next")}
           />
         )}
         {phase === "report" && (

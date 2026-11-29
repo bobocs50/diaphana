@@ -1,104 +1,171 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { Pill } from "../kit";
+import { DURATION, EASE_ENTER, Pill } from "../kit";
 import type { Patient } from "./profile";
+import { SAMPLE_VISIT_CODE } from "./sample";
+import { addressWith, checkTakeHome, startTakeHome } from "./takeHome";
 import { TopBar } from "./TopBar";
-import { codeDigits, codeOpens } from "./visit";
+import { codeDigits } from "./visit";
 import open from "./Open.module.css";
 import styles from "./Stage.module.css";
-import { DURATION, EASE_ENTER } from "../kit";
 
 export type OpenPhaseProps = {
   patient: Patient;
-  /** The visit's six-digit code. */
-  code: string;
-  /** The code is the demo's fixed one, not one texted to a phone; the cards say so. */
+  visitId: string;
   sample: boolean;
-  patientFirst?: boolean;
-  onPrev: () => void;
-  /** The right code was entered. */
-  onOpen: () => void;
-  /**
-   * Checks the code with the server instead of here, for a visit opened from its address on another device:
-   * null when it opened, or what to tell the patient.
-   */
-  check?: (typed: string) => Promise<string | null>;
+  patientFirst: boolean;
+  onBack: (saved: boolean) => void;
+  onSamplePreview: () => void;
+  onLoad: (signal?: AbortSignal) => Promise<string | null>;
+  onSave: (phone: string) => Promise<{ accessPin: string } | { error: string }>;
 };
 
-const WRONG = "That code is not right. Check it with your doctor and try again.";
-
-/** "123 456": two groups read aloud and typed more easily than six digits in a row. */
 const spaced = (code: string) => code.replace(/^(\d{3})(\d+)$/, "$1 $2");
 
-// The hand-over between the visit and the take-home, on the same stage: first the doctor's side shows the
-// visit's code, then the patient opens the visit with it (the idea of the patient page, web/src/patient/).
-// A wrong code says so quietly and opens nothing.
-export function OpenPhase({ patient, code, sample, patientFirst, onPrev, onOpen, check }: OpenPhaseProps) {
+export function OpenPhase({ patient, visitId, sample, patientFirst, onBack, onSamplePreview, onLoad, onSave }: OpenPhaseProps) {
   const reduce = useReducedMotion() ?? false;
-  const [side, setSide] = useState<"doctor" | "patient">(patientFirst ? "patient" : "doctor");
-  // The demo's code is already in the box, so a demo is one press; it is still checked like any other.
-  const [typed, setTyped] = useState(sample ? code : "");
-  const [wrong, setWrong] = useState("");
+  const [side, setSide] = useState<"doctor" | "pin" | "sms">(patientFirst ? "pin" : "doctor");
+  const [phone, setPhone] = useState("");
+  const [accessPin, setAccessPin] = useState("");
+  const [submittedPin, setSubmittedPin] = useState("");
+  const [typed, setTyped] = useState("");
+  const [message, setMessage] = useState("");
+  const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const field = useRef<HTMLInputElement>(null);
+  const address = new URL(addressWith(window.location.href, visitId), window.location.href).href;
+  const doctor = side === "doctor";
+  const sms = side === "sms";
+
   useEffect(() => {
-    if (side === "patient") field.current?.focus({ preventScroll: true });
+    if (!patientFirst) return;
+    const controller = new AbortController();
+    void onLoad(controller.signal);
+    return () => controller.abort();
+  }, [onLoad, patientFirst]);
+
+  useEffect(() => {
+    if (side !== "doctor") field.current?.focus({ preventScroll: true });
   }, [side]);
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    if (!check) {
-      if (codeOpens(typed, code)) onOpen();
-      else setWrong(WRONG);
-      return;
-    }
+
+  const save = async (event: FormEvent) => {
+    event.preventDefault();
+    if (busy) return;
     setBusy(true);
-    void check(typed).then((problem) => {
-      setBusy(false);
-      if (problem) setWrong(problem);
-    });
+    setMessage("");
+    const saved = await onSave(phone);
+    if ("error" in saved) setMessage(saved.error);
+    else setAccessPin(saved.accessPin);
+    setBusy(false);
   };
+
+  const sendSms = async (pin: string) => {
+    const sent = await startTakeHome(visitId, pin);
+    if ("error" in sent) return sent.error;
+    if ("opened" in sent) return onLoad();
+    setSubmittedPin(pin);
+    setTyped("");
+    setSide("sms");
+    return null;
+  };
+
+  const verify = async (event: FormEvent) => {
+    event.preventDefault();
+    if (busy || typed.length !== 6) return;
+    setBusy(true);
+    setMessage("");
+    if (sms) {
+      const checked = await checkTakeHome(visitId, typed);
+      if ("error" in checked) {
+        setMessage(checked.error);
+        if (checked.code === "pin_required" || checked.code === "not_started") {
+          setTyped("");
+          setSide("pin");
+        }
+      } else setMessage((await onLoad()) ?? "");
+    } else setMessage((await sendSms(typed)) ?? "");
+    setBusy(false);
+  };
+
+  const resend = async () => {
+    if (busy) return;
+    setBusy(true);
+    setMessage((await sendSms(submittedPin)) ?? "");
+    setBusy(false);
+  };
+
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(address);
+      setCopied(true);
+    } catch {
+      setMessage("Select the visit link to copy it.");
+    }
+  };
+
   const swap = {
     initial: reduce ? { opacity: 0 } : { opacity: 0, y: 10 },
     animate: { opacity: 1, y: 0, transition: { duration: DURATION.slow, ease: EASE_ENTER } },
     exit: { opacity: 0, transition: { duration: DURATION.fast, ease: EASE_ENTER } },
   };
+  const label = sms ? "SMS code" : "Visit PIN";
   return (
     <div className={styles.phase}>
-      <TopBar patient={patient} label={side === "doctor" ? "visit finished" : "open your visit"} back={{ label: "Back to visit", onClick: onPrev }} />
-      <section className={open.slot} data-keeps-clear aria-label={side === "doctor" ? "Visit code" : "Open your visit"}>
+      <TopBar patient={patient} label={doctor ? "visit finished" : "open your visit"} back={{ label: patientFirst || accessPin ? "Home" : "Back to visit", onClick: () => onBack(!!accessPin) }} />
+      <section className={open.slot} data-keeps-clear aria-label={doctor ? "Visit handover" : "Open your visit"}>
         <AnimatePresence mode="wait" initial={false}>
-          {side === "doctor" ? (
-            <motion.div key="doctor" className={open.sheet} {...swap}>
-              <p className={open.eyebrow}><span>Visit finished</span></p>
-              <h2 className={open.title}>Visit code</h2>
-              <p className={open.code} aria-label={`Visit code ${code.split("").join(" ")}`}>{spaced(code)}</p>
-              <p className={open.text}>Give this code to {patient.name}. It opens the visit to take home: the summary, what you said, and the {patient.region} in 3D.</p>
-              <Pill tone="white" className={open.action} onClick={() => setSide("patient")}>Hand over to {patient.name}</Pill>
-            </motion.div>
+          {doctor ? (
+            <motion.form key="doctor" className={open.sheet} onSubmit={save} {...swap}>
+              <h2 className={open.title}>{sample ? "Sample visit" : "Share the take-home"}</h2>
+              {accessPin || sample ? (
+                <>
+                  <p className={open.text}>{sample ? "Sample PIN for this demo." : "Give the patient this PIN in person. The link asks for it before sending a text to their phone."}</p>
+                  <p className={open.code} aria-label={sample ? "Sample PIN" : "Visit PIN"}>{spaced(accessPin || SAMPLE_VISIT_CODE)}</p>
+                  {accessPin ? (
+                    <>
+                      <input className={open.input} aria-label="Patient visit link" value={address} readOnly onFocus={(event) => event.currentTarget.select()} />
+                      <Pill className={open.action} onClick={() => void copyLink()}>{copied ? "Link copied" : "Copy patient link"}</Pill>
+                    </>
+                  ) : <Pill className={open.action} type="submit" disabled={busy}>{busy ? "Saving..." : "Create sample link"}</Pill>}
+                  <Pill tone="glass" className={open.action} onClick={() => {
+                    setMessage("");
+                    if (sample) onSamplePreview();
+                    else setSide("pin");
+                  }}>{sample ? "Open sample here" : "Open here as patient"}</Pill>
+                </>
+              ) : (
+                <>
+                  <p className={open.text}>Enter the patient’s mobile number with its country code.</p>
+                  <input className={open.input} type="tel" autoComplete="tel" aria-label="Patient mobile number" value={phone} onChange={(event) => setPhone(event.target.value)} />
+                  <Pill className={open.action} type="submit" disabled={busy || !phone.trim()}>{busy ? "Saving..." : "Create patient link"}</Pill>
+                </>
+              )}
+              <p className={open.wrong} role="alert">{message}</p>
+            </motion.form>
           ) : (
-            <motion.form key="patient" className={open.sheet} onSubmit={submit} {...swap}>
-              <p className={open.eyebrow}><span>{patient.name}</span></p>
-              <h2 className={open.title}>Open your visit</h2>
-              <p className={open.text}>Enter the 6-digit code from your doctor.</p>
+            <motion.form key="patient" className={open.sheet} onSubmit={verify} {...swap}>
+              <h2 className={open.title}>{sms ? "Check your text messages" : "Open your visit"}</h2>
+              <p className={open.text}>{sms ? "Enter the 6-digit code sent to your phone." : "Enter the 6-digit PIN your doctor gave you."}</p>
               <div className={open.row}>
                 <input
+                  key={label}
                   ref={field}
                   className={open.input}
                   value={spaced(typed)}
-                  onChange={(e) => {
-                    setTyped(codeDigits(e.target.value));
-                    setWrong("");
+                  onChange={(event) => {
+                    setTyped(codeDigits(event.target.value));
+                    setMessage("");
                   }}
                   inputMode="numeric"
-                  autoComplete="one-time-code"
+                  autoComplete={sms ? "one-time-code" : "off"}
                   placeholder="000 000"
-                  aria-label="Visit code"
-                  aria-invalid={!!wrong}
-                  aria-describedby={wrong ? "visit-code-wrong" : undefined}
+                  aria-label={label}
+                  aria-invalid={!!message}
                 />
-                <Pill tone="white" type="submit" disabled={typed.length < 6 || busy}>Open</Pill>
+                <Pill type="submit" disabled={typed.length !== 6 || busy}>{sms ? "Open" : "Continue"}</Pill>
               </div>
-              <p id="visit-code-wrong" className={open.wrong} role="alert">{wrong}</p>
+              {sms && <Pill tone="glass" className={open.action} disabled={busy} onClick={() => void resend()}>Resend SMS</Pill>}
+              <p className={open.wrong} role="alert">{message}</p>
             </motion.form>
           )}
         </AnimatePresence>

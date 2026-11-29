@@ -124,7 +124,7 @@ async function getRecord(req, res) {
   const visitId = new URL(req.url, "http://x").searchParams.get("visitId") || "";
   if (!VISIT_ID.test(visitId)) return send(res, 400, { error: { code: "bad_request", message: "visitId is missing." } });
   // never hand out a record before the phone code has passed
-  if (visitId !== "sample" && !isUnlocked(visitId)) return send(res, 403, { error: { code: "locked", message: "Enter the code from the text message first." } });
+  if (visitId !== "sample" && !isUnlocked(visitId, req)) return send(res, 403, { error: { code: "locked", message: "Enter the code from the text message first." } });
   const record = visitId === "sample" ? sampleRecord() : load(visitId);
   if (!record) return send(res, 404, { error: { code: "no_record", message: "Your doctor has not finished this visit yet." } });
   send(res, 200, withScripts(record));
@@ -132,9 +132,9 @@ async function getRecord(req, res) {
 
 // For /api/live/answer (server/routes/live.mjs), which answers the patient's questions from this record: the same
 // gate as GET /api/record, so a guessed visitId never has a locked patient's record read out.
-export function recordFor(visitId) {
+export function recordFor(visitId, req) {
   if (visitId === "sample") return withScripts(sampleRecord());
-  return VISIT_ID.test(String(visitId)) && isUnlocked(visitId) ? withScripts(load(visitId)) : null;
+  return VISIT_ID.test(String(visitId)) && isUnlocked(visitId, req) ? withScripts(load(visitId)) : null;
 }
 
 // The sample visit: a knee case built from real assets in the repo (an F13 drawing in samples/). Its texts are

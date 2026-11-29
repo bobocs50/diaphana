@@ -466,9 +466,9 @@ def measure_side_view(front_svg: str, side_svg: str, anterior: str) -> dict | No
 
 The stage's own take-home opens on any device from the patient's address `/?visit=<visitId>` (`server/routes/takehome.mjs`, `web/src/stage/takeHome.ts`). The stage names its visits `stage-<uuid>`; nothing else is accepted.
 
-`POST /api/takehome` with `{ "visitId": "stage-…", "code": "123456", "takeHome": { "visit": {}, "route": null, "choice": null, "turns": [], "mriRead": null, "trigger": null } }` when the doctor finishes the visit. Answers `{ "saved": true }`; 400 `bad_request` for a bad id, a code that is not six digits or no `takeHome`; 403 `locked` when the visit was saved before with another code.
+`POST /api/takehome` accepts `{ visitId, saveKey, phone, takeHome }` for a live visit, or `{ visitId, saveKey, sample: true, takeHome }` for the scripted demo (D-039). `saveKey` is a separate random UUID retained by the doctor tab for retries. `phone` includes the country code. The response is `{ accessPin }`, shown to the doctor. The phone and PIN stay out of the shared link. A saved visit cannot be overwritten or switched to sample mode.
 
-`POST /api/takehome/open` with `{ "visitId": "stage-…", "code": "123456" }` answers `{ "takeHome": {} }` as it was saved; 403 `wrong_code`, 404 `no_visit` until the doctor finished, 429 `too_many` after ten wrong codes. The code travels in the body, never in the address. Kept in memory with a JSON copy under `data/takehome/` (git-ignored).
+The patient submits `{ visitId, accessPin }` to `POST /api/verify/start`. For a live visit, Vonage sends an SMS and `POST /api/verify/check` checks its code in the same browser. A saved sample visit uses the fixed sample PIN and opens without an SMS. Either successful path grants a one-hour browser session. `POST /api/takehome/open` with `{ visitId }` returns `{ takeHome }` only in that session. Completed visit requests to the transcript, summary and answer routes use the same session. The stage keeps its take-home under `data/takehome/` and can restart verification after a process restart. Earlier stage links that used the shared code need a new handover (the original patient page and the prototype still use their own phone-code routes).
 
 ## Take-home record (the patient's page after the visit)
 
