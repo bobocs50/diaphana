@@ -179,7 +179,6 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
         {busy && <div className={styles.sweep} aria-hidden="true" />}
         <div className={styles.slot}>
           <label className={styles.zone} data-state={state} aria-busy={busy}>
-            <span className={styles.top}>New visit</span>
             <span className={styles.well} role="status">
               <span className={styles.badge}>{state === "error" ? <CircleAlert {...ICON} /> : state === "busy" ? <ScanLine {...ICON} /> : <Upload {...ICON} />}</span>
               <strong>{TITLE[state]}</strong>
