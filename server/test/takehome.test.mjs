@@ -35,6 +35,8 @@ before(async () => {
   process.env.VONAGE_API_KEY = "mock";
   process.env.VONAGE_API_SECRET = "mock";
   process.env.VONAGE_BASE_URL = `http://127.0.0.1:${vonage.address().port}`;
+  process.env.GEMINI_API_KEY = "";
+  delete process.env.STAGE_SAMPLE_TAKEHOME;
 });
 
 after(() => {
@@ -88,15 +90,27 @@ test("stage live handover uses a PIN, then SMS, then a browser session for the t
   assert.equal((await post("/api/takehome/open", { visitId }, pending.cookie)).status, 403);
 });
 
-test("the explicit sample opens without SMS, through the same browser session check", async () => {
+test("a shared sample is disabled by default and the creating browser can open it when enabled", async (t) => {
   const visitId = newVisit();
   const messages = sent;
-  assert.equal((await post("/api/takehome", { visitId, saveKey: randomUUID(), sample: true, takeHome: TAKE_HOME })).body.accessPin, "123456");
+  const request = { visitId, saveKey: randomUUID(), sample: true, takeHome: TAKE_HOME };
+  assert.equal((await post("/api/takehome", request)).body.error.code, "sample_disabled");
+  process.env.STAGE_SAMPLE_TAKEHOME = "1";
+  t.after(() => { delete process.env.STAGE_SAMPLE_TAKEHOME; });
+  const saved = await post("/api/takehome", request);
+  assert.equal(saved.body.accessPin, "123456");
   assert.equal((await post("/api/takehome/open", { visitId, code: "123456" })).status, 403);
-  const unlocked = await post("/api/verify/start", { visitId, accessPin: "123456" });
+  const unlocked = await post("/api/verify/start", { visitId, accessPin: saved.body.accessPin }, saved.cookie);
   assert.deepEqual(unlocked.body, { opened: true });
   assert.equal(sent, messages);
   assert.deepEqual((await post("/api/takehome/open", { visitId }, unlocked.cookie)).body, { takeHome: TAKE_HOME });
+  assert.equal((await post("/api/live/prompt", { visitId, transcript: "Sample sentence.", region: "left-knee" }, unlocked.cookie)).status, 200);
+  assert.equal((await post("/api/live/summary", { visitId }, unlocked.cookie)).body.error.code, "no_key");
+  assert.equal((await post("/api/live/answer", { visitId, question: "What did the doctor say?" }, unlocked.cookie)).body.error.code, "no_key");
+
+  delete process.env.STAGE_SAMPLE_TAKEHOME;
+  assert.equal((await post("/api/verify/start", { visitId, accessPin: saved.body.accessPin })).body.error.code, "sample_disabled");
+  assert.equal((await post("/api/takehome/open", { visitId }, unlocked.cookie)).status, 403);
 });
 
 test("invalid visit details cannot create a take-home", async () => {

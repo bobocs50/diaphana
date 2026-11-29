@@ -31,6 +31,7 @@ export function OpenPhase({ patient, visitId, sample, patientFirst, onBack, onSa
   const [typed, setTyped] = useState("");
   const [message, setMessage] = useState("");
   const [copied, setCopied] = useState(false);
+  const [sampleSharing, setSampleSharing] = useState(false);
   const [busy, setBusy] = useState(false);
   const focusCode = useCallback((field: HTMLInputElement | null) => {
     field?.focus({ preventScroll: true });
@@ -45,6 +46,18 @@ export function OpenPhase({ patient, visitId, sample, patientFirst, onBack, onSa
     void onLoad(controller.signal);
     return () => controller.abort();
   }, [onLoad, patientFirst]);
+
+  useEffect(() => {
+    if (!sample || patientFirst) return;
+    const controller = new AbortController();
+    void fetch("/api/health", { signal: controller.signal })
+      .then((response) => response.ok ? response.json() : null)
+      .then((health) => {
+        if (!controller.signal.aborted) setSampleSharing(health?.sampleTakeHome === true);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [patientFirst, sample]);
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
@@ -92,6 +105,16 @@ export function OpenPhase({ patient, visitId, sample, patientFirst, onBack, onSa
     setBusy(false);
   };
 
+  const preview = async () => {
+    if (busy) return;
+    setMessage("");
+    if (!sample) return setSide("pin");
+    if (!accessPin) return onSamplePreview();
+    setBusy(true);
+    setMessage((await sendSms(accessPin)) ?? "");
+    setBusy(false);
+  };
+
   const copyLink = async () => {
     try {
       await navigator.clipboard.writeText(address);
@@ -117,19 +140,19 @@ export function OpenPhase({ patient, visitId, sample, patientFirst, onBack, onSa
               <h2 className={open.title}>{sample ? "Sample visit" : "Share the take-home"}</h2>
               {accessPin || sample ? (
                 <>
-                  <p className={open.text}>{sample ? "Sample PIN for this demo." : "Give the patient this PIN in person. The link asks for it before sending a text to their phone."}</p>
-                  <p className={open.code} aria-label={sample ? "Sample PIN" : "Visit PIN"}>{spaced(accessPin || SAMPLE_VISIT_CODE)}</p>
+                  {(!sample || sampleSharing) && (
+                    <>
+                      <p className={open.text}>{sample ? "Sample PIN for this demo." : "Give the patient this PIN in person. The link asks for it before sending a text to their phone."}</p>
+                      <p className={open.code} aria-label={sample ? "Sample PIN" : "Visit PIN"}>{spaced(accessPin || SAMPLE_VISIT_CODE)}</p>
+                    </>
+                  )}
                   {accessPin ? (
                     <>
                       <input className={open.input} aria-label="Patient visit link" value={address} readOnly onFocus={(event) => event.currentTarget.select()} />
                       <Pill className={open.action} onClick={() => void copyLink()}>{copied ? "Link copied" : "Copy patient link"}</Pill>
                     </>
-                  ) : <Pill className={open.action} type="submit" disabled={busy}>{busy ? "Saving..." : "Create sample link"}</Pill>}
-                  <Pill tone="glass" className={open.action} onClick={() => {
-                    setMessage("");
-                    if (sample) onSamplePreview();
-                    else setSide("pin");
-                  }}>{sample ? "Open sample here" : "Open here as patient"}</Pill>
+                  ) : sampleSharing && <Pill className={open.action} type="submit" disabled={busy}>{busy ? "Saving..." : "Create sample link"}</Pill>}
+                  <Pill tone="glass" className={open.action} disabled={busy} onClick={() => void preview()}>{sample ? "Open sample here" : "Open here as patient"}</Pill>
                 </>
               ) : (
                 <>

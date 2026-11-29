@@ -3,7 +3,7 @@
 import { randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { send, readJson } from "../lib/http.mjs";
 import { storeVisit } from "./events.mjs";
-import { stageAccessFor } from "./takehome.mjs";
+import { sampleTakeHomeEnabled, stageAccessFor } from "./takehome.mjs";
 
 const vonageUrl = () => `${process.env.VONAGE_BASE_URL || "https://api.nexmo.com"}/v2/verify`;
 const vonageAuth = () => (process.env.VONAGE_API_KEY && process.env.VONAGE_API_SECRET)
@@ -92,6 +92,9 @@ async function verifyStart(req, res) {
   if (!entry) return send(res, 404, { error: { code: "no_visit", message: "This visit does not exist." } });
   const { gate } = entry;
   if (gate) {
+    if (gate.sample && !sampleTakeHomeEnabled()) {
+      return send(res, 403, { error: { code: "sample_disabled", message: "Shared sample visits are disabled on this server." } });
+    }
     if (gate.pinTries >= MAX_CODE_TRIES) return send(res, 429, { error: { code: "pin_locked", message: "Too many incorrect PINs. Ask your doctor for a new visit link." } });
     const pin = String(body.accessPin ?? "");
     if (!/^\d{6}$/.test(pin) || !timingSafeEqual(Buffer.from(pin), Buffer.from(gate.accessPin))) {
@@ -174,6 +177,7 @@ export function isUnlocked(visitId, req) {
   const entry = visits.get(String(visitId));
   if (!entry?.verified) return false;
   const { gate } = entry;
+  if (gate?.sample && !sampleTakeHomeEnabled()) return false;
   return !gate || (Date.now() < gate.sessionUntil && browserToken(req, visitId) === gate.session);
 }
 

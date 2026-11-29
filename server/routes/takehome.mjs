@@ -11,6 +11,8 @@ const validVisit = (id) => typeof id === "string" && id.startsWith("stage-") && 
 const fileFor = (id) => path.join(DIR, `${id}.json`);
 const SAMPLE_PIN = "123456";
 
+export const sampleTakeHomeEnabled = () => process.env.STAGE_SAMPLE_TAKEHOME === "1";
+
 function load(visitId) {
   if (!validVisit(visitId)) return null;
   try {
@@ -37,6 +39,9 @@ async function save(req, res) {
   if (typeof saveKey !== "string" || !UUID.test(saveKey)) return bad(res, "Visit save key is missing.");
   if (!takeHome?.visit || !Array.isArray(takeHome.turns)) return bad(res, "Take-home is missing.");
   const mode = body.sample === true ? "sample" : "sms";
+  if (mode === "sample" && !sampleTakeHomeEnabled()) {
+    return send(res, 403, { error: { code: "sample_disabled", message: "Shared sample visits are disabled on this server." } });
+  }
   const phone = mode === "sample" ? "" : normalizePhone(body.phone);
   if (mode === "sms" && !phone) return bad(res, "Enter the mobile number with its country code.");
 
@@ -71,4 +76,4 @@ async function open(req, res) {
 }
 
 export const routes = { "POST /api/takehome": save, "POST /api/takehome/open": open };
-export const health = () => ({});
+export const health = () => ({ sampleTakeHome: sampleTakeHomeEnabled() });
