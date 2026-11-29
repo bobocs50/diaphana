@@ -26,8 +26,8 @@ export type ReportPhaseProps = {
   /** What the ask box offers to take. */
   offers: readonly Offer[];
   draft: string;
-  /** The knee drawing, for the slides. */
-  drawing: string;
+  /** Whether the slides show the knee's whiteboard sketches. */
+  sketches: boolean;
   onOverview: (open: boolean) => void;
   onDraft: (text: string) => void;
   onAsk: (question: string, title?: string) => void;
@@ -65,10 +65,10 @@ export function ReportPhase(p: ReportPhaseProps) {
         exit={{ opacity: 0, transition: { duration: DURATION.fast, ease: EASE_ENTER } }}
       >
         <AnimatePresence>
-          {p.overview && <DeckOverview key="overview" groups={p.groups} current={p.current} drawing={p.drawing} mirrored={mirrored} onOpen={p.onOpenSlide} />}
+          {p.overview && <DeckOverview key="overview" groups={p.groups} current={p.current} sketches={p.sketches} mirrored={mirrored} onOpen={p.onOpenSlide} />}
         </AnimatePresence>
         <div className={epic.slot} data-away={p.overview || undefined} inert={p.overview}>
-          <EpicDeck explainer={p.deck.explainer} from={p.deck.from} to={p.deck.to} presentation={p.deck.presentation} waitingFor={p.deck.waitingFor} deck={p.deck.at} drawing={p.drawing} mirrored={mirrored} voice={p.voice} onGo={p.onGo} onBox={p.onBox} onOverview={() => p.onOverview(true)} onEnd={() => document.querySelector<HTMLInputElement>(`.${epic.under} input`)?.focus()} />
+          <EpicDeck explainer={p.deck.explainer} from={p.deck.from} to={p.deck.to} presentation={p.deck.presentation} waitingFor={p.deck.waitingFor} deck={p.deck.at} sketches={p.sketches} mirrored={mirrored} voice={p.voice} onGo={p.onGo} onBox={p.onBox} onOverview={() => p.onOverview(true)} onEnd={() => document.querySelector<HTMLInputElement>(`.${epic.under} input`)?.focus()} />
         </div>
         {/* The voice line of the visit runs along the foot while the slides are read aloud, behind the ask box */}
         <div className={epic.voice} data-on={(p.voice?.speaking && !p.overview) || undefined} aria-hidden="true"><Ribbon doctor={p.voice?.speaking ? 0.5 : 0} /></div>

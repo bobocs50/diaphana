@@ -25,7 +25,7 @@ import type { KneeMode, Pose as ShinPose } from "./kneeDrag/drag";
 import { fractureMeshes } from "./tibia/meshes";
 import type { TibiaModel } from "./tibia/model";
 import { Implants } from "./implantMeshes";
-import { LUMBAR_FRAGMENT, LUMBAR_NERVE, LUMBAR_SECONDS, herniatedDisc, lumbarDisc, lumbarFrame, lumbarIllustration, lumbarLevels, lumbarRotation, lumbarVertebra, type LumbarPlayback } from "./spine/motion";
+import { LUMBAR_FLEX_WEIGHTS, LUMBAR_FRAGMENT, LUMBAR_NERVE, LUMBAR_SECONDS, herniatedDisc, lumbarDisc, lumbarFrame, lumbarIllustration, lumbarLevels, lumbarRotation, lumbarVertebra, type LumbarPlayback } from "./spine/motion";
 import type { ImplantAsk } from "./implants";
 import { ASSEMBLE_SECONDS, DELAY_SHARE, bodyFlight, columnOf, dust, dustBehind, mulberry32, type Column } from "./particles";
 
@@ -964,11 +964,11 @@ export class StageScene {
     }
   }
 
-  private poseLumbar(bend: number): Matrix4 | null {
-    if (!bend && !this.lumbarBent) return null;
+  private poseLumbar(bend: number): Matrix4[] | undefined {
+    if (!bend && !this.lumbarBent) return undefined;
     this.lumbarBent = bend !== 0;
     const chain = new Matrix4();
-    let discPose: Matrix4 | null = null;
+    const levelMatrices: Matrix4[] = Array.from({ length: lumbarLevels.length }, () => new Matrix4());
     const placePiece = (id: string, transform: Matrix4) => {
       const rest = this.bodyParts.get(id)?.mesh;
       const piece = this.singles.get(id)?.mesh;
@@ -980,14 +980,15 @@ export class StageScene {
       const disc = lumbarDisc(level);
       const mesh = this.bodyParts.get(disc)?.mesh;
       if (!mesh) continue;
+      const levelBend = bend * LUMBAR_FLEX_WEIGHTS[level];
       const center = new Box3().setFromObject(mesh).getCenter(new Vector3());
-      const transform = chain.clone().multiply(lumbarRotation(center, bend / 2));
+      const transform = chain.clone().multiply(lumbarRotation(center, levelBend / 2));
+      levelMatrices[level] = transform;
       placePiece(disc, transform);
-      if (disc === herniatedDisc) discPose = transform;
-      chain.multiply(lumbarRotation(center, bend));
+      chain.multiply(lumbarRotation(center, levelBend));
       placePiece(lumbarVertebra(level), chain);
     }
-    return discPose;
+    return bend !== 0 ? levelMatrices : undefined;
   }
 
   private advanceLumbar(now: number): void {
@@ -996,18 +997,21 @@ export class StageScene {
     const disc = this.bodyParts.get(herniatedDisc)?.mesh;
     if (!disc || !this.singles.has(herniatedDisc)) return;
     if (!this.lumbarArt) {
-      this.lumbarArt = lumbarIllustration(new Box3().setFromObject(disc));
+      const levelBoxes = lumbarLevels.map((_, level) => {
+        const m = this.bodyParts.get(lumbarDisc(level))?.mesh;
+        return m ? new Box3().setFromObject(m) : null;
+      });
+      this.lumbarArt = lumbarIllustration(new Box3().setFromObject(disc), levelBoxes);
       this.scene.add(this.lumbarArt.root);
     }
     active.started ??= now;
     const { motion, progress } = active.playback;
     const frame = lumbarFrame(motion, progress ?? (now - active.started) / 1000 / LUMBAR_SECONDS);
+    const levelMatrices = this.poseLumbar(frame.bend);
     this.lumbarArt.root.visible = true;
-    this.lumbarArt.pose(frame, motion, this.solid * this.opacity * (1 - this.away));
-    const discPose = this.poseLumbar(frame.bend);
-    if (motion === "bend-with-fragment" && discPose) this.lumbarArt.root.matrix.copy(discPose);
-    else this.lumbarArt.root.matrix.identity();
+    this.lumbarArt.root.matrix.identity();
     this.lumbarArt.root.matrixWorldNeedsUpdate = true;
+    this.lumbarArt.pose(frame, motion, this.solid * this.opacity * (1 - this.away), { levelMatrices, timeSec: now / 1000 });
   }
 
   /**

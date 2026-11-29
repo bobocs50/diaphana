@@ -905,6 +905,23 @@ test("answer: one address gets 20 uncached searches per window; cached ones stay
   assert.equal(tavilyCalls.length, 20);
 });
 
+test("answer: a slow Tavily search hits the soft wait cap and reuses warmed summary sources without stalling (D-023)", async () => {
+  withTavily();
+  await prompt();
+  await summary(); // ensures summaryQuery is warm in sourceCache
+  tavilyCalls.length = 0;
+  process.env.LIVE_TAVILY_WAIT_MS = "40";
+  withTavily({ json: { results: PAGES }, delay: 250 });
+  try {
+    const started = Date.now();
+    const r = await answer({ question: "Slow sample question?" });
+    assert.equal(r.status, 200);
+    assert.ok(Date.now() - started < 220, "did not wait for the slow search");
+    assert.deepEqual(r.body.sources, PICKED);
+    assert.equal(tavilyCalls.length, 1);
+  } finally { delete process.env.LIVE_TAVILY_WAIT_MS; }
+});
+
 test("cleanCitations keeps real phrases pointing at real sources only", () => {
   const text = "Sample text with a   Phrase in it.";
   assert.deepEqual(cleanCitations([{ phrase: "a phrase", sourceIndex: 0 }], text, 0), []);

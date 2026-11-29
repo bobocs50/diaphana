@@ -1,11 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { ArrowLeft, ArrowRight, LayoutGrid, MessageCircleQuestion, Volume2, VolumeX } from "lucide-react";
-import { partOf } from "../body3d/atlas";
-import { sanitizeSvg } from "../live/svg";
-import { partsOnDrawing, stepParts, type Explainer } from "./board";
+import { type Explainer } from "./board";
+import { SKETCHES, mirrors, sketchTopic, type SketchTopic } from "./whiteboard";
 import { SHEET, timelinesOf, type Timeline } from "./epic";
-import { roughArrow, roughLine, roughLoop, roughRect } from "./rough";
+import { roughArrow, roughLine, roughRect } from "./rough";
 import { LIGHT, lightProps } from "../kit";
 import styles from "./EpicDeck.module.css";
 
@@ -27,9 +26,9 @@ export type EpicDeckProps = {
   /** The question being answered, shown while its sheet is not there yet. */
   waitingFor: string | null;
   deck: DeckAt | null;
-  /** The knee drawing of the drawing step, as SVG text with its parts named in data-part. */
-  drawing: string;
-  /** The drawing shows a right knee; a left knee is the same drawing mirrored. */
+  /** Whether the slides show the knee's whiteboard sketches (whiteboard.ts). */
+  sketches: boolean;
+  /** The sketches show a right knee; a left knee is the same sketch mirrored. */
   mirrored: boolean;
   onGo: (by: number) => void;
   /** The box the slide has come to: the knee follows it. */
@@ -91,69 +90,11 @@ function Frame({ seed, children, className, current, long, ...i }: Ink & { seed:
   );
 }
 
-/** The knee drawing, traced by the pen shape by shape, and a red loop drawn round the part in question. */
-function KneeSketch({ drawing, mirrored, names, label, tl, at }: { drawing: string; mirrored: boolean; names: readonly string[]; label: string; tl: Timeline; at: number }) {
-  const host = useRef<HTMLDivElement>(null);
-  const node = useRef<SVGSVGElement | null>(null);
-  const asked = names.join("|");
-  // The drawing is traced once, with the sheet; these are the times of the slide it came up on.
-  const [traced] = useState(() => ({ at: tl.sketch ?? 0, lasts: tl.sketchFor }));
-  useLayoutEffect(() => {
-    const el = host.current;
-    const svg = sanitizeSvg(drawing);
-    if (!el || !svg) return;
-    svg.setAttribute("aria-hidden", "true");
-    const shapes = Array.from(svg.querySelectorAll<SVGGeometryElement>("[data-part] path, [data-part] ellipse, [data-part] circle, [data-part] rect, [data-part] polygon, [data-part] line, [data-part] polyline"));
-    shapes.forEach((shape, i) => {
-      shape.setAttribute("pathLength", "1");
-      shape.classList.add(styles.traced);
-      shape.dataset.run = "intro";
-      shape.dataset.kind = "trace";
-      shape.dataset.at = (traced.at + (i / Math.max(1, shapes.length)) * traced.lasts * 0.75).toFixed(2);
-      shape.dataset.for = Math.max(0.35, traced.lasts * 0.25).toFixed(2);
-    });
-    el.replaceChildren(svg);
-    node.current = svg;
-    // Framed on its parts, so the joint fills the room it has and the labels' margin is left out.
-    const boxes = Array.from(svg.querySelectorAll<SVGGraphicsElement>("[data-part]")).map((g) => g.getBBox()).filter((b) => b.width && b.height);
-    if (boxes.length) {
-      const left = Math.min(...boxes.map((b) => b.x)), top = Math.min(...boxes.map((b) => b.y));
-      const right = Math.max(...boxes.map((b) => b.x + b.width)), bottom = Math.max(...boxes.map((b) => b.y + b.height));
-      const pad = 14;
-      svg.setAttribute("viewBox", `${left - pad} ${top - pad} ${right - left + 2 * pad} ${bottom - top + 2 * pad}`);
-    }
-    return () => {
-      node.current = null;
-    };
-  }, [drawing, traced]);
-  // The loop: drawn again on every slide, last of all.
-  useLayoutEffect(() => {
-    const svg = node.current;
-    if (!svg) return;
-    const wanted = new Set(asked.split("|"));
-    const boxes = Array.from(svg.querySelectorAll<SVGGraphicsElement>("[data-part]")).filter((g) => wanted.has(g.getAttribute("data-part") ?? "")).map((g) => g.getBBox()).filter((b) => b.width && b.height);
-    if (!boxes.length) return;
-    const left = Math.min(...boxes.map((b) => b.x)), top = Math.min(...boxes.map((b) => b.y));
-    const right = Math.max(...boxes.map((b) => b.x + b.width)), bottom = Math.max(...boxes.map((b) => b.y + b.height));
-    const loop = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    // A loop a little wider than the part, and never so thin that a slim ligament is hidden under the line.
-    loop.setAttribute("d", roughLoop((left + right) / 2, (top + bottom) / 2, Math.max((right - left) * 0.75, 20), Math.max((bottom - top) * 0.68, 20), 11 + at));
-    loop.setAttribute("pathLength", "1");
-    loop.setAttribute("class", styles.loop);
-    loop.dataset.run = `s${at}`;
-    loop.dataset.kind = "stroke";
-    loop.dataset.red = "";
-    loop.dataset.at = tl.loop.toFixed(2);
-    loop.dataset.for = "0.65";
-    svg.appendChild(loop);
-    return () => loop.remove();
-    // The loop's time is the slide's: read when the slide comes up, not when the clock is corrected after it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drawing, asked, at]);
+/** The slide's whiteboard sketch, wiped in from the top like a drawing on the slide's clock. */
+function SketchPicture({ topic, mirrored, run, at }: { topic: SketchTopic; mirrored: boolean; run: string; at: number }) {
   return (
     <figure className={styles.knee}>
-      <div ref={host} className={styles.kneeDrawing} data-mirrored={mirrored} />
-      <figcaption key={at} className={styles.kneeLabel}><Written text={label} run={`s${at}`} at={tl.label} lasts={0.4} /></figcaption>
+      <img className={styles.picture} src={SKETCHES[topic]} alt="" aria-hidden="true" draggable={false} data-mirrored={mirrored && mirrors(topic)} data-run={run} data-at={at.toFixed(2)} data-for="1.10" data-kind="reveal" />
     </figure>
   );
 }
@@ -184,6 +125,7 @@ function useClock(root: RefObject<HTMLElement | null>, runs: readonly string[], 
       el.dataset.done = "";
       el.style.strokeDashoffset = "";
       el.style.fillOpacity = "";
+      el.style.clipPath = "";
     };
     const paint = () => {
       for (const el of Array.from(sheet.querySelectorAll<HTMLElement | SVGElement>("[data-at]:not([data-done])"))) {
@@ -198,6 +140,8 @@ function useClock(root: RefObject<HTMLElement | null>, runs: readonly string[], 
           const upTo = Math.ceil(p * units.length);
           for (let i = Number(el.dataset.n ?? 0); i < upTo; i++) units[i].dataset.on = "";
           el.dataset.n = String(upTo);
+        } else if (kind === "reveal") {
+          el.style.clipPath = `inset(0 0 ${(100 * (1 - ease(p))).toFixed(1)}% 0)`;
         } else if (kind === "trace") {
           el.style.strokeDashoffset = String(1.06 * (1 - Math.min(1, p / 0.7)));
           el.style.fillOpacity = String(Math.max(0, (p - 0.5) / 0.5));
@@ -265,11 +209,10 @@ const fitOf = (letters: number) => (letters > 360 ? "l" : letters > 270 ? "m" : 
 // and its sentence, and last the red loop round what the sentence is about. With several it draws them one
 // after another, each in full, and says which one it has come to, so the knee can follow. A slide gone back
 // to is simply there, finished.
-function Sheet({ explainer, from, to, deck, drawing, mirrored, onGo, onBox, onEnd, onOverview, voice, way, ...came }: SheetProps) {
+function Sheet({ explainer, from, to, deck, sketches, mirrored, onGo, onBox, onEnd, onOverview, voice, way, ...came }: SheetProps) {
   const reduce = useReducedMotion() ?? false;
   const present = useIsPresent();
   const root = useRef<HTMLElement>(null);
-  const onDrawing = useMemo(() => partsOnDrawing(drawing), [drawing]);
   const steps = explainer.steps;
   // What the slide shows is settled when it comes up: on its paper's way out it must not change.
   const [{ first, last, intro, still, fresh }] = useState(() => {
@@ -280,12 +223,14 @@ function Sheet({ explainer, from, to, deck, drawing, mirrored, onGo, onBox, onEn
   // One box: the paper holds it and the three before it, so a long explanation does not run off it.
   const shownFrom = many ? first : Math.max(0, last - 3);
   const told = Array.from({ length: last - first + 1 }, (_, k) => first + k);
-  const circledOf = (i: number) => stepParts(explainer, i).find((id) => onDrawing.has(id)) ?? explainer.partIds.find((id) => onDrawing.has(id));
-  const tls = timelinesOf(told.map((i) => ({ sentence: steps[i].text, arrow: i > shownFrom, circled: !!circledOf(i) })), explainer.headline, intro);
+  // The sketch a box shows is the one its own words are about, and none when they are about none (captain,
+  // 2026-11-29). Time is given to a box only where its picture changes.
+  const topicOf = (i: number): SketchTopic | null => (sketches && i >= 0 ? sketchTopic(steps[i].text) : null);
+  const tls = timelinesOf(told.map((i) => ({ sentence: steps[i].text, arrow: i > shownFrom, circled: !!topicOf(i) && (i === first || topicOf(i) !== topicOf(i - 1)) })), explainer.headline, intro);
   // A box that was on the paper before is not drawn again: its times are never asked for.
   const tlOf = (i: number): Timeline => tls[Math.max(0, i - first)];
   const whole = tls[0];
-  // The box the slide has come to: the red one, and the one the knee drawing's loop goes round.
+  // The box the slide has come to: the red one, and the one whose words choose the sketch.
   const [now, setNow] = useState(still ? last : first);
   const [drawn, setDrawn] = useState(false);
   const skip = useClock(root, [...(intro ? ["intro"] : []), ...told.map((i) => `s${i}`)], tls[tls.length - 1].end, fresh ? ARRIVES : 0, reduce || still, () => setDrawn(true), tls.slice(1).map((tl) => tl.arrow ?? tl.frame), (reached) => {
@@ -304,7 +249,10 @@ function Sheet({ explainer, from, to, deck, drawing, mirrored, onGo, onBox, onEn
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [drawn, skip, present, came.thumb]);
-  const circled = circledOf(now);
+  const topic = topicOf(now);
+  // The box whose picture is up: the one it changed at, whose clock it is wiped in on.
+  let drawnAt = now;
+  while (drawnAt > first && topicOf(drawnAt - 1) === topic) drawnAt--;
   const letters = told.reduce((n, i) => n + steps[i].text.length, 0);
   return (
     <article
@@ -316,7 +264,7 @@ function Sheet({ explainer, from, to, deck, drawing, mirrored, onGo, onBox, onEn
       aria-label={`Slide: ${explainer.headline}`}
       onClick={() => !drawn && skip.current()}
     >
-      <div className={styles.sketch} data-alone={!circled}>
+      <div className={styles.sketch} data-alone={!topic}>
         <header className={styles.top}>
           <Frame className={styles.tag} seed={1} run="intro" at={0.2} lasts={0.35}><Written text={explainer.title} run="intro" at={0.3} lasts={0.35} /></Frame>
           <p className={styles.meta}>
@@ -345,7 +293,7 @@ function Sheet({ explainer, from, to, deck, drawing, mirrored, onGo, onBox, onEn
             ))}
             {explainer.askDoctor && <li className={styles.doctor}><Written text="Ask your doctor at your next visit." run={`s${last}`} at={tlOf(last).end} lasts={0.5} /></li>}
           </ol>
-          {circled && <KneeSketch drawing={drawing} mirrored={mirrored} names={onDrawing.get(circled) ?? []} label={partOf("knee", circled)?.label ?? circled} tl={tlOf(now)} at={now} />}
+          {topic && <SketchPicture key={topic} topic={topic} mirrored={mirrored} run={`s${drawnAt}`} at={tlOf(drawnAt).sketch ?? tlOf(drawnAt).loop} />}
         </div>
         <footer className={styles.foot}>
           <span className={styles.gap} />
@@ -457,7 +405,7 @@ const thumbWidth = () => Math.round(Math.max(112, Math.min(200, (window.innerWid
 // The whole deck at a glance (captain, 2026-11-28; frontend_references/21's overview): every presentation a
 // row under its name, its slides small and finished and numbered from 1, the one that is up marked. Rows
 // wrap, so nothing is cut off. A slide taken is the deck opened at it.
-export function DeckOverview({ groups, current, drawing, mirrored, onOpen }: { groups: readonly DeckGroup[]; /** The slide that is up. */ current: { group: string; slide: number } | null; drawing: string; mirrored: boolean; onOpen: (group: string, slide: number) => void }) {
+export function DeckOverview({ groups, current, sketches, mirrored, onOpen }: { groups: readonly DeckGroup[]; /** The slide that is up. */ current: { group: string; slide: number } | null; sketches: boolean; mirrored: boolean; onOpen: (group: string, slide: number) => void }) {
   const reduce = useReducedMotion() ?? false;
   const nothing = () => undefined;
   const [wide, setWide] = useState(thumbWidth);
@@ -483,7 +431,7 @@ export function DeckOverview({ groups, current, drawing, mirrored, onOpen }: { g
               <li key={k} className={`${styles.slip} ${LIGHT}`} data-light="tint" data-current={(current?.group === group.key && current.slide === k) || undefined} {...lightProps}>
                 <div className={styles.thumb} aria-hidden="true" inert>
                   <div className={styles.thumbScale}>
-                    <Sheet thumb explainer={slide.explainer} from={slide.from} to={slide.to} deck={null} drawing={drawing} mirrored={mirrored} way={-1} intro={false} fresh={false} voice={null} onGo={nothing} onBox={nothing} onEnd={nothing} onOverview={nothing} />
+                    <Sheet thumb explainer={slide.explainer} from={slide.from} to={slide.to} deck={null} sketches={sketches} mirrored={mirrored} way={-1} intro={false} fresh={false} voice={null} onGo={nothing} onBox={nothing} onEnd={nothing} onOverview={nothing} />
                   </div>
                 </div>
                 <span className={styles.slipNumber} aria-hidden="true">{k + 1}</span>

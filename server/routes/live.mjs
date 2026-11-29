@@ -139,12 +139,12 @@ function overSearchBudget(ip, now = Date.now()) {
 }
 // Tavily is an extra, never a dependency: no key, an error, a timeout or a spent budget gives no sources and the
 // route answers anyway. null means the search itself failed, so the answer route does not try a second one.
-async function lookupSources(query, ip) {
+async function lookupSources(query, ip, { countBudget = true } = {}) {
   const key = flat(query);
   if (!key || !hasTavilyKey()) return [];
   if (sourceCache.has(key)) return sourceCache.get(key);
   if (!sourceInflight.has(key)) {
-    if (overSearchBudget(ip)) return [];
+    if (countBudget && overSearchBudget(ip)) return [];
     sourceInflight.set(key, tavilySearch(key, { includeDomains: SITES }).then((results) => {
       const found = pickSources(results);
       if (sourceCache.size >= SOURCE_CACHE_MAX) sourceCache.delete(sourceCache.keys().next().value);
@@ -158,6 +158,20 @@ async function lookupSources(query, ip) {
   }
 }
 const findSources = async (query, ip = "unknown") => (await lookupSources(query, ip)) ?? [];
+// Soft wait budget for live Q&A so a slow Tavily search never stalls a spoken reply (D-023); the inflight search
+// still completes in the background to warm sourceCache.
+const answerSourceWaitMs = () => Number(process.env.LIVE_TAVILY_WAIT_MS) || 2_500;
+async function lookupWithin(query, ip, waitMs) {
+  const pending = lookupSources(query, ip);
+  if (!(waitMs > 0)) return pending;
+  let timer;
+  try {
+    return await Promise.race([pending, new Promise((resolve) => { timer = setTimeout(() => resolve("slow"), waitMs); })]);
+  } finally { clearTimeout(timer); }
+}
+// Warm the two demo diagnoses at server start (matching sources.mjs, D-019, D-023), outside per-IP budgets.
+const DEMO_SOURCE_QUERIES = ["anterior cruciate ligament complete tear", "l3-l4 disc herniation"];
+if (hasTavilyKey()) for (const q of DEMO_SOURCE_QUERIES) void lookupSources(q, "warmup", { countBudget: false });
 const callerIp = (req) => req.socket?.remoteAddress || "unknown";
 // What the model reads and what the patient's page links to are kept apart: the excerpt never leaves the server.
 const forModel = (sources) => sources.map((s, index) => ({ index, title: s.title, publisher: s.publisher, excerpt: s.excerpt }));
@@ -508,12 +522,18 @@ async function liveAnswer(req, res) {
   const looking = typeof b.partId === "string" ? byKey.get(idKey(b.partId)) ?? null : null;
   try {
     // A question in Polish or in the patient's own words often matches no page on the English site list; then the
-    // visit's own finding gives the sources, usually from the cache (D-019, D-023). A failed search is not tried twice.
-    const ip = callerIp(req), asked = answerQuery(ctx, looking, question);
-    let sources = await lookupSources(asked, ip);
-    if (sources && !sources.length) {
-      const fallback = summaryQuery(ctx);
-      if (fallback && flat(fallback) !== flat(asked)) sources = await lookupSources(fallback, ip);
+    // visit's own finding gives the sources, usually from the cache (D-019, D-023). A failed search is not tried
+    // twice; a search that exceeds the soft wait cap reuses an already-warmed summary search from sourceCache.
+    const ip = callerIp(req), asked = answerQuery(ctx, looking, question), fallback = summaryQuery(ctx);
+    const waitMs = process.env.TAVILY_TIMEOUT_MS ? 0 : answerSourceWaitMs();
+    let sources = await lookupWithin(asked, ip, waitMs);
+    if (sources === "slow") {
+      sources = (fallback && sourceCache.get(flat(fallback))) || [];
+    } else if (sources && !sources.length) {
+      if (fallback && flat(fallback) !== flat(asked)) {
+        const fb = await lookupWithin(fallback, ip, waitMs);
+        sources = fb === "slow" ? [] : fb;
+      }
     }
     sources ??= [];
     const out = await generateJson({
