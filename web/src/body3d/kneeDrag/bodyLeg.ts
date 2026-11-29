@@ -31,12 +31,15 @@ export function legFrame(knee: Matrix4, cal: Calibration = CALIBRATION, band = S
  * leg's side of the body and nowhere else. Below the knee the two legs stand apart, no point of either within 2 cm
  * of the midline in the light body or the full one, and the hands end well above the band (measured on body.glb
  * and the atlas model), so the side of x = 0 is all it takes to keep the other leg still. `fixed` gives a whole
- * piece one share. The vertex shader below does the same sums.
+ * piece one share. `stretch` spreads the bend over that many times the band, about the band's own middle: the
+ * skin, which lies far from the joint's axis, folds over itself behind a bent knee when it takes the whole bend
+ * within the short band of the pack's soft parts. The vertex shader below does the same sums.
  */
-export function legShare(x: number, y: number, z: number, f: LegFrame, fixed = -1): number {
+export function legShare(x: number, y: number, z: number, f: LegFrame, fixed = -1, stretch = 1): number {
   if (x * f.side <= 0) return 0;
   if (fixed >= 0) return fixed;
-  const t = Math.min(1, Math.max(0, (f.top - (f.up[0] * x + f.up[1] * y + f.up[2] * z + f.up[3])) / f.band));
+  const band = f.band * stretch;
+  const t = Math.min(1, Math.max(0, (f.top + (band - f.band) * 0.5 - (f.up[0] * x + f.up[1] * y + f.up[2] * z + f.up[3])) / band));
   return t * t * (3 - 2 * t);
 }
 
@@ -85,6 +88,7 @@ export function bendPoint(p: Vector3, share: number, t: LegTurn, out = new Vecto
 const HEAD = /* glsl */ `
 uniform float uLegOn;
 uniform float uLegShare;
+uniform float uLegStretch;
 uniform float uLegSide;
 uniform vec4 uLegUp;
 uniform float uLegTop;
@@ -96,7 +100,8 @@ uniform float uLegAngle;
 float legShareOf(vec3 p) {
   if (uLegOn < 0.5 || p.x * uLegSide <= 0.0) return 0.0;
   if (uLegShare >= 0.0) return uLegShare;
-  float t = clamp((uLegTop - dot(uLegUp.xyz, p) - uLegUp.w) / uLegBand, 0.0, 1.0);
+  float band = uLegBand * uLegStretch;
+  float t = clamp((uLegTop + (band - uLegBand) * 0.5 - dot(uLegUp.xyz, p) - uLegUp.w) / band, 0.0, 1.0);
   return t * t * (3.0 - 2.0 * t);
 }
 vec3 legTurn(vec3 v, float share) {
@@ -118,8 +123,8 @@ if (legPointShare > 0.0) transformed = uLegCentre + legTurn(transformed - uLegCe
 type Shader = { vertexShader: string; uniforms: Record<string, IUniform> };
 
 /** Puts the bend into one of three's own vertex shaders: the standard one of the body, the basic one of its outline. */
-export function bendShader(shader: Shader, uniforms: Record<string, IUniform>, share: IUniform<number>): void {
-  Object.assign(shader.uniforms, uniforms, { uLegShare: share });
+export function bendShader(shader: Shader, uniforms: Record<string, IUniform>, share: IUniform<number>, stretch: IUniform<number> = { value: 1 }): void {
+  Object.assign(shader.uniforms, uniforms, { uLegShare: share, uLegStretch: stretch });
   shader.vertexShader = shader.vertexShader
     .replace("#include <common>", `#include <common>\n${HEAD}`)
     .replace("#include <beginnormal_vertex>", `#include <beginnormal_vertex>\n${NORMAL}`)
@@ -171,12 +176,12 @@ export class BodyLeg {
 
   /**
    * Has a material that draws the body draw it with the leg where it is; `share` is one share for the whole piece
-   * (pieceShare), -1 for shares by height. Before the material is first drawn: a material changed later is
-   * compiled again, and Firefox stalls on that.
+   * (pieceShare), -1 for shares by height; `stretch` as in legShare. Before the material is first drawn: a
+   * material changed later is compiled again, and Firefox stalls on that.
    */
-  install<M extends Material>(material: M, share = -1): M {
-    const own: IUniform<number> = { value: share };
-    material.onBeforeCompile = (shader) => bendShader(shader, this.uniforms, own);
+  install<M extends Material>(material: M, share = -1, stretch = 1): M {
+    const own: IUniform<number> = { value: share }, wide: IUniform<number> = { value: stretch };
+    material.onBeforeCompile = (shader) => bendShader(shader, this.uniforms, own, wide);
     // The bend is the same code for every body material, so they can share programs as they did without it.
     material.customProgramCacheKey = () => "body-leg";
     return material;

@@ -33,6 +33,19 @@ describe.each(Object.entries(KNEES))("the body's %s leg", (side, knee) => {
     expect(share(new Vector3(-0.07 * sign, 0.25, 0), knee, 1)).toBe(0);
   });
 
+  it("spreads a stretched bend about the band's own middle, and leaves an unstretched one as it was", () => {
+    const f = legFrame(knee), at = (y: number) => new Vector3(0.1, y, 0.05).applyMatrix4(knee);
+    const of = (y: number, stretch?: number) => { const p = at(y); return legShare(p.x, p.y, p.z, f, -1, stretch); };
+    const middle = f.top - f.band / 2;
+    for (const y of [f.top + 1, f.top, middle, f.top - f.band, f.top - f.band - 1]) expect(of(y, 1)).toBe(of(y));
+    expect(of(middle, 2.6)).toBeCloseTo(0.5, 9);
+    // Where the short band has already ended, the stretched one is still on its way: no fold where they meet.
+    expect(of(f.top, 2.6)).toBeGreaterThan(0);
+    expect(of(f.top - f.band, 2.6)).toBeLessThan(1);
+    expect(of(middle + 1.31 * f.band, 2.6)).toBe(0);
+    expect(of(middle - 1.31 * f.band, 2.6)).toBe(1);
+  });
+
   it("bends as the pack's lower leg and its soft parts bend, at every share", () => {
     for (const lower of [lowerMatrix({ slide: 0.06, twist: 0.05, bend: 1 }), injuryMatrix(injuryFrame(2))]) {
       const screw = new Screw().set(lower), turn = legTurn(inBody(knee, lower)), m = new Matrix4();
@@ -94,7 +107,7 @@ describe("the bend in three's shaders", () => {
       expect(uses).toBe(2);
       expect(code.indexOf("float legShareOf(")).toBeLessThan(code.indexOf("legShareOf(position)"));
       expect(code.indexOf("transformed = uLegCentre")).toBeGreaterThan(code.indexOf("#include <begin_vertex>"));
-      expect(Object.keys(shader.uniforms)).toEqual(expect.arrayContaining(["uLegOn", "uLegShare", "uLegUp", "uLegAxis", "uLegAngle"]));
+      expect(Object.keys(shader.uniforms)).toEqual(expect.arrayContaining(["uLegOn", "uLegShare", "uLegStretch", "uLegUp", "uLegAxis", "uLegAngle"]));
     });
   }
 
@@ -107,6 +120,10 @@ describe("the bend in three's shaders", () => {
     b.onBeforeCompile(sb as never, null as never);
     expect(sa.uniforms.uLegAxis).toBe(sb.uniforms.uLegAxis);
     expect([sa.uniforms.uLegShare.value, sb.uniforms.uLegShare.value]).toEqual([-1, 1]);
+    expect([sa.uniforms.uLegStretch.value, sb.uniforms.uLegStretch.value]).toEqual([1, 1]);
+    const wide = leg.install(new MeshBasicMaterial(), -1, 2.6), sw = { vertexShader: ShaderLib.basic.vertexShader, uniforms: {} as Record<string, IUniform> };
+    wide.onBeforeCompile(sw as never, null as never);
+    expect(sw.uniforms.uLegStretch.value).toBe(2.6);
     expect(a.customProgramCacheKey()).toBe(b.customProgramCacheKey());
   });
 });

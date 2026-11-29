@@ -77,6 +77,15 @@ const HERO_JOINT: [number, number, number] = [0.06, -0.12, 0.04];
 const HERO_SPAN = 1.0, HERO_TALL = 0.54, HERO_WIDE = 0.66, HERO_LIFT = 0.09;
 /** How much of the see-through body round the knee stays on those shots. */
 const HERO_QUIET = 0.5;
+/**
+ * The leg round the open knee in the live visit, as a see-through shell of its skin (Vitor, 2026-11-29: with
+ * its faint skeleton alone the leg was not seen at all, and a knee inside a leg is taken for a real one; D-040).
+ * Its colour; how strongly it shows where it faces the camera and at its edge, and how fast the edge falls off;
+ * over how many times the pack's own band it takes the knee's bend (bodyLeg.ts: over the short band the skin
+ * folds behind a bent knee); and its place in the drawing order, after the dust and before every structure, so
+ * the knee is drawn over it and never veiled by it.
+ */
+const LEG_SKIN = "#d9b9a4", LEG_FACE = 0.16, LEG_EDGE = 0.85, LEG_FALLOFF = 1.5, LEG_BEND = 2.6, LEG_ORDER = -0.5;
 /** A region fills this share of the canvas height, and at most this share of the free width between the panels. */
 const REGION_TALL = 0.78;
 const REGION_WIDE = 0.85;
@@ -631,6 +640,11 @@ export class StageScene {
   private awayGoal = 0;
   private ground!: Mesh;
   private outline!: Mesh;
+  /** The leg's skin round the open knee (LEG_SKIN), and the same skin drawn as depth alone just before it. */
+  private legShell!: Mesh;
+  private legShellDepth!: Mesh;
+  private legShellLevel = 0;
+  private readonly legShellUniforms = { uShellLevel: { value: 0 }, uShellSide: { value: 1 } };
   /** The dust behind the body. It clears the outline's depth after itself, so the outline is only drawn while it is there. */
   private behind: Layer | null = null;
   /** The body's own points, and whether they are drawn light right now (CLOUD_SHARE). */
@@ -678,6 +692,7 @@ export class StageScene {
     this.outline.visible = false;
     this.outline.frustumCulled = false;
     this.scene.add(this.outline);
+    this.makeLegShell();
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enablePan = false;
     this.controls.enableDamping = true;
@@ -1639,6 +1654,8 @@ export class StageScene {
     this.setShin(null);
     this.disposed = true;
     (this.outline.material as MeshBasicMaterial).dispose();
+    (this.legShell.material as MeshStandardMaterial).dispose();
+    (this.legShellDepth.material as MeshBasicMaterial).dispose();
     cancelAnimationFrame(this.raf);
     this.observer.disconnect();
     this.canvas.removeEventListener("pointerdown", this.onDown);
@@ -1708,6 +1725,43 @@ export class StageScene {
     const layer = { points, material: mat, size: u.size, opacity: u.opacity, dust: dustLayer };
     this.layers.push(layer);
     return layer;
+  }
+
+  // The leg's skin as a shell of glass: clear where it faces the camera, stronger towards its edge, and only
+  // on the open knee's side of the body, so the other leg never stands in front of the knee. Its nearest layer
+  // alone is drawn, the depth first and pushed a hair back so the colour meets it: the far side of the leg and
+  // the fold of a bent knee would otherwise lie over each other as stripes. The depth is cleared after it, as
+  // after the dust, so nothing of the body or the knee is hidden by it.
+  private makeLegShell(): void {
+    const skin = this.leg.install(new MeshStandardMaterial({ color: LEG_SKIN, metalness: SYSTEM_LOOK.metalness, roughness: SYSTEM_LOOK.roughness, transparent: true, depthWrite: false }), -1, LEG_BEND);
+    const bend = skin.onBeforeCompile;
+    skin.onBeforeCompile = (shader, renderer) => {
+      bend.call(skin, shader, renderer);
+      Object.assign(shader.uniforms, this.legShellUniforms);
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nuniform float uShellSide;\nvarying float vShellSide;")
+        .replace("#include <project_vertex>", "vShellSide = smoothstep( 0.0, 0.03, transformed.x * uShellSide );\n\t#include <project_vertex>");
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>", "#include <common>\nuniform float uShellLevel;\nvarying float vShellSide;")
+        .replace(
+          "#include <opaque_fragment>",
+          `float shellFacing = abs( dot( normalize( normal ), normalize( vViewPosition ) ) );\n\tdiffuseColor.a *= uShellLevel * vShellSide * ( ${LEG_FACE.toFixed(3)} + ${(LEG_EDGE - LEG_FACE).toFixed(3)} * pow( 1.0 - shellFacing, ${LEG_FALLOFF.toFixed(2)} ) );\n\t#include <opaque_fragment>`,
+        );
+    };
+    // Not the body's own program: the shell's has the edge and the side in it.
+    skin.customProgramCacheKey = () => "body-leg-shell";
+    // In the see-through pass like the shell itself, or it would be drawn with the solid things, before the dust clears the depth.
+    const depth = this.leg.install(new MeshBasicMaterial({ colorWrite: false, transparent: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }), -1, LEG_BEND);
+    this.legShellDepth = new Mesh(new BufferGeometry(), depth);
+    this.legShellDepth.renderOrder = LEG_ORDER - 0.1;
+    this.legShell = new Mesh(new BufferGeometry(), skin);
+    this.legShell.renderOrder = LEG_ORDER;
+    this.legShell.onAfterRender = (renderer) => renderer.clearDepth();
+    for (const mesh of [this.legShellDepth, this.legShell]) {
+      mesh.visible = false;
+      mesh.frustumCulled = false;
+      this.scene.add(mesh);
+    }
   }
 
   // What every piece should look like for the region, the marks and the toggles. Opacity rules from focus.js:
@@ -2094,6 +2148,25 @@ export class StageScene {
     this.away = this.reduced ? this.awayGoal : approach(this.away, this.awayGoal, dt / FADE);
     // No body, no outline: with the body away the dust behind it is simply seen.
     this.outline.visible = !!skin && !!this.behind && this.solid > 0 && this.away < 1;
+    if (skin && this.legShell.geometry !== skin.geometry) {
+      const first = !this.legShell.geometry.getAttribute("position");
+      this.legShell.geometry = this.legShellDepth.geometry = skin.geometry;
+      // Its programs are built with the body's own, at the opening, not on the frame the camera reaches the knee.
+      if (first) {
+        this.legShell.visible = this.legShellDepth.visible = true;
+        this.renderer.compile(this.legShell, this.camera, this.scene);
+        this.renderer.compile(this.legShellDepth, this.camera, this.scene);
+      }
+    }
+    // The live visit's open knee only: the take-home's quiet knee and a scan's pictures keep their own look (setCalm),
+    // and the panel's Leg switch takes the shell out with the skeleton (kneeLayers.ts).
+    const legSeen = !!this.region && this.region.pack === "knee" && this.zoomed && !this.calm && !this.wholeBody && !this.fracture && !(this.isolated && !this.isolated.body) && !this.hiddenGroups.has("skeletal");
+    this.legShellLevel = this.reduced ? (legSeen ? 1 : 0) : approach(this.legShellLevel, legSeen ? 1 : 0, dt / FADE);
+    // Pulled apart the body round the region is gone, and the leg with it.
+    const shell = this.legShellLevel * this.solid * this.opacity * (1 - this.away) * (1 - this.apart);
+    this.legShellUniforms.uShellLevel.value = shell;
+    if (this.region) this.legShellUniforms.uShellSide.value = this.region.focus[0] < 0 ? -1 : 1;
+    this.legShell.visible = this.legShellDepth.visible = !!skin && shell > 0.004;
     for (const l of this.layers) {
       const u = l.material.uniforms;
       u.uProgress.value = this.progress;
