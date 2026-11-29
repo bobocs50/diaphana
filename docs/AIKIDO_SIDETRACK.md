@@ -205,3 +205,9 @@ The legacy record writer now requires a separate server-configured token. Readin
 Artem's voice budget was on his review branch when checked. The legacy mounts still serve existing entry points and require owner confirmation before removal. These follow-up fixes do not establish closure of the four onboarding AI Code Analysis records. Aikido still needs individual retests and the disclosure evidence.
 
 The follow-up also lands Artem's per-address limits for paid voice requests. Visit creation and paid SMS sends have separate per-address limits, and a visit permits one SMS send in progress at a time. The default server hides the standalone legacy live, body, patient and prototype URLs. Local development can enable them with ENABLE_LEGACY_PAGES=1. The current Stage builds and remains available at the root. The prototype remains the existing root fallback when the Stage has not been built.
+
+### Two synthetic AutoFix demonstrations on main, 29 November 2026
+
+Amina requested scanning the two labelled manifests on main. Commits ac91361 and 11d0fab added Lodash 4.17.20 and DOMPurify 3.1.0 under security/autofix-demo. No application imports these manifests and no vulnerable dependency code was installed or executed. The 09:08 CET source scan found 16 individual advisories across the two packages.
+
+The public dependency AutoFix API accepted tasks 202640360 and 202640374. Aikido created PR #21 for Lodash 4.18.1 and PR #22 for DOMPurify 3.4.17. Both diffs were reviewed and applied to main, with 183 gate tests passing for each. The 09:12 source rescan returned no open repository findings. These two AutoFixes are synthetic demonstrations and should be identified as such in submission materials.
