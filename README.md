@@ -15,20 +15,90 @@ Built at Big Berlin Hack 2026 (Open Innovation track + Aikido side track). An MR
 
 | Part | What happens |
 | --- | --- |
-| Profile and MRI | The patient's case and scan. `Submit an MRI` sends a knee volume to a validated volumetric ML reader on the server, pre-highlighting the ACL for the doctor to confirm (not a diagnosis, R3; [mri/knee/README.md](mri/knee/README.md)). |
+| Profile and MRI | Drop an MRI anywhere on the home screen (or pick a sample patient) to run a validated volumetric ML pre-read on the server, pre-highlighting the ACL for the doctor to confirm (not a diagnosis, R3; [mri/knee/README.md](mri/knee/README.md)). |
 | Live visit | The doctor talks; the stage follows the words hands-free from the whole body into the region, through injury, instability, and treatment. One timeline slider scrubs every step; a side panel pulls the knee apart and hides structures (D-040). |
 | Take-home | A Vonage SMS 2FA code unlocks the visit on any device: the same 3D anatomy synced to narrated, pen-drawn slides, hold-to-talk voice Q&A, and verified medical sources. |
 
-## Benchmarks & clinical grounding
+## Technical overview
 
-- **Volumetric MRI pre-readers (D-027, [docs/MODEL_ACCURACY.md](docs/MODEL_ACCURACY.md)):** Zero-shot Gemini vision flagged 6–9 of 10 healthy knees and found only 1 of 8 herniated lumbar discs, so we built/validated volumetric readers instead:
-  - **Knee ACL** (`Volkopat/rsna-knee-2026-c9cu`, 8-member ensemble): **0.891 AUC** injured vs. healthy and **0.936 AUC** complete rupture on **757 unseen KneeMRI knees** (87% overall; 43/44 ruptures flagged).
-  - **Lumbar spine** (custom geometry + logistic regression on SPIDER): **0.877 per-disc CV AUC** (0.962 held-out); herniated level ranked **1st in 66%** and **top-2 in 93%** of single-level patients.
-- **Benchmarked multi-model Gemini routing (`server/routes/live.mjs`):** `0.4 s` pause cutting with non-blocking phrase dispatch:
-  - Live transcription on `gemini-3.5-flash-lite` (`MINIMAL` thinking): **20/20** sample phrases exact in **0.9 s** (down from 2.6 s).
-  - Live 3D structure & stage routing on `gemini-3.1-flash-lite` (`MINIMAL` thinking): matched `gemini-3.8-flash` across the eval suite in **under 1/3 the latency** (avoiding 4/48 misses seen on `3.5-flash-lite`), strictly allowlisted to shipped anatomy manifests (**48** SPL knee parts, **2,126** BodyParts3D whole-body structures).
-  - Patient Q&A & summaries on full `GEMINI_MODEL`, with server-side phrase verification on Tavily citations.
-- **Zero-hallucination guardrails (D-025, D-029, D-038):** Treatment scripts are hand-authored, never LLM-generated — **81/81** claims in `server/treatments/knee.json` (plus 4 in `spine.json`) are quote-verified against live public pages (`tools/check_treatment_quotes.py`). Uncovered questions return *"ask your doctor"* (`askDoctor: true`), and other body parts mentioned mid-visit stay off the knee view and appear on an *"Also mentioned in your visit"* slide.
+diaphana is split into three tightly decoupled layers connected by strict manifest-ID contracts ([docs/CONTRACTS.md](docs/CONTRACTS.md)):
+
+- **Frontend (`web/`):** React 19, TypeScript, Vite 8, Three.js (`0.187`), and Motion (`14`). A single continuous 3D stage renders a particle-to-solid whole-body atlas (**2,126** BodyParts3D structures) and an MRI-derived knee (**48** SPL Knee Atlas structures) with a unified glass shader, coupled soft-tissue bending, lumbar spine neural/disc mechanics, a scrubbing timeline slider, a doctor pull-apart/layer panel (D-040), and a modular explanation library (`web/src/stage/library.ts`, D-037).
+- **API server (`server/`):** Zero-dependency `node:http` server (`server/server.mjs`) with one route module per capability (`server/routes/*.mjs`). Enforces manifest-ID allowlisting on all LLM outputs, server-side citation phrase verification, write-token protected take-home persistence, per-IP rate budgets, and optional Aikido Zen runtime protection (`server/package.json`).
+- **Volumetric MRI readers (`mri/`):** Isolated Python 3.12 environment invoked by the Node server over a structured JSON subprocess contract (`mri/knee/read.py`, `mri/spine/read.py`). Checkpoints are SHA-256 verified and loaded with `weights_only=True` (and a numpy-only unpickler for `.pck` volumes).
+
+## Data flow
+
+```mermaid
+flowchart LR
+  subgraph Intake["1. Scan Intake & ML Pre-Read"]
+    MRI["MRI Volume Drop\n.pck / .npy / .mha / DICOM"] --> UP["POST /api/mri/upload"]
+    UP --> KML["Knee Reader\nrsna-knee-c9cu x8"]
+    UP --> SML["Spine Reader\nspine-geometry-v1 + TotalSpineSeg"]
+    KML --> PRE["Manifest-checked Pre-Read\n3D Glass Highlight"]
+    SML --> PRE
+  end
+
+  subgraph Live["2. Hands-Free Live Visit"]
+    MIC["Doctor Mic\n0.4s pause cutter"] --> STT["POST /api/live/transcribe\ngemini-3.5-flash-lite · 0.9s"]
+    STT --> ROUTE["POST /api/live/prompt\ngemini-3.1-flash-lite · allowlisted IDs"]
+    ROUTE --> LIB["Treatment & Chapter Library\nGET /api/treatments · 81 quotes"]
+    LIB --> STAGE["3D Stage + Timeline Slider\nPull-Apart & Layer Panel"]
+    PRE --> STAGE
+  end
+
+  subgraph Home["3. SMS Handover & Take-Home"]
+    STAGE --> SAVE["POST /api/takehome\nwrite-token protected"]
+    SAVE --> SMS["Vonage Verify 2FA\nPOST /api/verify/start & check"]
+    SMS --> DECK["Synced 3D + Pen-Drawn Deck\nGradium Narration · POST /api/speak"]
+    QA["Patient Voice Q&A\nPOST /api/transcribe"] --> ANS["POST /api/assistant\nGemini + pre-warmed Tavily"]
+    ANS --> VER["Phrase-Verified Citations\nor askDoctor guardrail"]
+    VER --> DECK
+  end
+```
+
+## Benchmarks & models
+
+### Why we evaluated and trained our own models
+
+Off-the-shelf multimodal LLMs and existing open spine models were not reliable enough for clinical pre-reads: zero-shot Gemini Vision called 6–9 of 10 healthy knees injured and missed 7 of 8 herniated lumbar discs, while SpineNetV2 flagged a disc in 73% of healthy spines and carries a non-commercial licence.
+
+We therefore **trained and validated our own models** alongside open candidates on held-out public MRI datasets (D-027, full tables in [docs/MODEL_ACCURACY.md](docs/MODEL_ACCURACY.md)):
+
+- **Custom lumbar spine reader (`spine-geometry-v1`, shipped):** Trained on the SPIDER dataset (159-patient 5-fold CV, 49 held-out patients). Given a sagittal T2 volume and anatomical mask (expert mask or generated automatically via **TotalSpineSeg / nnU-Net v2** on Apple MPS/CPU), `spinefeat.py` computes per-disc morphometric geometry (`protrusion_mm` past the posterior vertebral line within 12 mm of canal centre, `canal_ratio`, disc heights and neighbour ratios) plus CSF-normalized T2 signal ratios. Four class-balanced logistic regressions score herniation, bulging, narrowing, and Pfirrmann degeneration. Exported as pure JSON coefficients (`mri/spine/model/spine_model.json`, zero pickle/sklearn runtime dependency, matching scikit-learn within `5e-16`), running in **0.4–0.6 s** once masked.
+- **Knee ACL reader (`rsna-knee-c9cu-soups2-x8`, shipped) vs. our own knee classifier:** We trained our own knee ACL classifier on KneeMRI (reaching **0.836 AUC** injured vs. healthy and **0.937 AUC** rupture on 184 held-out knees) and benchmarked it against an 8-member ConvNeXt-trunk ensemble (`soups2` bag from `Volkopat/rsna-knee-2026-c9cu`) over a single sagittal series. On **757 unseen KneeMRI knees**, the 8-member ensemble reached **0.891 AUC** (93% specificity, 87% overall) in ~3–9 s on Apple MPS; combining it with our own classifier only shifted AUC by `+0.023` (within confidence-interval noise), so we shipped the standalone ensemble and suppressed its 11 unvalidated heads (D-027).
+
+### MRI model benchmarks
+
+| Task | Model | Evaluation set | Key result | Shipped? |
+| --- | --- | --- | --- | --- |
+| **Knee ACL** (injured vs. healthy / rupture) | **`rsna-knee-c9cu-soups2-x8`** (8-member ConvNeXt ensemble) | **757 unseen KneeMRI knees** (clean hold-out) | **0.891 AUC** (rupture **0.936 AUC**) · **87% accuracy** · **43/44** ruptures marked | **Yes** |
+| **Knee ACL** | **Our own trained classifier** | 184 held-out KneeMRI knees | **0.836 AUC** (rupture **0.937 AUC**); +0.023 blend gain within noise | Tested, not shipped |
+| **Knee ACL** | Gemini 4 + 12 labelled crops | 50 held-out knees | 0.858 AUC (hand-drawn ACL box) · 0.826 AUC (predicted box) | Rejected |
+| **Knee ACL** | Gemini Vision (zero-shot) | Sample knees | Called **6–9 of 10 healthy knees injured** | Rejected |
+| **Lumbar spine** (herniation per disc) | **`spine-geometry-v1` (ours)** | **SPIDER** (159-patient 5-fold CV / 49 held-out) | **0.877 CV AUC** (0.962 held-out) · **1st in 66%**, **top-2 in 93%** (14/14 held-out) | **Yes** |
+| **Lumbar spine** (bulging / narrowing / Pfirrmann ≥4) | **`spine-geometry-v1` (ours)** | **SPIDER** (CV / held-out) | **0.941 / 0.945** · **0.946 / 0.929** · **0.939 / 0.947** per-disc AUC | **Yes** |
+| **Lumbar spine** | SpineNetV2 (open, non-commercial) | 57 SPIDER patients | Top-1 in 36/57 (63%); flagged a disc in **73% of healthy spines** | Rejected |
+| **Lumbar spine** | Gemini Vision (zero-shot / per-disc crops) | 14 SPIDER scans (8 herniated) | **1/8** herniations zero-shot; **4/13** with per-disc crops | Rejected |
+
+**Knee ACL operating bands on 757 unseen knees** (cut-offs `0.5` possible, `0.7` likely):
+
+| Ground truth | Not marked (`none`) | `possible` | `likely` |
+| --- | --- | --- | --- |
+| Healthy (575) | **533 (93%)** | 37 (6%) | 5 (1%) |
+| Partial tear (138) | 52 (38%) | 16 (12%) | 70 (51%) |
+| Complete rupture (44) | 1 (2%) | 5 (11%) | **38 (86%)** |
+
+### Live voice & multi-model Gemini benchmarks
+
+To keep the live room feeling instantaneous, `server/routes/live.mjs` cuts phrases at a `0.4 s` pause and routes each step to the fastest benchmarked Gemini tier:
+
+| Pipeline step | Model & thinking | Measured latency | Accuracy / grounding check |
+| --- | --- | --- | --- |
+| **Live transcription** | `gemini-3.5-flash-lite` (`MINIMAL`) | **0.9 s** (down from 2.6 s) | **20/20** sample phrases transcribed verbatim |
+| **Live 3D structure & stage routing** | `gemini-3.1-flash-lite` (`MINIMAL`) | **< 1/3** of `3.8-flash` | Matched `3.8-flash` across eval suite (avoided 4/48 misses on `3.5-flash-lite`); allowlisted to **48** knee / **2,126** body IDs |
+| **Patient Q&A & visit summary** | `GEMINI_MODEL` (`LOW`) | Async in take-home | Grounded to visit transcript + server-side phrase verification on Tavily citations; `askDoctor: true` fallback |
+| **Clinical treatment library (D-029)** | Hand-authored JSON (no LLM) | Local (< 1 ms) | **81/81** knee claims + **4** spine claims verified against live public pages (`tools/check_treatment_quotes.py`); D-038 off-region capture |
 
 ## Partner technologies
 
