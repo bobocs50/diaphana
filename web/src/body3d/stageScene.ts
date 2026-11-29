@@ -51,6 +51,8 @@ const DUST_POINTS = 900;
  * still reads, and at no more than this many device pixels to a CSS pixel.
  */
 const CLOUD_SHARE = 0.3, CLOUD_GROW = 1.45, CLOUD_DENSE = 1.35, CLOUD_RATIO = 1;
+/** How closely a held cloud follows where it is told to be: the seconds in which it covers most of the way there. */
+const HOLD_GLIDE_SECONDS = 0.9;
 /** Specks behind the body, across the middle of the field. */
 const DUST_BEHIND = 420;
 /** How strongly the dust shows: quiet, but there. On the light field it is ink, not light, and needs more than light did. */
@@ -1649,7 +1651,15 @@ export class StageScene {
       this.opacity = approach(this.opacity, goal, dt / FADE_SECONDS);
     } else {
       this.opacity = 1;
-      this.progress = approach(this.progress, this.formed ? this.assembleGoal ?? goal : goal, dt / ASSEMBLE_SECONDS);
+      const held = this.formed ? this.assembleGoal : null;
+      if (held === null) this.progress = approach(this.progress, goal, dt / ASSEMBLE_SECONDS);
+      else {
+        // Where the cloud is held is told a few times a second at most. Jumping there each time made the
+        // points move in jerks that read as a stutter at any frame rate (captain, 2026-11-29); so the cloud
+        // glides after its goal in every frame, never faster than the assemble itself goes.
+        const most = dt / ASSEMBLE_SECONDS, glide = (held - this.progress) * (1 - Math.exp(-dt / HOLD_GLIDE_SECONDS));
+        this.progress += Math.max(-most, Math.min(most, glide));
+      }
       this.time += dt;
     }
     // The particles hand over to the solid body once they have settled and the anatomy is in.

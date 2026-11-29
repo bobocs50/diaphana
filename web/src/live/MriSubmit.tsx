@@ -72,8 +72,8 @@ type State = "idle" | "over" | "error";
 const TITLE: Record<State, string> = { idle: "Drop the MRI here", over: "Let go to load it", error: "That did not work" };
 const ICON = { size: 20, strokeWidth: 1.7, "aria-hidden": true } as const;
 
-/** The body takes a moment to turn solid once its last points are in, before the camera moves on; and the plates' beat. */
-const SETTLE_MS = 350, FLIP_MS = 1000;
+/** The cloud glides a little behind where it is told to be (stageScene.ts), and the body takes a moment to turn solid once its last points are in, before the camera moves on; and the plates' beat. */
+const SETTLE_MS = 900, FLIP_MS = 1000;
 const PLATES = [0, 1, 2];
 
 // The scan's pictures as a small stack of plates, the top one going to the back on every beat. It stands only
