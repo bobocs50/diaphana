@@ -22,7 +22,7 @@ import { AtlasShin } from "./kneeDrag/AtlasShin";
 import { SoftTissue } from "./kneeDrag/softTissue";
 import { BodyLeg, pieceShare } from "./kneeDrag/bodyLeg";
 import { CALIBRATION, REST as SHIN_REST, type InjuryTrigger, type KneeMode, type Pose as ShinPose } from "./kneeDrag/drag";
-import { createProblemVisuals, healthyStopPose, jointMatrix, problemVisualFrame, type KneeProblemPlayback, type ProblemAnchorId, type ProblemVisualFrame, type ProblemVisualInput, type ProblemVisualsRig } from "./knee/problemVisuals";
+import { createProblemVisuals, healthyStopPose, jointMatrix, problemVisualFrame, type KneeProblemPlayback, type ProblemAnchorId, type ProblemVisualFrame, type ProblemVisualInput, type ProblemVisualUpdate, type ProblemVisualsRig } from "./knee/problemVisuals";
 import { fractureMeshes } from "./tibia/meshes";
 import type { TibiaModel } from "./tibia/model";
 import { Implants, type KneeSurgeryPlayback } from "./implantMeshes";
@@ -392,8 +392,11 @@ export class StageScene {
       knee.add(this.problemArt.root);
     }
     const art = this.problemArt!;
+    const up = PROBLEM_UPDATE;
     if (!on || !shin) {
-      art.update({ frame: problemVisualFrame(PROBLEM_IDLE, CALIBRATION, PROBLEM_FRAME), lowerMatrix: PROBLEM_STOP, opacity: 0 });
+      up.frame = problemVisualFrame(PROBLEM_IDLE, CALIBRATION, PROBLEM_FRAME);
+      up.lowerMatrix = PROBLEM_STOP; up.healthyStopMatrix = null; up.opacity = 0; up.aclOpacity = 0; up.timeSec = this.time;
+      art.update(up);
       this.problemLabels = 0;
       return;
     }
@@ -420,7 +423,9 @@ export class StageScene {
     } else input.kind = "healthy-check";
     const frame = problemVisualFrame(input, CALIBRATION, PROBLEM_FRAME);
     const acl = this.pieces.knee.get("anterior_cruciate_ligament");
-    art.update({ frame, lowerMatrix: seen.lower as typeof PROBLEM_STOP, healthyStopMatrix: stop, opacity: this.solid * this.opacity * (1 - this.away), aclOpacity: acl ? Math.min(1, acl.level) : 1, timeSec: this.time });
+    up.frame = frame; up.lowerMatrix = seen.lower as typeof PROBLEM_STOP; up.healthyStopMatrix = stop;
+    up.opacity = this.solid * this.opacity * (1 - this.away); up.aclOpacity = acl ? Math.min(1, acl.level) : 1; up.timeSec = this.time;
+    art.update(up);
     this.problemLabels = this.kneeProblem ? problemLabelsFor(input.kind, frame) : 0;
   }
 
@@ -2138,6 +2143,7 @@ const PROBLEM_FRAME: ProblemVisualFrame = problemVisualFrame(PROBLEM_IDLE);
 const PROBLEM_STOP = new Matrix4();
 const PROBLEM_STOP_POSE: ShinPose = { slide: 0, twist: 0, bend: 0 };
 const PROBLEM_AT = new Vector3();
+const PROBLEM_UPDATE: ProblemVisualUpdate = { frame: PROBLEM_FRAME, lowerMatrix: PROBLEM_STOP, opacity: 0 };
 const GHOST_GAP = 1.6;
 const PROBLEM_LABEL_BITS: Partial<Record<ProblemAnchorId, number>> = { "knee-acl-tear": 1, "knee-bone-bruise": 2, "knee-meniscus-shear": 4, "knee-tibial-slip": 8 };
 
