@@ -99,8 +99,8 @@ describe("the live visit's animations", () => {
   });
 
   it("lifts the kneecap off what is behind it, and sees each step from its best side", () => {
-    expect(liftedFor([ACL, null])).toEqual(["patella"]);
-    expect(liftedFor(["patella", ACL])).toEqual([]);
+    expect(liftedFor([ACL, null])).toEqual(["patella", "patellar_ligament"]);
+    expect(liftedFor(["patella", ACL])).toEqual(["patellar_ligament"]);
     expect(liftedFor(["tibia"])).toEqual([]);
     expect(angleFor(step("graft", [{ do: "add_tube", id: "g" }]))).toBe("outer");
     expect(angleFor(step("tunnels", [{ do: "add_pin", id: "t" }]))).toBe("front");
