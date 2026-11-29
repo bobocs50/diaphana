@@ -155,33 +155,34 @@ export function matchShot(text: string, steps: readonly Step[], shots: readonly 
 /**
  * The words that call a step of the knee's two parts up (D-045), by the step's id; `injury` is how it
  * happened under any trigger, `graft-holds` the treatment's last shot, which shares its step with the healing.
- * A word that several steps use ("graft", "tendon", "torn") is left out, and one that reads back to the step
- * before ("keeps" alone, "removed", "passes it") is tied to its object: either would open a step the doctor
- * has not reached, and the walk never goes back. Tried on four ways of telling the visit and, through the
- * transcript route, on generated speech (`cueHeard.json`).
+ * The lists are wide on purpose: a doctor talking freely ("the ACL is responsible for keeping the shin in
+ * place") must move the visit as the card's lines do (Vitor, 2026-11-29: "the normal sentences are no longer
+ * working"). The price is a step opened early when the doctor previews it; a word that reads back to the
+ * step before ("keep in mind", "removed", "passes it") is still tied to its object. Tried on four ways of
+ * telling the visit and, through the transcript route, on generated speech (`cueHeard.json`).
  */
 export const CUES: Readonly<Record<string, RegExp>> = {
   // "studies" is what the transcript route made of "steadies" in the generated-speech run, and it writes
   // "shinbone" as one word about as often as two.
-  "acl-job": /\b(stops?|stopping|prevents?|steadies|studies|steady|stabili\w*|job|function|role|purpose|keeps?( the| your| it)? (shin\w*|knee|tibia|it)|what (it|the acl|the ligament) does)\b/,
-  injury: /\b((?<!what )happen\w*|how (it|you|this|the acl) (tore|got|was)|twisted|land(s|ed|ing)?|jump\w*|tackl\w*|collision|contact|hit\w*|blow|buckl\w*|(chang\w*|other|another) direction)\b/,
+  "acl-job": /\b(stops?|stopping|prevent\w*|stead(y|ies|ying)|studies|stabili\w*|job|function\w*|role|purpose|responsible|supports?|controls?|in place|keep(s|ing)?(?! in mind)\b.{0,30}?\b(shin\w*|knee|tibia|place|stable|steady|sliding|moving|it)|hold(s|ing)?\b.{0,30}?\b(shin\w*|knee|tibia|place|together|stable)|what (it|the acl|the ligament) does)\b/,
+  injury: /\b((?<!what )happen\w*|how (it|you|this|the acl) (tore|got|was)|twisted|land(s|ed|ing)?|jump\w*|tackl\w*|collision|contact|hit\w*|blow|buckl\w*|(chang\w*|other|another) direction|tears?|tearing|tore|torn|ruptur\w*|injur\w*|accident|fell|fall(s|ing)?)\b/,
   "injury-movement": /\b(buckl\w*|inward|twist(s|ing)?|pattern)\b/,
   // "Sliding forward" alone is the ACL's job told again ("stops the shin sliding forward") unless nothing stops it.
-  "slides-forward": /\b(slides? (further |too far |more )?forward|slid\w* (more|further)|further forward|(moves?|goes) (more|further)|more (to )?(the )?(front|forward)|torn through|without (it|the acl|the ligament|an acl))\b|^(?!.*\b(stop|keep|prevent)).*\bsliding forward\b/,
+  "slides-forward": /\b((slides?|moves?|shifts?|slips?|goes|comes) (too far |too much |further |more )?forward|slid\w* (more|further)|further forward|(moves?|goes) (more|further)|more (to )?(the )?(front|forward)|torn through|without (it|the acl|the ligament|an acl)|unstable|instabil\w*|loose|nothing (stops|holds)|no longer (stops|holds|held|stable))\b|^(?!.*\b(stop|keep|prevent)).*\bsliding forward\b/,
   // The two first steps, which open their part by themselves (`opensPart`): where the ACL is, said of the
   // ligament or of "it", and the operation named or its keyhole. "Your ACL is torn" names it and says no where.
   "acl-where": /\b((this|here|that) is (your|the) (acl|anterior cruciate)|here's (your|the) (acl|anterior cruciate)|(acl|ligament) (runs?|sits|lies|goes|connects|is (in|inside|here|right here))|it (runs|sits|lies) (diagonally|in|inside|through|from|between|here|right)|runs? diagonally|(middle|centre|center) of (the|your) knee|from (the|your) thigh ?bone to (the|your) shin ?bone|where (the|your) acl)\b/,
-  keyhole: /\b(key ?hole|arthroscop\w*|small cuts?|camera|reconstruct\w*|operation|operate|surgery|treatment)\b/,
-  "pivot-shift": /\b(pivot\w*|gives? way|giving way|gave way|slips?|slipp\w*|out of place|drops? back|jumps? (out|forward))\b/,
-  "harvest-hamstring": /\b(hamstrings?|harvest\w*|semitendinosus|gracilis|stripper|upper (shin\w*|tibia)|graft is taken|take the graft)\b/,
-  "harvest-patellar": /\b(patellar|kneecap|harvest\w*|bone blocks?|graft is taken|take the graft)\b/,
-  "clear-remnant": /\b(clear(s|ed|ing)?|remains|remnants?|clean(s|ed|ing)?|tid(y|ies|ied)|shav\w*|what('s| is| stays) left|old (broken |torn )?(ligament|acl))\b/,
-  tunnels: /\b(tunnels?|holes?|drill\w*)\b/,
-  "pass-graft": /\b(pull\w*|thread\w*|feed\w*|pass(es|ed|ing)? the (graft|new)|(is|gets|are) passed|bring\w* (it|the graft|the new ligament)|graft goes (in|through)|through the (tunnel|hole))\b/,
-  "fix-hamstring": /\b(fix\w*|screws?|buttons?|secur\w*|anchor\w*)\b/,
-  "fix-patellar": /\b(fix\w*|screws?|secur\w*|anchor\w*)\b/,
-  "graft-heals": /\b(heal\w*|weeks|months|recover\w*|remodel\w*|year)\b/,
-  "graft-holds": /\b((it|knee|ligament|graft) (holds|keeps|is holding)|holds (again|it|the shin\w*|the knee|the tibia)|stable|steady|test\w*|shin\w*( bone)? is pulled|pull (the|on the) (shin\w*|tibia))\b/,
+  keyhole: /\b(key ?hole|arthroscop\w*|small cuts?|incisions?|camera|reconstruct\w*|operat\w*|surg\w*|treat\w*|repair\w*|replac\w*|new ligament|fix (it|this|that|the acl))\b/,
+  "pivot-shift": /\b(pivot\w*|gives? way|giving way|gave way|gives? out|giving out|buckl\w*|slips?|slipp\w*|out of place|drops? back|jumps? (out|forward)|rotat\w*|twist\w*|clunk\w*)\b/,
+  "harvest-hamstring": /\b(hamstrings?|harvest\w*|semitendinosus|gracilis|stripper|upper (shin\w*|tibia)|graft is taken|take the graft|tendons?|tak(e|es|en|ing) (a (piece|part|strip|bit)|part|some|piece) of|from (the|your) (thigh|leg|back)|own tissue|donor|graft comes)\b/,
+  "harvest-patellar": /\b(patellar|kneecap|harvest\w*|bone blocks?|graft is taken|take the graft|tendons?|tak(e|es|en|ing) (a (piece|part|strip|bit)|part|some|piece) of|own tissue|donor|graft comes)\b/,
+  "clear-remnant": /\b(clear(s|ed|ing)?|remains|remnants?|clean(s|ed|ing)?|tid(y|ies|ied)|shav\w*|what('s| is| stays) left|old (broken |torn )?(ligament|acl)|remov(e|es|ing)|tak(e|es|en|ing) (it |them |the \w+ )?out|leftovers?|stump|debrid\w*)\b/,
+  tunnels: /\b(tunnels?|holes?|drill\w*|channels?)\b/,
+  "pass-graft": /\b(pull\w*|thread\w*|feed\w*|pass(es|ed|ing)? the (graft|new)|(is|gets|are) passed|bring\w* (it|the graft|the new ligament)|graft goes (in|through)|through the (tunnel|hole)|insert\w*|position\w*|put(s|ting)? (it|the graft|the new ligament|the tendon) (in|through|into))\b/,
+  "fix-hamstring": /\b(fix\w*|screws?|buttons?|secur\w*|anchor\w*|attach\w*|lock\w*|tighten\w*)\b/,
+  "fix-patellar": /\b(fix\w*|screws?|secur\w*|anchor\w*|attach\w*|lock\w*|tighten\w*)\b/,
+  "graft-heals": /\b(heal\w*|weeks|months|recover\w*|remodel\w*|year|rehab\w*|physio\w*|grows?|over time|integrat\w*)\b/,
+  "graft-holds": /\b((it|knee|ligament|graft) (holds|keeps|is holding)|holds (again|it|the shin\w*|the knee|the tibia)|stable|steady|stabil\w*|test\w*|strong\w*|back to (sports?|normal)|works again|no longer (slides|moves)|doesn['’]?t (slide|move)|shin\w*( bone)? is pulled|pull (the|on the) (shin\w*|tibia)|firm)\b/,
 };
 
 /**
@@ -218,10 +219,15 @@ export function cueShot(text: string, steps: readonly Step[], shots: readonly Sh
  * says where the ACL is and nothing has been shown yet, the treatment when the operation or its keyhole is
  * named and the problem has reached its last step. As within a part, only the step that comes next listens.
  */
+const NAMES_ACL = /(^|[^a-z])(acl|a\.c\.l|a c l|a-c-l|anterior cruciate|cruciate ligament)(?![a-z])/;
+const SAYS_TORN = /\b(torn|tears?|tore|ruptur\w*|injur\w*|damag\w*|broken|snapped)\b/;
+
 export function opensPart(text: string, part: "problem" | "treatment", anim: "idle" | "playing" | "done"): "problem" | "treatment" | null {
   if (part !== "problem" || anim === "playing") return null;
   const said = text.toLowerCase();
-  if (anim === "idle") return CUES["acl-where"].test(said) ? "problem" : null;
+  // Any plain naming of the ligament opens the problem, however it is put ("this is the ACL", "let me show
+  // you the ACL"), unless the phrase is the finding itself, which names it torn.
+  if (anim === "idle") return CUES["acl-where"].test(said) || (NAMES_ACL.test(said) && !SAYS_TORN.test(said)) ? "problem" : null;
   return CUES.keyhole.test(said) ? "treatment" : null;
 }
 

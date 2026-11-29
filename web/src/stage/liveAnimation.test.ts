@@ -185,6 +185,28 @@ describe("the live visit's animations", () => {
     expect(opensPart("This is keyhole surgery.", "treatment", "done")).toBeNull();
   });
 
+  it("follows a doctor talking freely, not only the card's lines (D-045)", () => {
+    expect(opensPart("this is the acl", "problem", "idle")).toBe("problem");
+    expect(opensPart("Let me show you the ACL.", "problem", "idle")).toBe("problem");
+    expect(opensPart("So this is the A.C.L. here.", "problem", "idle")).toBe("problem");
+    expect(walkOn(problemWalk(), [
+      "the acl is responsible for keeping the shin in place",
+      "Yours tore when you fell.",
+      "Now the shin moves forward, the knee is unstable.",
+      "And it can give out when you rotate.",
+    ])).toEqual([1, 2, 3, 4]);
+    expect(opensPart("We repair it with an operation.", "problem", "done")).toBe("treatment");
+    expect(walkOn(treatmentWalk("hamstring"), [
+      "We use one of your own tendons.",
+      "We remove what is left of the old one.",
+      "Then two small holes in the bone.",
+      "We insert the new ligament.",
+      "And we attach it at both ends.",
+      "Then comes rehab with the physio.",
+      "After that it is strong again.",
+    ])).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  });
+
   it("hears a plain ask to move on, and nothing else, as one (D-045)", () => {
     for (const line of ["Let's go to the next step.", "Lets go to the next step", "Next step.", "OK, moving on.", "Let’s move on.", "Let's continue.", "Go to the next one.", "The next step is the tunnels."]) {
       expect(asksForNext(line), line).toBe(true);
