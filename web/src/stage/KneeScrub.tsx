@@ -17,12 +17,18 @@ export type KneeScrubProps = {
   steps?: number;
   /** Shows where the slider stands as one plain number, 0 to 100, at the track's end (captain, 2026-11-29). */
   readout?: boolean;
+  /** Where playing stops and waits for the doctor's word, 0 to 1 (D-045); left out, the part plays through. */
+  holdAt?: number;
+  /** Counts the moves made from outside, by a word or a key: each one sets the slider playing again (D-045). */
+  go?: number;
+  /** The play sign pressed while the slider waits at `holdAt`: the hand's way on to the next step (D-045). */
+  onNext?: () => void;
 };
 
 // The slider under the knee (captain, 2026-11-28): the timeline of the part that is up, the problem or the
 // treatment. Dragged, it moves slowly through its steps and the movements in them, so the doctor can stop
 // exactly where the shin starts to slide; played, it runs the part through. Nothing is written on it.
-export function KneeScrub({ t, onT, seconds, autoPlay = false, wait = 0, steps, readout = false }: KneeScrubProps) {
+export function KneeScrub({ t, onT, seconds, autoPlay = false, wait = 0, steps, readout = false, holdAt, go, onNext }: KneeScrubProps) {
   const [playing, setPlaying] = useState(autoPlay && wait <= 0);
   // Only what was asked for when the slider came up is waited for: a hand on it before then is the last word.
   const touched = useRef(false);
@@ -34,19 +40,29 @@ export function KneeScrub({ t, onT, seconds, autoPlay = false, wait = 0, steps, 
   }, []);
   const at = useRef(t ?? 0);
   const tell = useRef(onT);
+  const stop = useRef(holdAt ?? 1);
   useEffect(() => {
     at.current = t ?? 0;
     tell.current = onT;
+    stop.current = holdAt ?? 1;
   });
+  // A step called up from outside plays at once, also when the slider was waiting or had been paused by hand.
+  const went = useRef(go);
+  useEffect(() => {
+    if (go === went.current) return;
+    went.current = go;
+    setPlaying(true);
+  }, [go]);
   useEffect(() => {
     if (!playing) return;
     let frame = 0, last = performance.now();
     const tick = (now: number) => {
-      const next = Math.min(1, at.current + (now - last) / 1000 / seconds);
+      // Never back: a slider already past the stop (it was let go there) stays where it is.
+      const next = Math.max(at.current, Math.min(stop.current, at.current + (now - last) / 1000 / seconds));
       last = now;
       at.current = next;
       tell.current(next);
-      if (next >= 1) setPlaying(false);
+      if (next >= stop.current) setPlaying(false);
       else frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
@@ -60,6 +76,8 @@ export function KneeScrub({ t, onT, seconds, autoPlay = false, wait = 0, steps, 
         aria-label={playing ? "Pause" : "Play"}
         onClick={() => {
           touched.current = true;
+          // Waiting at a step's end, the sign moves on as the doctor's word would: a missed word never stalls the visit.
+          if (!playing && onNext && holdAt !== undefined && holdAt < 1 && (t ?? 0) >= holdAt - 1e-6) return onNext();
           if (!playing && (t === null || t >= 1)) {
             at.current = 0;
             onT(0);

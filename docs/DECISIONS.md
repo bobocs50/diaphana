@@ -254,3 +254,16 @@ Source: Amina, 2026-11-29. Replaces the doctor transcription choice in D-024. De
 ## D-044 - Gemini transcribes speech and Gradium generates playback
 
 In a 48-phrase paired holdout with generated speech, Gemini Flash-Lite preserved every required phrase on 45 clips and Gradium on 33. Gemini was faster on all 48 clips. Amina chose Gemini for doctor and patient transcription and Gradium for read-aloud audio on 29/11/2026.
+
+## D-045 — The knee's two parts wait at each step's end for the doctor's word
+Rationale: "we will stop after each step and allow the doctor to trigger the next step with the proper keywords ... so that the doctor has more control over the demo"; "each step goes over a pretty clear part of the video, so we can have some clear keywords to trigger the next steps" (Vitor, 2026-11-29). Before, each step ran seven seconds on a clock whether or not the doctor had finished the sentence, and a sentence moved the walk on only when it shared two words with one of the next two steps.
+Rules:
+- In the live knee visit (the ACL entry of D-037) each step of the problem and of the treatment plays to its end and holds there. It moves on when a finished phrase from the microphone holds a cue word of the next step (`CUES` in `web/src/stage/liveAnimation.ts`). Only the next step listens: a phrase moves one step, never two and never back, and a cue said before its step is up is lost.
+- By hand: the right arrow or Page Down, or the play sign at the waiting slider, moves one step on, so a word the transcript missed never leaves a part unfinished with its button away.
+- It waits only while words can come. With the microphone off, the voice switch off, the visit's own recording playing, or `?autoplay=1` in the address, both parts play through as before. Every other entry of the library plays through.
+- The cue words are hand-written from the step sentences of `server/treatments/knee.json` (D-029). A word several steps share ("graft", "tendon", "torn") is not a cue.
+- The doctor says the cue as a short phrase and then pauses: the words arrive only when a phrase ends (`web/src/live/phrases.ts`).
+Measured 2026-11-29 with generated speech (macOS voices: a sample, not a person) through `POST /api/live/transcribe`, 825 phrases: with three English voices the step's cue was still in the text for 162 of 165 phrases in quiet, 153 of 165 with hall chatter mixed in, 163 of 165 spoken fast; the route answered in 1.2 to 1.3 s at the median and 2.5 s at worst. A German and a Brazilian voice reading the English came back partly in their own language (Q-026). On four written ways of telling the visit the table opens no step early and stalls on none, except where the doctor previews the next step in the current one, which no word list can tell apart.
+Replaces: in D-040 "The treatment starts playing as soon as the treatment part opens" after its first step, and the problem playing through by itself (Vitor, the morning of 2026-11-29). Settles Q-024 as a hold on every step of both parts.
+Rejected: five anchors with the slider flowing on between them (Q-024): two rules for the doctor to keep in mind where one will do.
+Source: user, 2026-11-29 · Decided: 2026-11-29 · Detail: `web/src/stage/liveAnimation.test.ts`, `server/test/live_cues_eval.mjs`

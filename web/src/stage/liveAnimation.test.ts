@@ -1,9 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { ACL, angleFor, followsTopic, SHOT_SECONDS, shotProgress, timelineAt, animatedSteps, asTrigger, liftedFor, matchShot, scrubPose, talksOfTheKnee, problemAnimation, problemShots, problemVisualFor, stillTorn, surgeryFrameFor, treatmentShots, treatmentToPlay, triggerFromText } from "./liveAnimation";
+import knee from "../../../server/treatments/knee.json";
+import heard from "./cueHeard.json";
+import { ACL, angleFor, followsTopic, SHOT_SECONDS, shotProgress, timelineAt, animatedSteps, asTrigger, cueShot, CUES, holdAt, liftedFor, matchShot, waitsForCues, scrubPose, talksOfTheKnee, problemAnimation, problemShots, problemVisualFor, stillTorn, surgeryFrameFor, treatmentShots, treatmentToPlay, triggerFromText } from "./liveAnimation";
 import type { Step } from "./treatment";
 
 type Act = Step["actions"][number] & { a?: string; b?: string };
 const step = (id: string, actions: Act[]): Step => ({ id, text: id, partIds: [], actions, claims: [], variant: null, varies: null });
+
+/** The presenter's cue card (D-045): the short line that calls each step up, in the order of the walk. */
+const PROBLEM_CARD = ["It stops the shin bone sliding forward.", "You twisted it when you landed.", "The knee buckles inward.", "Without it, the shin bone slides forward.", "This is the pivot shift."];
+const TREATMENT_CARD = ["We take a piece of your hamstring.", "We clear away the remains.", "Next we drill two tunnels.", "The graft is pulled through.", "We fix it with a screw and a button.", "Over the next weeks it heals.", "And now the knee holds again."];
+/** The same card in other words, none with a comma a pause could split it at. */
+const PROBLEM_CARD_2 = ["Its job is to stop the shin sliding forward.", "Here is how it happens.", "The knee buckles inward.", "Without it the shin slides further forward.", "This is the pivot shift."];
+const TREATMENT_CARD_2 = ["First we take the hamstring graft.", "Then we clear the old ligament away.", "Then we make the tunnels.", "Then we pull the graft through.", "Then we fix both ends.", "Then the graft heals.", "Now the new ligament holds."];
 
 describe("the live visit's animations", () => {
   it("tears the ACL in the drag when the visit is about it, and moves another damaged structure otherwise", () => {
@@ -98,6 +107,92 @@ describe("the live visit's animations", () => {
     expect(matchShot("It is fixed with a screw and a small button.", steps, shots, 1)).toBe(3);
     expect(matchShot("We clear away what is left of the torn ACL.", steps, shots, 2)).toBeNull();
     expect(matchShot("How are you feeling today?", steps, shots, 0)).toBeNull();
+  });
+
+  // The knee's two parts as the live visit walks them, from the library itself (server/treatments/knee.json).
+  const chapter = (id: string, trigger?: string) =>
+    (knee.chapters.find((c) => c.id === id)?.steps ?? []).filter((s) => !("trigger" in s) || s.trigger === trigger) as unknown as Step[];
+  const problemWalk = (trigger?: string) => {
+    const steps = [...chapter("what-the-acl-does"), ...chapter("how-it-happened", trigger), ...chapter("why-it-gives-way")];
+    return { steps, shots: problemShots(steps) };
+  };
+  const treatmentWalk = (variant: string) => {
+    const steps = knee.treatments[0].steps.filter((s) => !("variant" in s) || s.variant === variant) as unknown as Step[];
+    return { steps, shots: treatmentShots(steps) };
+  };
+  /** Says the lines one after another and returns the shot each one leaves the walk on. */
+  const walkOn = (w: { steps: Step[]; shots: ReturnType<typeof problemShots> }, lines: string[]) => {
+    let at = 0;
+    return lines.map((line) => (at = cueShot(line, w.steps, w.shots, at) ?? at));
+  };
+
+  it("waits for the doctor's word at every step of the knee's two parts, and plays a script without cues through (D-045)", () => {
+    expect(waitsForCues(problemWalk().steps, problemWalk().shots)).toBe(true);
+    expect(waitsForCues(problemWalk("turning").steps, problemWalk("turning").shots)).toBe(true);
+    expect(waitsForCues(treatmentWalk("hamstring").steps, treatmentWalk("hamstring").shots)).toBe(true);
+    expect(waitsForCues(treatmentWalk("patellar-tendon").steps, treatmentWalk("patellar-tendon").shots)).toBe(true);
+    const spine = [step("see-the-disc", [{ do: "focus" }]), step("free-the-nerve", [{ do: "move" }])];
+    expect(waitsForCues(spine, spine.map((_, index) => ({ index, view: "stage" as const, mode: "healthy" as const })))).toBe(false);
+    const alone = [step("injury-movement", [{ do: "flex", state: "injury" }])];
+    expect(waitsForCues(alone, problemShots(alone))).toBe(false);
+  });
+
+  it("moves one step on the next step's cue, and on no other step's (D-045)", () => {
+    const problem = problemWalk();
+    expect(problem.shots.map((s) => problem.steps[s.index].id)).toEqual(["acl-where", "acl-job", "injury-movement", "slides-forward", "pivot-shift"]);
+    expect(walkOn(problem, PROBLEM_CARD)).toEqual([1, 2, 2, 3, 4]);
+    // Told before the problem opened, the injury is shown twice: the telling opens the first, the movement's words the second.
+    expect(walkOn(problemWalk("turning"), PROBLEM_CARD)).toEqual([1, 2, 3, 4, 5]);
+    expect(walkOn(problem, PROBLEM_CARD_2)).toEqual([1, 2, 2, 3, 4]);
+    expect(walkOn(problemWalk("landing"), PROBLEM_CARD_2)).toEqual([1, 2, 3, 4, 5]);
+    const treatment = treatmentWalk("hamstring");
+    expect(treatment.shots.map((s) => treatment.steps[s.index].id)).toEqual(["keyhole", "harvest-hamstring", "clear-remnant", "tunnels", "pass-graft", "fix-hamstring", "graft-heals", "graft-heals"]);
+    expect(walkOn(treatment, TREATMENT_CARD)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(walkOn(treatment, TREATMENT_CARD_2)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    // Words that read back to the step before, or look ahead without naming it, move nothing.
+    expect(cueShot("Keep in mind, this is a reference knee.", problem.steps, problem.shots, 0)).toBeNull();
+    expect(cueShot("Once it's removed, it's folded over into four strands.", treatment.steps, treatment.shots, 1)).toBeNull();
+    expect(cueShot("And the screws are holding it the whole time.", treatment.steps, treatment.shots, 6)).toBeNull();
+    // The ACL's job told again while the injury is up is not the torn shin sliding; the same words with nothing stopping it are.
+    expect(cueShot("The ligament that stops the shinbone sliding forward tore.", problem.steps, problem.shots, 2)).toBeNull();
+    expect(cueShot("Watch the shinbone sliding forward.", problem.steps, problem.shots, 2)).toBe(3);
+    expect(cueShot("The ACL keeps the shinbone from sliding forward.", problem.steps, problem.shots, 0)).toBe(1);
+    // A cue said before its step is up is lost: the tunnels' word at the keyhole moves nothing, and a phrase
+    // with two cues moves one step.
+    expect(cueShot("Next we drill two tunnels.", treatment.steps, treatment.shots, 0)).toBeNull();
+    expect(cueShot("We drill two tunnels and pull the graft through.", treatment.steps, treatment.shots, 2)).toBe(3);
+    expect(cueShot("And now the knee holds again.", treatment.steps, treatment.shots, 7)).toBeNull();
+    expect(cueShot("How are you feeling today?", treatment.steps, treatment.shots, 3)).toBeNull();
+  });
+
+  it("still finds each step's cue in the card's lines as the transcript route wrote them down (D-045)", () => {
+    // Generated speech, a sample and not a person (cueHeard.json, server/test/live_cues_eval.mjs). The German and
+    // the Brazilian voice read the English with their own language's sounds and came back in that language,
+    // so their rows are kept as the record of that and are not asked to match.
+    expect(heard.sample).toBe(true);
+    const english = heard.rows.filter((r) => ["Samantha", "Daniel", "Rishi"].includes(r.voice));
+    expect(english).toHaveLength(33);
+    for (const r of english) expect(CUES[r.step].test(r.heard.toLowerCase()), `${r.step} / ${r.voice}: ${r.heard}`).toBe(true);
+  });
+
+  it("is not moved on by a step's own sentence read aloud (D-045)", () => {
+    for (const w of [problemWalk(), problemWalk("turning"), problemWalk("landing"), problemWalk("contact"), treatmentWalk("hamstring"), treatmentWalk("patellar-tendon")]) {
+      w.shots.forEach((shot, at) => {
+        // The one sentence that does: fixing the patellar graft says it "heals bone to bone", the next step's own word.
+        if (w.steps[shot.index].id === "fix-patellar") return;
+        expect(cueShot(w.steps[shot.index].text, w.steps, w.shots, at), w.steps[shot.index].id).toBeNull();
+      });
+    }
+  });
+
+  it("holds just short of the next step's first frame, on the finished pose (D-045)", () => {
+    for (let at = 0; at < 7; at++) {
+      const { index, within } = timelineAt(holdAt(at, 8), 8);
+      expect(index).toBe(at);
+      expect(shotProgress(within)).toBe(1);
+    }
+    expect(holdAt(7, 8)).toBe(1);
+    expect(holdAt(0, 1)).toBe(1);
   });
 
   it("hears how the injury happened only when the doctor says it", () => {

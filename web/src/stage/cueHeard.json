@@ -1,0 +1,336 @@
+{
+  "sample": true,
+  "note": "Generated speech, not a person: macOS say (Samantha, Daniel, Rishi, Anna, Luciana) reading each step's cue-card line, clean, sent as 24 kHz PCM to POST /api/live/transcribe (server/routes/live.mjs, Gemini) by server/test/live_cues_eval.mjs on 2026-11-29.",
+  "rows": [
+    {
+      "step": "acl-job",
+      "voice": "Samantha",
+      "said": "It stops the shin bone sliding forward.",
+      "heard": "It stops the shin bone sliding forward."
+    },
+    {
+      "step": "injury",
+      "voice": "Samantha",
+      "said": "You twisted it when you landed.",
+      "heard": "You twisted it when you landed."
+    },
+    {
+      "step": "slides-forward",
+      "voice": "Samantha",
+      "said": "Without it, the shin bone slides forward.",
+      "heard": "Without it, the shin bone slides forward."
+    },
+    {
+      "step": "pivot-shift",
+      "voice": "Samantha",
+      "said": "This is the pivot shift.",
+      "heard": "This is the pivot shift."
+    },
+    {
+      "step": "harvest-hamstring",
+      "voice": "Samantha",
+      "said": "We take a piece of your hamstring.",
+      "heard": "We take a piece of your hamstring."
+    },
+    {
+      "step": "clear-remnant",
+      "voice": "Samantha",
+      "said": "We clear away the remains.",
+      "heard": "We clear away the remains."
+    },
+    {
+      "step": "tunnels",
+      "voice": "Samantha",
+      "said": "Next we drill two tunnels.",
+      "heard": "Next we drilled two tunnels."
+    },
+    {
+      "step": "pass-graft",
+      "voice": "Samantha",
+      "said": "The graft is pulled through.",
+      "heard": "The graft is pulled through."
+    },
+    {
+      "step": "fix-hamstring",
+      "voice": "Samantha",
+      "said": "We fix it with a screw and a button.",
+      "heard": "We fix it with a screw and a button."
+    },
+    {
+      "step": "graft-heals",
+      "voice": "Samantha",
+      "said": "Over the next weeks it heals.",
+      "heard": "Over the next weeks it heals."
+    },
+    {
+      "step": "graft-holds",
+      "voice": "Samantha",
+      "said": "And now the knee holds again.",
+      "heard": "And now the knee holds again."
+    },
+    {
+      "step": "acl-job",
+      "voice": "Daniel",
+      "said": "It stops the shin bone sliding forward.",
+      "heard": "It stops the shin bone sliding forward."
+    },
+    {
+      "step": "injury",
+      "voice": "Daniel",
+      "said": "You twisted it when you landed.",
+      "heard": "You twisted it when you landed."
+    },
+    {
+      "step": "slides-forward",
+      "voice": "Daniel",
+      "said": "Without it, the shin bone slides forward.",
+      "heard": "Without it, the shinbone slides forward."
+    },
+    {
+      "step": "pivot-shift",
+      "voice": "Daniel",
+      "said": "This is the pivot shift.",
+      "heard": "This is the pivot shift."
+    },
+    {
+      "step": "harvest-hamstring",
+      "voice": "Daniel",
+      "said": "We take a piece of your hamstring.",
+      "heard": "We take a piece of your hamstring."
+    },
+    {
+      "step": "clear-remnant",
+      "voice": "Daniel",
+      "said": "We clear away the remains.",
+      "heard": "We clear away the remains."
+    },
+    {
+      "step": "tunnels",
+      "voice": "Daniel",
+      "said": "Next we drill two tunnels.",
+      "heard": "Next we drill two tunnels."
+    },
+    {
+      "step": "pass-graft",
+      "voice": "Daniel",
+      "said": "The graft is pulled through.",
+      "heard": "The graft is pulled through."
+    },
+    {
+      "step": "fix-hamstring",
+      "voice": "Daniel",
+      "said": "We fix it with a screw and a button.",
+      "heard": "We fix it with a screw and a button."
+    },
+    {
+      "step": "graft-heals",
+      "voice": "Daniel",
+      "said": "Over the next weeks it heals.",
+      "heard": "Over the next weeks, it heals."
+    },
+    {
+      "step": "graft-holds",
+      "voice": "Daniel",
+      "said": "And now the knee holds again.",
+      "heard": "Another knee holds again."
+    },
+    {
+      "step": "acl-job",
+      "voice": "Rishi",
+      "said": "It stops the shin bone sliding forward.",
+      "heard": "It stops the shin bone sliding forward."
+    },
+    {
+      "step": "injury",
+      "voice": "Rishi",
+      "said": "You twisted it when you landed.",
+      "heard": "You twisted it when you landed."
+    },
+    {
+      "step": "slides-forward",
+      "voice": "Rishi",
+      "said": "Without it, the shin bone slides forward.",
+      "heard": "Without it, the shin bone slides forward."
+    },
+    {
+      "step": "pivot-shift",
+      "voice": "Rishi",
+      "said": "This is the pivot shift.",
+      "heard": "This is the pivot shift."
+    },
+    {
+      "step": "harvest-hamstring",
+      "voice": "Rishi",
+      "said": "We take a piece of your hamstring.",
+      "heard": "We take a piece of your hamstring."
+    },
+    {
+      "step": "clear-remnant",
+      "voice": "Rishi",
+      "said": "We clear away the remains.",
+      "heard": "We clear away the remains."
+    },
+    {
+      "step": "tunnels",
+      "voice": "Rishi",
+      "said": "Next we drill two tunnels.",
+      "heard": "Next we drill two tunnels."
+    },
+    {
+      "step": "pass-graft",
+      "voice": "Rishi",
+      "said": "The graft is pulled through.",
+      "heard": "The graft is pulled through."
+    },
+    {
+      "step": "fix-hamstring",
+      "voice": "Rishi",
+      "said": "We fix it with a screw and a button.",
+      "heard": "We fix it with a screw and a button."
+    },
+    {
+      "step": "graft-heals",
+      "voice": "Rishi",
+      "said": "Over the next weeks it heals.",
+      "heard": "Over the next weeks it heals."
+    },
+    {
+      "step": "graft-holds",
+      "voice": "Rishi",
+      "said": "And now the knee holds again.",
+      "heard": "And now the knee holds again."
+    },
+    {
+      "step": "acl-job",
+      "voice": "Anna",
+      "said": "It stops the shin bone sliding forward.",
+      "heard": "It stops the shin bone sliding forward."
+    },
+    {
+      "step": "injury",
+      "voice": "Anna",
+      "said": "You twisted it when you landed.",
+      "heard": "Jo twistet it wen ju landet."
+    },
+    {
+      "step": "slides-forward",
+      "voice": "Anna",
+      "said": "Without it, the shin bone slides forward.",
+      "heard": "Wie tut es das Schienbein des Fußes weh?"
+    },
+    {
+      "step": "pivot-shift",
+      "voice": "Anna",
+      "said": "This is the pivot shift.",
+      "heard": "This is the P4 shift."
+    },
+    {
+      "step": "harvest-hamstring",
+      "voice": "Anna",
+      "said": "We take a piece of your hamstring.",
+      "heard": "Wie check ab bist off your Hamstring."
+    },
+    {
+      "step": "clear-remnant",
+      "voice": "Anna",
+      "said": "We clear away the remains.",
+      "heard": "Wie klär ich Wese Rehmains?"
+    },
+    {
+      "step": "tunnels",
+      "voice": "Anna",
+      "said": "Next we drill two tunnels.",
+      "heard": "Nächste Vitrtu Tunitz"
+    },
+    {
+      "step": "pass-graft",
+      "voice": "Anna",
+      "said": "The graft is pulled through.",
+      "heard": "Seh-Kraft ist volle Truhe."
+    },
+    {
+      "step": "fix-hamstring",
+      "voice": "Anna",
+      "said": "We fix it with a screw and a button.",
+      "heard": "Wie fixiert man die Asziteskrone und -arbeiten?"
+    },
+    {
+      "step": "graft-heals",
+      "voice": "Anna",
+      "said": "Over the next weeks it heals.",
+      "heard": "Über das nächste wöchige Ittria."
+    },
+    {
+      "step": "graft-holds",
+      "voice": "Anna",
+      "said": "And now the knee holds again.",
+      "heard": "Entzündungshemmholz."
+    },
+    {
+      "step": "acl-job",
+      "voice": "Luciana",
+      "said": "It stops the shin bone sliding forward.",
+      "heard": "Eat a stool passing bones leading forward."
+    },
+    {
+      "step": "injury",
+      "voice": "Luciana",
+      "said": "You twisted it when you landed.",
+      "heard": "Your test is due in your lander."
+    },
+    {
+      "step": "slides-forward",
+      "voice": "Luciana",
+      "said": "Without it, the shin bone slides forward.",
+      "heard": "We will treat it, de-shin bones, L2 forward."
+    },
+    {
+      "step": "pivot-shift",
+      "voice": "Luciana",
+      "said": "This is the pivot shift.",
+      "heard": "Dizzy, desvio de cisste."
+    },
+    {
+      "step": "harvest-hamstring",
+      "voice": "Luciana",
+      "said": "We take a piece of your hamstring.",
+      "heard": "uit en kies of-line oranje string"
+    },
+    {
+      "step": "clear-remnant",
+      "voice": "Luciana",
+      "said": "We clear away the remains.",
+      "heard": "nuclear airway de mais"
+    },
+    {
+      "step": "tunnels",
+      "voice": "Luciana",
+      "said": "Next we drill two tunnels.",
+      "heard": "neck suиidrio tubo, neuß"
+    },
+    {
+      "step": "pass-graft",
+      "voice": "Luciana",
+      "said": "The graft is pulled through.",
+      "heard": "De graça e isso pula de troco."
+    },
+    {
+      "step": "fix-hamstring",
+      "voice": "Luciana",
+      "said": "We fix it with a screw and a button.",
+      "heard": "ويفيد زيته ويبياسكرو ودياباتا"
+    },
+    {
+      "step": "graft-heals",
+      "voice": "Luciana",
+      "said": "Over the next weeks it heals.",
+      "heard": "Houver de next week se ele aus."
+    },
+    {
+      "step": "graft-holds",
+      "voice": "Luciana",
+      "said": "And now the knee holds again.",
+      "heard": "Eindelijk ben je oud zei ik geen."
+    }
+  ]
+}

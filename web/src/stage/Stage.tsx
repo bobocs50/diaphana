@@ -38,7 +38,7 @@ import { SAMPLE_PATIENT, SAMPLE_QUESTIONS, SAMPLE_SCRIPT, SAMPLE_VISIT, SAMPLE_E
 import { StageApiContext, createTapHub, type StageApi, type ViewAngle } from "./stageApi";
 import { digestOf, segmentsOf } from "./summary";
 import { pictureOf, treatmentFor, treatmentFromText, type Choice, type Played, type Step } from "./treatment";
-import { ACL, BETWEEN_SECONDS, followsTopic, SHOT_SECONDS, shotProgress, timelineAt, angleFor, asTrigger, liftedFor, matchShot, scrubPose, stillTorn, surgeryFrameFor, talksOfTheKnee, problemAnimation, problemVisualFor, treatmentToPlay, triggerFromText, type Shot, type Trigger } from "./liveAnimation";
+import { ACL, BETWEEN_SECONDS, followsTopic, SHOT_SECONDS, shotProgress, timelineAt, angleFor, asTrigger, cueShot, holdAt, liftedFor, matchShot, waitsForCues, scrubPose, stillTorn, surgeryFrameFor, talksOfTheKnee, problemAnimation, problemVisualFor, treatmentToPlay, triggerFromText, type Shot, type Trigger } from "./liveAnimation";
 import { entryFor } from "./library";
 import { KNEE_LOOK, bodyHidden, kneeShown, type Layers } from "./kneeLayers";
 import { addressWith, openTakeHome, saveTakeHome, startTakeHome, visitInAddress, type TakeHome } from "./takeHome";
@@ -197,9 +197,20 @@ export function Stage() {
   const [scrubT, setScrubT] = useState<number | null>(null);
   // Where the part's timeline slider stands, 0 to 1 (KneeScrub.tsx).
   const [timeT, setTimeT] = useState(0);
-  // Counts the walk-throughs begun: each one gets a slider of its own, which plays at once: the treatment's (D-040) and
-  // the problem's too, which had waited for a word or the small play sign with no `Next: treatment` until its end (Vitor, 2026-11-29).
+  // Counts the walk-throughs begun: each one gets a slider of its own, which plays its first step at once
+  // (D-040); the knee's then wait at each step's end for the doctor's word (D-045).
   const [walkRun, setWalkRun] = useState(0);
+  // Counts the steps called up by a word or a key: each one sets the slider playing again from where it waited (D-045).
+  const [stepGo, setStepGo] = useState(0);
+  // True from such a move until the screen has caught up: the slider's own tick still carries the place it
+  // was at, and would pull the walk straight back to the step it left.
+  const jumped = useRef(false);
+  useEffect(() => {
+    jumped.current = false;
+  });
+  // `?autoplay=1` plays both parts through without waiting, as before D-045: for a recording or a run with no one talking.
+  const [playThrough] = useState(() => new URLSearchParams(window.location.search).get("autoplay") === "1");
+  const waitsRef = useRef(false);
   useEffect(() => {
     animRef.current = anim;
   }, [anim]);
@@ -286,10 +297,11 @@ export function Stage() {
       return;
     }
     if (!voiceNavRef.current) return;
-    // A sentence that meets the next step's own words moves the walk-through on (liveAnimation.ts).
+    // A phrase that holds the next step's cue calls it up (D-045); a part that does not wait is moved on,
+    // as before, by a sentence that meets one of the next two steps' own words (liveAnimation.ts).
     const w = walkRef.current;
     if (w && w.part === partRef.current && animRef.current === "playing") {
-      const next = matchShot(text, w.steps, w.shots, w.at);
+      const next = waitsRef.current ? cueShot(text, w.steps, w.shots, w.at) : matchShot(text, w.steps, w.shots, w.at);
       if (next !== null) liveRef.current.goTo(next);
     }
   }, [pick, spineDemo, spineNamed]);
@@ -581,7 +593,11 @@ export function Stage() {
     const next = w?.shots[i];
     if (!w || !next) return;
     // The slider moves the knee itself; a step reached another way plays its movement once.
-    if (!fromSlider) setTimeT(i / w.shots.length);
+    if (!fromSlider) {
+      setTimeT(i / w.shots.length);
+      jumped.current = true;
+      setStepGo((n) => n + 1);
+    }
     if (next.view === "drag") {
       if (next.mode === "torn" && !currentRef.current) pinTo(ACL);
       // How it happened tears the ACL itself (D-032); every other step of the drag pulls on the knee as it is.
@@ -698,7 +714,7 @@ export function Stage() {
   // The slider over the part's steps: scrubs every knee surgery beat, shin pull, injury tear, pivot shift, and spine step 0..1.
   const onTimeline = (t: number) => {
     const w = walkRef.current;
-    if (!w) return;
+    if (!w || jumped.current) return;
     const { index, within } = timelineAt(t, w.shots.length);
     if (index !== w.at) goTo(index, true);
     setTimeT(t);
@@ -715,6 +731,42 @@ export function Stage() {
   useEffect(() => {
     liveRef.current = { goTo, startTreatment };
   });
+  // The knee's two parts wait at each step's end for the doctor's word (D-045), so the doctor sets the pace
+  // and not a clock. Only while words can come: with the microphone off, the voice switch off or the visit's
+  // own recording playing, a part plays through as it did, and so does every other entry of the library.
+  const waits = !!walk && walk.part === part && entry?.id === "acl-tear" && voiceNav && speech.listening && !playThrough && waitsForCues(walk.steps, walk.shots);
+  const waited = useRef(false);
+  useEffect(() => {
+    waitsRef.current = waits;
+    // A part let go while it waited (the voice switch turned off, the microphone lost) plays on from there.
+    if (waited.current && !waits && walkRef.current) setStepGo((n) => n + 1);
+    waited.current = waits;
+  }, [waits]);
+  // The next step by hand: the play sign at a waiting slider, or the right arrow and a presenter's clicker
+  // (Page Down). A word the transcript missed must never leave the part unfinished and its button away,
+  // which is what a judging run met on the morning of 2026-11-29 (Q-024).
+  const nextStep = () => {
+    const w = walkRef.current;
+    if (w && w.part === partRef.current && w.at < w.shots.length - 1) goTo(w.at + 1);
+  };
+  const nextRef = useRef(nextStep);
+  useEffect(() => {
+    nextRef.current = nextStep;
+  });
+  useEffect(() => {
+    if (phase !== "live") return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "ArrowRight" && e.key !== "PageDown") return;
+      if (e.target instanceof HTMLElement && e.target.closest("textarea, input:not([type=range])")) return;
+      const w = walkRef.current;
+      if (!w || w.part !== partRef.current || w.at >= w.shots.length - 1) return;
+      // Also off the slider when it has the focus, which would take the arrow as a nudge of its own.
+      e.preventDefault();
+      nextRef.current();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [phase]);
   // The visit can learn what it is about after a part's button is pressed: the scan is read in the background
   // by a model that has taken a quarter of a minute to answer, and the doctor may name the ligament later. A
   // part pressed before that showed no steps and kept none, so the operation never played; it opens again the
@@ -1385,7 +1437,7 @@ export function Stage() {
             // The spine's button names the operation itself: the one way besides the doctor's words to pick it (D-028).
             onTreatment={spineDemo ? () => { spine.named(MICRODISCECTOMY); pick(MICRODISCECTOMY); startTreatment(); } : () => byHand(startTreatment)}
             treatmentLabel={spineDemo ? "Explore microdiscectomy" : undefined}
-            scrub={walk && walk.part === part ? { t: timeT, onT: onTimeline, seconds: walk.shots.length * SHOT_SECONDS, run: walkRun, autoPlay: true, wait: 0.8, steps: walk.shots.length, readout: true } : undefined}
+            scrub={walk && walk.part === part ? { t: timeT, onT: onTimeline, seconds: walk.shots.length * SHOT_SECONDS, run: walkRun, autoPlay: true, wait: 0.8, steps: walk.shots.length, readout: true, holdAt: waits ? holdAt(walk.at, walk.shots.length) : undefined, go: stepGo, onNext: nextStep } : undefined}
             onProblem={() => byHand(backToProblem)}
             onFinish={finish}
             voice={{ on: voiceNav, onToggle: () => { voiceNavRef.current = !voiceNav; setVoiceNav(!voiceNav); } }}

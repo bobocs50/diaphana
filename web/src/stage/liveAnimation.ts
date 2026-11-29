@@ -152,6 +152,72 @@ export function matchShot(text: string, steps: readonly Step[], shots: readonly 
   return best?.i ?? null;
 }
 
+/**
+ * The words that call a step of the knee's two parts up (D-045), by the step's id; `injury` is how it
+ * happened under any trigger, `graft-holds` the treatment's last shot, which shares its step with the healing.
+ * A word that several steps use ("graft", "tendon", "torn") is left out, and one that reads back to the step
+ * before ("keeps" alone, "removed", "passes it") is tied to its object: either would open a step the doctor
+ * has not reached, and the walk never goes back. Tried on four ways of telling the visit and, through the
+ * transcript route, on generated speech (`cueHeard.json`).
+ */
+export const CUES: Readonly<Record<string, RegExp>> = {
+  // "studies" is what the transcript route made of "steadies" in the generated-speech run, and it writes
+  // "shinbone" as one word about as often as two.
+  "acl-job": /\b(stops?|stopping|prevents?|steadies|studies|steady|stabili\w*|job|function|role|purpose|keeps?( the| your| it)? (shin\w*|knee|tibia|it)|what (it|the acl|the ligament) does)\b/,
+  injury: /\b((?<!what )happen\w*|how (it|you|this|the acl) (tore|got|was)|twisted|land(s|ed|ing)?|jump\w*|tackl\w*|collision|contact|hit\w*|blow|buckl\w*|(chang\w*|other|another) direction)\b/,
+  "injury-movement": /\b(buckl\w*|inward|twist(s|ing)?|pattern)\b/,
+  // "Sliding forward" alone is the ACL's job told again ("stops the shin sliding forward") unless nothing stops it.
+  "slides-forward": /\b(slides? (further |too far |more )?forward|slid\w* (more|further)|further forward|(moves?|goes) (more|further)|more (to )?(the )?(front|forward)|torn through|without (it|the acl|the ligament|an acl))\b|^(?!.*\b(stop|keep|prevent)).*\bsliding forward\b/,
+  "pivot-shift": /\b(pivot\w*|gives? way|giving way|gave way|slips?|slipp\w*|out of place|drops? back|jumps? (out|forward))\b/,
+  "harvest-hamstring": /\b(hamstrings?|harvest\w*|semitendinosus|gracilis|stripper|upper (shin\w*|tibia)|graft is taken|take the graft)\b/,
+  "harvest-patellar": /\b(patellar|kneecap|harvest\w*|bone blocks?|graft is taken|take the graft)\b/,
+  "clear-remnant": /\b(clear(s|ed|ing)?|remains|remnants?|clean(s|ed|ing)?|tid(y|ies|ied)|shav\w*|what('s| is| stays) left|old (broken |torn )?(ligament|acl))\b/,
+  tunnels: /\b(tunnels?|holes?|drill\w*)\b/,
+  "pass-graft": /\b(pull\w*|thread\w*|feed\w*|pass(es|ed|ing)? the (graft|new)|(is|gets|are) passed|bring\w* (it|the graft|the new ligament)|graft goes (in|through)|through the (tunnel|hole))\b/,
+  "fix-hamstring": /\b(fix\w*|screws?|buttons?|secur\w*|anchor\w*)\b/,
+  "fix-patellar": /\b(fix\w*|screws?|secur\w*|anchor\w*)\b/,
+  "graft-heals": /\b(heal\w*|weeks|months|recover\w*|remodel\w*|year)\b/,
+  "graft-holds": /\b((it|knee|ligament|graft) (holds|keeps|is holding)|holds (again|it|the shin\w*|the knee|the tibia)|stable|steady|test\w*|shin\w*( bone)? is pulled|pull (the|on the) (shin\w*|tibia))\b/,
+};
+
+/**
+ * The cue a shot answers to, or null for a shot no word calls up. `before` is the shot it follows: with the
+ * trigger told before the problem opened, the injury is shown twice, and the second showing answers to the
+ * movement's own words, so the telling that opened the first does not run through both.
+ */
+export function cueFor(shot: Shot, step: Step | undefined, before?: Shot): RegExp | null {
+  if (shot.view === "drag" && shot.mode === "graft") return CUES["graft-holds"];
+  if (shot.injury) return before?.injury ? CUES["injury-movement"] : CUES.injury;
+  return (step && CUES[step.id]) ?? null;
+}
+
+/**
+ * Whether a part waits at each step's end for the doctor's word (D-045): only when every step after the
+ * first has a cue, so a script without them (the spine, the tibia) plays through as it did and never stalls.
+ */
+export function waitsForCues(steps: readonly Step[], shots: readonly Shot[]): boolean {
+  return shots.length > 1 && shots.slice(1).every((s) => cueFor(s, steps[s.index]) !== null);
+}
+
+/**
+ * The next shot, when the doctor's phrase holds its cue, or null (D-045). Only the next step listens, so one
+ * word is enough and a phrase never skips a step or goes back; a cue said before its step is up is lost.
+ */
+export function cueShot(text: string, steps: readonly Step[], shots: readonly Shot[], at: number): number | null {
+  const next = shots[at + 1];
+  if (!next) return null;
+  return cueFor(next, steps[next.index], shots[at])?.test(text.toLowerCase()) ? at + 1 : null;
+}
+
+/**
+ * Where the slider stops to wait at the end of step `at` of `count` (D-045): just short of the boundary,
+ * which is already the next step's first frame, with its camera and sentence (timelineAt). The last step
+ * runs to the timeline's end.
+ */
+export function holdAt(at: number, count: number): number {
+  return at >= count - 1 ? 1 : (at + 1) / count - 0.0005;
+}
+
 /** The chapters' steps from the server, in order; empty when they cannot be had. */
 export async function problemSteps(trigger: Trigger | null, signal?: AbortSignal): Promise<Step[]> {
   const one = async (chapter: string) => {
