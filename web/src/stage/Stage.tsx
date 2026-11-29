@@ -242,12 +242,11 @@ export function Stage() {
     const up = choiceRef.current;
     // The lumbar visit: an option of the spine pack the doctor names starts at once, as its button would;
     // naming the one that is up again does not start it over. Only words or the button pick it (D-028).
-    // With the stage off the doctor's words it is still named, as the knee's is, and waits for the button.
     const spoken = spineDemo ? spineTreatmentFromText(text, up) : null;
     if (spoken && spoken.treatment !== up?.treatment) {
       spineNamed(spoken);
       pick(spoken);
-      if (voiceNavRef.current) liveRef.current.startTreatment();
+      liveRef.current.startTreatment();
       return;
     }
     const heardOf = spineDemo ? null : treatmentFromText(text, up);

@@ -27,6 +27,8 @@ export type LivePhaseProps = {
   scrub?: KneeScrubProps;
   /** The doctor's panel on the right, while the knee is open (D-040). */
   panel?: DoctorPanelProps;
+  /** The panel's switch for following the doctor's words; the stage passes none since 1cc7bd1, so the panel shows no mic. */
+  voice?: DoctorPanelProps["voice"];
   onProblem: () => void;
   onFinish: () => void;
 };
