@@ -72,6 +72,9 @@ const TRIGGERS = ["turning", "landing", "contact"];
 // What the doctor can be heard turning to, and the grafts server/treatments/knee.json has steps for (D-028).
 const TREATMENT_KINDS = ["surgery", "rehabilitation", "other"];
 const GRAFTS = ["hamstring", "patellar-tendon"];
+// What the last sentence is about: the stage follows the talk between its two parts on it.
+const TOPICS = ["problem", "treatment", "other"];
+const cleanTopic = (t) => (t === "problem" || t === "treatment" ? t : null);
 const VISIT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const LANGUAGE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/;
 // 8000 characters of UTF-8 even when every one is JSON-escaped, plus the same again as timed segments.
@@ -244,7 +247,11 @@ Return JSON with:
   for a question nobody has answered yet, and for a remark about treatments in general.
   kind: "surgery" for an operation (a reconstruction, a new ligament, a graft, a repair); "rehabilitation" for physiotherapy, exercises or strengthening without an operation; "other" for anything else.
   graft: "hamstring" or "patellar-tendon" if the doctor says the new ligament is made from that tendon; otherwise "unknown".
-  sentence: that sentence copied from the text word for word; empty when told is false.`;
+  sentence: that sentence copied from the text word for word; empty when told is false.
+- topic: what the last sentence of the text is about, judged on that sentence alone.
+  "problem": the doctor explains what is injured, how the injury happened or what the body can no longer do because of it, or says they are going back to that ("let me go back to what went wrong").
+  "treatment": the doctor explains what will be done about it: an operation, any step of it or of the recovery, also when that step names the injured part ("the torn ligament is taken out"), or says they are turning to that ("now, what we do about it").
+  "other": everything else: a greeting, a question, small talk, a sentence that could be either.`;
 
 // No maxItems: measured on 28 Nov, Gemini answers 400 "too many states" when an array limit meets the 48-id enum.
 // cleanPrompt caps the lists instead.
@@ -271,8 +278,9 @@ const promptSchema = (ids) => ({
       told: { type: "boolean" }, trigger: { type: "string", enum: [...TRIGGERS, "unknown"] }, sentence: { type: "string" } }, required: ["told", "trigger", "sentence"] },
     treatment: { type: "object", properties: {
       told: { type: "boolean" }, kind: { type: "string", enum: TREATMENT_KINDS }, graft: { type: "string", enum: [...GRAFTS, "unknown"] }, sentence: { type: "string" } }, required: ["told", "kind", "graft", "sentence"] },
+    topic: { type: "string", enum: TOPICS },
   },
-  required: ["onTopic", "marks", "segments", "facts", "cause", "treatment"],
+  required: ["onTopic", "marks", "segments", "facts", "cause", "treatment", "topic"],
 });
 
 // The model's output is untrusted: an id outside the region's parts is dropped, a kind outside the enum is dropped,
@@ -280,7 +288,7 @@ const promptSchema = (ids) => ({
 export function cleanPrompt(out, parts, text) {
   const label = new Map(parts.map((p) => [p.id, p.label]));
   // The story of the injury is often told before any structure is named, so it does not wait for onTopic.
-  if (out?.onTopic !== true) return { marks: [], segments: [], facts: [], cause: cleanCause(out?.cause, flat(text)), treatment: cleanTreatment(out?.treatment, flat(text)) };
+  if (out?.onTopic !== true) return { marks: [], segments: [], facts: [], cause: cleanCause(out?.cause, flat(text)), treatment: cleanTreatment(out?.treatment, flat(text)), topic: cleanTopic(out?.topic) };
   const marks = [], marked = new Map();
   for (const f of (Array.isArray(out.marks) ? out.marks : []).slice(0, 12)) {
     if (!f || !label.has(f.id) || !KINDS.includes(f.kind)) continue;
@@ -298,7 +306,7 @@ export function cleanPrompt(out, parts, text) {
   }
   const facts = (Array.isArray(out.facts) ? out.facts : []).slice(0, 4)
     .map((f) => ({ head: str(f?.head, 60), body: str(f?.body, 300) })).filter((f) => f.head || f.body);
-  return { marks, segments, facts, cause: cleanCause(out.cause, said), treatment: cleanTreatment(out.treatment, said) };
+  return { marks, segments, facts, cause: cleanCause(out.cause, said), treatment: cleanTreatment(out.treatment, said), topic: cleanTopic(out.topic) };
 }
 
 // "How it happened" plays only when the doctor or the patient told it (D-032): the sentence has to be in the
@@ -334,7 +342,7 @@ export function sampleAnswer(info, text) {
   // No facts: plain-language facts need a model, and a fixed text would say things this doctor did not (R3).
   // No cause either: whether a sentence tells how it happened is a judgement the word rules cannot make.
   // No treatment for the same reason: the stage's own word rules still hear the graft at once.
-  return { marks, segments, facts: [], cause: null, treatment: null };
+  return { marks, segments, facts: [], cause: null, treatment: null, topic: null };
 }
 
 // Timed pieces of the live transcript, so the summary can point at moments of the visit without inventing times.
@@ -386,7 +394,7 @@ async function livePrompt(req, res) {
     const answer = hasGemini()
       ? cleanPrompt(await generateJson({ system: PROMPT_SYSTEM + BODY_SYSTEM + style, user: JSON.stringify({ region: "whole body", parts: BODY_PARTS.map((x) => x.id), text }),
           schema: promptSchema(null), timeoutMs: llmMs(), ...promptModel() }), BODY_PARTS, text)
-      : { marks: [], segments: [], facts: [], cause: null, treatment: null };
+      : { marks: [], segments: [], facts: [], cause: null, treatment: null, topic: null };
     const context = bonesNear(answer.marks.map((m) => m.id));
     // The answer and summary routes offer the model this visit's structures as an enum, so they get the few
     // this visit is about, not the whole pack.
