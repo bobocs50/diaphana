@@ -35,17 +35,17 @@ Returns the affected structures, the three explanation levels and a brief for th
 
 `POST /api/diagram`
 
-```json
-{ "brief": "", "level": "senior", "kind": "main", "focus": null }
-```
-
-`kind` is `main`, `why` or `part`. `focus` names a part when the patient tapped one.
+Send `Authorization: Bearer <operator token>` for fresh drawings. Configure `F13_OPERATOR_TOKEN` separately from the upstream F13 key. The route is disabled until the operator token is configured. The public stage uses its bundled drawings. The legacy browser panels and prototype do not send an operator token. Use an authorized tool for fresh relay drawings (D-041).
 
 ```json
-{ "svg": "<svg>...</svg>", "parts": [{ "id": "left-atrium", "label": "Upper left chamber" }] }
+{ "request": "sample drawing", "labels": true, "language": "en", "photo": false }
 ```
 
-Each part must be its own shape with a stable `id`, so it can be tapped and marked.
+```json
+{ "svg": "<svg>...</svg>", "seconds": 0.5, "shareId": "<drawing id>" }
+```
+
+`GET /api/diagram/shared?id=<drawing id>` returns the saved SVG to anyone with its link. A shape with a stable `id` can be tapped and marked.
 
 ## Find a structure in the 3D body
 

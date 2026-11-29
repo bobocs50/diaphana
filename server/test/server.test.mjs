@@ -32,7 +32,7 @@ function raw(port, line) {
 
 before(async () => {
   const port = await freePort();
-  child = spawn(process.execPath, [path.join(ROOT, "server", "server.mjs")], { env: { ...blankKeys(), PORT: String(port), HOST: "127.0.0.1" }, stdio: "ignore" });
+  child = spawn(process.execPath, [path.join(ROOT, "server", "server.mjs")], { env: { ...blankKeys(), F13_OPERATOR_TOKEN: "", PORT: String(port), HOST: "127.0.0.1" }, stdio: "ignore" });
   base = `http://127.0.0.1:${port}`;
   for (let i = 0; i < 50; i++) {
     try { if ((await fetch(`${base}/api/health`)).ok) return; } catch {}
@@ -42,6 +42,16 @@ before(async () => {
 });
 
 after(() => child.kill());
+
+test("the main server disables new F13 drawings without an operator credential", async () => {
+  const res = await fetch(`${base}/api/diagram`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ request: "a knee" }),
+  });
+  assert.equal(res.status, 503);
+  assert.equal((await res.json()).error.code, "diagram_disabled");
+});
 
 test("a malformed escape in the path is a 400 and the server keeps answering (AI pentest finding)", async () => {
   assert.equal((await fetch(`${base}/%E0%A4%A`)).status, 400);

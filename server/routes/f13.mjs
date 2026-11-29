@@ -1,11 +1,15 @@
 // F13 drawings. Lane: F13 to 3D (docs/LANES.md).
 // POST /api/diagram  { request, labels?, language?, photo? }  ->  { svg, seconds, photo?, shareId }
 // GET  /api/diagram/shared?id=<shareId>  ->  that drawing as SVG, for the "send this drawing" link
-import { randomBytes } from "node:crypto";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import { send, readJson } from "../lib/http.mjs";
 
 const F13_URL = "https://ls-espresso-openai-yezmxbhcwq-ew.a.run.app/v1/chat/completions";
 const f13Key = () => process.env.F13_API_KEY || process.env.ESPRESSO_API_KEY;
+const operatorToken = (key) => {
+  const token = process.env.F13_OPERATOR_TOKEN;
+  return token && token !== key ? token : "";
+};
 
 // Drawings made this session, so a doctor can send one as a short link (kept in memory, newest 200)
 const saved = new Map();
@@ -18,7 +22,7 @@ function keep(svg) {
   return id;
 }
 
-// The route has no login, and each call is a paid F13 drawing, so one caller gets a fixed budget (Aikido AI pentest 64455773)
+// Each authorized call is a paid F13 drawing, so one caller gets a fixed budget (Aikido AI pentest 64455773).
 const DRAWINGS_PER_IP = 20, WINDOW_MS = 10 * 60_000;
 const drawingsBy = new Map();
 function overBudget(ip, now = Date.now()) {
@@ -29,7 +33,16 @@ function overBudget(ip, now = Date.now()) {
 }
 
 async function diagram(req, res) {
-  if (!f13Key()) return send(res, 503, { error: { code: "no_key", message: "F13_API_KEY is not set on the server." } });
+  const key = f13Key();
+  const operator = operatorToken(key);
+  if (!operator) return send(res, 503, { error: { code: "diagram_disabled", message: "New diagrams are disabled on this server." } });
+  const supplied = Buffer.from(req.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1] || "");
+  const expected = Buffer.from(operator);
+  if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
+    res.setHeader("WWW-Authenticate", 'Bearer realm="F13 diagrams"');
+    return send(res, 401, { error: { code: "operator_required", message: "New diagrams require operator authorization." } });
+  }
+  if (!key) return send(res, 503, { error: { code: "no_key", message: "F13_API_KEY is not set on the server." } });
   if (overBudget(req.socket?.remoteAddress || "unknown")) return send(res, 429, { error: { code: "too_many_drawings", message: "Too many drawings from this address. Try again in a few minutes." } });
   let body;
   try { body = await readJson(req); } catch (e) { return send(res, 400, { error: { code: "bad_request", message: e.message } }); }
@@ -43,7 +56,7 @@ async function diagram(req, res) {
   try {
     const r = await fetch(F13_URL, {
       method: "POST",
-      headers: { Authorization: `Bearer ${f13Key()}`, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(300_000),
     });
@@ -68,4 +81,7 @@ function shared(req, res) {
 }
 
 export const routes = { "POST /api/diagram": diagram, "GET /api/diagram/shared": shared };
-export const health = () => ({ f13: Boolean(f13Key()) });
+export const health = () => {
+  const key = f13Key();
+  return { f13: Boolean(key && operatorToken(key)) };
+};
