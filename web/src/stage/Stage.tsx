@@ -1206,15 +1206,13 @@ export function Stage() {
             voice={{ on: voiceNav, onToggle: () => { voiceNavRef.current = !voiceNav; setVoiceNav(!voiceNav); } }}
             panel={zoomed && !onBody ? {
               layers,
-              onLayer: (layer, on) => setLayers((l) => ({ ...l, [layer]: on })),
-              apart,
-              onApart: setApart,
-              partsHidden: hiddenParts.length > 0,
-              onShowAll: () => {
-                setLayers(KNEE_LOOK);
-                setApart(0);
+              // A switch also brings back what was taken away with a click: the panel has no `Show all` (captain, 2026-11-29).
+              onLayer: (layer, on) => {
+                setLayers((l) => ({ ...l, [layer]: on }));
                 setHiddenParts([]);
               },
+              apart,
+              onApart: setApart,
             } : undefined}
           />
         )}

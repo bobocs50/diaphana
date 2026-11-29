@@ -1,5 +1,5 @@
 import { Glass } from "../kit";
-import { LAYERS, changed, type Layer, type Layers } from "./kneeLayers";
+import { LAYERS, type Layer, type Layers } from "./kneeLayers";
 import styles from "./DoctorPanel.module.css";
 
 export type DoctorPanelProps = {
@@ -8,16 +8,14 @@ export type DoctorPanelProps = {
   /** How far the knee is pulled apart, 0 to 1. */
   apart: number;
   onApart: (apart: number) => void;
-  onShowAll: () => void;
-  /** Parts the doctor hid with a click, which `Show all` brings back too. */
-  partsHidden: boolean;
   /** Whether the stage moves on the doctor's words, and its switch: a mic, nothing written (captain, D-031). */
   voice?: { on: boolean; onToggle: () => void };
 };
 
 // The doctor's hands on the knee (D-040; captain, 2026-11-29): pull it apart, switch groups off and on, while
-// the animation plays or stands still, so the doctor examines the knee instead of watching a film.
-export function DoctorPanel({ layers, onLayer, apart, onApart, onShowAll, partsHidden, voice }: DoctorPanelProps) {
+// the animation plays or stands still, so the doctor examines the knee instead of watching a film. The panel
+// keeps one size: nothing in it appears or disappears (captain, 2026-11-29, no `Show all`).
+export function DoctorPanel({ layers, onLayer, apart, onApart, voice }: DoctorPanelProps) {
   return (
     <Glass className={styles.panel}>
       {voice && (
@@ -51,9 +49,6 @@ export function DoctorPanel({ layers, onLayer, apart, onApart, onShowAll, partsH
           </li>
         ))}
       </ul>
-      {(changed(layers, apart) || partsHidden) && (
-        <button type="button" className={styles.showAll} onClick={onShowAll}>Show all</button>
-      )}
     </Glass>
   );
 }
