@@ -119,12 +119,27 @@ export function pickSources(results) {
 }
 
 const sourceCache = new Map(), sourceInflight = new Map();
-// Tavily is an extra, never a dependency: no key, an error or a timeout gives no sources and the route answers anyway.
-async function findSources(query) {
+// Each uncached query is a paid Tavily search, so one caller must not loop through made-up questions; the same
+// per-address limit as GET /api/sources (D-002). Cached and in-flight queries cost nothing and are never counted.
+const SEARCHES_PER_IP = 20, SEARCH_WINDOW_MS = 10 * 60_000, MAX_SEARCHERS = 1000;
+const searchesBy = new Map();
+function overSearchBudget(ip, now = Date.now()) {
+  const recent = (searchesBy.get(ip) || []).filter((t) => now - t < SEARCH_WINDOW_MS);
+  const over = recent.length >= SEARCHES_PER_IP;
+  if (!over) recent.push(now);
+  searchesBy.delete(ip);
+  if (searchesBy.size >= MAX_SEARCHERS) searchesBy.delete(searchesBy.keys().next().value);
+  searchesBy.set(ip, recent);
+  return over;
+}
+// Tavily is an extra, never a dependency: no key, an error, a timeout or a spent budget gives no sources and the
+// route answers anyway. null means the search itself failed, so the answer route does not try a second one.
+async function lookupSources(query, ip) {
   const key = flat(query);
   if (!key || !hasTavilyKey()) return [];
   if (sourceCache.has(key)) return sourceCache.get(key);
   if (!sourceInflight.has(key)) {
+    if (overSearchBudget(ip)) return [];
     sourceInflight.set(key, tavilySearch(key, { includeDomains: SITES }).then((results) => {
       const found = pickSources(results);
       if (sourceCache.size >= SOURCE_CACHE_MAX) sourceCache.delete(sourceCache.keys().next().value);
@@ -134,9 +149,11 @@ async function findSources(query) {
   }
   try { return await sourceInflight.get(key); } catch (e) {
     console.warn("live: trusted source lookup failed, answering without sources", e?.name || "error"); // no user text, no key in logs
-    return [];
+    return null;
   }
 }
+const findSources = async (query, ip = "unknown") => (await lookupSources(query, ip)) ?? [];
+const callerIp = (req) => req.socket?.remoteAddress || "unknown";
 // What the model reads and what the patient's page links to are kept apart: the excerpt never leaves the server.
 const forModel = (sources) => sources.map((s, index) => ({ index, title: s.title, publisher: s.publisher, excerpt: s.excerpt }));
 const forPage = (sources) => sources.map(({ title, url, publisher }) => ({ title, url, publisher }));
@@ -399,6 +416,13 @@ async function livePrompt(req, res) {
     // still happened that way; a new telling replaces it (D-032).
     const cause = out.answer.cause ?? before?.cause ?? null;
     remember(visitId, { region: out.region, text, segments, level, language, parts: out.parts, marks: out.answer.marks, facts: out.answer.facts, cause, elsewhere });
+    // The summary searches this same query, so starting it now has the pages cached by the end of the visit; the
+    // response never waits for it (D-023). Only warm when the primary mark changes, so rephrased notes during live
+    // speech do not spend the per-address search budget.
+    const mark = primaryMark(out.answer.marks);
+    if (mark && mark.id !== primaryMark(before?.marks)?.id && hasTavilyKey()) {
+      void findSources(summaryQuery({ region: out.region, marks: out.answer.marks }), callerIp(req));
+    }
     return send(res, 200, { region: out.region, pack: out.pack, ...out.answer, context: out.context, elsewhere, source });
   } catch (e) { return fail(res, e); }
 }
@@ -468,7 +492,15 @@ async function liveAnswer(req, res) {
   const ids = new Set(ctx.parts.map((x) => x.id)), byKey = new Map([...ids].map((id) => [idKey(id), id]));
   const looking = typeof b.partId === "string" ? byKey.get(idKey(b.partId)) ?? null : null;
   try {
-    const sources = await findSources(answerQuery(ctx, looking, question));
+    // A question in Polish or in the patient's own words often matches no page on the English site list; then the
+    // visit's own finding gives the sources, usually from the cache (D-019, D-023). A failed search is not tried twice.
+    const ip = callerIp(req), asked = answerQuery(ctx, looking, question);
+    let sources = await lookupSources(asked, ip);
+    if (sources && !sources.length) {
+      const fallback = summaryQuery(ctx);
+      if (fallback && flat(fallback) !== flat(asked)) sources = await lookupSources(fallback, ip);
+    }
+    sources ??= [];
     const out = await generateJson({
       system: ANSWER_SYSTEM + `\nAnswer language: ${language}. Reading level: ${LEVEL_STYLE[level]}.`,
       user: JSON.stringify({
@@ -619,7 +651,7 @@ async function liveSummary(req, res) {
   const ids = [...new Set(ctx.parts.map((x) => x.id))];
   const segs = ctx.segments || [];
   try {
-    const sources = await findSources(summaryQuery(ctx));
+    const sources = await findSources(summaryQuery(ctx), callerIp(req));
     const out = await generateJson({
       system: SUMMARY_SYSTEM + `\nLanguage: ${language}. Reading level: ${LEVEL_STYLE[level]}.`,
       // The model sees segment numbers, never their times: times come only from the stored segments.
@@ -651,7 +683,7 @@ async function liveSummary(req, res) {
 }
 
 // Tests only: the caches are process-wide, so each test starts from an empty one.
-export const _resetForTests = () => { visits.clear(); translations.clear(); sourceCache.clear(); sourceInflight.clear(); };
+export const _resetForTests = () => { visits.clear(); translations.clear(); sourceCache.clear(); sourceInflight.clear(); searchesBy.clear(); };
 
 export const routes = { "POST /api/live/prompt": livePrompt, "POST /api/live/answer": liveAnswer, "POST /api/live/translate": liveTranslate,
   "POST /api/live/summary": liveSummary, "POST /api/live/transcribe": liveTranscribe };

@@ -89,7 +89,7 @@ before(async () => {
     req.on("data", (c) => (raw += c));
     req.on("end", () => {
       tavilyCalls.push({ auth: req.headers.authorization, body: JSON.parse(raw) });
-      reply(res, tavilyFake ? tavilyFake() : { json: { results: [] } });
+      reply(res, tavilyFake ? tavilyFake(JSON.parse(raw)) : { json: { results: [] } });
     });
   });
   await new Promise((ok) => tavily.listen(0, ok));
@@ -860,6 +860,43 @@ test("Tavily failing or too slow never fails the answer or the summary", async (
   assert.deepEqual([s.status, s.body.sources], [200, []]);
   assert.ok(logs.some((l) => l.includes("trusted source lookup failed")));
   assert.ok(!logs.some((l) => l.includes("Another sample question")), "no user text in logs");
+});
+
+test("prompt warms the summary's search in the background: the summary makes no second paid search (D-023)", async () => {
+  withTavily();
+  const r = await prompt();
+  assert.equal(r.status, 200);
+  const s = await summary();
+  assert.deepEqual(s.body.sources, PICKED);
+  assert.equal(tavilyCalls.length, 1);
+  assert.equal(tavilyCalls[0].body.query, "anterior cruciate ligament sample note one");
+});
+
+test("answer: a question matching no allowlisted page falls back to the visit's finding (D-019, D-023)", async () => {
+  await prompt();
+  withTavily();
+  tavilyFake = (b) => ({ json: { results: b.query.startsWith("anterior cruciate ligament sample note") ? PAGES : [] } });
+  const r = await answer({ question: "Czy to się samo zagoi?" });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.sources, PICKED);
+  assert.deepEqual(tavilyCalls.map((c) => c.body.query), ["anterior cruciate ligament czy to się samo zagoi?", "anterior cruciate ligament sample note one"]);
+  // A failed search is not followed by a second one.
+  tavilyCalls.length = 0;
+  withTavily({ status: 500, json: { error: "sample" } });
+  assert.deepEqual((await answer({ question: "Another sample question?" })).body.sources, []);
+  assert.equal(tavilyCalls.length, 1);
+});
+
+test("answer: one address gets 20 uncached searches per window; cached ones stay free (D-002)", async () => {
+  await prompt();
+  withTavily();
+  for (let i = 0; i < 20; i++) assert.deepEqual((await answer({ question: `Sample question ${i}?` })).body.sources, PICKED);
+  assert.equal(tavilyCalls.length, 20);
+  const over = await answer({ question: "Sample question 20?" });
+  assert.deepEqual([over.status, over.body.sources], [200, []]);
+  assert.equal(tavilyCalls.length, 20);
+  assert.deepEqual((await answer({ question: "Sample question 3?" })).body.sources, PICKED);
+  assert.equal(tavilyCalls.length, 20);
 });
 
 test("cleanCitations keeps real phrases pointing at real sources only", () => {
