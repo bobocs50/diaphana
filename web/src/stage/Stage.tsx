@@ -607,12 +607,15 @@ export function Stage() {
   // the knee giving way in the torn drag with the ACL lit; or the stage's movement of the damaged structure
   // when the visit is about something else.
   const run = useRef(0);
+  // The part pressed while the visit was not yet known to be about anything, which had nothing to walk through.
+  const unopened = useRef<LivePart | null>(null);
   const playProblem = () => {
     clearTimers();
     setKneeOpen(true);
     setAnim("playing");
     setWalk(null);
     const mine = ++run.current;
+    unopened.current = !entry && problem.kind !== "motion" ? "problem" : null;
     if (!entry && problem.kind === "motion") {
       pinTo(problem.part);
       bodyRef.current?.playMotion(problem.motion);
@@ -673,6 +676,7 @@ export function Stage() {
     setAnim("playing");
     setWalk(null);
     const mine = ++run.current;
+    unopened.current = entry ? null : "treatment";
     if (!entry) return setAnim("done");
     void entry.treatment(choiceRef.current).then(({ choice, script }) => {
       if (mine !== run.current) return;
@@ -708,6 +712,19 @@ export function Stage() {
   const liveRef = useRef({ goTo, startTreatment });
   useEffect(() => {
     liveRef.current = { goTo, startTreatment };
+  });
+  // The visit can learn what it is about after a part's button is pressed: the scan is read in the background
+  // by a model that has taken a quarter of a minute to answer, and the doctor may name the ligament later. A
+  // part pressed before that showed no steps and kept none, so the operation never played; it opens again the
+  // moment the library's entry is known (D-037), as the talk's own turn to a part already waits for it.
+  useEffect(() => {
+    if (phase !== "live") {
+      unopened.current = null;
+      return;
+    }
+    if (!entry || unopened.current !== partRef.current) return;
+    if (unopened.current === "problem") playProblem();
+    else startTreatment();
   });
   // The visit follows the talk between its two parts (docs/CONTRACTS.md `topic`, `treatment`): when the
   // doctor's last sentence is about the treatment, the treatment part opens as if `Next: treatment` had been
