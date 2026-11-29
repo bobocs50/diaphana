@@ -71,8 +71,6 @@ const KNEE_CORE = ["femur", "tibia", "femoral_cartilage", "lateral_tibial_cartil
  * Two stand as chips and the rest behind `+N` (SourceChips.tsx; captain, 2026-11-29, before that three in all).
  */
 const MAX_SOURCES = 5;
-/** After the voice has read a slide the next one comes after this long. */
-const READ_ON_MS = 700;
 /** The deck's own explanations: the visit is 0, the treatment's sheets count down from -1. Questions count up from 1. */
 const VISIT_TURN = 0, TREATMENT_TURN = -1;
 /**
@@ -859,8 +857,8 @@ export function Stage() {
   };
 
   // The slides are read aloud (captain, 2026-11-28): the voice says the slide's own sentences while it is
-  // drawn and the knee moves, and when it has finished the presentation goes on to its next slide. Next
-  // does the same at any time. A presentation that answers a question asked out loud has its own spoken
+  // drawn and the knee moves. The slide stays up when it has finished: only the patient turns the page
+  // (captain, 2026-11-29). A presentation that answers a question asked out loud has its own spoken
   // reply (useTakeHomeVoice.ts) and is not read a second time.
   const [muted, setMuted] = useState(false);
   // While the patient asks out loud the slides are not read: the voice would talk into the open mic and be
@@ -869,22 +867,7 @@ export function Stage() {
   const replied = useRef(new Set<number>());
   const up = slides[here];
   const reads = phase === "report" && !allSlides && !muted && !askingAloud && pending === null && !!up && !replied.current.has(up.turn.id) && !spineDemo;
-  const voice = useNarration(up ? narrationOf(up.turn.explainer, up.from, up.to) : null, up ? `${up.turn.explainer.key}:${up.from}` : "", reads, () => {
-    window.clearTimeout(reading.current);
-    reading.current = window.setTimeout(() => readOn.current(), READ_ON_MS);
-  });
-  const reading = useRef(0);
-  const readOn = useRef(() => undefined as void);
-  useEffect(() => {
-    // On to the next slide of the same presentation; its last slide stays up.
-    readOn.current = () => {
-      const next = slides[here + 1];
-      if (phase === "report" && !allSlides && pending === null && next && mine?.slides.includes(next)) go(1);
-    };
-  });
-  // A slide that changes by any other way takes the voice's next step with it.
-  const readId = up ? `${up.turn.explainer.key}:${up.from}` : "";
-  useEffect(() => () => window.clearTimeout(reading.current), [readId, muted, allSlides]);
+  const voice = useNarration(up ? narrationOf(up.turn.explainer, up.from, up.to) : null, up ? `${up.turn.explainer.key}:${up.from}` : "", reads);
 
   const ask = async (question: string, title = question, voiceSignal?: AbortSignal) => {
     if (pending !== null) return "";

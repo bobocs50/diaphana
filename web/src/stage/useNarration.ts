@@ -1,20 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { speakOnServer, speechCache } from "./narration";
 
 const speech = speechCache(speakOnServer);
 
 /**
  * Reads `text` aloud while `on` (narration.ts): a new `id` reads again, as for a slide gone back to. When
- * the voice has said it all `onEnd` is called; a voice that is stopped, muted or could not be fetched ends
- * nothing. `silent` turns true once the server could not read: there is then no voice to mute.
+ * the voice has said it all the slide stays where it is: only the patient turns the page (captain, 2026-11-29).
+ * `silent` turns true once the server could not read: there is then no voice to mute.
  */
-export function useNarration(text: string | null, id: string, on: boolean, onEnd: () => void): { speaking: boolean; silent: boolean } {
+export function useNarration(text: string | null, id: string, on: boolean): { speaking: boolean; silent: boolean } {
   const [speaking, setSpeaking] = useState(false);
   const [silent, setSilent] = useState(false);
-  const end = useRef(onEnd);
-  useEffect(() => {
-    end.current = onEnd;
-  });
   useEffect(() => {
     if (!text || !on) return;
     let live = true, audio: HTMLAudioElement | null = null, url = "";
@@ -23,10 +19,7 @@ export function useNarration(text: string | null, id: string, on: boolean, onEnd
       if (!blob) return setSilent(true);
       url = URL.createObjectURL(blob);
       audio = new Audio(url);
-      audio.onended = () => {
-        setSpeaking(false);
-        end.current();
-      };
+      audio.onended = () => setSpeaking(false);
       // A browser that will not play without a tap leaves the slide silent: nothing is said about it (D-031).
       audio.play().then(() => live && setSpeaking(true)).catch(() => undefined);
       // Lets a headless check see what is being read.
