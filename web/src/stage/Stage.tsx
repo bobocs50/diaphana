@@ -190,6 +190,10 @@ export function Stage() {
   const causePlayed = useRef("");
   // The transcript whose answer last moved the visit between its two parts by voice.
   const topicHeard = useRef("");
+  // The presenter's switch: off, the doctor's words still mark and are written down, but nothing moves on
+  // them; the buttons and the slider do. For a demo where a wrong jump costs more than a missing one.
+  const [voiceNav, setVoiceNav] = useState(true);
+  const voiceNavRef = useRef(true);
   // Knee structures the doctor has taken away to show what is behind them (captain, 2026-11-28).
   const [hiddenParts, setHiddenParts] = useState<string[]>([]);
   const [showMove, setShowMove] = useState(0);
@@ -238,9 +242,10 @@ export function Stage() {
     if (named && (named.treatment !== up?.treatment || named.variant !== up?.variant)) {
       pick(named);
       // A graft named while the treatment is up plays that graft's steps from the start.
-      if (partRef.current === "treatment") liveRef.current.startTreatment();
+      if (partRef.current === "treatment" && voiceNavRef.current) liveRef.current.startTreatment();
       return;
     }
+    if (!voiceNavRef.current) return;
     // A sentence that meets the next step's own words moves the walk-through on (liveAnimation.ts).
     const w = walkRef.current;
     if (w && w.part === partRef.current && animRef.current === "playing") {
@@ -550,7 +555,7 @@ export function Stage() {
     triggerRef.current = asTrigger(c.trigger) ?? triggerRef.current;
     if (part === "problem" && !canInjure) return;
     causePlayed.current = told;
-    toldRef.current();
+    if (voiceNav) toldRef.current();
   });
   // The treatment: the reconstruction, with the graft the doctor named, step by step in the stage's knee,
   // then the new ligament holding in the drag.
@@ -603,6 +608,7 @@ export function Stage() {
     if (!route?.heard || route.heard === topicHeard.current) return;
     if (phase !== "live" || spineDemo || !region || onBody || !entry) return;
     topicHeard.current = route.heard;
+    if (!voiceNav) return;
     const t = route.treatment;
     if (route.topic === "problem" && partRef.current === "treatment") return backToProblem();
     if (route.topic !== "treatment" || t?.kind !== "surgery") return;
@@ -1147,6 +1153,7 @@ export function Stage() {
             scrub={walk && walk.part === part ? { t: timeT, onT: onTimeline, seconds: walk.shots.length * SHOT_SECONDS, run: walkRun, autoPlay: part === "treatment" } : undefined}
             onProblem={backToProblem}
             onFinish={finish}
+            voice={{ on: voiceNav, onToggle: () => { voiceNavRef.current = !voiceNav; setVoiceNav(!voiceNav); } }}
             panel={zoomed && !onBody ? {
               layers,
               onLayer: (layer, on) => setLayers((l) => ({ ...l, [layer]: on })),
