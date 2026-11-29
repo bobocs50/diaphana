@@ -22,6 +22,8 @@ import {
   type Side,
 } from "three";
 import {
+  SCREW_FIT,
+  SCREW_OFFSET_RATIO,
   centreLine,
   ligamentAxis,
   planImplants,
@@ -45,7 +47,9 @@ import {
   type TibialDrill,
 } from "./knee/surgeryMotion";
 import {
+  GRAFT_REACH,
   ORDER_HARDWARE,
+  SCREW_CORE_RATIO,
   buildArthroscope,
   buildBTBGraftGeometry,
   buildCorticalButton,
@@ -86,6 +90,7 @@ const SCREW_TURNS = 4.5;
 // Scratch math shared by the placement helpers, so placing the hardware allocates nothing. What still allocates,
 // each frame: kneeSurgeryFrame's two small objects in surgery mode, and the Vector3 anchor() returns per label.
 const UP = new Vector3(0, 1, 0);
+const _zAxis = new Vector3(0, 0, 1);
 const _v1 = new Vector3();
 const _v2 = new Vector3();
 const _v3 = new Vector3();
@@ -220,6 +225,19 @@ function donorTrack(flat: Float32Array | null, fallback: [Vector3, Vector3], rad
 }
 
 /** Share along a curve of the point on it nearest `p`, from 120 evenly spaced samples. */
+/**
+ * How a graft gives way beside its screw, for GraftSqueeze: it keeps the room the screw leaves in the hole, from
+ * the far wall to half-way up the screw's thread, so the two lie side by side inside the tunnel and only the
+ * thread bites into the graft. With a fixed squeeze the graft kept the middle of the hole and the screw ran
+ * through it or stood outside the wall.
+ */
+function besideScrew(tunnel: number, graft: number, screw: number): { keep: number; push: number } {
+  const bite = screw * (SCREW_CORE_RATIO + (1 - SCREW_CORE_RATIO) * 0.5);
+  const near = tunnel * SCREW_OFFSET_RATIO - bite;
+  const far = -tunnel * SCREW_FIT;
+  return { keep: (near - far) / 2 / (graft * GRAFT_REACH), push: -(near + far) / 2 / graft };
+}
+
 function shareNear(points: readonly Vector3[], p: Vector3): number {
   let best = 0, bestD = Infinity;
   for (let i = 0; i < points.length; i++) {
@@ -308,6 +326,9 @@ export class Implants {
   private readonly femScrewMesh: Mesh;
   private readonly tibScrewMesh: Mesh;
   private readonly buttonRig: CorticalButtonRig;
+  /** The turn that lays the flipped plate on the bone's surface, and where its centre then rests, in its own frame. */
+  private readonly buttonLean: Quaternion;
+  private readonly buttonSeat: Vector3;
 
   private readonly tibPin: SimpleToolRig;
   private readonly tibReamer: FlutedReamerRig;
@@ -493,17 +514,17 @@ export class Implants {
       toward: vec(plan.screwOffset.tibia).normalize(),
       from: 0,
       to: shareNear(samples, this.tibScrewVec.to),
-      fade: 0.05,
-      keep: 0.62,
-      push: 0.3,
+      fade: 0.07,
+      ...besideScrew(plan.tunnel.tibia.radius, plan.graft.radius, plan.screw.tibia.radius),
     };
     const femSqueeze: GraftSqueeze = {
       toward: vec(plan.screwOffset.femur).normalize(),
       from: shareNear(samples, this.femScrewVec.from),
       to: 1,
-      fade: 0.05,
-      keep: 0.7,
-      push: 0.22,
+      // This screw's head stands at the tunnel's mouth, so the graft leaves the mouth off its centre: it leans
+      // over across the joint's upper part instead of kinking sideways at the mouth.
+      fade: 0.16,
+      ...besideScrew(plan.tunnel.femur.radius, plan.graft.radius, plan.screw.femur.radius),
     };
     this.hamstringData = buildQuadrupledGraftGeometry(graftCurve, plan.graft.radius, 60, [tibSqueeze]);
     this.btbData = buildBTBGraftGeometry(graftCurve, plan.graft.radius, 56, [tibSqueeze, femSqueeze]);
@@ -558,6 +579,9 @@ export class Implants {
       this.buttonDarkMat,
       this.buttonLoopMat,
       wide * 0.075,
+      // Both of the loop's holes over the channel's mouth: at the plate's quarter points the threads started
+      // outside the hole they hang in and ran to the graft through solid bone.
+      plan.femoralChannel.radius * 0.56,
     ));
     // It turns about its width, and that width faces the viewer in front, turned a little aside so the flat
     // face shows too: the flip is seen as the plate swinging across the hole, not as a sliver.
@@ -566,6 +590,11 @@ export class Implants {
     width.applyAxisAngle(axis, 0.6);
     const thick = _v3.crossVectors(axis, width).normalize();
     this.buttonQuat = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(thick, axis, width));
+    // The tunnel leaves the bone at a slant, so a plate flipped square to the tunnel stands on one end, clear of
+    // the bone: once flipped it leans onto the bone's own surface. In the button's frame, where +Y is the tunnel.
+    const onBone = new Quaternion().setFromUnitVectors(axis, _v4.copy(vec(plan.button.normal)).normalize());
+    this.buttonLean = this.buttonQuat.clone().invert().multiply(onBone).multiply(this.buttonQuat);
+    this.buttonSeat = new Vector3(0, 1, 0).applyQuaternion(this.buttonLean).multiplyScalar(this.buttonThickness / 2);
     this.buttonRig.group.visible = false;
     inFemur.add(this.buttonRig.group);
 
@@ -1073,19 +1102,21 @@ export class Implants {
     const lowest = (L / 2) * Math.abs(Math.cos(angle)) + (T / 2) * Math.abs(Math.sin(angle));
     const y = flip > 0 ? Math.max(passY + (T / 2 - passY) * smooth(flip), lowest) : passY;
 
-    this.buttonRig.platePivot.position.set(0, y, 0);
-    this.buttonRig.platePivot.rotation.set(0, 0, angle);
+    // It settles onto the bone as it flips: square to the tunnel while it passes, on the surface once it lies flat.
+    const seated = smooth(flip);
+    const pivot = this.buttonRig.platePivot;
+    pivot.position.set(0, y, 0).lerp(this.buttonSeat, seated);
+    pivot.quaternion.identity().slerp(this.buttonLean, seated).multiply(_q1.setFromAxisAngle(_zAxis, angle));
 
-    // The loop runs from both eyelets down the channel to the top of the graft, and is drawn in as it cinches.
+    // The loop hangs from the plate's two holes down the channel to the top of the graft, its threads side by
+    // side (each on its own hole's side: crossed over, they drew an X under the plate), drawn in as it cinches.
     const bottomY = -this.femChannelLen * (1.22 - 0.22 * cinch);
-    const sinA = Math.sin(angle), cosA = Math.cos(angle);
-    const spread = T * 0.9;
+    const spread = Math.min(T * 0.9, this.plan.femoralChannel.radius * 0.8);
     for (let i = 0; i < this.buttonRig.strands.length; i++) {
       const strand = this.buttonRig.strands[i];
       const side = i === 0 ? -1 : 1;
-      const e = side * this.buttonRig.eyelet;
-      _v4.set(-e * sinA, y + e * cosA, 0);
-      _v5.set(side * spread, bottomY, 0);
+      _v4.set(0, side * this.buttonRig.eyelet, 0).applyQuaternion(pivot.quaternion).add(pivot.position);
+      _v5.set(-side * spread, bottomY, 0);
       _v3.copy(_v5).sub(_v4);
       const len = Math.max(1e-4, _v3.length());
       strand.position.copy(_v4);
