@@ -20,7 +20,7 @@ const MAX_AGE_MS = limit(process.env.TAKEHOME_MAX_AGE_DAYS, 30) * 86_400_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const validVisit = (id) => typeof id === "string" && id.startsWith("stage-") && UUID.test(id.slice(6));
 const fileFor = (id) => path.join(DIR, `${id}.json`);
-const SAMPLE_PIN = "123456";
+const SAMPLE_PIN = "481729";
 const TOKEN = /^[0-9a-f]{64}$/;
 const sha = (value) => createHash("sha256").update(String(value)).digest("hex");
 const sameText = (a, b) => {

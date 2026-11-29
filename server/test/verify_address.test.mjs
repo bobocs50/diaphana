@@ -15,6 +15,7 @@ const { routes: takeHomeRoutes } = await import("../routes/takehome.mjs");
 const { routes: visitRoutes } = await import("../routes/visits.mjs");
 const routes = { ...takeHomeRoutes, ...visitRoutes };
 const TAKE_HOME = { visit: { bubbles: [], findings: [], facts: [], asked: [] }, choice: null, choices: [], turns: [] };
+const SAMPLE_PIN = "481729";
 const SMS = "398271";
 let app, vonage;
 
@@ -62,19 +63,19 @@ test("wrong PINs spread over several visits lock the address, the right PIN incl
   for (const visitId of [a, a, b]) assert.equal((await post("/api/verify/start", { visitId, accessPin: "000000" }, here)).body.error.code, "wrong_pin");
   assert.equal((await post("/api/verify/start", { visitId: b, accessPin: "999999" }, here)).body.error.code, "wrong_pin");
   // The fourth wrong try was the last one allowed: a third visit, never tried, is shut for this address, and so is the right PIN.
-  const shut = await post("/api/verify/start", { visitId: c, accessPin: "123456" }, here);
+  const shut = await post("/api/verify/start", { visitId: c, accessPin: SAMPLE_PIN }, here);
   assert.equal(shut.status, 429);
   assert.equal(shut.body.error.code, "address_locked");
   assert.match(shut.body.error.message, /Wait 15 minutes/);
-  assert.equal((await post("/api/verify/start", { visitId: a, accessPin: "123456" }, here)).status, 429);
+  assert.equal((await post("/api/verify/start", { visitId: a, accessPin: SAMPLE_PIN }, here)).status, 429);
   // Another address is not touched by it.
-  assert.deepEqual((await post("/api/verify/start", { visitId: c, accessPin: "123456" }, from("203.0.113.11"))).body, { opened: true });
+  assert.deepEqual((await post("/api/verify/start", { visitId: c, accessPin: SAMPLE_PIN }, from("203.0.113.11"))).body, { opened: true });
   // After the lock the address is let in again, and its count starts over.
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   t.mock.timers.tick(15 * 60_000 + 1);
-  assert.deepEqual((await post("/api/verify/start", { visitId: a, accessPin: "123456" }, here)).body, { opened: true });
+  assert.deepEqual((await post("/api/verify/start", { visitId: a, accessPin: SAMPLE_PIN }, here)).body, { opened: true });
   assert.equal((await post("/api/verify/start", { visitId: b, accessPin: "000000" }, here)).body.error.code, "wrong_pin");
-  assert.deepEqual((await post("/api/verify/start", { visitId: b, accessPin: "123456" }, here)).body, { opened: true });
+  assert.deepEqual((await post("/api/verify/start", { visitId: b, accessPin: SAMPLE_PIN }, here)).body, { opened: true });
 });
 
 test("wrong tries that lie further apart than the window do not add up", async (t) => {
@@ -87,7 +88,7 @@ test("wrong tries that lie further apart than the window do not add up", async (
     if (i === 2) t.mock.timers.tick(10 * 60_000 + 1);
   }
   // Three before the window ended and three after: never four within one window, so the address is still let in.
-  assert.equal((await post("/api/verify/start", { visitId: await sample(), accessPin: "123456" }, here)).status, 200);
+  assert.equal((await post("/api/verify/start", { visitId: await sample(), accessPin: SAMPLE_PIN }, here)).status, 200);
 });
 
 test("wrong SMS codes count for the address too, over several visits", async (t) => {
@@ -116,5 +117,5 @@ test("without TRUST_PROXY the address a request names for itself is not believed
   const visits = [await sample(), await sample()];
   // Every request claims a new address; they all come over the one connection address and are counted together.
   for (let i = 0; i < 4; i++) assert.equal((await post("/api/verify/start", { visitId: visits[i % 2], accessPin: "000000" }, from(`198.51.100.${i}`))).body.error.code, "wrong_pin");
-  assert.equal((await post("/api/verify/start", { visitId: await sample(), accessPin: "123456" }, from("198.51.100.99"))).status, 429);
+  assert.equal((await post("/api/verify/start", { visitId: await sample(), accessPin: SAMPLE_PIN }, from("198.51.100.99"))).status, 429);
 });

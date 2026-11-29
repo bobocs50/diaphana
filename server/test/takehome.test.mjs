@@ -66,7 +66,7 @@ test("stage live handover uses a PIN, then SMS, then a browser session for the t
   assert.ok(existsSync(fileFor(visitId)));
   const { accessPin, writeToken } = created.body;
   assert.match(accessPin, /^\d{6}$/);
-  assert.notEqual(accessPin, "123456");
+  assert.notEqual(accessPin, "481729");
   assert.match(writeToken, /^[0-9a-f]{64}$/);
   // The same browser saves again with the token it was handed; the token is not handed out a second time.
   assert.deepEqual((await post("/api/takehome", { ...request, writeToken })).body, { accessPin });
@@ -76,7 +76,7 @@ test("stage live handover uses a PIN, then SMS, then a browser session for the t
     assert.equal((await post(endpoint, { visitId, question: "What did the doctor say?" })).status, 403);
   }
   const messages = sent;
-  assert.equal((await post("/api/verify/start", { visitId, accessPin: "123456" })).status, 403);
+  assert.equal((await post("/api/verify/start", { visitId, accessPin: "481729" })).status, 403);
   assert.equal(sent, messages);
   const pending = await post("/api/verify/start", { visitId, accessPin });
   assert.deepEqual(pending.body, { sent: true });
@@ -106,8 +106,9 @@ test("the default demo mode opens a sample without SMS and real mode disables sa
   assert.equal(live.status, 403);
   assert.equal(live.body.error.code, "sms_disabled");
   const saved = await post("/api/takehome", request);
-  assert.equal(saved.body.accessPin, "123456");
-  assert.equal((await post("/api/takehome/open", { visitId, code: "123456" })).status, 403);
+  assert.equal(saved.body.accessPin, "481729");
+  assert.equal((await post("/api/verify/start", { visitId, accessPin: "123456" })).body.error.code, "wrong_pin");
+  assert.equal((await post("/api/takehome/open", { visitId, code: "481729" })).status, 403);
   const unlocked = await post("/api/verify/start", { visitId, accessPin: saved.body.accessPin }, saved.cookie);
   assert.deepEqual(unlocked.body, { opened: true });
   assert.equal(sent, messages);
@@ -126,7 +127,7 @@ test("invalid visit details cannot create a take-home", async () => {
   assert.equal((await post("/api/takehome", { ...input, visitId: "stage-x" })).status, 400);
   assert.equal((await post("/api/takehome", { ...input, visitId: newVisit() })).status, 400);
   assert.equal((await post("/api/takehome/open", { visitId: "../../etc/passwd" })).status, 400);
-  assert.equal((await post("/api/verify/start", { visitId: newVisit(), accessPin: "123456" })).status, 404);
+  assert.equal((await post("/api/verify/start", { visitId: newVisit(), accessPin: "481729" })).status, 404);
 });
 
 test("the size, age and count limits hold for stage take-homes and expiry clears live context", async () => {

@@ -26,7 +26,7 @@ node server/server.mjs
 1. Open [the app](http://127.0.0.1:8787) and choose **Knee** under **Last runs** to review Lukas’s sample MRI.
 2. Select **Start live visit**, then **Show the problem**. Scrub the timeline or use the panel to separate the knee structures and hide layers.
 3. Select **Next: treatment** to see the ACL reconstruction, then **Finish visit**.
-4. Choose **Hand over to Lukas**, enter the sample PIN `123456`, and select **Open**. Explore the illustrated slides and try a suggested question.
+4. Choose **Hand over to Lukas**, enter the sample PIN `481729`, and select **Open**. Explore the illustrated slides and try a suggested question.
 
 The sample works without partner keys or MRI model downloads. Choose **Lower back** on the home screen for the separate lumbar spine example. For development, run `npm --prefix web run dev` alongside the API and open [Vite](http://127.0.0.1:5173).
 

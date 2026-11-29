@@ -42,7 +42,7 @@ export const SAMPLE_PATIENT: Patient = {
  * (docs/CONTRACTS.md "Phone code"); the stage has no phone number to text, so the demo uses this fixed one
  * and labels it.
  */
-export const SAMPLE_VISIT_CODE = "123456";
+export const SAMPLE_VISIT_CODE = "481729";
 
 /** Seconds into the visit, and what the doctor says then. */
 export const SAMPLE_SCRIPT: { at: number; text: string }[] = [
