@@ -655,18 +655,51 @@ describe("Implants on the real knee", () => {
     implants.dispose();
   });
 
-  it("reports how much donor tendon is taken and where the scope's lens is", async () => {
+  it("reports how much donor tendon is taken and where the scope, stripper and shaver sit", async () => {
     const { implants } = await loadKnee();
     implants.setSurgery({ step: "harvest-hamstring", variant: "hamstring", progress: 0.9, key: "harvest" });
     implants.advance(0.016, { reduced: false, level: 1, hush: 0 });
     expect(implants.donorTaken()).toBeGreaterThan(0.9);
     expect(implants.anchor("implant:scope")).toBeNull();
+    expect(implants.anchor("implant:stripper")).not.toBeNull();
+    expect(implants.anchor("implant:shaver")).toBeNull();
+
+    implants.setSurgery({ step: "clear-remnant", variant: "hamstring", progress: 0.5, key: "clear" });
+    implants.advance(0.016, { reduced: false, level: 1, hush: 0 });
+    expect(implants.anchor("implant:stripper")).toBeNull();
+    expect(implants.anchor("implant:shaver")).not.toBeNull();
+
     implants.setSurgery({ step: "keyhole", variant: "hamstring", progress: 0.5, key: "keyhole" });
     implants.advance(0.016, { reduced: false, level: 1, hush: 0 });
     expect(implants.anchor("implant:scope")).not.toBeNull();
+    expect(implants.anchor("implant:stripper")).toBeNull();
+    expect(implants.anchor("implant:shaver")).toBeNull();
+
     implants.setSurgery(null);
     implants.advance(0.016, { reduced: false, level: 1, hush: 0 });
     expect(implants.donorTaken()).toBe(0);
+    implants.dispose();
+  });
+
+  it("keeps the cortical button's twin suture strands inside the narrow femoral channel at rest", async () => {
+    const { root, implants } = await loadKnee();
+    implants.setSurgery({ step: "graft-heals", variant: "hamstring", progress: 1, key: "heals" });
+    implants.advance(0.016, { reduced: false, level: 1, hush: 0 });
+    root.updateMatrixWorld(true);
+
+    const button = root.getObjectByName("cortical-button")!;
+    expect(button).toBeDefined();
+    // Direct mesh children of `cortical-button` whose scale.y holds the strand length (excluding the unit-scaled knot).
+    const strands = button.children.filter((c): c is Mesh => c instanceof Mesh && c.scale.y !== 1);
+    expect(strands.length).toBe(2);
+    const channelR = implants.plan.femoralChannel.radius;
+    const up = new Vector3(0, 1, 0);
+    for (const strand of strands) {
+      const top = strand.position.clone();
+      const bot = up.clone().applyQuaternion(strand.quaternion).multiplyScalar(strand.scale.y).add(top);
+      expect(Math.hypot(top.x, top.z)).toBeLessThan(channelR * 0.85);
+      expect(Math.hypot(bot.x, bot.z)).toBeLessThan(channelR * 0.85);
+    }
     implants.dispose();
   });
 });
