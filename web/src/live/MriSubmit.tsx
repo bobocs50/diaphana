@@ -8,9 +8,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useReducedMotion } from "motion/react";
-import { Upload } from "lucide-react";
+import { CircleAlert, Upload } from "lucide-react";
 import { Glass, Pill } from "../kit";
-import glass from "../kit/Glass.module.css";
 import { SYSTEM_LOOK, partOf, regionFor, type PackId, type Region } from "../body3d/atlas";
 import { ASSEMBLE_SECONDS } from "../body3d/particles";
 import { KNEE_SOFT } from "../stage/kneeLook";
@@ -65,6 +64,11 @@ export function viewOf(sent: SentScan): SentView {
 }
 
 const FORMATS = "Send a lumbar spine scan as .mha, .nii or .nii.gz, or a knee scan as .npy or .pck.";
+
+/** The drop zone at rest, with a file held over the page, and after a scan that could not be loaded. */
+type State = "idle" | "over" | "error";
+const TITLE: Record<State, string> = { idle: "Drop the MRI here", over: "Let go to load it", error: "That did not work" };
+const ICON = { size: 20, strokeWidth: 1.7, "aria-hidden": true } as const;
 
 /** The body takes a moment to turn solid once its last points are in, before the camera moves on; and the plates' beat. */
 const SETTLE_MS = 350, FLIP_MS = 1000;
@@ -161,7 +165,7 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
     if (!mine()) return;
     const scan = answer.ok ? parseSent(answer.json, file.name) : null;
     if (!scan) {
-      // The body forms again as it was, the menu and the words come back, and the route's own sentence stands under the button.
+      // The body forms again as it was, the words and the drop zone come back, and the zone says the route's own sentence.
       run.current = null;
       setLoading(null);
       onView(null);
@@ -211,6 +215,8 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
     if (startConsultation(sent)) { setSent(null); onView(null); }
   };
 
+  const state: State = over ? "over" : note ? "error" : "idle";
+
   return createPortal(
     sent ? (
       <aside className={styles.sheet} aria-label="Your MRI">
@@ -231,14 +237,17 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
       </div>
     ) : (
       <div className={styles.send}>
+        {over && <div className={styles.veil} aria-hidden="true" />}
         <div className={styles.slot}>
-          <label className={`${glass.glass} ${styles.drop}`} data-over={over}>
-            <Upload size={22} strokeWidth={1.6} aria-hidden="true" />
-            <strong>{over ? "Let go to load it" : "Drop an MRI here"}</strong>
-            <span>or click to choose a file</span>
+          <label className={styles.zone} data-state={state}>
+            <span className={styles.well} role="status">
+              <span className={styles.badge}>{state === "error" ? <CircleAlert {...ICON} /> : <Upload {...ICON} />}</span>
+              <strong>{TITLE[state]}</strong>
+              {state !== "idle" && <span className={styles.sub}>{state === "error" ? note : "Anywhere on the page"}</span>}
+              {state !== "over" && <span className={styles.cta}>{state === "error" ? "Choose another file" : "Choose a file"}</span>}
+            </span>
             <input type="file" accept=".mha,.nii,.gz,.npy,.pck" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void pick(f); }} />
           </label>
-          {note && <p className={styles.note} role="status">{note}</p>}
           <p className={styles.examples}>
             No scan at hand? Try an example:{" "}
             <button type="button" onClick={() => startExample("knee")}>Knee</button> · <button type="button" onClick={() => startExample("spine")}>Lower back</button>

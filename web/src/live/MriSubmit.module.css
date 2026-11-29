@@ -1,27 +1,41 @@
-/* Sending a scan in from the home screen (D-027). Everything here is drawn outside the stage's own layout. */
+/* Sending a scan in from the home screen (D-027). Everything here is drawn outside the stage's own layout, in the
+   stage's own tokens (styles/tokens.css): violet glass for the panel, the one violet for the action.
+   No class here is called card, pill, chip or menu: styles/palette.css repaints every class with those stems. */
+
 /* The drop zone stands where the home screen's menu stood: the same three columns as Home.module.css .home, the
    middle one left to the body. Only the zone takes the pointer, so the body can still be turned. */
 .send { position: fixed; inset: 0; z-index: 5; display: grid; grid-template-columns: minmax(0, 1fr) clamp(220px, 34vh, 420px) minmax(0, 1fr); align-items: center; padding: var(--space-5) var(--page-pad) var(--space-6); pointer-events: none; }
-.slot { grid-column: 3; justify-self: center; width: min(320px, 100%); display: flex; flex-direction: column; gap: var(--space-3); pointer-events: auto; animation: rise 560ms var(--ease-enter) 480ms backwards; }
+.slot { grid-column: 3; justify-self: center; width: min(340px, 100%); display: flex; flex-direction: column; gap: var(--space-3); pointer-events: auto; animation: rise 560ms var(--ease-enter) 480ms backwards; }
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
-.drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 184px; padding: var(--space-5) var(--space-4); border-radius: 22px; text-align: center; color: var(--ink); cursor: pointer; transition: transform var(--duration-base) var(--ease-enter), box-shadow var(--duration-base) var(--ease); }
-/* The dashed line says "put it here"; it sits inside the glass rim */
-.drop::after { content: ""; position: absolute; inset: 8px; border-radius: 15px; border: 1.5px dashed color-mix(in srgb, var(--ink) 30%, transparent); pointer-events: none; transition: border-color var(--duration-base) var(--ease); }
-.drop:hover::after, .drop[data-over="true"]::after { border-color: var(--accent, #5a48d6); }
-.drop[data-over="true"] { transform: scale(1.03); box-shadow: var(--glass-shadow), 0 0 0 4px color-mix(in srgb, var(--accent, #5a48d6) 22%, transparent); }
-.drop svg { opacity: .8; margin-bottom: 4px; }
-.drop strong { font-size: var(--text-card); font-weight: var(--weight-medium); letter-spacing: -.01em; }
-.drop span { font-size: 13px; color: var(--muted); word-break: break-all; }
-.drop input { display: none; }
-.note { margin: 0; font-size: 12px; line-height: 1.4; text-align: center; color: var(--ink-80); }
+
+/* The panel: the stage's secondary surface, as the MRI panel of the profile (palette.css "SECONDARY") */
+.zone { display: block; padding: var(--space-2); border-radius: var(--glass-radius); background: var(--soft-fill); box-shadow: inset 0 0 0 1px var(--soft-edge), var(--soft-shadow); backdrop-filter: blur(20px) saturate(1.25); -webkit-backdrop-filter: blur(20px) saturate(1.25); color: var(--soft-ink); cursor: pointer; transition: transform var(--duration-base) var(--ease-enter), box-shadow var(--duration-base) var(--ease); }
+.zone input { display: none; }
+.zone[data-state="over"] { transform: scale(1.03); box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 0 5px color-mix(in srgb, var(--accent) 16%, transparent), var(--soft-shadow); }
+
+/* Where the file goes: the panel's own glass with a dashed edge inside it, no second surface */
+.well { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 220px; padding: var(--space-4); border-radius: var(--radius); background: transparent; outline: 1.5px dashed color-mix(in srgb, var(--accent) 38%, transparent); outline-offset: -1.5px; text-align: center; transition: background-color var(--duration-base) var(--ease), outline-color var(--duration-base) var(--ease); }
+.zone:hover .well { background: rgba(255, 255, 255, .18); outline-color: var(--accent); }
+.zone[data-state="over"] .well { background: color-mix(in srgb, var(--accent) 10%, transparent); outline-color: var(--accent); outline-style: solid; }
+.zone[data-state="error"] .well { outline-color: color-mix(in srgb, var(--mark-damaged) 60%, transparent); }
+.badge { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: 6px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); transition: transform var(--duration-base) var(--ease-enter), background-color var(--duration-base) var(--ease), color var(--duration-base) var(--ease); }
+.zone[data-state="over"] .badge { background: var(--accent); color: #fff; transform: translateY(-4px) scale(1.08); }
+.zone[data-state="error"] .badge { background: color-mix(in srgb, var(--mark-damaged) 12%, transparent); color: var(--mark-damaged); }
+.well strong { font-size: var(--text-card); font-weight: var(--weight-medium); letter-spacing: -.01em; }
+.sub { max-width: 30ch; font-size: 13px; line-height: 1.4; color: var(--soft-muted); overflow-wrap: anywhere; }
+
+/* The one action, as "Start live visit" on the profile (palette.css, Pill .white) */
+.cta { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; margin-top: var(--space-3); padding: 0 var(--space-4); border: 0; border-radius: var(--radius-pill); background: var(--primary-fill); color: var(--primary-ink); box-shadow: var(--primary-shadow); font: inherit; font-size: var(--text-label); font-weight: var(--weight-medium); cursor: pointer; transition: transform var(--duration-fast) var(--ease-enter); }
+.cta:active, .zone:active .cta { transform: scale(var(--press-scale, .97)); }
+
 /* For the demo only, so it stays small: text, not a second button */
 .examples { margin: 0; font-size: 13px; text-align: center; color: var(--muted); }
-.examples button { padding: 0; border: 0; background: none; font: inherit; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-.examples button:hover { color: var(--accent, #5a48d6); }
-@media (max-width: 900px) {
-  .send { display: flex; align-items: flex-end; justify-content: center; padding-bottom: var(--space-5); }
-  .drop { min-height: 120px; }
-}
+.examples button { padding: 0; border: 0; background: none; font: inherit; color: var(--ink); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--ink) 40%, transparent); text-underline-offset: 3px; cursor: pointer; }
+.examples button:hover { color: var(--accent); text-decoration-color: currentColor; }
+
+/* A file over the page: the whole page says it will take it, so nobody has to aim */
+.veil { position: fixed; inset: var(--space-3); border-radius: var(--glass-radius); background: color-mix(in srgb, var(--accent) 7%, transparent); outline: 2px dashed color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: -2px; animation: appear var(--duration-base) var(--ease) backwards; }
+@keyframes appear { from { opacity: 0; } }
 
 /* While a scan loads: one quiet line of glass where the drop zone was. It says what is going on and is nothing to press. */
 .status { align-self: center; padding: 10px 16px; border-radius: var(--radius-pill); font-size: 14px; line-height: 1.3; color: var(--ink-80); font-variant-numeric: tabular-nums; cursor: default; animation: come var(--duration-slow) var(--ease-enter) backwards; }
@@ -65,10 +79,14 @@
 
 /* One column: the box stands under the body, in the middle */
 @media (max-width: 900px) {
+  .send { display: flex; align-items: flex-end; justify-content: center; padding-bottom: var(--space-5); }
+  .well { min-height: 148px; }
   .sheet { align-items: flex-end; justify-content: center; padding: 0 20px 24px; }
   .box { width: min(300px, 100%); }
   .stack { width: 132px; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .slot, .veil { animation: none; }
+  .zone { transition: none; }
   .status, .box { animation: come var(--duration-slow) var(--ease) backwards; }
 }
