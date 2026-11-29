@@ -17,6 +17,40 @@ export const forgetVisit = (visitId) => visits.delete(visitId);
 const MAX_VISITS = 500, MAX_CODE_TRIES = 5, RESEND_WAIT_MS = 30_000, SETTLE_MS = 10_000;
 const COOKIE_SECONDS = 3600;
 
+// Wrong PINs and wrong SMS codes are also counted for the address they come from, over all visits (captain,
+// 2026-11-29): the count of a visit alone lets one address try a few codes on each of many visits. After
+// VERIFY_IP_MAX_WRONG wrong tries within VERIFY_IP_WINDOW_MINUTES the address is refused for
+// VERIFY_IP_LOCK_MINUTES, a right PIN or code included. The address is the connection's own; behind a proxy
+// that is the proxy for everyone, so TRUST_PROXY=1 takes the first address the proxy names instead.
+const positive = (value, fallback) => (Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : fallback);
+const ipMaxWrong = () => Math.floor(positive(process.env.VERIFY_IP_MAX_WRONG, 15));
+const ipWindowMs = () => positive(process.env.VERIFY_IP_WINDOW_MINUTES, 10) * 60_000;
+const ipLockMs = () => positive(process.env.VERIFY_IP_LOCK_MINUTES, 15) * 60_000;
+const MAX_ADDRESSES = 5000;
+const wrongByAddress = new Map();
+const addressOf = (req) => {
+  const named = process.env.TRUST_PROXY === "1" ? String(req.headers["x-forwarded-for"] ?? "").split(",")[0].trim() : "";
+  return (named || String(req.socket?.remoteAddress ?? "")).replace(/^::ffff:/, "") || "unknown";
+};
+/** Minutes this address is still refused for, or 0. */
+function lockedFor(req) {
+  const seen = wrongByAddress.get(addressOf(req));
+  return seen && Date.now() < seen.until ? Math.max(1, Math.ceil((seen.until - Date.now()) / 60_000)) : 0;
+}
+function countWrong(req) {
+  const address = addressOf(req), now = Date.now();
+  let seen = wrongByAddress.get(address);
+  if (!seen || now - seen.first > ipWindowMs()) {
+    wrongByAddress.delete(address);
+    if (wrongByAddress.size >= MAX_ADDRESSES) wrongByAddress.delete(wrongByAddress.keys().next().value);
+    seen = { count: 0, first: now, until: 0 };
+    wrongByAddress.set(address, seen);
+  }
+  seen.count += 1;
+  if (seen.count >= ipMaxWrong()) seen.until = now + ipLockMs();
+}
+const refuseAddress = (res, minutes, extra = {}) => send(res, 429, { ...extra, error: { code: "address_locked", message: `Too many wrong codes from this network. Wait ${minutes} ${minutes === 1 ? "minute" : "minutes"} and try again.` } });
+
 const newGate = (accessPin, sample = false) => ({ accessPin, sample, pinTries: 0, busy: false, pending: "", session: "", sessionUntil: 0 });
 
 function remember(visitId, visit, phone, gate) {
@@ -92,6 +126,8 @@ async function verifyStart(req, res) {
   const entry = visitEntry(visitId);
   if (!entry) return send(res, 404, { error: { code: "no_visit", message: "This visit does not exist." } });
   const { gate } = entry;
+  const minutes = gate ? lockedFor(req) : 0;
+  if (minutes) return refuseAddress(res, minutes);
   if (gate) {
     if (gate.sample && !sampleTakeHomeEnabled()) {
       return send(res, 403, { error: { code: "sample_disabled", message: "Shared sample visits are disabled on this server." } });
@@ -100,6 +136,7 @@ async function verifyStart(req, res) {
     const pin = String(body.accessPin ?? "");
     if (!/^\d{6}$/.test(pin) || !timingSafeEqual(Buffer.from(pin), Buffer.from(gate.accessPin))) {
       gate.pinTries += 1;
+      countWrong(req);
       return send(res, 403, { error: { code: "wrong_pin", message: "Enter the six-digit PIN your doctor gave you." } });
     }
     if (gate.busy) return send(res, 409, { error: { code: "verify_busy", message: "Verification is in progress. Try again in a moment." } });
@@ -149,6 +186,8 @@ async function verifyCheck(req, res) {
   }
   if (gate && gate.busy) return send(res, 409, { ok: false, error: { code: "verify_busy", message: "Verification is in progress. Try again in a moment." } });
   if (!(gate ? /^\d{6}$/ : /^\d{4,10}$/).test(code)) return send(res, 400, { ok: false, error: { code: "bad_code", message: "Enter the numeric code from your text message." } });
+  const minutes = lockedFor(req);
+  if (minutes) return refuseAddress(res, minutes, { ok: false });
   if (!gate && entry.verified) return send(res, 200, { ok: true, visit: entry.visit });
   if (entry.tries >= MAX_CODE_TRIES) return send(res, 429, { ok: false, error: { code: "too_many_tries", message: "Too many wrong codes. Send a new one." } });
   if (gate) gate.busy = true;
@@ -159,7 +198,10 @@ async function verifyCheck(req, res) {
       unlock(req, res, visitId, entry);
       return send(res, 200, entry.visit ? { ok: true, visit: entry.visit } : { ok: true });
     }
-    if (r.status === 400) return send(res, 200, { ok: false });
+    if (r.status === 400) {
+      countWrong(req);
+      return send(res, 200, { ok: false });
+    }
     // Vonage answers 404 for a request it has just created (measured 28/11: 404 at +0 s, 400 at +3 s), so that is not an expired code.
     if (r.status === 404 && Date.now() - entry.sentAt < SETTLE_MS) { entry.tries -= 1; return send(res, 200, { ok: false }); }
     // 404, 409 and 410: the code timed out, was used, or had too many wrong tries; only a new code helps.

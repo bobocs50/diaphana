@@ -1,4 +1,9 @@
-import { createHash, randomInt, randomUUID } from "node:crypto";
+// Who may write a take-home (captain, 2026-11-29, after the merge of the PIN and SMS hand-over): the visit's
+// PIN and its SMS code only read. The first save of a visit makes the server issue a write token of its own,
+// handed once to the browser that saved, the doctor's; the server keeps a hash of it, never the token. Every
+// later save of that visit needs that token, beside the save key the browser chose itself (saveKeyHash).
+// Doctor logins are out of scope: a visit nobody has saved yet can be saved by whoever names it first.
+import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { ROOT } from "../lib/env.mjs";
@@ -15,6 +20,12 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const validVisit = (id) => typeof id === "string" && id.startsWith("stage-") && UUID.test(id.slice(6));
 const fileFor = (id) => path.join(DIR, `${id}.json`);
 const SAMPLE_PIN = "123456";
+const TOKEN = /^[0-9a-f]{64}$/;
+const sha = (value) => createHash("sha256").update(String(value)).digest("hex");
+const sameText = (a, b) => {
+  const x = Buffer.from(String(a)), y = Buffer.from(String(b));
+  return x.length === y.length && timingSafeEqual(x, y);
+};
 
 export const sampleTakeHomeEnabled = () => process.env.STAGE_TAKEHOME_2FA !== "1";
 
@@ -87,12 +98,18 @@ async function save(req, res) {
   const saveKeyHash = createHash("sha256").update(saveKey).digest("hex");
   const before = load(visitId);
   if (before && (before.saveKeyHash !== saveKeyHash || before.mode !== mode || before.phone !== phone)) return saveLocked(res);
+  // A visit that is already kept is written again only with the write token the server issued for it. A
+  // visit kept before there were tokens has none, and stays as it is.
+  const given = String(body.writeToken ?? "");
+  if (before && !(TOKEN.test(given) && TOKEN.test(String(before.writeTokenHash ?? "")) && sameText(sha(given), before.writeTokenHash))) return saveLocked(res);
+  const writeToken = before ? "" : randomBytes(32).toString("hex");
+  const writeTokenHash = before ? before.writeTokenHash : sha(writeToken);
   const draw = randomInt(999_999);
   const accessPin = before?.accessPin ?? (mode === "sample" ? SAMPLE_PIN : String(draw + Number(draw >= Number(SAMPLE_PIN))).padStart(6, "0"));
   try {
     mkdirSync(DIR, { recursive: true, mode: 0o700 });
     const file = fileFor(visitId);
-    const payload = JSON.stringify({ mode, phone, saveKeyHash, accessPin, takeHome, at: Date.now() });
+    const payload = JSON.stringify({ mode, phone, saveKeyHash, writeTokenHash, accessPin, takeHome, at: Date.now() });
     if (before) {
       const pending = `${file}.${randomUUID()}.tmp`;
       try {
@@ -109,7 +126,8 @@ async function save(req, res) {
     if (error.code === "EEXIST") return saveLocked(res);
     return send(res, 500, { error: { code: "save_failed", message: "The visit could not be saved. Try again." } });
   }
-  send(res, 200, { accessPin });
+  // The token leaves the server once, with the save that made the visit.
+  send(res, 200, writeToken ? { accessPin, writeToken } : { accessPin });
 }
 
 async function open(req, res) {

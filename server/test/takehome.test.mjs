@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const DIR = mkdtempSync(join(tmpdir(), "diaphana-takehome-"));
-Object.assign(process.env, { TAKEHOME_DIR: DIR, TAKEHOME_MAX_ENTRIES: "5", TAKEHOME_MAX_BYTES: "4000", TAKEHOME_MAX_AGE_DAYS: "30" });
+Object.assign(process.env, { TAKEHOME_DIR: DIR, TAKEHOME_MAX_ENTRIES: "5", TAKEHOME_MAX_BYTES: "4000", TAKEHOME_MAX_AGE_DAYS: "30", VERIFY_IP_MAX_WRONG: "1000" });
 const { routes: takeHomeRoutes } = await import("../routes/takehome.mjs");
 const { routes: visitRoutes } = await import("../routes/visits.mjs");
 const { routes: liveRoutes } = await import("../routes/live.mjs");
@@ -64,10 +64,12 @@ test("stage live handover uses a PIN, then SMS, then a browser session for the t
   const created = await post("/api/takehome", request);
   assert.equal(created.status, 200);
   assert.ok(existsSync(fileFor(visitId)));
-  const { accessPin } = created.body;
+  const { accessPin, writeToken } = created.body;
   assert.match(accessPin, /^\d{6}$/);
   assert.notEqual(accessPin, "123456");
-  assert.deepEqual((await post("/api/takehome", request)).body, { accessPin });
+  assert.match(writeToken, /^[0-9a-f]{64}$/);
+  // The same browser saves again with the token it was handed; the token is not handed out a second time.
+  assert.deepEqual((await post("/api/takehome", { ...request, writeToken })).body, { accessPin });
   assert.equal((await post("/api/takehome", { ...request, saveKey: randomUUID(), sample: true })).status, 403);
 
   for (const endpoint of ["/api/takehome/open", "/api/live/prompt", "/api/live/answer", "/api/live/summary", "/api/assistant"]) {
@@ -89,7 +91,7 @@ test("stage live handover uses a PIN, then SMS, then a browser session for the t
   assert.equal((await post("/api/takehome/open", { visitId }, pending.cookie)).status, 403);
   const updated = { ...TAKE_HOME, choice: { treatment: "acl-reconstruction" } };
   assert.equal((await post("/api/takehome", { ...request, saveKey: randomUUID(), takeHome: updated }, verified.cookie)).status, 403);
-  assert.deepEqual((await post("/api/takehome", { ...request, takeHome: updated })).body, { accessPin });
+  assert.deepEqual((await post("/api/takehome", { ...request, writeToken, takeHome: updated })).body, { accessPin });
   assert.deepEqual((await post("/api/takehome/open", { visitId }, verified.cookie)).body, { takeHome: updated });
 });
 
@@ -147,4 +149,47 @@ test("the size, age and count limits hold for stage take-homes and expiry clears
   for (let i = 0; i < 5; i++) assert.equal((await save(newVisit())).status, 200);
   assert.equal(readdirSync(DIR).length, 5);
   assert.equal(existsSync(fileFor(evicted)), false);
+});
+
+test("only the write token the server issued saves a visit again; the PIN, the SMS session and the save key alone do not", async () => {
+  const visitId = newVisit();
+  const request = { visitId, saveKey: randomUUID(), phone: "+15550100100", takeHome: TAKE_HOME };
+  const created = await post("/api/takehome", request);
+  const { accessPin, writeToken } = created.body;
+  assert.match(writeToken, /^[0-9a-f]{64}$/);
+  // The server keeps a hash, never the token.
+  const kept = readFileSync(fileFor(visitId), "utf8");
+  assert.equal(kept.includes(writeToken), false);
+  assert.match(JSON.parse(kept).writeTokenHash, /^[0-9a-f]{64}$/);
+
+  const changed = { ...request, takeHome: { ...TAKE_HOME, choice: { treatment: "changed" } } };
+  // The save key alone, as the patient's browser could replay it: refused.
+  assert.equal((await post("/api/takehome", changed)).body.error.code, "locked");
+  // The patient's own secrets in the token's place: refused.
+  assert.equal((await post("/api/takehome", { ...changed, writeToken: accessPin })).status, 403);
+  assert.equal((await post("/api/takehome", { ...changed, accessPin, code: SMS })).status, 403);
+  // A token of the right shape that the server did not issue: refused.
+  assert.equal((await post("/api/takehome", { ...changed, writeToken: "0".repeat(64) })).status, 403);
+  // An unlocked patient session does not write either.
+  const pending = await post("/api/verify/start", { visitId, accessPin });
+  const verified = await post("/api/verify/check", { visitId, code: SMS }, pending.cookie);
+  assert.deepEqual(verified.body, { ok: true });
+  assert.equal((await post("/api/takehome", changed, verified.cookie)).status, 403);
+  assert.deepEqual((await post("/api/takehome/open", { visitId }, verified.cookie)).body, { takeHome: TAKE_HOME });
+  // The issued token with another save key: still refused, the save key is kept too.
+  assert.equal((await post("/api/takehome", { ...changed, saveKey: randomUUID(), writeToken })).status, 403);
+  // The doctor's browser, with both: saved.
+  assert.deepEqual((await post("/api/takehome", { ...changed, writeToken })).body, { accessPin });
+  assert.deepEqual((await post("/api/takehome/open", { visitId }, verified.cookie)).body, { takeHome: changed.takeHome });
+});
+
+test("a visit kept before there were write tokens cannot be saved over", async () => {
+  const visitId = newVisit();
+  const request = { visitId, saveKey: randomUUID(), phone: "+15550100100", takeHome: TAKE_HOME };
+  const { writeToken } = (await post("/api/takehome", request)).body;
+  const entry = JSON.parse(readFileSync(fileFor(visitId), "utf8"));
+  delete entry.writeTokenHash;
+  writeFileSync(fileFor(visitId), JSON.stringify(entry));
+  assert.equal((await post("/api/takehome", { ...request, writeToken })).status, 403);
+  assert.equal((await post("/api/takehome", request)).status, 403);
 });

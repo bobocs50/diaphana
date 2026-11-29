@@ -1,7 +1,10 @@
 import { test, before, after, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { isUnlocked, routes } from "../routes/visits.mjs";
+// These tests make wrong tries on purpose, all from this one address: the limit for an address is set out of
+// their way here and has tests of its own (verify_address.test.mjs).
+process.env.VERIFY_IP_MAX_WRONG = "1000";
+const { isUnlocked, routes } = await import("../routes/visits.mjs");
 
 // A local stand-in for Vonage Verify v2 that only knows code 123456.
 // Like Vonage, it refuses a second open request to the same number (409).

@@ -103,6 +103,13 @@ export function Stage() {
   const [visitId, setVisitId] = useState(() => fromAddress ?? `stage-${crypto.randomUUID()}`);
   const [saveKey, setSaveKey] = useState(() => crypto.randomUUID());
   const handover = useRef<TakeHome<Turn> | null>(null);
+  // The visit's write token, from its first save: it stays in this tab only, and only with it is the visit saved again.
+  const writeToken = useRef<string | null>(null);
+  const save = async (how: { sample: true } | { phone: string }) => {
+    const saved = await saveTakeHome(visitId, saveKey, how, handover.current!, writeToken.current);
+    if (!("error" in saved) && saved.writeToken) writeToken.current = saved.writeToken;
+    return saved;
+  };
   // Whether this server hands a visit over with a visit PIN and an SMS code (STAGE_TAKEHOME_2FA=1). It says so
   // itself; until it has, and on any server that does not, the hand-over is the stage's own with the fixed code.
   const [twoFactor, setTwoFactor] = useState(false);
@@ -910,6 +917,7 @@ export function Stage() {
     setFromAddress(null);
     setVisitId(`stage-${crypto.randomUUID()}`);
     setSaveKey(crypto.randomUUID());
+    writeToken.current = null;
     handover.current = null;
     setVisit(EMPTY_VISIT);
     setTurns([]);
@@ -929,12 +937,12 @@ export function Stage() {
     handover.current = { visit, route, choice: choiceRef.current, ...(spineDemo ? { choices: [...spine.choices] } : {}), turns, mriRead, trigger: triggerRef.current };
     // With the fixed code the take-home is kept on the server as soon as the visit is finished, so the
     // patient's own device opens it with that code; with two factors the doctor's side saves it (VerifiedOpenPhase.tsx).
-    if (!twoFactor) void saveTakeHome(visitId, saveKey, { sample: true }, handover.current);
+    if (!twoFactor) void save({ sample: true });
     step("next");
   };
   const prepareTakeHome = async (phone: string) => {
     if (!handover.current) return { error: "Finish the visit before sharing it." };
-    return saveTakeHome(visitId, saveKey, sampleHandover ? { sample: true } : { phone }, handover.current);
+    return save(sampleHandover ? { sample: true } : { phone });
   };
   const openFromAddress = useCallback(async (signal?: AbortSignal): Promise<string | null> => {
     const opened = await openTakeHome<Turn>(visitId, signal);

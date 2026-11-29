@@ -51,8 +51,13 @@ async function request<T>(path: string, body: unknown, signal?: AbortSignal): Pr
   }
 }
 
-export const saveTakeHome = <Turn>(visitId: string, saveKey: string, handover: Handover, takeHome: TakeHome<Turn>) =>
-  request<{ accessPin: string }>("/api/takehome", { visitId, saveKey, ...handover, takeHome });
+/**
+ * Saves the take-home under the visit. The first save hands back the visit's write token, which only this
+ * browser holds: every later save of the same visit needs it (server/routes/takehome.mjs); the patient's PIN
+ * and SMS code never write.
+ */
+export const saveTakeHome = <Turn>(visitId: string, saveKey: string, handover: Handover, takeHome: TakeHome<Turn>, writeToken: string | null = null) =>
+  request<{ accessPin: string; writeToken?: string }>("/api/takehome", { visitId, saveKey, ...handover, takeHome, ...(writeToken ? { writeToken } : {}) });
 
 export const startTakeHome = (visitId: string, accessPin: string) =>
   request<{ sent: true } | { opened: true }>("/api/verify/start", { visitId, accessPin });
