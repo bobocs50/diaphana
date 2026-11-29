@@ -21,6 +21,8 @@ export type LivePhaseProps = {
   anim: AnimState;
   onShowProblem: () => void;
   onTreatment: () => void;
+  /** What the treatment's button says when it names one option itself (the spine's operation). */
+  treatmentLabel?: string;
   /** The part's one slider: its steps forwards and backwards, and the shin's pull inside them (D-040). */
   scrub?: KneeScrubProps;
   /** Whether the stage moves on the doctor's words, and the switch for it: off, only the buttons and the slider move it. */
@@ -68,7 +70,7 @@ export function LivePhase(p: LivePhaseProps) {
             {p.anim === "playing" ? null : !played ? (
               <Pill tone="white" onClick={p.onShowProblem}>Show the problem</Pill>
             ) : problem ? (
-              <Pill tone="white" onClick={p.onTreatment}>Next: treatment</Pill>
+              <Pill tone="white" onClick={p.onTreatment}>{p.treatmentLabel ?? "Next: treatment"}</Pill>
             ) : (
               <Pill tone="white" onClick={p.onFinish}>Finish visit</Pill>
             )}

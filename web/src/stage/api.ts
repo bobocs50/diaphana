@@ -3,7 +3,8 @@
 import { summaryFrom, type Summary } from "./summary";
 import { sourcesOf, type BoardStep, type Source } from "./visit";
 
-export interface RouteMark { id: string; kind: "damaged" | "important"; note: string }
+/** `label` is the route's name for it, kept when given: for the lumbar spine it says the level ("L4-L5 disc"). */
+export interface RouteMark { id: string; kind: "damaged" | "important"; note: string; label?: string }
 
 /** What POST /api/live/prompt found in the transcript so far (docs/CONTRACTS.md "Transcript to the structures to point at"). */
 export interface RouteFindings {
@@ -42,7 +43,7 @@ export function parseRouteFindings(json: unknown): RouteFindings {
   return {
     region: str(j.region),
     pack: str(j.pack),
-    marks: list(j.marks).filter((m) => str(m?.id)).map((m) => ({ id: str(m.id), kind: m.kind === "important" ? "important" : "damaged", note: str(m.note) })),
+    marks: list(j.marks).filter((m) => str(m?.id)).map((m) => ({ id: str(m.id), kind: m.kind === "important" ? "important" : "damaged", note: str(m.note), ...(str(m.label) ? { label: str(m.label) } : {}) })),
     facts: list(j.facts).map((f) => ({ head: str(f?.head), body: str(f?.body) })).filter((f) => f.head),
     context: (Array.isArray(j.context) ? j.context : []).filter((id): id is string => typeof id === "string"),
     source: str(j.source),
