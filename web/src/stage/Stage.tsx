@@ -32,7 +32,7 @@ import { SAMPLE_PATIENT, SAMPLE_QUESTIONS, SAMPLE_SCRIPT, SAMPLE_VISIT, SAMPLE_V
 import { StageApiContext, createTapHub, type StageApi, type ViewAngle } from "./stageApi";
 import { digestOf, segmentsOf } from "./summary";
 import { pictureOf, treatmentFor, treatmentFromText, type Choice, type Played, type Step } from "./treatment";
-import { ACL, BETWEEN_SECONDS, SHOT_SECONDS, timelineAt, angleFor, asTrigger, liftedFor, matchShot, talksOfTheKnee, problemAnimation, treatmentToPlay, triggerFromText, type Shot, type Trigger } from "./liveAnimation";
+import { ACL, BETWEEN_SECONDS, followsTopic, SHOT_SECONDS, timelineAt, angleFor, asTrigger, liftedFor, matchShot, talksOfTheKnee, problemAnimation, treatmentToPlay, triggerFromText, type Shot, type Trigger } from "./liveAnimation";
 import { entryFor } from "./library";
 import { KNEE_LOOK, bodyHidden, kneeShown, type Layers } from "./kneeLayers";
 import { addressWith, openTakeHome, saveTakeHome, visitInAddress, type TakeHome } from "./takeHome";
@@ -626,6 +626,12 @@ export function Stage() {
     setTimeT(t);
     setScrubT(w.shots[index].view === "drag" || spineDemo ? within : null);
   };
+  // A part chosen by hand is not undone by the talk said before it: an answer of the route still on its way
+  // for what had been said by then is taken as already followed (Vitor's lane, 2026-11-29).
+  const byHand = (go: () => void) => {
+    topicHeard.current = transcript;
+    go();
+  };
   // The words of a sentence reach these through a ref: the sentence handler is made once.
   const liveRef = useRef({ goTo, startTreatment });
   useEffect(() => {
@@ -638,7 +644,7 @@ export function Stage() {
   // proves a sentence that named an operation (D-028), because the reconstruction is the one treatment the
   // live visit plays. A visit not yet known to be about anything waits.
   useEffect(() => {
-    if (!route?.heard || route.heard === topicHeard.current) return;
+    if (!route?.heard || !followsTopic(route.heard, topicHeard.current)) return;
     if (phase !== "live" || spineDemo || !region || onBody || !entry) return;
     topicHeard.current = route.heard;
     if (!voiceNav) return;
@@ -781,9 +787,12 @@ export function Stage() {
   // does the same at any time. A presentation that answers a question asked out loud has its own spoken
   // reply (useTakeHomeVoice.ts) and is not read a second time.
   const [muted, setMuted] = useState(false);
+  // While the patient asks out loud the slides are not read: the voice would talk into the open mic and be
+  // transcribed as the question (Vitor's lane, 2026-11-29).
+  const [askingAloud, setAskingAloud] = useState(false);
   const replied = useRef(new Set<number>());
   const up = slides[here];
-  const reads = phase === "report" && !allSlides && !muted && pending === null && !!up && !replied.current.has(up.turn.id) && !spineDemo;
+  const reads = phase === "report" && !allSlides && !muted && !askingAloud && pending === null && !!up && !replied.current.has(up.turn.id) && !spineDemo;
   const voice = useNarration(up ? narrationOf(up.turn.explainer, up.from, up.to) : null, up ? `${up.turn.explainer.key}:${up.from}` : "", reads, () => {
     window.clearTimeout(reading.current);
     reading.current = window.setTimeout(() => readOn.current(), READ_ON_MS);
@@ -1200,10 +1209,10 @@ export function Stage() {
             anim={anim}
             onShowProblem={playProblem}
             // The spine's button names the operation itself: the one way besides the doctor's words to pick it (D-028).
-            onTreatment={spineDemo ? () => { spine.named(MICRODISCECTOMY); pick(MICRODISCECTOMY); startTreatment(); } : startTreatment}
+            onTreatment={spineDemo ? () => { spine.named(MICRODISCECTOMY); pick(MICRODISCECTOMY); startTreatment(); } : () => byHand(startTreatment)}
             treatmentLabel={spineDemo ? "Explore microdiscectomy" : undefined}
             scrub={walk && walk.part === part ? { t: timeT, onT: onTimeline, seconds: walk.shots.length * SHOT_SECONDS, run: walkRun, autoPlay: part === "treatment" } : undefined}
-            onProblem={backToProblem}
+            onProblem={() => byHand(backToProblem)}
             onFinish={finish}
             voice={{ on: voiceNav, onToggle: () => { voiceNavRef.current = !voiceNav; setVoiceNav(!voiceNav); } }}
             panel={zoomed && !onBody ? {
@@ -1250,6 +1259,7 @@ export function Stage() {
             onDraft={setDraft}
             onAsk={(question, title) => { void ask(question, title); }}
             onAskVoice={(question, signal) => ask(question, question, signal)}
+            onVoiceOpen={setAskingAloud}
             onGo={go}
             onOpenSlide={(group, slide) => {
               const to = presentations.find((p) => p.key === group)?.slides[slide];
