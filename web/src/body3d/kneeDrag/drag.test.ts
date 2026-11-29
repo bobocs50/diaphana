@@ -210,8 +210,8 @@ describe("pivotShiftPose", () => {
     expect(last.buckle).toBe(0);
 
     const subluxed = pivotShiftPose(0.45 * PIVOT_SHIFT_SECONDS);
-    const clunking = pivotShiftPose(0.605 * PIVOT_SHIFT_SECONDS);
-    const reduced = pivotShiftPose(0.68 * PIVOT_SHIFT_SECONDS);
+    const clunking = pivotShiftPose(0.62 * PIVOT_SHIFT_SECONDS);
+    const reduced = pivotShiftPose(0.74 * PIVOT_SHIFT_SECONDS);
 
     expect(subluxed.pose.slide).toBeGreaterThan(c.forward * 0.6);
     expect(subluxed.pose.twist).toBeGreaterThan(c.twist * 0.7);

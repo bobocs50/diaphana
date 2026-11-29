@@ -183,16 +183,6 @@ const smoothStep = (s: number, a: number, b: number) => {
   return u * u * (3 - 2 * u);
 };
 
-/** Fast C1 sigmoid snap from 0 at `a` to 1 at `b`, concentrating transition in the middle. */
-function fastSnap(s: number, a: number, b: number, k = 8): number {
-  const u = clamp01((s - a) / (b - a));
-  if (u <= 0) return 0;
-  if (u >= 1) return 1;
-  const lo = 1 / (1 + Math.exp(k * 0.5));
-  const hi = 1 / (1 + Math.exp(-k * 0.5));
-  return (1 / (1 + Math.exp(-k * (u - 0.5))) - lo) / (hi - lo);
-}
-
 /**
  * 4-beat clinical ACL tear (D-032): the knee plants slightly flexed with axial load, buckles into valgus with
  * internal tibial rotation and building anterior shear while ligament stress peaks, ruptures at s = 0.44 with
@@ -284,26 +274,26 @@ export interface PivotShiftFrame {
 
 /**
  * Pure 4-beat clinical Pivot Shift in pack units (within calibration clamps): near-extension valgus + internal
- * rotation + anterior lateral subluxation, smooth flexion to ~28 deg holding subluxation, abrupt reduction clunk
- * as the ITB pulls the lateral tibial plateau back, then gentle flexion to ~38 deg and return to rest.
+ * rotation + anterior lateral subluxation, smooth flexion to ~28 deg holding subluxation, firm-but-smooth
+ * spontaneous reduction as the lateral tibial plateau drops back into place, then return to rest (D-028, D-040).
  */
 export function pivotShiftPose(t: number, cal: Calibration = CALIBRATION): PivotShiftFrame {
   const s = clamp01(t / PIVOT_SHIFT_SECONDS);
   const ease = (a: number, b: number) => smoothStep(s, a, b);
 
   // Beat 1: 0->5 deg (0.08 rad), Beat 2: 5->28 deg (0.49 rad), Beat 4: 28->38 deg (0.66 rad) and back to rest.
-  const bendUp = ease(0, 0.24) * 0.08 + ease(0.28, 0.56) * (0.49 - 0.08) + ease(0.56, 0.74) * (0.66 - 0.49);
+  const bendUp = ease(0, 0.24) * 0.08 + ease(0.28, 0.54) * (0.49 - 0.08) + ease(0.54, 0.74) * (0.66 - 0.49);
   const bend = Math.min(cal.clamps.bend, bendUp * (1 - ease(0.74, 1)));
 
-  // Beat 1-2: lateral plateau subluxates anteriorly under internal rotation; Beat 3: abrupt sigmoid reduction clunk.
-  const sublux = ease(0.04, 0.28) * (1 - fastSnap(s, 0.56, 0.65));
+  // Beat 1-2: lateral plateau subluxates anteriorly under internal rotation; Beat 3: smooth spontaneous drop-back (0.52..0.72).
+  const sublux = ease(0.04, 0.28) * (1 - ease(0.52, 0.72));
   const share = tornShare(bend, cal);
   const slide = sublux * cal.clamps.forward * share * 0.88;
   const twist = sublux * cal.clamps.twist * share;
-  const buckle = 0.065 * ease(0.04, 0.26) * (1 - ease(0.65, 0.92));
+  const buckle = 0.065 * ease(0.04, 0.26) * (1 - ease(0.62, 0.94));
 
-  const uClunk = clamp01((s - 0.56) / (0.65 - 0.56));
-  const clunk = s > 0.56 && s < 0.65 ? Math.sin(Math.PI * uClunk) ** 2 : 0;
+  const uClunk = clamp01((s - 0.52) / (0.72 - 0.52));
+  const clunk = s > 0.52 && s < 0.72 ? Math.sin(Math.PI * uClunk) ** 2 : 0;
 
   return { pose: { slide, twist, bend }, buckle, clunk };
 }

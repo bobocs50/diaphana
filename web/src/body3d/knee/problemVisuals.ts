@@ -255,10 +255,12 @@ export function problemVisualFrame(
     const twistNorm = clamp01(Math.max(0, pose.twist) / maxTwist);
     const sublux = clamp01(0.55 * slideNorm + 0.45 * twistNorm);
     const subluxSmooth = smooth(sublux);
-    out.ghostOpacity = clamp01(Math.max(subluxSmooth, clunk * 0.45));
-    // The arrow says forward; as the shin drops back it goes, and the ring says where.
+    out.ghostOpacity = subluxSmooth;
+    // The arrow says forward; as the shin drops back it eases away cleanly.
     out.glideCueOpacity = smooth(range(sublux, 0.14, 0.85));
-    out.meniscusShear = clamp01(subluxSmooth * 0.88 + clunk * 0.25);
+    // Warm amber pinch warning cools down gradually after reduction instead of flashing and popping off like a snap (D-028, D-040).
+    const meniscusTail = 0.72 * bell(s, 0.12, 0.32, 0.56, 0.90);
+    out.meniscusShear = clamp01(Math.max(subluxSmooth * 0.85, meniscusTail));
     out.clunkPulse = clunk;
     return tornAtRest(out);
   }
@@ -300,8 +302,9 @@ export function problemLabelsFor(kind: ProblemVisualKind, f: ProblemVisualFrame)
     const slide = (f.glideCueOpacity > 0.10 ? 8 : 0) | (f.ghostOpacity > 0.15 ? 16 : 0);
     return slide || tear;
   }
-  // In the pivot shift the slip is named only while the arrow says forward, not as the shin drops back.
-  return f.glideCueOpacity > 0.14 ? 8 | (f.meniscusShear > 0.25 ? 4 : 0) : tear;
+  // In the pivot shift the slip is named while the arrow says forward; meniscus warning stays as the amber glow cools down.
+  const meniscus = f.meniscusShear > 0.25 ? 4 : 0;
+  return f.glideCueOpacity > 0.14 ? 8 | meniscus : tear | meniscus;
 }
 
 /**
@@ -1009,11 +1012,11 @@ export function createProblemVisuals(opts: ProblemVisualsOptions = {}): ProblemV
         glideMaterial.emissive.copy(torn ? GLIDE_EMISSIVE_CORAL : GLIDE_EMISSIVE_TEAL);
       }
 
-      const clunkAlpha = 0.85 * clunk * opacity;
+      const clunkAlpha = 0.28 * clunk * opacity;
       clunkRing.visible = clunkAlpha > 0.005;
       if (clunkRing.visible) {
         clunkMaterial.opacity = clunkAlpha;
-        clunkRing.scale.setScalar(0.8 + 0.7 * clunk);
+        clunkRing.scale.setScalar(0.92 + 0.18 * clunk);
       }
 
       // 3. The menisci at risk.

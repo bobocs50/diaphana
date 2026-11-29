@@ -192,11 +192,13 @@ describe("problemVisualFrame choreographer", () => {
     expect(full.meniscusShear).toBe(0);
   });
 
-  it("tracks lateral plateau subluxation and reduction clunk pulse during pivot-shift", () => {
+  it("tracks lateral plateau subluxation, smooth drop-back, and gradual meniscus cool-down during pivot-shift", () => {
     const subluxFrame = problemVisualFrame({ kind: "pivot-shift", progress: 0.4 });
-    const clunkProgress = 0.605;
+    const clunkProgress = 0.62;
     const ps = pivotShiftPose(clunkProgress * PIVOT_SHIFT_SECONDS, CALIBRATION);
     const clunkFrame = problemVisualFrame({ kind: "pivot-shift", progress: clunkProgress });
+    const coolingFrame = problemVisualFrame({ kind: "pivot-shift", progress: 0.76 });
+    const settledFrame = problemVisualFrame({ kind: "pivot-shift", progress: 0.95 });
 
     expect(subluxFrame.aclTorn).toBe(1);
     expect(subluxFrame.wispFlare).toBe(0.85);
@@ -208,6 +210,11 @@ describe("problemVisualFrame choreographer", () => {
     expect(ps.clunk).toBeGreaterThan(0.9);
     expect(clunkFrame.clunkPulse).toBeCloseTo(ps.clunk, 5);
     expect(clunkFrame.glideCueOpacity).toBeGreaterThan(0.2);
+    // Meniscus warning never spikes brighter on reduction and fades gently after the shin drops back.
+    expect(clunkFrame.meniscusShear).toBeLessThanOrEqual(subluxFrame.meniscusShear + 0.05);
+    expect(coolingFrame.meniscusShear).toBeGreaterThan(0.15);
+    expect(coolingFrame.meniscusShear).toBeLessThan(subluxFrame.meniscusShear);
+    expect(settledFrame.meniscusShear).toBe(0);
   });
 
   it("tracks meniscus-load smoothly across progress and reflects torn mode when requested", () => {
