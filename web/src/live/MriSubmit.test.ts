@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseSent, viewOf } from "./MriSubmit";
+import { litView, parseSent, viewOf } from "./MriSubmit";
 import { isScanFile } from "./sentScan";
 
 const spine = { name: "4_t2.mha", region: "lumbar-spine", pack: "body", source: "model", context: ["sacrum", "no_such_part"], images: ["data:image/png;base64,AAAA", "javascript:alert(1)"],
@@ -42,5 +42,32 @@ describe("a scan sent in from the home screen", () => {
     expect(view.anchors).toEqual([]);
     expect(view.calm).toBe(true);
     expect(view.hiddenGroups).toContain("muscle");
+  });
+});
+
+describe("litView", () => {
+  it("lights what a tapped sentence of a knee report is about and looks at it, in the same glass knee", () => {
+    const view = litView("knee", [{ id: "anterior_cruciate_ligament", pack: "knee", kind: "damaged" }]);
+    expect(view.marks).toEqual({ anterior_cruciate_ligament: "damaged" });
+    expect(view.look).toEqual({ pack: "knee", id: "anterior_cruciate_ligament" });
+    expect(view.zoomed).toBe(true); expect(view.calm).toBe(true); expect(view.anchors).toEqual([]);
+    // Nothing tapped: the knee stands with nothing marked, as it does behind any scan.
+    expect(litView("knee").marks).toEqual({});
+    expect(litView("knee").look).toBeNull();
+  });
+
+  it("looks at a bone a sentence names and does not light it", () => {
+    const view = litView("knee", [{ id: "femur", pack: "knee", kind: "damaged" }, { id: "tibia", pack: "knee", kind: "damaged" }]);
+    expect(view.marks).toEqual({});
+    expect(view.look).toEqual({ pack: "knee", id: "femur" });
+  });
+
+  it("lights a lumbar disc among the lumbar spine, and leaves the body as it stands when nothing is tapped", () => {
+    const disc = "intervertebral_disk_of_third_lumbar_vertebra";
+    const view = litView("body", [{ id: disc, pack: "body", kind: "damaged" }]);
+    expect(view.bodyMarks).toEqual({ [disc]: "damaged" });
+    expect(view.bodyContext).toContain("sacrum");
+    expect(view.region).toBeNull(); expect(view.marks).toEqual({});
+    expect(litView("body").bodyMarks).toBeUndefined();
   });
 });

@@ -4,17 +4,25 @@
 
 /* The drop zone stands where the home screen's menu stood: the same three columns as Home.module.css .home, the
    middle one left to the body. Only the zone takes the pointer, so the body can still be turned. */
-.send { position: fixed; inset: 0; z-index: 5; display: grid; grid-template-columns: minmax(0, 1fr) clamp(220px, 34vh, 420px) minmax(0, 1fr); align-items: center; padding: var(--space-5) var(--page-pad) var(--space-6); pointer-events: none; }
-.slot { grid-column: 3; justify-self: center; width: min(340px, 100%); display: flex; flex-direction: column; gap: var(--space-3); pointer-events: auto; animation: rise 560ms var(--ease-enter) 480ms backwards; }
-@keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+/* One box size for the three cards that stand beside the body here: the home screen's drop zone, the scan's
+   pictures and the case's report (captain, 2026-11-29: they are one card, mirrored, so the screens are one).
+   Wide enough that a picture is what one looks at, and never taller than the window leaves for the card and
+   the two buttons under it. The card is as tall as the pictures' card needs: its picture is square, and the
+   title, the dots and the card's own inset take 66 px more than the picture's width, which is the box less the
+   52 px the panel's angle keeps for its shadow (styles/hud.css). The foot under a card is as tall as the two buttons. */
+.send, .sheet { --box-w: min(clamp(372px, 31.5vw, 520px), calc(100vh - 260px)); --box-h: calc(var(--box-w) + 22px); --foot-h: 76px; --side-pad: 56px; }
+.send { position: fixed; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: flex-end; padding: 0 var(--side-pad); pointer-events: none; }
+.slot { width: var(--box-w); display: flex; flex-direction: column; gap: 14px; pointer-events: auto; animation: rise 560ms var(--ease-enter) 480ms backwards; }
+/* `translate`, not `transform`: the panel's angle is a transform and must stay while it comes in */
+@keyframes rise { from { opacity: 0; translate: 0 12px; } }
 
 /* The panel: the stage's secondary surface, as the MRI panel of the profile (palette.css "SECONDARY") */
-.zone { display: block; padding: var(--space-2); border-radius: var(--glass-radius); background: var(--soft-fill); box-shadow: inset 0 0 0 1px var(--soft-edge), var(--soft-shadow); backdrop-filter: blur(20px) saturate(1.25); -webkit-backdrop-filter: blur(20px) saturate(1.25); color: var(--soft-ink); cursor: pointer; transition: transform var(--duration-base) var(--ease-enter), box-shadow var(--duration-base) var(--ease); }
+.zone { display: flex; box-sizing: border-box; height: var(--box-h); padding: var(--space-2); border-radius: calc(var(--radius-small) + var(--space-2)); background: var(--soft-fill); box-shadow: inset 0 0 0 1px var(--soft-edge), var(--soft-shadow); backdrop-filter: blur(20px) saturate(1.25); -webkit-backdrop-filter: blur(20px) saturate(1.25); color: var(--soft-ink); cursor: pointer; transition: transform var(--duration-base) var(--ease-enter), box-shadow var(--duration-base) var(--ease); }
 .zone input { display: none; }
 .zone[data-state="over"] { transform: scale(1.03); box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 0 5px color-mix(in srgb, var(--accent) 16%, transparent), var(--soft-shadow); }
 
 /* Where the file goes: the panel's own glass with a dashed edge inside it, no second surface */
-.well { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 220px; padding: var(--space-4); border-radius: var(--radius); background: transparent; outline: 1.5px dashed color-mix(in srgb, var(--accent) 38%, transparent); outline-offset: -1.5px; text-align: center; transition: background-color var(--duration-base) var(--ease), outline-color var(--duration-base) var(--ease); }
+.well { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 0; padding: var(--space-4); border-radius: var(--radius); background: transparent; outline: 1.5px dashed color-mix(in srgb, var(--accent) 38%, transparent); outline-offset: -1.5px; text-align: center; transition: background-color var(--duration-base) var(--ease), outline-color var(--duration-base) var(--ease); }
 .zone:hover .well { background: rgba(255, 255, 255, .18); outline-color: var(--accent); }
 .zone[data-state="over"] .well { background: color-mix(in srgb, var(--accent) 10%, transparent); outline-color: var(--accent); outline-style: solid; }
 .zone[data-state="error"] .well { outline-color: color-mix(in srgb, var(--mark-damaged) 60%, transparent); }
@@ -28,9 +36,11 @@
 .cta { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; margin-top: var(--space-3); padding: 0 var(--space-4); border: 0; border-radius: var(--radius-pill); background: var(--primary-fill); color: var(--primary-ink); box-shadow: var(--primary-shadow); font: inherit; font-size: var(--text-label); font-weight: var(--weight-medium); cursor: pointer; transition: transform var(--duration-fast) var(--ease-enter); }
 .cta:active, .zone:active .cta { transform: scale(var(--press-scale, .97)); }
 
-/* The sample visits: two quiet glass buttons of the kit, smaller than an action, centred under the zone.
-   Nothing is written beside them (D-031). */
-.examples { display: flex; justify-content: center; gap: var(--space-2); }
+/* The sample visits: a quiet caption and two small glass buttons of the kit under it, on the caption's left
+   edge. The block is as tall as the two buttons under the pictures, so the zone stands where the report will. */
+.runs { display: flex; flex-direction: column; justify-content: flex-start; gap: 6px; min-height: var(--foot-h); padding: 0 var(--space-3); }
+.caption { margin: 0; font-size: 12px; line-height: 1.3; color: var(--muted); }
+.examples { display: flex; justify-content: flex-start; gap: var(--space-2); }
 .example { height: 30px; padding: 0 var(--space-3); font-size: 13px; }
 
 /* A file over the page: the whole page says it will take it, so nobody has to aim */
@@ -60,13 +70,30 @@
 /* The scan's pictures, once it is there: a box on the left, standing as the stage's own side panels do
    (styles/hud.css), with the way on under it. Not called "card": the app's palette (styles/palette.css)
    paints every class with "_card_" in its name white. The stage's own side padding is 56 px. */
-.sheet { position: fixed; z-index: 5; inset: 0; display: flex; align-items: center; padding: 0 56px; pointer-events: none; }
-/* Wide enough that the picture is what one looks at, and never taller than the window leaves for it and the two
-   buttons under it: the picture is square, and the title, the dots and the buttons take about 260 px. */
-.box { display: flex; flex-direction: column; gap: 14px; width: min(clamp(372px, 31.5vw, 520px), calc(100vh - 260px)); pointer-events: auto; animation: slide 420ms var(--ease-enter) 250ms backwards; }
+.sheet { position: fixed; z-index: 5; inset: 0; display: flex; align-items: center; padding: 0 var(--side-pad); pointer-events: none; }
+.pair { flex: 1 1 auto; display: flex; align-items: stretch; justify-content: space-between; }
+.box { display: flex; flex-direction: column; gap: 14px; width: var(--box-w); pointer-events: auto; animation: slide 420ms var(--ease-enter) 250ms backwards; }
+.box > :first-child { box-sizing: border-box; height: var(--box-h); }
 /* `translate`, not `transform`: the panel's angle is a transform and must stay while the box comes in */
 @keyframes slide { from { opacity: 0; translate: -14px 0; } }
-.go { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+/* The case's own written report, on the right: the pictures' counterpart, standing as the right-hand panels do.
+   Its sentences are the report's; one that names something found is a button that lights it on the body. */
+.report { animation-name: slideIn; animation-delay: 330ms; }
+.reportCard { min-height: 0; }
+.reportCard .words { flex: 1 1 auto; min-height: 0; overflow: auto; }
+@keyframes slideIn { from { opacity: 0; translate: 14px 0; } }
+.words { display: flex; flex-direction: column; gap: 4px; padding: 0 var(--space-2) var(--space-2); font-size: var(--text-body); line-height: 1.45; color: var(--ink); }
+.words p { margin: 0; padding: 6px 10px; color: var(--ink-80); }
+.phrase { --mark: var(--mark-important); display: block; width: 100%; padding: 6px 10px; border: 0; border-radius: var(--radius-small); background: color-mix(in srgb, var(--accent) 9%, transparent); box-shadow: inset 3px 0 0 transparent; font: inherit; line-height: inherit; text-align: left; color: var(--ink); cursor: pointer; transition: background-color var(--duration-base) var(--ease), box-shadow var(--duration-base) var(--ease); }
+.phrase[data-kind="damaged"] { --mark: var(--mark-damaged); }
+.phrase[aria-pressed="true"] { background: color-mix(in srgb, var(--mark) 15%, transparent); box-shadow: inset 3px 0 0 var(--mark); }
+.phrase:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) {
+  .phrase:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+  .phrase[aria-pressed="true"]:hover { background: color-mix(in srgb, var(--mark) 21%, transparent); }
+}
+.go { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; height: var(--foot-h); box-sizing: border-box; }
+.go[aria-hidden="true"] { visibility: hidden; }
 .back { padding: 6px 4px; border: 0; background: none; font: inherit; font-size: 14px; color: var(--ink-80); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--ink) 30%, transparent); text-underline-offset: 3px; cursor: pointer; }
 .back:focus-visible { outline: var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
 @media (hover: hover) and (pointer: fine) {
@@ -81,14 +108,19 @@
 
 /* One column: the box stands under the body, in the middle */
 @media (max-width: 900px) {
-  .send { display: flex; align-items: flex-end; justify-content: center; padding-bottom: var(--space-5); }
-  .well { min-height: 148px; }
-  .sheet { align-items: flex-end; justify-content: center; padding: 0 20px 24px; }
+  .send { align-items: flex-end; justify-content: center; padding: 0 20px var(--space-5); }
+  .slot { width: min(340px, 100%); }
+  .zone { height: 180px; }
+  .sheet { align-items: flex-end; padding: 0 20px 24px; }
+  .pair { justify-content: center; }
   .box { width: min(300px, 100%); }
+  .box > :first-child { height: auto; }
+  .report { display: none; }
   .stack { width: 132px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .slot, .veil { animation: none; }
   .zone { transition: none; }
-  .status, .box { animation: come var(--duration-slow) var(--ease) backwards; }
+  .status, .box, .report { animation: come var(--duration-slow) var(--ease) backwards; }
+  .phrase { transition: none; }
 }

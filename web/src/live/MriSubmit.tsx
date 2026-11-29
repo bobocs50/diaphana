@@ -5,17 +5,21 @@
 // and shows its pictures, nothing more (captain, 2026-11-29): what is on them is the doctor's to say, so nothing
 // the route's reader found is marked, named or listed here. While the scan loads the body falls back to its
 // cloud of points and builds up again from the feet (mriLoading.ts), and one line says so.
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useReducedMotion } from "motion/react";
 import { CircleAlert, Upload } from "lucide-react";
-import { Glass, Pill } from "../kit";
+import { Glass, GlassList, Pill } from "../kit";
 import { SYSTEM_LOOK, partOf, regionFor, type PackId, type Region } from "../body3d/atlas";
 import { ASSEMBLE_SECONDS } from "../body3d/particles";
+import { lumbarContext } from "../body3d/spine/entry";
 import { KNEE_SOFT } from "../stage/kneeLook";
+import { parseMriCase, type MriCase } from "../stage/mri";
 import { MriCard } from "../stage/MriCard";
+import { SAMPLE_PATIENT, SCAN_KNEE_PATIENT, SPINE_PATIENT } from "../stage/sample";
+import { phrasesOf, type ReportMark } from "./report";
 import { CLOUD, GIVE_UP_MS, MIN_MS, NOTHING_YET, readAnswer, rebuildAt, withStep, type Answer, type Loading } from "./mriLoading";
-import { isScanFile, startConsultation, startExample } from "./sentScan";
+import { isScanFile, startConsultation, startExample, type Example } from "./sentScan";
 import styles from "./MriSubmit.module.css";
 
 type Kind = "damaged" | "important";
@@ -53,17 +57,60 @@ export function parseSent(json: unknown, fallbackName = ""): SentScan | null {
 }
 
 /**
- * What the body shows behind a scan's pictures. A knee: the camera goes to the knee, in the glass look the
- * visit and the take-home have for it (D-040; captain, 2026-11-29), the joint alone, its bones glass, with
- * nothing marked and nothing named. Anything else: the body as it stands.
+ * What the body shows behind the pictures, with the structures a tapped sentence of the report is about lit
+ * (`lit`, none when nothing is tapped). A knee: the camera goes to the knee, in the glass look the visit and
+ * the take-home have for it (D-040; captain, 2026-11-29), the joint alone, its bones glass; what is lit is
+ * looked at. The lumbar spine: the body as it stands until something is lit, then the lit discs among the
+ * lumbar spine, which the scene frames.
  */
-export function viewOf(sent: SentScan): SentView {
-  // A sent-in knee's side is not known. The left one, because the visit this scan opens is the left knee's
-  // (web/src/stage/sample.ts): the knee must not change sides when the consultation starts.
-  return sent.pack === "knee"
-    ? { region: regionFor("left", "knee"), zoomed: true, atHome: false, marks: {}, look: null, anchors: [], hiddenGroups: [...SYSTEM_LOOK.hidden, ...KNEE_SOFT], calm: true }
+export function litView(pack: PackId, lit: readonly ReportMark[] = []): SentView {
+  // A bone lit solid would hide the joint it holds, and the pack has no smaller part for a place on a bone
+  // (a condyle, a plateau): a bone a sentence names is looked at, never lit (stage/kneeAction.ts has the same rule).
+  const marks = Object.fromEntries(lit.filter((m) => partOf(m.pack, m.id)?.group !== "bone").map((m) => [m.id, m.kind]));
+  if (pack === "knee") {
+    // A knee's side is not known from its pictures. The left one, because the visit it opens is the left knee's
+    // (web/src/stage/sample.ts): the knee must not change sides when the consultation starts.
+    return { region: regionFor("left", "knee"), zoomed: true, atHome: false, marks, look: lit[0] ? { pack: "knee", id: lit[0].id } : null, anchors: [], hiddenGroups: [...SYSTEM_LOOK.hidden, ...KNEE_SOFT], calm: true };
+  }
+  return lit.length
+    ? { region: null, zoomed: false, atHome: false, marks: {}, bodyMarks: marks, bodyContext: lumbarContext, look: null, anchors: [] }
     : { region: null, zoomed: false, atHome: false, marks: {}, look: null, anchors: [] };
 }
+
+/** What the body shows behind a scan's pictures before anything is tapped: nothing marked and nothing named. */
+export const viewOf = (sent: SentScan): SentView => litView(sent.pack);
+
+/** The two sample visits: where each one's case lies, and how the box names it. */
+const EXAMPLES: Record<Example, { base: string; pack: PackId; title: string }> = {
+  knee: { base: SAMPLE_PATIENT.mriBase, pack: "knee", title: "Knee" },
+  spine: { base: SPINE_PATIENT.mriBase, pack: "body", title: "Lower back" },
+};
+const onSpinePage = () => new URLSearchParams(window.location.search).get("demo") === "spine";
+/** The sample cases whose whole volume can be sent in: such a scan comes with that case's own written report. */
+const KNOWN_VOLUMES = [SCAN_KNEE_PATIENT.mriBase];
+
+async function caseAt(base: string, signal?: AbortSignal): Promise<MriCase | null> {
+  try {
+    const res = await fetch(`${base}case.json`, { signal });
+    return res.ok ? parseMriCase(await res.json(), base) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The written report that belongs to a sent-in scan: only for a volume one of the sample cases is cut from, else none. */
+async function reportFor(scan: SentScan): Promise<string> {
+  const volume = scan.name.replace(/\.(nii\.gz|[a-z0-9]+)$/i, "");
+  if (!volume) return "";
+  for (const base of KNOWN_VOLUMES) {
+    const known = await caseAt(base);
+    if (known?.readerSample.endsWith(volume)) return known.report;
+  }
+  return "";
+}
+
+/** The body's opening takes about this long on a page that opens straight on an example. */
+const OPENING_MS = 2600;
 
 const FORMATS = "Send a lumbar spine scan as .mha, .nii or .nii.gz, or a knee scan as .npy or .pck.";
 
@@ -104,17 +151,58 @@ const wait = (ms: number) => new Promise<void>((done) => window.setTimeout(done,
 export function MriSubmit({ onView }: { onView: (view: SentView | null) => void }) {
   const reduced = useReducedMotion() ?? false;
   const [sent, setSent] = useState<SentScan | null>(null);
+  // The report that belongs to the sent-in scan, when it is a volume a sample case is cut from.
+  const [sentReport, setSentReport] = useState("");
+  // One of the two sample visits, shown as its pictures and its report before its visit starts (captain, 2026-11-29).
+  const [example, setExample] = useState<{ which: Example; mri: MriCase } | null>(null);
+  // A page opened straight on an example shows nothing of the home screen's zone while the body arrives.
+  const [opening, setOpening] = useState(() => new URLSearchParams(window.location.search).has("example"));
+  // The sentence of the report that is tapped, by its place, or null.
+  const [picked, setPicked] = useState<number | null>(null);
   const [note, setNote] = useState("");
   const [over, setOver] = useState(false);
   // What is known of the scan on its way, or null when none is.
   const [loading, setLoading] = useState<Loading | null>(null);
   const run = useRef<AbortController | null>(null);
   // The home screen's own words and menu step aside while a scan loads and while its pictures are shown (MriSubmit.module.css).
+  const standing = !!sent || !!example || opening;
   useEffect(() => {
-    if (!sent) return;
+    if (!standing) return;
     document.body.dataset.mriSent = "true";
     return () => { delete document.body.dataset.mriSent; };
-  }, [sent]);
+  }, [standing]);
+  // What the pictures step shows: the sent-in scan, or the example's own case.
+  const shown = useMemo(() => {
+    if (sent) return { title: `Your MRI · ${REGION[sent.region] ?? "Scan"}`, slices: sent.images.map((src) => ({ src, plane: "" })), pack: sent.pack, report: sentReport };
+    if (example) return { title: `Your MRI · ${EXAMPLES[example.which].title}`, slices: example.mri.slices.map((s) => ({ src: s.src, plane: "" })), pack: EXAMPLES[example.which].pack, report: example.mri.report };
+    return null;
+  }, [sent, sentReport, example]);
+  const phrases = useMemo(() => (shown ? phrasesOf(shown.report, shown.pack) : []), [shown]);
+  // The body follows the tapped sentence: what it is about is lit and looked at; tapped again, it is let go.
+  const lit = picked !== null ? phrases[picked]?.marks : undefined;
+  const pack = shown?.pack;
+  useEffect(() => {
+    if (pack) onView(litView(pack, lit ?? []));
+  }, [pack, lit, onView]);
+  // An example stands on the page of its own visit: the other one is that page, opened on its example.
+  const openExample = useCallback(async (which: Example) => {
+    if ((which === "spine") !== onSpinePage()) return window.location.assign(which === "spine" ? "/?demo=spine&example=1" : "/?example=1");
+    const mri = await caseAt(EXAMPLES[which].base);
+    setOpening(false);
+    if (!mri || mri.slices.length === 0) return setNote("The example could not be opened.");
+    setNote("");
+    setPicked(null);
+    setExample({ which, mri });
+  }, []);
+  useEffect(() => {
+    if (!opening) return;
+    // Taken out of the address, so a reload comes back to the home screen.
+    const query = new URLSearchParams(window.location.search);
+    query.delete("example");
+    window.history.replaceState(null, "", `${window.location.pathname}${query.size ? `?${query}` : ""}`);
+    const id = window.setTimeout(() => void openExample(onSpinePage() ? "spine" : "knee"), OPENING_MS);
+    return () => window.clearTimeout(id);
+  }, [opening, openExample]);
   const cloud = loading !== null && !reduced;
   useEffect(() => {
     if (!cloud) return;
@@ -183,11 +271,14 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
     }
     run.current = null;
     setLoading(null);
+    setPicked(null);
+    setSentReport("");
     setSent(scan);
     onView(viewOf(scan));
+    void reportFor(scan).then((report) => { if (!ctrl.signal.aborted) setSentReport(report); });
   }, [onView, reduced]);
   // The whole page takes the drop, so nobody has to aim; and a file let go beside the zone is never opened by the browser.
-  const idle = !sent && !loading;
+  const idle = !sent && !loading && !example && !opening;
   useEffect(() => {
     if (!idle) return;
     let depth = 0;
@@ -208,10 +299,15 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
       window.removeEventListener("dragleave", leave); window.removeEventListener("drop", drop);
     };
   }, [idle, pick]);
-  const back = () => { setSent(null); onView(null); };
+  const back = () => { setSent(null); setExample(null); setPicked(null); onView(null); };
   // The way forward: the visit itself. A knee goes on in the stage with this scan as the patient's MRI; the lumbar
   // spine has a visit of its own on the stage, opened by its address.
   const consult = () => {
+    if (example) {
+      const { which } = example;
+      back();
+      return startExample(which);
+    }
     if (!sent) return;
     if (sent.pack === "body") return window.location.assign("/?demo=spine&start=1");
     if (startConsultation(sent)) { setSent(null); onView(null); }
@@ -220,17 +316,34 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
   const state: State = over ? "over" : note ? "error" : "idle";
 
   return createPortal(
-    sent ? (
+    shown ? (
       <aside className={styles.sheet} aria-label="Your MRI">
-        <div className={`${styles.box} hud-left`} data-keeps-clear>
-          <MriCard mri={{ slices: sent.images.map((src) => ({ src, plane: "" })) }} title={`Your MRI · ${REGION[sent.region] ?? "Scan"}`} dots />
-          <div className={styles.go}>
-            <Pill tone="white" onClick={consult}>Confirm and start visit</Pill>
-            <button type="button" className={styles.back} onClick={back}>Back</button>
+        {/* Two boxes of one size, mirrored: the pictures on the left, the case's own report on the right, where
+            the home screen's drop zone stood (captain, 2026-11-29). The right one has the same foot as the left,
+            unseen, so the two cards are as tall as each other and stand on one line. */}
+        <div className={styles.pair}>
+          <div className={`${styles.box} hud-left`} data-keeps-clear>
+            <MriCard mri={{ slices: shown.slices }} title={shown.title} dots />
+            <div className={styles.go}>
+              <Pill tone="white" onClick={consult}>Confirm and start visit</Pill>
+              <button type="button" className={styles.back} onClick={back}>Back</button>
+            </div>
           </div>
+          {phrases.length > 0 && (
+            <div className={`${styles.box} ${styles.report} hud-right`} data-keeps-clear>
+              <GlassList title="Report" className={styles.reportCard}>
+                <div className={styles.words}>
+                  {phrases.map((p, i) => (p.marks.length ? (
+                    <button key={i} type="button" className={styles.phrase} data-kind={p.marks[0].kind} aria-pressed={picked === i} onClick={() => setPicked(picked === i ? null : i)}>{p.text}</button>
+                  ) : <p key={i}>{p.text}</p>))}
+                </div>
+              </GlassList>
+              <div className={styles.go} aria-hidden="true" inert><Pill tone="white" tabIndex={-1}>Confirm and start visit</Pill><span className={styles.back}>Back</span></div>
+            </div>
+          )}
         </div>
       </aside>
-    ) : loading ? (
+    ) : opening ? null : loading ? (
       <div className={styles.send}>
         <div className={styles.slot}>
           {!reduced && loading.images.length > 0 && <SliceStack images={loading.images} />}
@@ -240,7 +353,7 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
     ) : (
       <div className={styles.send}>
         {over && <div className={styles.veil} aria-hidden="true" />}
-        <div className={styles.slot}>
+        <div className={`${styles.slot} hud-right`}>
           <label className={styles.zone} data-state={state}>
             <span className={styles.well} role="status">
               <span className={styles.badge}>{state === "error" ? <CircleAlert {...ICON} /> : <Upload {...ICON} />}</span>
@@ -250,9 +363,12 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
             </span>
             <input type="file" accept=".mha,.nii,.gz,.npy,.pck" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void pick(f); }} />
           </label>
-          <div className={styles.examples}>
-            <Pill tone="glass" className={styles.example} aria-label="Knee example" onClick={() => startExample("knee")}>Knee</Pill>
-            <Pill tone="glass" className={styles.example} aria-label="Lower back example" onClick={() => startExample("spine")}>Lower back</Pill>
+          <div className={styles.runs}>
+            <p className={styles.caption}>Last runs</p>
+            <div className={styles.examples}>
+              <Pill tone="glass" className={styles.example} aria-label="Knee example" onClick={() => void openExample("knee")}>Knee</Pill>
+              <Pill tone="glass" className={styles.example} aria-label="Lower back example" onClick={() => void openExample("spine")}>Lower back</Pill>
+            </div>
           </div>
         </div>
       </div>
