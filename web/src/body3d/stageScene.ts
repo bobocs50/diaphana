@@ -390,6 +390,8 @@ export class StageScene {
   /** The points that build the person, and the far dust; the layers hold these very objects, so a change shows at once. */
   private particle = { near: new Color("#5b47d6"), far: new Color("#8f7ff0") };
   private formed = false;
+  /** Where the assemble is held while something is being waited for (setAssemble), or null. */
+  private assembleGoal: number | null = null;
   private progress = 0;
   private opacity = 1;
   private solid = 0;
@@ -935,6 +937,15 @@ export class StageScene {
   /** true plays the assemble, false the same move backwards. */
   setFormed(formed: boolean): void {
     this.formed = formed;
+  }
+
+  /**
+   * Holds the assemble part-way: 0 is the empty cloud, 1 the formed body, and the points come in from the
+   * feet up between them. While it is held below 1 the solid body gives way to its points; null lets the
+   * body form again. Reduced motion keeps the body as it is.
+   */
+  setAssemble(goal: number | null): void {
+    this.assembleGoal = goal === null ? null : Math.min(1, Math.max(0, goal));
   }
 
   /**
@@ -1619,7 +1630,7 @@ export class StageScene {
       this.opacity = approach(this.opacity, goal, dt / FADE_SECONDS);
     } else {
       this.opacity = 1;
-      this.progress = approach(this.progress, goal, dt / ASSEMBLE_SECONDS);
+      this.progress = approach(this.progress, this.formed ? this.assembleGoal ?? goal : goal, dt / ASSEMBLE_SECONDS);
       this.time += dt;
     }
     // The particles hand over to the solid body once they have settled and the anatomy is in.

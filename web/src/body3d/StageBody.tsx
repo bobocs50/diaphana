@@ -51,6 +51,8 @@ export interface StageBodyHandle {
 export interface StageBodyProps {
   /** true assembles the body, false dissolves it. */
   formed: boolean;
+  /** Holds the assemble part-way, 0 the empty cloud to 1 the formed body; null or left out is the formed body. */
+  assemble?: number | null;
   tibia?: { model: TibiaModel; time: number } | null;
   lumbar?: LumbarPlayback | null;
   /** The region that matters: the body turns into an x-ray around it and the detailed pack stands in it. */
@@ -164,7 +166,7 @@ export function StageBody(props: StageBodyProps & { ref?: Ref<StageBodyHandle> }
   );
 }
 
-function StageBodyInner({ formed, tibia, lumbar = null, region = null, zoomed = false, marks, bodyMarks, bodyContext, hiddenGroups, keep, only = null, look = null, focus = null, atHome = false, shift = 0, apart = 0, apartHow = "sheet", treatment = null, scrub = null, calm = false, nudge = false, away = false, shinControls = false, anchors, onPick, onHover, className, ref }: StageBodyProps & { ref?: Ref<StageBodyHandle> }) {
+function StageBodyInner({ formed, assemble = null, tibia, lumbar = null, region = null, zoomed = false, marks, bodyMarks, bodyContext, hiddenGroups, keep, only = null, look = null, focus = null, atHome = false, shift = 0, apart = 0, apartHow = "sheet", treatment = null, scrub = null, calm = false, nudge = false, away = false, shinControls = false, anchors, onPick, onHover, className, ref }: StageBodyProps & { ref?: Ref<StageBodyHandle> }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const anchorsRef = useRef<HTMLDivElement>(null);
@@ -288,6 +290,10 @@ function StageBodyInner({ formed, tibia, lumbar = null, region = null, zoomed = 
   useEffect(() => {
     if (ready) sceneRef.current?.setFormed(formed);
   }, [formed, ready]);
+  // A scan that is being loaded holds the body as a cloud that builds up from the feet (live/MriSubmit.tsx).
+  useEffect(() => {
+    if (ready) sceneRef.current?.setAssemble(assemble);
+  }, [assemble, ready]);
   // Keyed on content: a caller that builds fresh objects each render must not restart a flight.
   const regionKey = JSON.stringify(region);
   useEffect(() => {
