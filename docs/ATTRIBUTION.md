@@ -14,6 +14,7 @@ What this repository uses from others, under which licence, and what we changed.
 - **Sample knee MRI for the knee reader:** KneeMRI dataset, Clinical Hospital Centre Rijeka, Štajduhar et al. 2017, https://zenodo.org/records/14789903, CC BY-NC-ND 4.0 (https://creativecommons.org/licenses/by-nc-nd/4.0/). Five middle sagittal slices of volume 482432-6 in `web/public/samples/mri/knee-kneemri-482432/`, unchanged apart from contrast scaling and resizing; non-commercial use.
 - **Scan readers:** the knee reader runs the open model Volkopat/rsna-knee-2026-c9cu (CC BY-NC 4.0, research use, https://huggingface.co/Volkopat/rsna-knee-2026-c9cu); its weights are downloaded by `mri/knee/setup.sh` and are not in this repository. The optional spine segmenter is TotalSpineSeg (LGPL-3.0, https://github.com/neuropoly/totalspineseg), fetched by `mri/spine/setup.sh --segmenter`. Details and measured results: `mri/knee/README.md`, `mri/spine/README.md`.
 - **3D rendering:** three.js r128 (MIT), loaded from a CDN.
+- **Take-home whiteboard sketches:** drawn by the Google Gemini image model `gemini-3-pro-image` from the prompts in `tools/whiteboard_sketches.mjs` (2026-11-29), trimmed and saved as WebP in `web/src/stage/sketches/`. Not checked by a clinician.
 - **Brand:** the diaphana mark (the "one-line knee") was drawn for this project; files in `docs/brand/`. The word in the lockup is set in Figtree Medium (SIL Open Font License 1.1) and turned into outlines, so the files need no font.
 
 More organs can be packed the same way by extending the group list in the tool.

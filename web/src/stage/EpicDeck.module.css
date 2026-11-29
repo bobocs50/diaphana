@@ -50,8 +50,8 @@
 .sketch { display: flex; flex-direction: column; height: 100%; }
 
 /* What the pen has not drawn yet is not there; the pen (EpicDeck.tsx, usePen) brings it and marks it done */
-.ink, .loop { fill: none; stroke: var(--board-ink); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1 3; stroke-dashoffset: 1.06; }
-:is(.ink, .loop, .traced)[data-done] { stroke-dashoffset: 0; }
+.ink { fill: none; stroke: var(--board-ink); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1 3; stroke-dashoffset: 1.06; }
+.ink[data-done] { stroke-dashoffset: 0; }
 .written i { font-style: normal; opacity: 0; }
 .written i[data-on], .written[data-done] i { opacity: 1; }
 .word { display: inline-block; white-space: nowrap; }
@@ -93,17 +93,11 @@
 .steps[data-many][data-fit="l"] .box, .steps[data-many][data-fit="l"] .box[data-current] { font-size: 16.5px; }
 .steps[data-many] .box:not([data-current]) .written { display: inline; overflow: visible; }
 
-/* The knee drawing: traced by the pen, its own colours taken back to a pencil grey, so the red loop is the one colour on it */
+/* The whiteboard sketch: its white is the paper's, so only the ink and the one red sit on the slide */
 .knee { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
-.kneeDrawing { position: relative; width: 100%; }
-.kneeDrawing[data-mirrored="true"] { transform: scaleX(-1); }
-.kneeDrawing svg { display: block; width: 100%; height: 236px; overflow: visible; }
-.kneeDrawing svg > :not(.loop) { filter: grayscale(.85) contrast(.92); }
-.kneeDrawing [data-labels], .kneeDrawing [data-role="background"] { display: none; }
-.traced { stroke-dasharray: 1 3; stroke-dashoffset: 1.06; fill-opacity: 0; }
-.traced[data-done] { fill-opacity: 1; }
-.loop { stroke: var(--mark-damaged); stroke-width: 6; }
-.kneeLabel { max-width: 100%; min-height: 1.15em; font-size: 20px; line-height: 1.15; color: var(--mark-damaged); text-align: center; text-wrap: balance; }
+.picture { display: block; width: 100%; height: 260px; object-fit: contain; mix-blend-mode: multiply; user-select: none; clip-path: inset(0 0 100% 0); }
+.picture[data-done] { clip-path: none; }
+.picture[data-mirrored="true"] { transform: scaleX(-1); }
 
 /* The pen: its tip is the element's own corner, which the clock moves to where the ink is coming out */
 

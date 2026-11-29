@@ -41,8 +41,6 @@ import { VisitMenu } from "./VisitMenu";
 import { VoiceBand } from "./VoiceBand";
 import { EMPTY_VISIT, findingsOf, mergeFindings, sampleAnswer, samplePlan, suggestionsFor, transcriptOf, whatIs, type Asked, type Finding, type Source, type Visit } from "./visit";
 import styles from "./Stage.module.css";
-// The F13 knee drawing the team drew on 28 Nov, read from samples/ so there is one copy (vite.config.ts allows '..').
-import kneeDrawing from "../../../samples/knee-labelled.svg?raw";
 
 /** The sample visit plays a little faster than it was spoken, so a demo does not wait. */
 /** A part of the live visit walked through: its script, the shots made of it, the one up, and a count that changes with every move. */
@@ -1248,7 +1246,7 @@ export function Stage() {
             busy={pending !== null}
             offers={offers}
             draft={draft}
-            drawing={spineDemo ? "" : kneeDrawing}
+            sketches={!spineDemo}
             onDraft={setDraft}
             onAsk={(question, title) => { void ask(question, title); }}
             onAskVoice={(question, signal) => ask(question, question, signal)}
