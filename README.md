@@ -7,7 +7,7 @@
 
 **Doctors explain once. Patients see through.**
 
-Built at Big Berlin Hack 2026 (Open Innovation track + Aikido side track). An MRI is pre-read by validated clinical ML, the doctor talks while a 3D glass model animates hands-free, and the patient takes the same visit home with narrated slides and voice Q&A.
+Built at Big Berlin Hack 2026 (Open Innovation track + Aikido side track). An MRI is pre-read by models benchmarked on public scans and routed to its region, with the finding left as the doctor's call. The doctor talks while a 3D glass model animates hands-free, and the patient takes the same visit home with narrated slides and voice Q&A.
 
 </div>
 
@@ -15,7 +15,7 @@ Built at Big Berlin Hack 2026 (Open Innovation track + Aikido side track). An MR
 
 | Part | What happens |
 | --- | --- |
-| Profile and MRI | Drop an MRI anywhere on the home screen (or try an example): the server runs a validated volumetric ML pre-read, and the stage shows the scan's pictures for the doctor to confirm; what is on them is the doctor's to say (not a diagnosis, R3; [mri/knee/README.md](mri/knee/README.md)). |
+| Profile and MRI | Drop an MRI anywhere on the home screen (or try an example): the server runs a volumetric ML pre-read benchmarked on public datasets ([docs/MODEL_ACCURACY.md](docs/MODEL_ACCURACY.md)) and routes the scan to its region, knee or lumbar spine. The stage shows the scan's pictures and marks nothing the reader found: what is on them is the doctor's to say (not a diagnosis, R3; [mri/knee/README.md](mri/knee/README.md)). |
 | Live visit | The doctor talks; the stage follows the words hands-free from the whole body into the region, through injury, instability, and treatment. One timeline slider scrubs every step; a side panel pulls the knee apart and hides structures (D-040). |
 | Take-home | A Vonage SMS 2FA code unlocks the visit on any device: the same 3D anatomy synced to narrated, pen-drawn slides, hold-to-talk voice Q&A, and verified medical sources. |
 
@@ -50,9 +50,9 @@ Captured live from the running app using sample patients and public KneeMRI (`48
 
 ### Why we evaluated and trained our own models
 
-Off-the-shelf multimodal LLMs and existing open spine models were not reliable enough for clinical pre-reads: zero-shot Gemini Vision called 6–9 of 10 healthy knees injured and missed 7 of 8 herniated lumbar discs, while SpineNetV2 flagged a disc in 73% of healthy spines and carries a non-commercial licence.
+Off-the-shelf multimodal LLMs and existing open spine models were not reliable enough for a pre-read: zero-shot Gemini Vision called 6–9 of 10 healthy knees injured and missed 7 of 8 herniated lumbar discs, while SpineNetV2 flagged a disc in 73% of healthy spines and carries a non-commercial licence.
 
-We therefore **trained and validated our own models** alongside open candidates on held-out public MRI datasets (D-027, full tables in [docs/MODEL_ACCURACY.md](docs/MODEL_ACCURACY.md)):
+We therefore **trained our own models and benchmarked them** alongside open candidates on held-out public MRI datasets (D-027, full tables in [docs/MODEL_ACCURACY.md](docs/MODEL_ACCURACY.md)):
 
 - **Custom lumbar spine reader (`spine-geometry-v1`, shipped):** Trained on the SPIDER dataset (159-patient 5-fold CV, 49 held-out patients). Given a sagittal T2 volume and anatomical mask (expert mask or generated automatically via **TotalSpineSeg / nnU-Net v2** on Apple MPS/CPU), `spinefeat.py` computes per-disc morphometric geometry (`protrusion_mm` past the posterior vertebral line within 12 mm of canal centre, `canal_ratio`, disc heights and neighbour ratios) plus CSF-normalized T2 signal ratios. Four class-balanced logistic regressions score herniation, bulging, narrowing, and Pfirrmann degeneration. Exported as pure JSON coefficients (`mri/spine/model/spine_model.json`, zero pickle/sklearn runtime dependency, matching scikit-learn within `5e-16`), running in **0.4–0.6 s** once masked.
 - **Knee ACL reader (`rsna-knee-c9cu-soups2-x8`, shipped) vs. our own knee classifier:** We trained our own knee ACL classifier on KneeMRI (reaching **0.836 AUC** injured vs. healthy and **0.937 AUC** rupture on 184 held-out knees) and benchmarked it against an 8-member ConvNeXt-trunk ensemble (`soups2` bag from `Volkopat/rsna-knee-2026-c9cu`) over a single sagittal series. On **757 unseen KneeMRI knees**, the 8-member ensemble reached **0.891 AUC** (93% specificity, 87% overall) in ~3–9 s on Apple MPS; combining it with our own classifier only shifted AUC by `+0.023` (within confidence-interval noise), so we shipped the standalone ensemble and suppressed its 11 unvalidated heads (D-027).
