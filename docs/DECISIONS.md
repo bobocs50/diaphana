@@ -221,3 +221,12 @@ Order: this polish of the knee comes before any other case. The voice-driven spi
 Replaces: in D-033 the `Replay` buttons and the quiet `Next step`; in D-033's "not there" list the card of layer switches and the pull-apart slider, which come back as the one doctor's panel
 Rejected: keeping two knee looks, one for movement and one for detail (the change between them is what confuses); buttons to step through the walk (the slider does both directions)
 Source: user, 2026-11-29 · Decided: 2026-11-29 · Detail: FRONTEND.md "Polish of the live visit (D-040)"
+
+## D-041 — Aikido side track: no more planted risks; the goal is the fewest open findings in the final scan
+Rationale: Aikido's challenge page for this edition says "The team with the fewest remaining security vulnerabilities in their hackathon project wins, subject to submission verification", shown by screenshots of the final scan and checked on site in the workspace (https://aikido-dev.notion.site/Aikido-Challenge-4245cb88a3828043a080fa7e9c416185, read by a research agent on 2026-11-28; three other teams' copies of the organiser manual say "the most secure build wins"). Fix counts, tool counts and planted rounds do not score, and a plant open at the deadline counts against us. Our own log shows Aikido flagged 6 of 22 plants; the rest left no trace in the workspace.
+Rules: the red agent is stopped (last plant: round 22, 28 Nov 23:29, fixed 23:55). Blue and the lane owners close the real open findings; an ignore needs a short reason a reviewer accepts. A commit subject names an Aikido tool only when that tool detected the issue. Proposed for the team: code freeze at 11:30 on 29 Nov, then a full rescan of the latest commit and the screenshots with the repository name visible.
+Kept: the log of the 22 rounds in AIKIDO_SIDETRACK.md, as an honest table of what each tool caught and missed; it is the story for a tie, not the main case.
+Open: how remaining findings are counted, whether ignored and pentest findings count, and the tie-break at zero (Q-006, Q-008): a person asks Aikido.
+Replaces: D-006's "many fixes and many tools over time is the winning point"; the targets of D-011 and D-013
+Rejected: planting what the scanners catch, for volume (it scores nothing under the rule and reads as gaming)
+Source: user, 2026-11-28 ("yes tell her agent to execute this plan"); Amina told her agents to stop red and fix the open findings (her monitor agent, 29 Nov 00:04) · Decided: 2026-11-29 · Detail: AIKIDO_STRATEGY.md

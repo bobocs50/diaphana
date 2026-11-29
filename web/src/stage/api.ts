@@ -21,6 +21,10 @@ export interface RouteFindings {
   cause: { trigger: string | null; text: string } | null;
   /** The doctor has turned to what will be done: the cue to open the treatment part by voice (D-028). `text` is the sentence that told it. */
   treatment: { kind: "surgery" | "rehabilitation" | "other"; graft: "hamstring" | "patellar-tendon" | null; text: string } | null;
+  /** What the last sentence is about: the live visit follows it between its two parts. null for anything else. */
+  topic: "problem" | "treatment" | null;
+  /** The transcript this answer read, set by the stage: what is acted on once per answer is keyed on it. */
+  heard?: string;
 }
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -44,6 +48,7 @@ export function parseRouteFindings(json: unknown): RouteFindings {
     source: str(j.source),
     cause: str((j.cause as Record<string, unknown> | null)?.text) ? { trigger: str((j.cause as Record<string, unknown>).trigger) || null, text: str((j.cause as Record<string, unknown>).text) } : null,
     treatment: treatmentOf(j.treatment),
+    topic: j.topic === "problem" || j.topic === "treatment" ? j.topic : null,
   };
 }
 

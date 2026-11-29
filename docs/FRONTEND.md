@@ -87,7 +87,7 @@ The doctor does three things: **click** (what the talk is about), **talk** (the 
 The live visit is split into two clearly separate parts on the same stage, built on Vitor's branch `treatment-stage` (the treatment panel and the tunnels, graft, screw and button in the 3D knee), with the 2D step removed.
 
 - **Part 1, the problem.** Starts by itself when the live visit starts: the microphone and the live transcript run in real time, and the doctor only talks, clicks and drags. It covers steps 1 to 3 above (the problem, what is broken, what no longer works). Nothing about treatment is on screen yet.
-- **One button: `Next: treatment`.** The only thing the doctor presses. No other step buttons. The part also opens by itself when the doctor turns to the operation in their own words (the `treatment` of `POST /api/live/prompt`, docs/CONTRACTS.md; Vitor, 2026-11-29).
+- **One button: `Next: treatment`.** The only thing the doctor presses. No other step buttons. The visit also follows the doctor's own words between the two parts: it opens the treatment when they turn to the operation and comes back to the problem when they return to it (the `topic` and `treatment` of `POST /api/live/prompt`, docs/CONTRACTS.md; Vitor, 2026-11-29). Coming back, by voice or by `Back to the problem`, shows the problem again from its first step.
 - **Part 2, the treatment.** The stage changes visibly (its own heading and treatment panel): the doctor picks the treatment, the steps play in the 3D knee as they talk, and the same drag shows the knee holding again. Then `Finish visit` leads to the take-home.
 - Removed from the flow: `MarkPhase`, `SketchBoard` and the `Mark the drawing` phase, with their buttons (`Show in 3D`, `Stay in 2D`, `Clear drawing`, `Back to drawing`).
 
