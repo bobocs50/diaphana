@@ -2077,7 +2077,11 @@ export class StageScene {
         const across = drawerAcl ? (this.motion?.held !== undefined ? 1 - smooth(this.motion.held * 4) : 0) : pack === "knee" && jointSide(id, p.group) === "across" ? acrossShare(id, p.group, hush, !!bends) : 1;
         const shown = this.shown(p, dt);
         const off = pack === "knee" && this.uncover?.ids.has(id) ? 1 - smooth(this.uncover.t) : 1;
-        const remnant = pack === "knee" && id === "anterior_cruciate_ligament" && this.kneeSurgery?.step === "clear-remnant" ? (this.implants?.remnantOpacity() ?? 1) : 1;
+        // Once its ends are cleared away the torn ligament is gone for the rest of the operation, at once: the
+        // shin that wore its two ends is put away with that step, and the piece would otherwise come back whole
+        // for the moment it takes to fade.
+        const aclInSurgery = pack === "knee" && id === "anterior_cruciate_ligament" && !!this.kneeSurgery;
+        const remnant = !aclInSurgery ? 1 : this.kneeSurgery!.step === "clear-remnant" ? (this.implants?.remnantOpacity() ?? 1) : this.gone.has(id) ? 0 : 1;
         // The two tendons are taken whole for the graft, so they go as the stripper passes along them; a strip
         // of the patellar tendon leaves the tendon where it is.
         const taken = pack === "knee" && this.kneeSurgery?.step === "harvest-hamstring" && (id === "semitendinosus_tendon" || id === "gracilis_tendon") ? 1 - 0.88 * smooth(this.implants?.donorTaken() ?? 0) : 1;
