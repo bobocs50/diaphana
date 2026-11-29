@@ -4,6 +4,6 @@
   "version": "0.0.0",
   "description": "Intentionally vulnerable dependency manifest for an isolated Aikido AutoFix demonstration. No application imports or runtime.",
   "dependencies": {
-    "lodash": "4.17.20"
+    "lodash": "4.18.1"
   }
 }
