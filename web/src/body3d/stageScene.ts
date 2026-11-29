@@ -310,11 +310,15 @@ export class StageScene {
       this.implants?.setTension(0);
     } else {
       const root = this.roots.knee, acl = this.pieces.knee.get("anterior_cruciate_ligament")?.mesh;
-      if (!root || !acl || !this.zoomed || this.apartGoal > 0) return;
+      // Not while the knee is apart or still coming back together: the shin takes each piece's place as its
+      // rest, and a piece on its way home is not at rest. The frame loop builds it once the knee is whole (D-040).
+      if (!root || !acl || !this.zoomed || this.apartGoal > 0 || this.apart > 0) return;
       // A shin just made says "torn" before it has put the torn ligament on: it is set once, whatever it says.
       const made = !this.shin;
       if (!this.shin) {
         this.endMotion(false);
+        // The pieces' own matrices are a frame old until the next draw; the shin's rest is read from them now.
+        root.updateMatrixWorld(true);
         this.implants ??= Implants.forKnee(root, id => this.pieces.knee.get(id)?.mesh);
         if (this.kneeSurgery) this.implants?.setSurgery(this.kneeSurgery);
         const lower = [...this.pieces.knee].filter(([id,p]) => jointSide(id,p.group) === "lower").map(([,p]) => p.mesh);
@@ -2009,6 +2013,8 @@ export class StageScene {
     const step = this.reduced ? 1 : dt / FADE;
     this.advanceSwap(dt);
     this.advanceApart(dt);
+    // The shin the stage asked for while the knee was apart is built in the frame the knee is whole again.
+    if (this.shinAsk && !this.shin && this.apart === 0 && this.apartGoal === 0) this.raiseShin(this.shinAsk, true);
     if (this.motion) this.advanceMotion(dt);
     else this.shin?.advance(dt);
     const damaged = [...this.marks.values()].includes("damaged");
