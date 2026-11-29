@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { ArrowDown, ArrowUp, CornerDownLeft, Mic, Square } from "lucide-react";
+import { ArrowDown, ArrowUp, CornerDownLeft, Mic, Sparkles, Square } from "lucide-react";
 import { LIGHT, lightProps } from "../kit";
 import styles from "./AskPalette.module.css";
 import { micTap, useTakeHomeVoice } from "./useTakeHomeVoice";
 
 /** A question offered under the ask box: what it says there, and what is asked when it is taken. */
-export interface Offer { label: string; question: string }
+export interface Offer { label: string; question: string; /** The model wrote it from the slide that is up. */ ai?: boolean }
 
 export type AskPaletteProps = {
   /** What stands in the ask box; a tap on a structure in 3D writes a question into it. */
@@ -95,6 +95,8 @@ export function AskPalette({ draft, busy, offers, onDraft, onAsk, onAskVoice, on
             <span>Choose <kbd><ArrowUp size={11} strokeWidth={2.4} /></kbd><kbd><ArrowDown size={11} strokeWidth={2.4} /></kbd></span>
             <span>Ask <kbd><CornerDownLeft size={11} strokeWidth={2.4} /></kbd></span>
             <span>Close <kbd>Esc</kbd></span>
+            {/* The captain's ask: say so when the model wrote the questions, never over the templates (2026-11-29) */}
+            {offers.some((o) => o.ai) && <span className={styles.ai}><Sparkles size={10} strokeWidth={2.2} />AI suggested</span>}
           </p>
           <ul id="ask-offers" className={styles.offers} role="listbox" aria-label="Questions to take">
             {offers.map((o, i) => (

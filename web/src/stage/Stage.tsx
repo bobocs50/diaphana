@@ -44,6 +44,7 @@ import { addressWith, openTakeHome, saveTakeHome, startTakeHome, visitInAddress,
 import { useSummary } from "./useSummary";
 import { VisitMenu } from "./VisitMenu";
 import { VoiceBand } from "./VoiceBand";
+import { suggestionCache, type SlideText } from "./suggest";
 import { EMPTY_VISIT, findingsOf, mergeFindings, sampleAnswer, samplePlan, suggestionsFor, transcriptOf, whatIs, type Asked, type Finding, type Source, type Visit } from "./visit";
 import styles from "./Stage.module.css";
 
@@ -945,8 +946,24 @@ export function Stage() {
   useEffect(() => {
     start.current = (t) => tell(t.id, t.explainer, 0);
   });
+  // The slide that is up asks the model for the questions it raises; until they come, and when they do not,
+  // the templates below stand (captain, 2026-11-29).
+  const suggestions = useRef(suggestionCache());
+  const [suggested, setSuggested] = useState<{ id: string; questions: string[] } | null>(null);
+  const slideExplainer = board?.explainer;
+  const slideId = slideExplainer ? `${slideExplainer.key}#${board.step}` : null;
+  useEffect(() => {
+    if (!slideExplainer || !slideId || phase !== "report" || (demo && !modelOn)) return;
+    const slide: SlideText = { headline: slideExplainer.headline, steps: slideExplainer.steps.map((x) => x.text) };
+    let live = true;
+    void suggestions.current.get(slideId, visitId, slide, shownVisit.asked.map((a) => a.question)).then((questions) => {
+      if (live && questions) setSuggested({ id: slideId, questions });
+    });
+    return () => { live = false; };
+  }, [slideId, slideExplainer, phase, demo, modelOn, visitId, shownVisit.asked]);
   // What the ask box offers: about the slide that is up when there is one, else the questions the visit suggests.
   const offers = useMemo(() => {
+    if (slideId && suggested?.id === slideId && !(demo && !modelOn)) return suggested.questions.map((q) => ({ label: q, question: q, ai: true }));
     const sentence = board?.explainer?.steps[board.step]?.text;
     const part = partOf("knee", kneeAct?.named[0] ?? "")?.label;
     const about = [
@@ -957,7 +974,7 @@ export function Stage() {
     // Without a model only the sample's own questions are sure of an answer: those are what is offered.
     if (demo && !modelOn) return SAMPLE_QUESTIONS.filter((q) => !shownVisit.asked.some((a) => a.question === q)).slice(0, 3).map((q) => ({ label: q, question: q }));
     return [...about, ...rest].slice(0, 3);
-  }, [board, kneeAct, shownVisit, demo, modelOn]);
+  }, [board, kneeAct, shownVisit, demo, modelOn, slideId, suggested]);
 
   const leave = () => {
     speech.stop();
