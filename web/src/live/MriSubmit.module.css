@@ -1,9 +1,32 @@
 /* Sending a scan in from the home screen (D-027). Everything here is drawn outside the stage's own layout. */
-.send { position: fixed; z-index: 5; right: clamp(24px, 6vw, 96px); bottom: clamp(24px, 9vh, 96px); display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+/* The drop zone stands where the home screen's menu stood: the same three columns as Home.module.css .home, the
+   middle one left to the body. Only the zone takes the pointer, so the body can still be turned. */
+.send { position: fixed; inset: 0; z-index: 5; display: grid; grid-template-columns: minmax(0, 1fr) clamp(220px, 34vh, 420px) minmax(0, 1fr); align-items: center; padding: var(--space-5) var(--page-pad) var(--space-6); pointer-events: none; }
+.slot { grid-column: 3; justify-self: center; width: min(320px, 100%); display: flex; flex-direction: column; gap: var(--space-3); pointer-events: auto; animation: rise 560ms var(--ease-enter) 480ms backwards; }
+@keyframes rise { from { opacity: 0; transform: translateY(12px); } }
+.drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 184px; padding: var(--space-5) var(--space-4); border-radius: 22px; text-align: center; color: var(--ink); cursor: pointer; transition: transform var(--duration-base) var(--ease-enter), box-shadow var(--duration-base) var(--ease); }
+/* The dashed line says "put it here"; it sits inside the glass rim */
+.drop::after { content: ""; position: absolute; inset: 8px; border-radius: 15px; border: 1.5px dashed color-mix(in srgb, var(--ink) 30%, transparent); pointer-events: none; transition: border-color var(--duration-base) var(--ease); }
+.drop:hover::after, .drop[data-over="true"]::after { border-color: var(--accent, #5a48d6); }
+.drop[data-over="true"] { transform: scale(1.03); box-shadow: var(--glass-shadow), 0 0 0 4px color-mix(in srgb, var(--accent, #5a48d6) 22%, transparent); }
+.drop[aria-busy="true"] { cursor: progress; }
+.drop[aria-busy="true"]::after { animation: reading 1.2s var(--ease) infinite alternate; }
+@keyframes reading { to { border-color: var(--accent, #5a48d6); } }
+.drop svg { opacity: .8; margin-bottom: 4px; }
+.drop strong { font-size: var(--text-card); font-weight: var(--weight-medium); letter-spacing: -.01em; }
+.drop span { font-size: 13px; color: var(--muted); word-break: break-all; }
+.drop input { display: none; }
 .pick { display: inline-flex; align-items: center; gap: 10px; padding: 12px 18px; border: 0; border-radius: 999px; font: inherit; font-size: 15px; color: #fff; background: #5a48d6; box-shadow: 0 10px 30px rgba(60, 40, 160, .28); cursor: pointer; }
-.pick[aria-busy="true"] { opacity: .7; cursor: progress; }
-.pick input { display: none; }
-.note { margin: 0; max-width: 300px; font-size: 12px; line-height: 1.4; text-align: right; opacity: .75; }
+.note { margin: 0; font-size: 12px; line-height: 1.4; text-align: center; color: var(--ink-80); }
+/* For the demo only, so it stays small: text, not a second button */
+.examples { margin: 0; font-size: 13px; text-align: center; color: var(--muted); }
+.examples button { padding: 0; border: 0; background: none; font: inherit; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.examples button:hover { color: var(--accent, #5a48d6); }
+@media (max-width: 900px) {
+  .send { display: flex; align-items: flex-end; justify-content: center; padding-bottom: var(--space-5); }
+  .drop { min-height: 120px; }
+}
+@media (prefers-reduced-motion: reduce) { .slot, .drop[aria-busy="true"]::after { animation: none; } .drop { transition: none; } }
 
 /* The answer. Not called "card": the app's palette (styles/palette.css) paints every class with "_card_" in its name white. */
 .sheet { position: fixed; z-index: 5; right: clamp(24px, 6vw, 96px); top: 0; bottom: 0; width: min(360px, calc(100% - 48px)); display: flex; flex-direction: column; justify-content: center; gap: 14px; align-items: flex-start; pointer-events: none; }

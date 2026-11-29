@@ -1,11 +1,14 @@
-// Sending a scan in from the home screen instead of taking the sample patient (D-027, CONTRACTS.md "AI pre-read of
-// a scan"). Self-contained on purpose: the file goes to POST /api/mri/upload, the answer is shown in a card of its
-// own, and the 3D body is told what to mark through `onView`. For the demo the reading is shown as confirmed
+// Sending a scan in is how a visit starts on the home screen (D-027, CONTRACTS.md "AI pre-read of a scan"): the
+// scan is dropped anywhere on the page, or chosen by a click on the drop zone; the sample visits are a small line
+// under it (Vitor, 2026-11-29). Self-contained on purpose: the file goes to POST /api/mri/upload, the answer is
+// shown in a card of its own, and the 3D body is told what to mark through `onView`. For the demo the reading is shown as confirmed
 // (Vitor, 2026-11-28); the card still says an AI read it and that it is not medical advice (R3).
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { partOf, regionFor, type PackId, type Region } from "../body3d/atlas";
-import { startConsultation } from "./sentScan";
+import { Upload } from "lucide-react";
+import glass from "../kit/Glass.module.css";
+import { isScanFile, startConsultation, startExample } from "./sentScan";
 import styles from "./MriSubmit.module.css";
 
 type Kind = "damaged" | "important";
@@ -56,6 +59,8 @@ export function viewOf(sent: SentScan): SentView {
     : { region: null, zoomed: false, atHome: false, marks: {}, bodyMarks: marks, bodyContext: sent.context, look: null, anchors };
 }
 
+const FORMATS = "Send a lumbar spine scan as .mha, .nii or .nii.gz, or a knee scan as .npy or .pck.";
+
 async function send(file: File): Promise<SentScan | { error: string }> {
   try {
     const res = await fetch(`/api/mri/upload?name=${encodeURIComponent(file.name)}`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file });
@@ -71,6 +76,8 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
   const [sent, setSent] = useState<SentScan | null>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [over, setOver] = useState(false);
+  const reading = useRef(false);
   // The home screen's own words and menu are hidden while the answer stands in their place (MriSubmit.module.css).
   useEffect(() => {
     if (!sent) return;
@@ -79,19 +86,42 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
   }, [sent]);
   useEffect(() => () => onView(null), [onView]);
 
-  const pick = async (file: File) => {
-    setBusy(true); setNote(`Reading ${file.name}…`);
+  const pick = useCallback(async (file: File) => {
+    if (reading.current) return;
+    if (!isScanFile(file.name)) return setNote(FORMATS);
+    reading.current = true; setBusy(true); setNote(file.name);
     const answer = await send(file);
-    setBusy(false);
+    reading.current = false; setBusy(false);
     if ("error" in answer) return setNote(answer.error);
     setNote(""); setSent(answer); onView(viewOf(answer));
-  };
+  }, [onView]);
+  // The whole page takes the drop, so nobody has to aim; and a file let go beside the zone is never opened by the browser.
+  useEffect(() => {
+    if (sent) return;
+    let depth = 0;
+    const files = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes("Files");
+    const enter = (e: DragEvent) => { if (files(e)) { e.preventDefault(); depth += 1; setOver(true); } };
+    const move = (e: DragEvent) => { if (files(e)) e.preventDefault(); };
+    const leave = (e: DragEvent) => { if (files(e)) { depth = Math.max(0, depth - 1); if (!depth) setOver(false); } };
+    const drop = (e: DragEvent) => {
+      if (!files(e)) return;
+      e.preventDefault(); depth = 0; setOver(false);
+      const f = e.dataTransfer?.files[0];
+      if (f) void pick(f);
+    };
+    window.addEventListener("dragenter", enter); window.addEventListener("dragover", move);
+    window.addEventListener("dragleave", leave); window.addEventListener("drop", drop);
+    return () => {
+      window.removeEventListener("dragenter", enter); window.removeEventListener("dragover", move);
+      window.removeEventListener("dragleave", leave); window.removeEventListener("drop", drop);
+    };
+  }, [sent, pick]);
   const back = () => { setSent(null); onView(null); };
   // The way forward: the visit itself. A knee goes on in the stage with this scan as the patient's MRI; the lumbar
   // spine has a visit of its own on the stage, opened by its address.
   const consult = () => {
     if (!sent) return;
-    if (sent.pack === "body") return window.location.assign("/?demo=spine");
+    if (sent.pack === "body") return window.location.assign("/?demo=spine&start=1");
     if (startConsultation(sent)) { setSent(null); onView(null); }
   };
 
@@ -117,11 +147,19 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
       </aside>
     ) : (
       <div className={styles.send}>
-        <label className={styles.pick} aria-busy={busy}>
-          {busy ? "Reading the scan…" : "Submit an MRI"}
-          <input type="file" accept=".mha,.nii,.gz,.npy,.pck" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void pick(f); }} />
-        </label>
-        {note && !busy && <p className={styles.note} role="status">{note}</p>}
+        <div className={styles.slot}>
+          <label className={`${glass.glass} ${styles.drop}`} data-over={over} aria-busy={busy}>
+            <Upload size={22} strokeWidth={1.6} aria-hidden="true" />
+            <strong>{busy ? "Reading the scan…" : over ? "Let go to read it" : "Drop an MRI here"}</strong>
+            <span>{busy ? note : "or click to choose a file"}</span>
+            <input type="file" accept=".mha,.nii,.gz,.npy,.pck" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void pick(f); }} />
+          </label>
+          {note && !busy && <p className={styles.note} role="status">{note}</p>}
+          <p className={styles.examples}>
+            No scan at hand? Try an example:{" "}
+            <button type="button" onClick={() => startExample("knee")}>Knee</button> · <button type="button" onClick={() => startExample("spine")}>Lower back</button>
+          </p>
+        </div>
       </div>
     ),
     document.body,
