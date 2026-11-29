@@ -1,21 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { PhraseCutter, toPcm16 } from './phrases.ts'
 
-export type SpeechEngine = 'gradium' | 'browser'
+export type SpeechEngine = 'gemini' | 'browser'
 
 // Asked once per page: whether the server can transcribe at all.
-let gradiumReady: Promise<boolean> | null = null
+let geminiReady: Promise<boolean> | null = null
 function serverHearsSpeech(): Promise<boolean> {
-  gradiumReady ??= fetch('/api/health')
+  geminiReady ??= fetch('/api/health')
     .then((r) => r.json())
-    .then((h: { gradium?: unknown }) => h?.gradium === true)
+    .then((h: { gemini?: unknown }) => h?.gemini === true)
     .catch(() => false)
-  return gradiumReady
+  return geminiReady
 }
 const canRecord = () => typeof navigator !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia)
 
 async function transcribe(pcm: Int16Array): Promise<string> {
-  const res = await fetch('/api/transcribe', { method: 'POST', headers: { 'Content-Type': 'audio/pcm' }, body: pcm.buffer as ArrayBuffer })
+  const res = await fetch('/api/live/transcribe', { method: 'POST', headers: { 'Content-Type': 'audio/pcm' }, body: pcm.buffer as ArrayBuffer })
   const json = (await res.json().catch(() => null)) as { text?: unknown; error?: { message?: unknown } } | null
   if (!res.ok) throw new Error(typeof json?.error?.message === 'string' ? json.error.message : 'The phrase could not be transcribed.')
   return typeof json?.text === 'string' ? json.text.trim() : ''
@@ -121,7 +121,7 @@ export function useSpeech(lang: string): Speech {
       void ctx.close()
       setListening(false)
     }
-    setEngine('gradium')
+    setEngine('gemini')
     setListening(true)
     return true
   }, [])

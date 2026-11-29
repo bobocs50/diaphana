@@ -98,7 +98,7 @@ export function LiveTranscriptPanel({
         </Button>
       </div>
       {speech.supported && !speech.listening && (
-        <p className={styles.note}>Gradium transcribes the microphone in English. If the browser handles transcription, Chrome sends the audio to Google.</p>
+        <p className={styles.note}>Gemini transcribes the microphone. If the browser handles transcription, Chrome sends the audio to Google.</p>
       )}
       {speech.error && <p className={styles.error} role="alert">{speech.error}</p>}
 

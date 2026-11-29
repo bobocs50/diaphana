@@ -19,19 +19,19 @@
 
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition, rec = null, listening = false;
   var health = fetch("/api/health").then(function (r) { return r.json(); }).catch(function () { return {}; });
-  // Use ?stt=gemini or ?stt=browser to compare against the Gradium default.
+  // Use ?stt=gradium or ?stt=browser to compare against the Gemini default.
   var sttPick = $("#stt"), wantStt = new URLSearchParams(location.search).get("stt");
   function sttNote() {
     $("#micBtn").disabled = !sttPick.value;
     $("#micNote").textContent = sttPick.value === "gemini" ? "Speech recognition: Gemini, a phrase at a time."
       : sttPick.value === "gradium" ? "Speech recognition: Gradium, a phrase at a time."
       : sttPick.value ? "Speech recognition: the browser's own (Chrome sends the audio to Google)."
-      : "No speech recognition here. Add a Gradium key, open the page in Chrome, or type.";
+      : "No speech recognition here. Add a Gemini key, open the page in Chrome, or type.";
   }
   health.then(function (h) {
     var mic = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia), can = { gemini: !!h.gemini && mic, gradium: !!h.gradium && mic, browser: !!SR };
     Array.prototype.forEach.call(sttPick.options, function (o) { o.disabled = !can[o.value]; });
-    sttPick.value = can[wantStt] ? wantStt : can.gradium ? "gradium" : can.gemini ? "gemini" : can.browser ? "browser" : "";
+    sttPick.value = can[wantStt] ? wantStt : can.gemini ? "gemini" : can.gradium ? "gradium" : can.browser ? "browser" : "";
     sttNote();
   });
   sttPick.addEventListener("change", function () { if (listening) stopMic(); sttNote(); });
