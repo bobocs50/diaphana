@@ -72,9 +72,13 @@ On Vitor's Mac mini (Apple M4, 16 GB), 2026-11-29, with the ruptured demo knee `
 - The reader alone: 25.9 s the first time after the install, 5.9 s the second time, on the Apple GPU. ACL score 0.935,
   `likely`, as on the laptop.
 - Through a borrowing server on another machine with no reader of its own: a sample read came back in 6.4 s, and a
-  knee sent in as a 6.8 MB file in 10.1 s with its five pictures. These went over an SSH forward on the tailnet, not
-  over the public address, which was not yet allowed when this was written.
-- Without the token the service answers 401; with it, anything but the three reader routes is 404.
+  knee sent in as a 6.8 MB file in 10.1 s with its five pictures. These went over an SSH forward on the tailnet.
+- Over the public address, `https://vitors-mac-mini.tailc1f4e6.ts.net`, called with the token from a laptop on another
+  network: a sample read in 6.2 s, and the ruptured knee sent in as an 8 MB file in 9.0 s (ACL 0.94, `likely`, five
+  pictures).
+- Without the right token every call but the health check is 401; with it, anything but the three reader routes
+  is 404.
+- The address answered about a minute after Funnel was allowed: its certificate is issued on the first calls.
 
 ## Check it
 
