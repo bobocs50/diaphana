@@ -70,7 +70,7 @@
 .heading { padding-top: 4px; text-align: center; }
 .title { font-size: clamp(1.5rem, 2.2vw, 1.9rem); font-weight: var(--weight-regular); line-height: 1.1; letter-spacing: -.02em; text-shadow: var(--text-lift); }
 .titleCase { color: var(--muted); }
-.tag, .tagLine, .pickedSystem, .markerLabel span {
+.tag, .tagLine, .pickedSystem {
   font-family: var(--font-mono);
   font-weight: var(--weight-medium);
   letter-spacing: var(--eyebrow-tracking);
@@ -179,11 +179,11 @@
 /* Report: its layout is in EpicReport.module.css, its deck in EpicDeck.module.css */
 
 /* A label stands beside its structure, never on it: a dot on the structure, a thin line, then the text */
-.markerLabel { position: absolute; left: var(--dx, 96px); top: var(--dy, -66px); display: flex; flex-direction: column; gap: 2px; width: max-content; max-width: 240px; padding: var(--space-2) var(--space-3); border-radius: var(--radius-small); background: rgba(20, 18, 40, .72); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16); transform: translateY(-50%); font-size: var(--text-label); pointer-events: none; animation: callout 420ms var(--ease-enter) both; }
+/* No card (captain, 2026-11-29): the part's name alone, small sans text at the end of the line */
+.markerLabel { position: absolute; left: var(--dx, 96px); top: var(--dy, -66px); display: flex; width: max-content; max-width: 200px; padding: 2px 4px; transform: translateY(-50%); font-size: 12px; line-height: 16px; pointer-events: none; animation: callout 420ms var(--ease-enter) both; }
 /* A callout fades in and settles from a hair smaller; it never pops */
 @keyframes callout { from { opacity: 0; transform: translateY(-50%) scale(.98); } }
-.markerLabel strong { font-weight: var(--weight-medium); }
-.markerLabel span { font-size: var(--text-mono); color: var(--ink-80); }
+.markerLabel strong { font-weight: var(--weight-regular); }
 /* The line runs from the structure to its label, wherever the label had to move to (the scene sets --dy, --len, --ang) */
 .leader { position: absolute; left: calc(-1 * var(--dx, 96px)); top: calc(50% - var(--dy, -66px)); width: var(--len, 116px); height: 1px; background: rgba(255, 255, 255, .8); transform: rotate(var(--ang, -34.5deg)); transform-origin: left center; }
 .leader::before { content: ""; position: absolute; left: -4px; top: -4px; width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 0 1.5px #fff; background: var(--mark-damaged); }

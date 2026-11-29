@@ -2,6 +2,9 @@
 // shin, from the outer side of the leg, and the camera stays there until the movement is over. The stage's
 // own close side view shows the joint only, so the bend reads as two bones touching, not a leg bending.
 
+/** Seconds the camera takes out to the leg view: the movement starts once it is there. */
+export const LEG_FLIGHT = 1.2;
+
 /** How far the camera stands from the knee, in metres: with the stage's 30° lens about 0.7 m of leg is in view. */
 export const LEG_REACH = 1.3;
 

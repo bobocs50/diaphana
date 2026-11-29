@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent, type CSSProperties } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Glass } from "../kit";
-import { legView } from "./legView";
+import { LEG_FLIGHT, legView } from "./legView";
+import { motionSeconds } from "../body3d/motions";
 import { ATLAS, KNEE_IDS, SYSTEM_LOOK, partOf, regionFor } from "../body3d/atlas";
 import type { KneeMode } from "../body3d/kneeDrag/drag";
 import { StageBody, type Anchor, type MarkKind, type Part, type Picked, type StageBodyHandle } from "../body3d/StageBody";
@@ -32,7 +33,6 @@ import { ACL, BETWEEN_SECONDS, SHOT_SECONDS, timelineAt, angleFor, asTrigger, li
 import { entryFor } from "./library";
 import { KNEE_LOOK, bodyHidden, kneeShown, type Layers } from "./kneeLayers";
 import { addressWith, openTakeHome, saveTakeHome, visitInAddress, type TakeHome } from "./takeHome";
-import { motionSeconds } from "../body3d/motions";
 import { useSummary } from "./useSummary";
 import { VisitMenu } from "./VisitMenu";
 import { VoiceBand } from "./VoiceBand";
@@ -52,6 +52,8 @@ const GLIDE_SECONDS = 1.2;
  * in the knee drag's look, its bones white, its ligaments and tendons coloured, the torn one red, all solid,
  * by the knee pack's own groups. The rest of the pack is a faint trace.
  */
+// The knee carries at most this many names at once, the newest; more crowd it (captain, 2026-11-29).
+const MAX_LABELS = 3;
 const JOINT = ATLAS.knee.filter((p) => ["bone", "cartilage", "meniscus", "ligament", "tendon"].includes(p.group)).map((p) => p.id);
 /** How much of the picture's height and free width the knee takes in the take-home: it is the picture there. */
 const KNEE_FILL = { tall: 0.86, wide: 0.92 };
@@ -190,6 +192,10 @@ export function Stage() {
   const causePlayed = useRef("");
   // The transcript whose answer last moved the visit between its two parts by voice.
   const topicHeard = useRef("");
+  // The presenter's switch: off, the doctor's words still mark and are written down, but nothing moves on
+  // them; the buttons and the slider do. For a demo where a wrong jump costs more than a missing one.
+  const [voiceNav, setVoiceNav] = useState(true);
+  const voiceNavRef = useRef(true);
   // Knee structures the doctor has taken away to show what is behind them (captain, 2026-11-28).
   const [hiddenParts, setHiddenParts] = useState<string[]>([]);
   const [showMove, setShowMove] = useState(0);
@@ -238,9 +244,10 @@ export function Stage() {
     if (named && (named.treatment !== up?.treatment || named.variant !== up?.variant)) {
       pick(named);
       // A graft named while the treatment is up plays that graft's steps from the start.
-      if (partRef.current === "treatment") liveRef.current.startTreatment();
+      if (partRef.current === "treatment" && voiceNavRef.current) liveRef.current.startTreatment();
       return;
     }
+    if (!voiceNavRef.current) return;
     // A sentence that meets the next step's own words moves the walk-through on (liveAnimation.ts).
     const w = walkRef.current;
     if (w && w.part === partRef.current && animRef.current === "playing") {
@@ -411,6 +418,9 @@ export function Stage() {
   const spineSpot = spineDemo && phase === "report" ? board?.explainer?.steps[board.step]?.partIds : spineLiveStep?.partIds;
   const bodyFindings = spineDemo ? spineFindings.filter((f) => !spineSpot?.length || spineSpot.includes(f.id)) : elsewhere;
   const bodyMarks = Object.fromEntries(bodyFindings.map((f) => [f.id, f.kind]));
+  // The live visit names nothing on the knee: the parts speak through colour, highlight and the camera, and
+  // the doctor's words stand in the subtitle line (captain, 2026-11-29). Elsewhere a mark carries its name only.
+  const labelled = phase === "live" && !spineDemo ? [] : spineDemo ? bodyFindings : shownFindings;
   // A label stands beside each mark. In the take-home the knee names what the slide is about (captain, 2026-11-28).
   const anchors: Anchor[] = phase === "report"
     ? (kneeAct && !overview ? labelsFor(kneeAct) : []).filter((l) => !shownPicture?.gone.includes(l.id)).map((l) => ({
@@ -418,13 +428,11 @@ export function Stage() {
         content: <div className={styles.markerLabel} data-kind="named"><strong>{l.label}</strong><i className={styles.leader} aria-hidden="true" /></div>,
       }))
     : zoomed || onBody
-    ? (spineDemo ? bodyFindings : shownFindings).map((f) => ({
+    ? labelled.slice(-MAX_LABELS).map((f) => ({
         key: f.id, pack: f.pack, id: f.id,
         content: (
           <div className={styles.markerLabel} data-kind={f.kind}>
             <strong>{f.label}</strong>
-            {/* Without a model the route's note is only the name the doctor used, which the label already says. */}
-            <span>{spineDemo ? f.note : onProfile ? (f.kind === "damaged" ? "From your MRI report" : "Named in your MRI report") : (f.note.toLowerCase() !== f.label.toLowerCase() && f.note) || (f.kind === "damaged" ? "The problem" : "Named in the visit")}</span>
             <i className={styles.leader} aria-hidden="true" />
           </div>
         ),
@@ -448,10 +456,14 @@ export function Stage() {
     const ids = lookKey ? lookKey.split(" ") : [];
     if (stepMotion) {
       // A leg movement is watched from far enough back for thigh and shin, and the camera stays put while it
-      // plays: the movement waits for the camera to arrive and does not turn it (legView.ts, D-040).
+      // plays: the movement waits for the camera to arrive and does not turn it (legView.ts, D-040). Once it
+      // is over the camera comes back to the knee, so the knee is never left small on the screen.
       if (stepMotion !== "meniscus-load" && jointAt) {
         const view = legView(jointAt);
-        bodyRef.current?.flyTo(view.at, view.look);
+        bodyRef.current?.flyTo(view.at, view.look, LEG_FLIGHT);
+        bodyRef.current?.playMotion(stepMotion);
+        const back = window.setTimeout(() => bodyRef.current?.setCameraView(ids, stepAngle), (LEG_FLIGHT + motionSeconds(stepMotion) + 0.3) * 1000);
+        return () => window.clearTimeout(back);
       }
       bodyRef.current?.playMotion(stepMotion);
     } else bodyRef.current?.setCameraView(ids, stepAngle);
@@ -550,7 +562,7 @@ export function Stage() {
     triggerRef.current = asTrigger(c.trigger) ?? triggerRef.current;
     if (part === "problem" && !canInjure) return;
     causePlayed.current = told;
-    toldRef.current();
+    if (voiceNav) toldRef.current();
   });
   // The treatment: the reconstruction, with the graft the doctor named, step by step in the stage's knee,
   // then the new ligament holding in the drag.
@@ -603,6 +615,7 @@ export function Stage() {
     if (!route?.heard || route.heard === topicHeard.current) return;
     if (phase !== "live" || spineDemo || !region || onBody || !entry) return;
     topicHeard.current = route.heard;
+    if (!voiceNav) return;
     const t = route.treatment;
     if (route.topic === "problem" && partRef.current === "treatment") return backToProblem();
     if (route.topic !== "treatment" || t?.kind !== "surgery") return;
@@ -1147,6 +1160,7 @@ export function Stage() {
             scrub={walk && walk.part === part ? { t: timeT, onT: onTimeline, seconds: walk.shots.length * SHOT_SECONDS, run: walkRun, autoPlay: part === "treatment" } : undefined}
             onProblem={backToProblem}
             onFinish={finish}
+            voice={{ on: voiceNav, onToggle: () => { voiceNavRef.current = !voiceNav; setVoiceNav(!voiceNav); } }}
             panel={zoomed && !onBody ? {
               layers,
               onLayer: (layer, on) => setLayers((l) => ({ ...l, [layer]: on })),

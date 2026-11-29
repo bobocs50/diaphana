@@ -37,13 +37,12 @@ html, body { color-scheme: light; }
 :root:root:root [class*="_card_"][class*="_dashed_"] { outline: 1px dashed var(--soft-edge); box-shadow: none; }
 /* What a panel does under the pointer is in styles/light.css (.glass-light), for every panel alike. */
 
-/* Stage.module.css .markerLabel, .leader: the callout on the body is a white card with an ink leader */
+/* Stage.module.css .markerLabel, .leader: the part's name in ink, lifted off the knee by a soft glow, no card */
 :root:root:root [class*="_markerLabel_"] {
-  background: rgba(255, 255, 255, .96);
-  box-shadow: inset 0 0 0 1px var(--card-edge), 0 8px 24px rgba(40, 28, 120, .22);
-  --ink: var(--card-ink); --ink-80: var(--card-ink-80); color: var(--ink);
+  background: none; box-shadow: none; color: var(--card-ink-80);
+  text-shadow: 0 0 6px rgba(255, 255, 255, .95), 0 0 2px rgba(255, 255, 255, .95);
 }
-:root:root:root [class*="_leader_"] { background: var(--card-ink); }
+:root:root:root [class*="_leader_"] { background: rgba(26, 22, 56, .45); }
 :root:root:root [class*="_leader_"]::before { box-shadow: 0 0 0 2px #fff, 0 0 0 3px rgba(26, 22, 56, .25); }
 
 /* Pill.module.css: the one primary action, and the quiet glass pill */

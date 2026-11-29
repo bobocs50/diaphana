@@ -23,6 +23,8 @@ export type LivePhaseProps = {
   onTreatment: () => void;
   /** The part's one slider: its steps forwards and backwards, and the shin's pull inside them (D-040). */
   scrub?: KneeScrubProps;
+  /** Whether the stage moves on the doctor's words, and the switch for it: off, only the buttons and the slider move it. */
+  voice: { on: boolean; onToggle: () => void };
   /** The doctor's panel on the right, while the knee is open (D-040). */
   panel?: DoctorPanelProps;
   onProblem: () => void;
