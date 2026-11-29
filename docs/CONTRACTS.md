@@ -145,7 +145,7 @@ The phone number and the patient's name are not stored in ClickHouse.
   "pack": "body",
   "preRead": [
     { "id": "intervertebral_disk_of_third_lumbar_vertebra", "label": "L3-L4 disc", "kind": "suggested", "rank": 1, "score": 0.83,
-      "note": "look here first: disc reaches 3.9 mm behind the vertebral line", "flagged": true, "measurements": { "protrusion_mm": 3.9 } }
+      "note": "most likely herniated: disc reaches 3.9 mm behind the vertebral line", "flagged": true, "measurements": { "protrusion_mm": 3.9 } }
   ],
   "context": ["first_lumbar_vertebra", "…"],
   "reader": "spine-geometry-v1",

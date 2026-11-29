@@ -29,6 +29,7 @@ export function discId(level) {
 }
 const CONTEXT = { body: LUMBAR_IDS, knee: ["femur", "tibia", "fibula", "patella"] }; // kept visible, faded, around what is marked
 const round = (v, n = 2) => (Number.isFinite(v) ? Number(v.toFixed(n)) : null);
+const PLACE = ["most likely herniated", "second most likely", "third most likely"];
 
 // Reader output -> what the dashboard shows. Kept apart from the Python so the wording and the ids are checked in one place.
 export function spinePreRead(out) {
@@ -38,7 +39,8 @@ export function spinePreRead(out) {
     const mm = l.measurements?.protrusion_mm;
     return {
       id: discId(l.level), label: `${l.level} disc`, kind: "suggested", rank: i + 1, score: round(l.herniation),
-      note: i === 0 ? (Number.isFinite(mm) ? `look here first: disc reaches ${round(mm, 1)} mm behind the vertebral line` : "look here first") : "next to check",
+      // Every level was read; the rank is the order of suspicion, so each row says its place and its own measurement.
+      note: PLACE[i] + (Number.isFinite(mm) ? `: disc reaches ${round(mm, 1)} mm behind the vertebral line` : ""),
       flagged: Boolean(l.flag), measurements: l.measurements || {},
     };
   });
