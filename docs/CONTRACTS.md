@@ -9,6 +9,13 @@ What each step receives and returns. These are proposals so that four people can
 
 All bodies are JSON. `level` is one of `kid`, `adult`, `senior`.
 
+## Waitlist
+
+`POST /api/waitlist` accepts an email in `{ "email": "name@example.com" }`.
+An accepted signup returns `200 { "ok": true }`. Repeat submissions return the same response and count once. An invalid address returns 400.
+
+Signups are private. Set `WAITLIST_DB` to a SQLite file on a persistent volume before sharing the link. The default is `data/waitlist/signups.sqlite`. The signup total is `SELECT COUNT(*) FROM waitlist_signups`.
+
 ## Explain a diagnosis (Gemini)
 
 `POST /api/explain`

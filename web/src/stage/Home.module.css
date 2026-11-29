@@ -80,7 +80,8 @@
 /* Coming back from a visit is not an opening: the same order, in a third of the time */
 .home[data-quick="true"] .arrive { animation-delay: calc(var(--wait, 0ms) * .3); animation-duration: var(--duration-slow); }
 .home[data-quick="true"] .menu > * { animation-delay: 60ms; animation-duration: var(--duration-slow); }
-.wordmark { grid-column: 1 / -1; display: flex; align-items: center; height: var(--pill-height); font-size: 1rem; font-weight: var(--weight-medium); letter-spacing: .01em; }
+.wordmark { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; height: var(--pill-height); font-size: 1rem; font-weight: var(--weight-medium); letter-spacing: .01em; }
+.waitlistLink { pointer-events: auto; text-decoration: none; }
 /* The mark and the word as one drawing (src/assets/diaphana-lockup.svg); its own margin is part of the file, so it is pulled back to the column's edge */
 .lockup { display: block; height: 36px; width: auto; margin-left: -5px; }
 

@@ -22,8 +22,9 @@ import * as record from "./routes/record.mjs";
 import * as assistant from "./routes/assistant.mjs";
 import * as treatments from "./routes/treatments.mjs";
 import * as takehome from "./routes/takehome.mjs";
+import * as waitlist from "./routes/waitlist.mjs";
 
-const MODULES = [f13, visits, live, voice, events, mri, sources, record, assistant, mriRead, treatments, takehome];
+const MODULES = [f13, visits, live, voice, events, mri, sources, record, assistant, mriRead, treatments, takehome, waitlist];
 const ROUTES = Object.assign({}, ...MODULES.map((m) => m.routes));
 const health = () => Object.assign({ ok: true }, ...MODULES.map((m) => m.health()));
 
@@ -60,7 +61,10 @@ async function staticFile(req, res, pathname) {
   const base = mount ? MOUNTS[mount] : web();
   const sub = mount ? pathname.slice(mount.length - 1) : pathname;
   let rel;
-  try { rel = sub === "/" ? "index.html" : decodeURIComponent(sub).replace(/^\/+/, ""); }
+  try {
+    const waitlistPage = base === BUILT && (sub === "/waitlist" || sub === "/waitlist/");
+    rel = sub === "/" || waitlistPage ? "index.html" : decodeURIComponent(sub).replace(/^\/+/, "");
+  }
   catch { return send(res, 400, "Bad request", "text/plain"); }
   const file = path.resolve(base, rel);
   if (file !== base && !file.startsWith(base + path.sep)) return send(res, 403, "Forbidden", "text/plain");
