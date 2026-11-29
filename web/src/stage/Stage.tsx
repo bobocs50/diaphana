@@ -20,6 +20,7 @@ import { narrationOf } from "./narration";
 import { useNarration } from "./useNarration";
 import type { Deck } from "./ReportPhase";
 import { HomeLight } from "./HomeLight";
+import { JOINT, KNEE_SOFT } from "./kneeLook";
 import { DragKnee } from "./DragKnee";
 import { LivePhase, type AnimState, type LivePart } from "./LivePhase";
 import { onConsultation } from "../live/sentScan";
@@ -52,11 +53,6 @@ const GLIDE_SECONDS = 1.2;
 const GLASS_BONE = 0.24;
 // The knee carries at most this many names at once, the newest; more crowd it (captain, 2026-11-29).
 const MAX_LABELS = 3;
-/**
- * The knee joint by the knee pack's own groups: what the take-home shows, and what the live visit's panel
- * switches take out. In the live visit it keeps the scene's own look (captain, 2026-11-29, "like before").
- */
-const JOINT = ATLAS.knee.filter((p) => ["bone", "cartilage", "meniscus", "ligament", "tendon"].includes(p.group)).map((p) => p.id);
 /** How much of the picture's height and free width the knee takes in the take-home: it is the picture there. */
 const KNEE_FILL = { tall: 0.86, wide: 0.92 };
 /**
@@ -92,11 +88,6 @@ const NONE: readonly string[] = [];
 const SAMPLE_BUBBLES = SAMPLE_SCRIPT.map((line, id) => ({ id, ...line }));
 /** One explanation in the deck: the visit's own, a topic of it, or an answer to a question. */
 interface Turn { id: number; kind: "visit" | "treatment" | "topic" | "asked"; explainer: Explainer; /** The pages an answer was checked against (D-023). */ sources?: Source[] }
-
-// One knee look in the visit and the take-home (D-040): the joint itself (bones, cartilage, menisci, ligaments,
-// tendons) inside the leg's faint outline, its skeleton; the knee pack's own muscles, vessels, nerves and fat,
-// and the body's soft systems round it, stay out of it.
-const KNEE_SOFT = ["muscle", "vessel", "nerve", "fat", "muscular", "arterial", "venous", "nervous", "lymphatic", "connective", "sensory"];
 
 // The whole product is this one stage (docs/FRONTEND.md 2): the field and the body stay, the phase changes
 // what stands around them. No routes; one address, the patient's, which opens a finished visit (takeHome.ts).
@@ -315,12 +306,12 @@ export function Stage() {
     return () => ctrl.abort();
   }, [patient.mriBase]);
   // A knee scan sent in from the home screen becomes this visit's MRI (web/src/live/MriSubmit.tsx, D-027): its
-  // pictures stand on the profile, what its reader found is marked as the MRI's finding, and the profile opens.
+  // pictures stand on the profile and the profile opens. What the route's reader made of the scan is not marked
+  // on the body: the stage shows the pictures, and what is on them is the doctor's to say (captain, 2026-11-29).
   useEffect(() => onConsultation((scan) => {
     if (scan.pack !== "knee") return;
-    const found = scan.items.filter((p) => p.rank === 1 || p.flagged);
     setMri({ title: scan.name, slices: scan.images.map((src) => ({ src, plane: "sagittal" })), report: "", reportNote: "", credit: "", licence: "", licenceUrl: "", sample: false, readerSample: "sent" });
-    setMriRead({ region: "left-knee", findings: found.map((p) => ({ id: p.id, pack: "knee" as const, label: p.label, kind: p.rank === 1 ? ("damaged" as const) : ("important" as const), note: p.note })), context: scan.context, source: "gemini" });
+    setMriRead({ region: "left-knee", findings: [], context: scan.context, source: "gemini" });
     dispatch({ type: "menu.take", row: "demo" });
   }), []);
   // The scan is read in the background as soon as it is there: no button. By the time the visit starts the

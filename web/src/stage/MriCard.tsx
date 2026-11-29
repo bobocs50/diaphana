@@ -3,12 +3,19 @@ import { GlassList } from "../kit";
 import type { MriCase } from "./mri";
 import styles from "./Mri.module.css";
 
-export type MriCardProps = { mri: MriCase };
+export type MriCardProps = {
+  mri: Pick<MriCase, "slices">;
+  /** The card's own title; "MRI" on the profile. */
+  title?: string;
+  /** A small dot for each slice under the large one, instead of the strip of small pictures. */
+  dots?: boolean;
+};
 
-// The patient's scan on the Profile phase: one slice large, the others as a strip under it. Dragging or
+// The patient's scan, on the Profile phase and for a scan sent in on the home screen (live/MriSubmit.tsx):
+// one slice large, the others as a strip under it, or as small dots where the card is small. Dragging or
 // hovering across the large slice scrubs through them; the arrow keys do the same. The card shows the
 // pictures only: what the report names is shown on the body in 3D, and the scan's credit is in the README (R5).
-export function MriCard({ mri }: MriCardProps) {
+export function MriCard({ mri, title = "MRI", dots = false }: MriCardProps) {
   const [at, setAt] = useState(0);
   const frame = useRef<HTMLDivElement>(null);
   const count = mri.slices.length;
@@ -31,7 +38,7 @@ export function MriCard({ mri }: MriCardProps) {
   };
 
   return (
-    <GlassList title="MRI" className={styles.card}>
+    <GlassList title={title} className={styles.card}>
       <div
         ref={frame}
         className={styles.frame}
@@ -49,16 +56,18 @@ export function MriCard({ mri }: MriCardProps) {
         {mri.slices.map((s, i) => (
           <img key={s.src} src={s.src} alt="" draggable={false} className={styles.slice} data-shown={i === at} />
         ))}
-        <span className={styles.plane}>{slice.plane || "slice"}</span>
+        {(slice.plane || !dots) && <span className={styles.plane}>{slice.plane || "slice"}</span>}
         <span className={styles.count}>{at + 1} / {count}</span>
-        <span className={styles.rail} aria-hidden="true">
-          <i style={{ width: `${((at + 1) / count) * 100}%` }} />
-        </span>
+        {!dots && (
+          <span className={styles.rail} aria-hidden="true">
+            <i style={{ width: `${((at + 1) / count) * 100}%` }} />
+          </span>
+        )}
       </div>
-      <div className={styles.strip}>
+      <div className={dots ? styles.dots : styles.strip}>
         {mri.slices.map((s, i) => (
-          <button key={s.src} type="button" className={styles.thumb} aria-pressed={i === at} aria-label={`Slice ${i + 1}${s.plane ? `, ${s.plane}` : ""}`} onClick={() => setAt(i)}>
-            <img src={s.src} alt="" draggable={false} />
+          <button key={s.src} type="button" className={dots ? styles.dot : styles.thumb} aria-pressed={i === at} aria-label={`Slice ${i + 1}${s.plane ? `, ${s.plane}` : ""}`} onClick={() => setAt(i)}>
+            {!dots && <img src={s.src} alt="" draggable={false} />}
           </button>
         ))}
       </div>
