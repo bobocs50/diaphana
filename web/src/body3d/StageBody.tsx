@@ -39,6 +39,8 @@ function kneeSurgeryLabels(step: KneeSurgeryPlayback["step"] | null, variant: Kn
   const graft = { id: "implant:graft", text: variant === "patellar-tendon" ? "Graft from the patellar tendon" : "Graft of four strands" };
   // The knee held by its new ligament, after the operation's last step.
   if (step === null) return [{ id: "implant:graft", text: "The graft" }];
+  // The thin tube with a light and a camera, in the script's own word.
+  if (step === "keyhole") return [{ id: "implant:scope", text: "Camera" }];
   if (step === "tunnels") return [{ id: "implant:femoral-tunnel", text: "Tunnel in the thigh bone" }, { id: "implant:tibial-tunnel", text: "Tunnel in the shin bone" }];
   if (step === "pass-graft") return [graft];
   if (step === "fix-hamstring") return [{ id: "implant:button", text: "Metal button" }, { id: "implant:screw-tibia", text: "Screw" }];
@@ -429,7 +431,8 @@ function StageBodyInner({ formed, assemble = null, tibia, lumbar = null, kneeSur
   const cls = [styles.host, className].filter(Boolean).join(" ");
   if (!webgl) return <div className={cls}><p className={styles.note}>This browser cannot show the 3D body.</p></div>;
 
-  const surgeryLabels = kneeSurgery || shinMode === "graft" ? kneeSurgeryLabels(kneeSurgery?.step ?? null, kneeSurgery?.variant ?? "hamstring") : null;
+  // Only in the live visit: the take-home's knee carries no names, the slide beside it says what it shows (Stage.tsx).
+  const surgeryLabels = live && (kneeSurgery || shinMode === "graft") ? kneeSurgeryLabels(kneeSurgery?.step ?? null, kneeSurgery?.variant ?? "hamstring") : null;
 
   return (
     <div ref={hostRef} className={cls}>

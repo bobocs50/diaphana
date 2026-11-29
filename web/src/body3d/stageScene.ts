@@ -221,10 +221,11 @@ const XRAY = 0.11;
 const AROUND_NEAR = 0.12;
 const smooth = (t: number) => { const c = Math.min(1, Math.max(0, t)); return c * c * (3 - 2 * c); };
 const TINT_AT = new Vector3();
+const UNMOVED = new Matrix4();
 /** How solid a bone stays while a treatment's shapes are drawn in it: frosted glass so internal tunnels and screws read in 3D. */
 const IMPLANT_BONE = 0.36;
 /** How much of the picture an operation's tunnels, or the front of the joint with its instruments, may take (setSurgeryView). */
-const SURGERY_FILL = { hardware: { tall: 0.74, wide: 0.6 }, portals: { tall: 0.8, wide: 0.66 } } as const;
+const SURGERY_FILL = { hardware: { tall: 0.7, wide: 0.58 }, portals: { tall: 0.8, wide: 0.66 } } as const;
 
 export class StageScene {
   private readonly renderer: WebGLRenderer;
@@ -282,6 +283,12 @@ export class StageScene {
     return this.implantAsks;
   }
 
+  // A knee shown held by its graft has had its operation: the shapes stand as it left them, they are not
+  // drilled and pulled in again as they are when a slide of the take-home draws them.
+  private showImplants(): void {
+    this.implants?.set(this.displayImplants(), { settled: this.shin?.mode === "graft" });
+  }
+
   setShin(mode: KneeMode | null) {
     if (!mode) {
       if (!this.shin) return;
@@ -307,7 +314,7 @@ export class StageScene {
       }
       if (this.shin.mode !== mode) this.shin.setMode(mode);
     }
-    this.implants?.set(this.displayImplants());
+    this.showImplants();
     this.applyRegion();
   }
 
@@ -763,7 +770,7 @@ export class StageScene {
   setTreatment(implants: readonly ImplantAsk[], gone: readonly string[]): void {
     this.implantAsks = [...implants];
     this.gone = new Set(gone.filter((id) => this.pieces.knee.has(id)));
-    this.implants?.set(this.displayImplants());
+    this.showImplants();
     this.holdImplants();
     this.applyRegion();
   }
@@ -811,8 +818,12 @@ export class StageScene {
   private advanceImplants(dt: number, hush: number): void {
     const open = !!this.region && this.zoomed;
     if (!this.implants && (this.implantAsks.length || this.kneeSurgery) && open && this.roots.knee && (!this.motion || !!this.kneeSurgery) && this.apart === 0) {
+      // They are cast onto the bones as these stand and never placed again, so a knee caught in a movement
+      // (the bend of a step the operation is entered at) is put straight for the frame they are built in;
+      // a movement the slider holds is taken up again in the next frame.
+      if (this.motion) this.endMotion(false);
       this.implants = Implants.forKnee(this.roots.knee, (id) => this.pieces.knee.get(id)?.mesh);
-      this.implants?.set(this.displayImplants());
+      this.showImplants();
       this.implants?.setSurgery(this.kneeSurgery);
       this.holdImplants();
       const ask = this.surgeryViewAsk;
@@ -868,8 +879,10 @@ export class StageScene {
     const foot = new Vector3().fromArray(plan.tunnel.tibia.from), roof = new Vector3().fromArray(plan.tunnel.femur.from);
     const reach = foot.distanceTo(roof), mid = foot.clone().lerp(roof, 0.5);
     // In the knee's own space (+x outer, +y up, +z front): mirrored with the knee for a right leg by its matrix.
+    // The button stands on end outside the thigh bone before it lies flat: room for it beyond the tunnel's mouth.
+    const beyond = new Vector3().fromArray(plan.button.at).addScaledVector(new Vector3().fromArray(plan.button.axis).normalize(), plan.button.radius * 1.5);
     const points = frame === "hardware"
-      ? [plan.tunnel.femur.from, plan.tunnel.femur.to, plan.tunnel.tibia.from, plan.tunnel.tibia.to, ...plan.graft.line].map((v) => new Vector3().fromArray(v))
+      ? [...[plan.tunnel.femur.from, plan.tunnel.femur.to, plan.tunnel.tibia.from, plan.tunnel.tibia.to, ...plan.graft.line].map((v) => new Vector3().fromArray(v)), beyond]
       // The instruments stand in front of the joint and reach back into it: more room to the front than behind.
       : [new Vector3(-0.8, -0.65, -0.35), new Vector3(0.8, 0.65, 1.25)].map((v) => v.multiplyScalar(reach).add(mid));
     root.updateMatrixWorld(true);
@@ -954,6 +967,8 @@ export class StageScene {
     if (!this.shin) {
       this.soft?.rest();
       this.leg.rest();
+      // The graft was bent with the lower leg (advanceMotion): it goes back with it.
+      this.implants?.moveShin(UNMOVED);
     }
     for (const { piece } of this.motionPieces ?? []) {
       piece.mesh.matrixAutoUpdate = true;
@@ -1869,6 +1884,9 @@ export class StageScene {
     const step = this.reduced ? 1 : dt / FADE;
     this.advanceSwap(dt);
     this.advanceApart(dt);
+    // A slider's hold on a movement is refused while a shin stands (setScrub), and the shin of the step before
+    // is put away only after it in the same pass: the hold is taken up here once the shin has gone.
+    if (!this.motion && !this.shin && this.scrub?.kind === "motion" && this.region && this.zoomed) this.setScrub(this.scrub);
     if (this.motion) this.advanceMotion(dt);
     else this.shin?.advance(dt);
     const damaged = [...this.marks.values()].includes("damaged");
@@ -1895,7 +1913,10 @@ export class StageScene {
         const shown = this.shown(p, dt);
         const off = pack === "knee" && this.uncover?.ids.has(id) ? 1 - smooth(this.uncover.t) : 1;
         const remnant = pack === "knee" && id === "anterior_cruciate_ligament" && this.kneeSurgery?.step === "clear-remnant" ? (this.implants?.remnantOpacity() ?? 1) : 1;
-        const want = pack === "knee" ? (p.want === 0 ? shown : shown + (1 - shown) * this.apart) * across * off * remnant : shown * aside * veil(p.group);
+        // The two tendons are taken whole for the graft, so they go as the stripper passes along them; a strip
+        // of the patellar tendon leaves the tendon where it is.
+        const taken = pack === "knee" && this.kneeSurgery?.step === "harvest-hamstring" && (id === "semitendinosus_tendon" || id === "gracilis_tendon") ? 1 - 0.88 * smooth(this.implants?.donorTaken() ?? 0) : 1;
+        const want = pack === "knee" ? (p.want === 0 ? shown : shown + (1 - shown) * this.apart) * across * off * remnant * taken : shown * aside * veil(p.group);
         p.level = want * this.solid * this.opacity * (1 - this.away);
         if (this.fracture) p.level *= pack === "knee" || id === "left_tibia" ? 0 : .14;
         const hovered = this.hover?.pack === pack && this.hover.id === id;

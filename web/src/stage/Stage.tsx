@@ -499,7 +499,9 @@ export function Stage() {
     if (shotView === "drag") {
       // Injury plays its own front-oblique flight inside StageScene.playInjury; the shin's pull, the pivot
       // shift and the knee held by its graft are watched from the outer side, where a slide forward is seen.
-      if (!shotInjury) bodyRef.current?.setCameraView(["femur", "tibia"], "outer");
+      // The knee held by its graft is watched close in, on the graft that holds it; the torn knee's movements with
+      // room for the whole shin to go.
+      if (!shotInjury && !(part === "treatment" && bodyRef.current?.setSurgeryView("hardware", "outer"))) bodyRef.current?.setCameraView(["femur", "tibia"], "outer");
       return;
     }
     const ids = lookKey ? lookKey.split(" ") : [];
@@ -1129,8 +1131,10 @@ export function Stage() {
   }, [spineMotion, phase, board?.turn, board?.step, spineReplay, walk, scrubT]);
 
   const liveStep = phase === "live" && walk && shot ? walk.steps[shot.index] ?? null : null;
+  // The last shot, the knee held by its graft, is the operation's last step as it ended: the shapes stay as
+  // that step left them. Without a step there they would be asked for anew and be drilled and pulled in again.
   const surgeryStep = !spineDemo
-    ? phase === "live" && part === "treatment" && shot?.view === "stage" && liveStep
+    ? phase === "live" && part === "treatment" && liveStep
       ? kneeSurgeryStepOf(liveStep.id)
       : phase === "report" && script && stepUp !== null
       ? kneeSurgeryStepOf(script.steps[stepUp]?.id ?? "")
@@ -1142,10 +1146,10 @@ export function Stage() {
     return {
       step: surgeryStep,
       variant: surgeryVariant,
-      progress: phase === "live" ? scrubT : animated ? slideT : null,
+      progress: phase === "live" ? (dragOn ? 1 : scrubT) : animated ? slideT : null,
       key: phase === "report" ? `report:${board?.turn}:${board?.step}` : `live:${run.current}:${walk?.n}`,
     };
-  }, [surgeryStep, surgeryVariant, phase, scrubT, animated, slideT, board?.turn, board?.step, walk?.n]);
+  }, [surgeryStep, surgeryVariant, phase, dragOn, scrubT, animated, slideT, board?.turn, board?.step, walk?.n]);
 
   // Scrub knee-bend cleanly across 0..1 during live graft-heals so it never truncates mid-bend.
   const effectiveScrub = useMemo<Scrub | null>(() => {
