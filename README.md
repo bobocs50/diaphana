@@ -2,152 +2,77 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/brand/lockup-on-dark.svg">
-  <img src="docs/brand/lockup-on-light.svg" width="320" alt="diaphana">
+  <img src="docs/brand/lockup-on-light.svg" width="320" alt="Diaphana">
 </picture>
 
-**Doctors explain once. Patients see through.**
+**Explain MRI findings with interactive 3D anatomy.**
 
-Built at Big Berlin Hack 2026 (Open Innovation track + Aikido side track). An MRI is pre-read by models benchmarked on public scans and routed to its region, with the finding left as the doctor's call. The doctor talks while a 3D glass model animates hands-free, and the patient takes the same visit home with narrated slides and voice Q&A.
+Built at Big Berlin Hack 2026 for the Wildcard (Open Innovation) and Aikido tracks.
 
 </div>
 
-## What it does
+Diaphana gives doctors a 3D model they can use to explain an injury and its treatment during a visit. As the doctor speaks, the stage can focus on the anatomy being discussed. Patients can revisit the explanation afterward with illustrated slides, optional narration, and questions about the visit.
 
-| Part | What happens |
-| --- | --- |
-| Profile and MRI | Drop an MRI anywhere on the home screen (or try an example): the server runs a volumetric ML pre-read benchmarked on public datasets ([docs/MODEL_ACCURACY.md](docs/MODEL_ACCURACY.md)) and routes the scan to its region, knee or lumbar spine. The stage shows the scan's pictures and marks nothing the reader found: what is on them is the doctor's to say (not a diagnosis, R3; [mri/knee/README.md](mri/knee/README.md)). |
-| Live visit | The doctor talks; the stage follows the words hands-free from the whole body into the region, through injury, instability, and treatment. One timeline slider scrubs every step; a side panel pulls the knee apart and hides structures (D-040). |
-| Take-home | A Vonage SMS 2FA code unlocks the visit on any device: the same 3D anatomy synced to narrated, pen-drawn slides, hold-to-talk voice Q&A, and verified medical sources. |
+## Try the demo
 
-## Technical overview
+Use Node.js 24, the major version used in the [Docker image](Dockerfile). From the repository root:
 
-diaphana is split into three tightly decoupled layers connected by strict manifest-ID contracts ([docs/CONTRACTS.md](docs/CONTRACTS.md)):
+```sh
+npm --prefix web ci
+npm --prefix web run build
+node server/server.mjs
+```
 
-- **Frontend (`web/`):** React 19, TypeScript, Vite 8, Three.js (`0.187`), and Motion (`14`). A single continuous 3D stage renders a particle-to-solid whole-body atlas (**2,126** BodyParts3D structures) and an MRI-derived knee (**48** SPL Knee Atlas structures) with a unified glass shader, coupled soft-tissue bending, lumbar spine neural/disc mechanics, a scrubbing timeline slider, a doctor pull-apart/layer panel (D-040), and a modular explanation library (`web/src/stage/library.ts`, D-037).
-- **API server (`server/`):** Zero-dependency `node:http` server (`server/server.mjs`) with one route module per capability (`server/routes/*.mjs`). Enforces manifest-ID allowlisting on all LLM outputs, server-side citation phrase verification, write-token protected take-home persistence, per-IP rate budgets, and optional Aikido Zen runtime protection (`server/package.json`).
-- **Volumetric MRI readers (`mri/`):** Isolated Python 3.12 environment invoked by the Node server over a structured JSON subprocess contract (`mri/knee/read.py`, `mri/spine/read.py`). Checkpoints are SHA-256 verified and loaded with `weights_only=True` (and a numpy-only unpickler for `.pck` volumes).
+1. Open [the app](http://127.0.0.1:8787) and choose **Knee** under **Last runs** to review Lukas’s sample MRI.
+2. Select **Start live visit**, then **Show the problem**. Scrub the timeline or use the panel to separate the knee structures and hide layers.
+3. Select **Next: treatment** to see the ACL reconstruction, then **Finish visit**.
+4. Choose **Hand over to Lukas**, enter the sample PIN `123456`, and select **Open**. Explore the illustrated slides and try a suggested question.
 
-## How it flows
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/flow-on-dark.svg">
-  <img src="docs/brand/flow-on-light.svg" alt="diaphana end-to-end flow: MRI ML pre-read, Gemini live transcription, 3D glass stage, Vonage SMS handover, Gradium narrated take-home, and grounded voice Q&A">
-</picture>
+The sample works without partner keys or MRI model downloads. Choose **Lower back** on the home screen for the separate lumbar spine example. For development, run `npm --prefix web run dev` alongside the API and open [Vite](http://127.0.0.1:5173).
 
 ## In action
 
-Captured live from the running app using sample patients and public KneeMRI (`482432-6.pck`) / SPIDER scans.
+These captures use sample visits and show the progression from scan to take-home.
 
-| **1. Drop an MRI on the home stage** | **2. Patient profile & real sagittal MRI scan** |
+| **1. MRI upload** | **2. Sample knee MRI and patient profile** |
 | :---: | :---: |
-| ![Home screen with 3D body and MRI drop zone](docs/screenshots/01_home.png) | ![Profile with tilted glass HUD cards, translucent 3D body, and knee MRI slices](docs/screenshots/03_profile.png) |
-| **3. Live 3D problem & instability (doctor talks)** | **4. Live 3D ACL reconstruction (tunnels, graft, screw & button)** |
-| ![Live 3D knee showing torn ACL, doctor panel, and live transcript ribbon](docs/screenshots/04_live_problem.gif) | ![Live 3D ACL reconstruction animation with timeline scrubber and pull-apart panel](docs/screenshots/05_live_treatment.gif) |
-| **5. Narrated pen-drawn take-home & voice Q&A** | **6. Second region: lumbar spine herniation (`?demo=spine`)** |
-| ![Take-home screen with pen-drawn slides sketching in sync with the 3D knee and voice ribbon](docs/screenshots/06_takehome.gif) | ![Lumbar spine 3D view showing L3-L4 herniated disc fragment, cauda equina, and deflecting nerve root](docs/screenshots/07_spine_3d.png) |
+| ![Home screen with 3D body and MRI upload](docs/screenshots/01_home.png) | ![Patient profile with 3D body and knee MRI slices](docs/screenshots/03_profile.png) |
+| **3. ACL injury and instability** | **4. ACL reconstruction** |
+| ![3D knee showing the ACL tear and live transcript](docs/screenshots/04_live_problem.gif) | ![ACL reconstruction with a timeline and anatomy panel](docs/screenshots/05_live_treatment.gif) |
+| **5. Take-home illustrations and questions** | **6. Lumbar spine example** |
+| ![Take-home slides alongside interactive 3D anatomy](docs/screenshots/06_takehome.gif) | ![Lumbar spine view showing a sample herniated disc and nerve root](docs/screenshots/07_spine_3d.png) |
 
-## Benchmarks & models
+## MRI readers
 
-### Why we evaluated and trained our own models
+The knee upload accepts `.npy` and `.pck` volumes and can show the scan slices and highlight suggested findings. The lumbar upload accepts `.mha`, `.nii`, and `.nii.gz`. It runs the spine reader and opens the built-in lower-back visit afterward. With Gemini configured, region checking can send up to three preview slices to Gemini.
 
-Off-the-shelf multimodal LLMs and existing open spine models were not reliable enough for a pre-read: zero-shot Gemini Vision called 6–9 of 10 healthy knees injured and missed 7 of 8 herniated lumbar discs, while SpineNetV2 flagged a disc in 73% of healthy spines and carries a non-commercial licence.
+Set up the readers separately with [uv](https://docs.astral.sh/uv/) and Python 3.12. Run `sh mri/knee/setup.sh` for the knee reader. For lumbar uploads that need automatic outlines, run `bash mri/spine/setup.sh --segmenter`. The [knee](mri/knee/README.md) and [spine](mri/spine/README.md) guides document the downloads, sample scans, and command-line usage.
 
-We therefore **trained our own models and benchmarked them** alongside open candidates on held-out public MRI datasets (D-027, full tables in [docs/MODEL_ACCURACY.md](docs/MODEL_ACCURACY.md)):
-
-- **Custom lumbar spine reader (`spine-geometry-v1`, shipped):** Trained on the SPIDER dataset (159-patient 5-fold CV, 49 held-out patients). Given a sagittal T2 volume and anatomical mask (expert mask or generated automatically via **TotalSpineSeg / nnU-Net v2** on Apple MPS/CPU), `spinefeat.py` computes per-disc morphometric geometry (`protrusion_mm` past the posterior vertebral line within 12 mm of canal centre, `canal_ratio`, disc heights and neighbour ratios) plus CSF-normalized T2 signal ratios. Four class-balanced logistic regressions score herniation, bulging, narrowing, and Pfirrmann degeneration. Exported as pure JSON coefficients (`mri/spine/model/spine_model.json`, zero pickle/sklearn runtime dependency, matching scikit-learn within `5e-16`), running in **0.4–0.6 s** once masked.
-- **Knee ACL reader (`rsna-knee-c9cu-soups2-x8`, shipped) vs. our own knee classifier:** We trained our own knee ACL classifier on KneeMRI (reaching **0.836 AUC** injured vs. healthy and **0.937 AUC** rupture on 184 held-out knees) and benchmarked it against an 8-member ConvNeXt-trunk ensemble (`soups2` bag from `Volkopat/rsna-knee-2026-c9cu`) over a single sagittal series. On **757 unseen KneeMRI knees**, the 8-member ensemble reached **0.891 AUC** (93% specificity, 87% overall) in ~3–9 s on Apple MPS; combining it with our own classifier only shifted AUC by `+0.023` (within confidence-interval noise), so we shipped the standalone ensemble and suppressed its 11 unvalidated heads (D-027).
-
-### MRI model benchmarks
-
-| Task | Model | Evaluation set | Key result | Shipped? |
-| --- | --- | --- | --- | --- |
-| **Knee ACL** (injured vs. healthy / rupture) | **`rsna-knee-c9cu-soups2-x8`** (8-member ConvNeXt ensemble) | **757 unseen KneeMRI knees** (clean hold-out) | **0.891 AUC** (rupture **0.936 AUC**) · **87% accuracy** · **43/44** ruptures marked | **Yes** |
-| **Knee ACL** | **Our own trained classifier** | 184 held-out KneeMRI knees | **0.836 AUC** (rupture **0.937 AUC**); +0.023 blend gain within noise | Tested, not shipped |
-| **Knee ACL** | Gemini 4 + 12 labelled crops | 50 held-out knees | 0.858 AUC (hand-drawn ACL box) · 0.826 AUC (predicted box) | Rejected |
-| **Knee ACL** | Gemini Vision (zero-shot) | Sample knees | Called **6–9 of 10 healthy knees injured** | Rejected |
-| **Lumbar spine** (herniation per disc) | **`spine-geometry-v1` (ours)** | **SPIDER** (159-patient 5-fold CV / 49 held-out) | **0.877 CV AUC** (0.962 held-out) · **1st in 66%**, **top-2 in 93%** (14/14 held-out) | **Yes** |
-| **Lumbar spine** (bulging / narrowing / Pfirrmann ≥4) | **`spine-geometry-v1` (ours)** | **SPIDER** (CV / held-out) | **0.941 / 0.945** · **0.946 / 0.929** · **0.939 / 0.947** per-disc AUC | **Yes** |
-| **Lumbar spine** | SpineNetV2 (open, non-commercial) | 57 SPIDER patients | Top-1 in 36/57 (63%); flagged a disc in **73% of healthy spines** | Rejected |
-| **Lumbar spine** | Gemini Vision (zero-shot / per-disc crops) | 14 SPIDER scans (8 herniated) | **1/8** herniations zero-shot; **4/13** with per-disc crops | Rejected |
-
-**Knee ACL operating bands on 757 unseen knees** (cut-offs `0.5` possible, `0.7` likely):
-
-| Ground truth | Not marked (`none`) | `possible` | `likely` |
-| --- | --- | --- | --- |
-| Healthy (575) | **533 (93%)** | 37 (6%) | 5 (1%) |
-| Partial tear (138) | 52 (38%) | 16 (12%) | 70 (51%) |
-| Complete rupture (44) | 1 (2%) | 5 (11%) | **38 (86%)** |
-
-### Live voice & multi-model Gemini benchmarks
-
-The microphone cuts phrases at pauses and sends them to Gemini Flash-Lite. Gemini interprets the transcript for live 3D routing and powers the take-home answers and summary.
-
-| Pipeline step | Model & thinking | Measured latency | Accuracy / grounding check |
-| --- | --- | --- | --- |
-| **Live 3D structure & stage routing** | `gemini-3.1-flash-lite` (`MINIMAL`) | **< 1/3** of `3.8-flash` | Matched `3.8-flash` across eval suite (avoided 4/48 misses on `3.5-flash-lite`); allowlisted to **48** knee / **2,126** body IDs |
-| **Patient Q&A & visit summary** | `GEMINI_MODEL` (`LOW`) | Async in take-home | Grounded to visit transcript + server-side phrase verification on Tavily citations; `askDoctor: true` fallback |
-| **Clinical treatment library (D-029)** | Hand-authored JSON (no LLM) | Local (< 1 ms) | **81/81** knee claims + **4** spine claims verified against live public pages (`tools/check_treatment_quotes.py`); D-038 off-region capture |
-
-## Partner technologies
-
-| Partner | Scope | Role |
+| Reader | Evaluation | Result |
 | --- | --- | --- |
-| **Gemini** | Live in stage | Doctor and patient transcription (`gemini-3.5-flash-lite`), real-time 3D routing (`gemini-3.1-flash-lite`), grounded Q&A & summaries |
-| **Gradium** | Live in stage | Reads the take-home slides and answers aloud (`POST /api/speak`) |
-| **Tavily** | Live in stage | Pre-warms and fetches patient pages from allowlisted clinical sites (NHS, Mayo Clinic, Cleveland Clinic, AAOS OrthoInfo, MedlinePlus, NIAMS, Healthdirect), shown on take-home slides with verified citations |
-| **Vonage** | Live SMS 2FA | Sends and verifies the 6-digit SMS code that unlocks the patient's take-home visit (`server/routes/visits.mjs`) |
-| **Aikido** | Repo & runtime | Scans every push plus optional Zen runtime firewall (`server/package.json`); findings triaged toward fewest open issues ([docs/AIKIDO_SIDETRACK.md](docs/AIKIDO_SIDETRACK.md), D-041) |
-| **ClickHouse** | Backend API | Stores visit metadata and exploration events (`POST`/`GET /api/events` in `server/routes/events.mjs`); doctor follow-up dashboard not yet wired into the main stage |
-| **F13** | Backend API | Live vector SVG generation route (`POST /api/diagram` in `server/routes/f13.mjs` and `backend/`); main take-home slides use whiteboard sketches |
+| Knee ACL, 8-member ConvNeXt ensemble | 757 held-out KneeMRI cases | **0.891 AUC** for injured versus healthy. At the demo thresholds, it flagged 43 of 44 complete ruptures and missed 52 of 138 partial tears. |
+| Lumbar spine, our geometry-based reader | Five-fold SPIDER cross-validation on 159 patients, using dataset outlines | **0.877 per-disc AUC** for herniation. Among patients with one herniated level, it ranked that level first in 29 of 44 cases and in the top two in 41 of 44. |
 
-## Run it
+See the [full benchmark and methodology](docs/MODEL_ACCURACY.md) for the alternatives we tested, the small spine holdout, and the limits of testing on public scans. The reported spine numbers use expert outlines. Performance with automatically generated outlines and on scans from other hospitals remains to be established.
 
-Node 20 or newer. The API and the app run in two terminals.
+## Partner integrations
 
-```sh
-cp .env.example .env                # fill in the keys you have; never commit .env
-node server/server.mjs              # terminal 1: the API on http://127.0.0.1:8787
-cd web && npm ci && npm run dev     # terminal 2: the app on http://127.0.0.1:5173
-```
+For optional services, copy [`.env.example`](.env.example) to `.env` and set the keys for the services you want to use.
 
-The app uses `GEMINI_API_KEY` for doctor and patient transcription and anatomy routing, and `GRADIUM_API_KEY` for read-aloud audio. `TAVILY_API_KEY` enables medical source links, and `VONAGE_API_KEY`/`VONAGE_API_SECRET` enable SMS 2FA. The knee scan reader is set up once with `sh mri/knee/setup.sh` (~1.7 GB).
-
-Before a commit: `scripts/gate.sh`. In `web/`: `npm test`, `npm run lint`.
-
-## The demo
-
-1. Open http://127.0.0.1:5173 and pick Lukas (or `Submit an MRI`), then `Start live visit`.
-2. The camera flies from the body into the knee as the doctor talks. Click `Show the problem` or speak naturally.
-3. Scrub the slider or press play; use the panel on the right to pull the knee apart or hide parts.
-4. Move to `Next: treatment` (plays tunnels, graft, screw, and button automatically), then `Finish visit`.
-5. Unlock the take-home with the Vonage SMS code, listen to the narrated slides synced to the 3D knee, and hold the mic to ask a question out loud.
-
-Cases in the explanation library (`web/src/stage/library.ts`, D-037): ACL tear (main end-to-end case), lumbar spine herniated disc (`?demo=spine`), and tibial shaft fracture (intramedullary nail fixation).
-
-## Limits
-
-- Sample patients; movements are hand-written illustrations, not biomechanical simulations, and no clinician has signed off on the treatment scripts yet (Q-018).
-- The knee reader (`Volkopat/rsna-knee-2026-c9cu`, `CC BY-NC 4.0`) is research-only and scores the ACL only; the spine reader ranks disc levels and cannot rule out herniation.
-- Not medical advice; does not diagnose (R3).
-
-## Repository
-
-| Path | What is in it |
+| Partner | Where it runs |
 | --- | --- |
-| `web/` | The app: the stage (`web/src/stage/`), the 3D anatomy (`web/src/body3d/`) |
-| `server/` | The API (`server/server.mjs`, one file per route in `server/routes/`) |
-| `mri/` | The scan readers and their setup |
-| `docs/` | Decisions, contracts, lanes, design: the details |
-| `scripts/` | `gate.sh` and the checks it runs |
-| `tools/` | Scripts that pack the anatomy models |
+| **Gemini** | Transcribes doctor and patient speech, routes the live stage to anatomy, and generates visit summaries and answers from available visit context. Patient voice input starts with a tap and sends with another tap. Configure `GEMINI_API_KEY` and `GEMINI_MODEL`. |
+| **Gradium** | Generates audio for knee take-home narration and spoken answers. Set `GRADIUM_API_KEY`. |
+| **Tavily** | Looks up general background from allowlisted medical sites and provides links for take-home answers. Set `TAVILY_API_KEY`. |
+| **Vonage** | Optional stage handover with a visit PIN from the doctor and a separate six-digit SMS code. Set `STAGE_TAKEHOME_2FA=1`, `VONAGE_API_KEY`, and `VONAGE_API_SECRET`. |
+| **Aikido** | Repository scanning and optional Zen runtime protection via `npm --prefix server ci` and `npm --prefix server start`. See the [side-track log](docs/AIKIDO_SIDETRACK.md). |
+| **ClickHouse** | Optional backend storage for visit metadata and exploration events through `/api/events`. The doctor activity dashboard is outside the current stage. |
+| **F13 Espresso** | Optional SVG generation through `/api/diagram`. The main take-home uses bundled illustrations. |
 
-## More
+## Architecture and limits
 
-- [docs/MODEL_ACCURACY.md](docs/MODEL_ACCURACY.md): full MRI reader accuracy tables and methodology.
-- [docs/FRONTEND.md](docs/FRONTEND.md): the flow and the look.
-- [docs/CONTRACTS.md](docs/CONTRACTS.md): what each service receives and returns.
-- [docs/DECISIONS.md](docs/DECISIONS.md): every settled choice and why.
-- [docs/LANES.md](docs/LANES.md): who owns which files.
-- [docs/AIKIDO_SIDETRACK.md](docs/AIKIDO_SIDETRACK.md): the security findings and what was done with each.
-- [docs/ATTRIBUTION.md](docs/ATTRIBUTION.md): anatomy, scans, models and fonts we use, and their licences.
-- [docs/README.md](docs/README.md): the index of all docs. Agents start at [AGENTS.md](AGENTS.md).
+- [`web/`](web/) contains the React, TypeScript and Three.js stage. [`server/`](server/) serves the built app and the Node HTTP API. [`mri/`](mri/) contains the Python volume readers. See the [API contracts](docs/CONTRACTS.md) and [asset and model attribution](docs/ATTRIBUTION.md).
+- The home screen links to `/waitlist`. It stores signups in SQLite at `WAITLIST_DB` or, by default, `data/waitlist/signups.sqlite`.
+- Use sample or appropriately licensed public data. Diaphana is a hackathon prototype for explanation and research. The animations are illustrative, and the scan readers and generated answers require clinical review before they could be used for care.
+
+Run `scripts/gate.sh` for the repository checks and `npm --prefix web test` for the web suite. The [documentation index](docs/README.md) links to the remaining design notes and decisions.
