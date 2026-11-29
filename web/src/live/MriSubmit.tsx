@@ -1,6 +1,6 @@
 // Sending a scan in is how a visit starts on the home screen (D-027, CONTRACTS.md "AI pre-read of a scan"): the
-// scan is dropped anywhere on the page, or chosen by a click on the drop zone; the sample visits are two small
-// glass buttons under it, with no sentence beside them (Vitor, 2026-11-29; D-031). A scan loads here for as long
+// scan is dropped anywhere on the page, or chosen by a click on "Upload MRI" in one small glass panel; the sample
+// visits are the rows under it in the same panel, each with a slice of its scan (captain, 2026-11-29; D-031). A scan loads here for as long
 // as the read runs: the body falls apart into a cloud that turns slowly, a thin band of its points showing stronger
 // as a sweep passes, and under it one message and a quiet feed of what the read is doing (mriLoading.ts); once the
 // read is back the cloud faces the front and builds up slowly into the body; then a
@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useReducedMotion } from "motion/react";
-import { CircleAlert, Upload } from "lucide-react";
+import { ChevronRight, Upload } from "lucide-react";
 import { Glass, Pill } from "../kit";
 import { SYSTEM_LOOK, partOf, regionFor, type PackId, type Region } from "../body3d/atlas";
 import { lumbarContext } from "../body3d/spine/entry";
@@ -87,8 +87,9 @@ const FORMATS = "Send a lumbar spine scan as .mha, .nii or .nii.gz, or a knee sc
 
 /** The drop zone at rest, with a file held over the page, and after a scan that could not be loaded. */
 type State = "idle" | "over" | "error";
-const TITLE: Record<State, string> = { idle: "Drop the MRI here", over: "Let go to load it", error: "That did not work" };
-const ICON = { size: 20, strokeWidth: 1.7, "aria-hidden": true } as const;
+// The pictures beside the two last runs: a slice of each sample's own scan (web/public/samples/mri).
+const SLICE = { knee: "/samples/mri/knee-acl-left/slice-2.png", spine: "/samples/mri/spine-spider-4/slice-3.png" } as const;
+const ICON = { size: 22, strokeWidth: 1.7, "aria-hidden": true } as const;
 
 // What stands on the page while a scan is read: one calm line of type at the foot of the page, under the floor's
 // rings, a hairline under it that fills with the feed, and under that the one step the read is at, the next
@@ -283,24 +284,19 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
       <Reading loading={loading} since={read.since} kind={read.kind} />
     ) : (
       <div className={styles.send}>
-        {over && <div className={styles.veil} aria-hidden="true" />}
+        {over && <div className={styles.glow} aria-hidden="true" />}
         <div className={`${styles.slot} hud-right`}>
-          <label className={styles.zone} data-state={state}>
-            <span className={styles.well} role="status">
-              <span className={styles.badge}>{state === "error" ? <CircleAlert {...ICON} /> : <Upload {...ICON} />}</span>
-              <strong>{TITLE[state]}</strong>
-              {state !== "idle" && <span className={styles.sub}>{state === "error" ? note : "Anywhere on the page"}</span>}
-              {state !== "over" && <span className={styles.cta}>{state === "error" ? "Choose another file" : "Choose a file"}</span>}
-            </span>
-            <input type="file" accept=".mha,.nii,.gz,.npy,.pck" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void pick(f); }} />
-          </label>
-          <div className={styles.runs}>
+          <div className={styles.recent} data-state={state}>
+            <label className={styles.row} data-main>
+              <span className={styles.badge}><Upload {...ICON} /></span>
+              <strong>Upload MRI</strong>
+              <input type="file" accept=".mha,.nii,.gz,.npy,.pck" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void pick(f); }} />
+            </label>
             <p className={styles.caption}>Last runs</p>
-            <div className={styles.examples}>
-              <Pill tone="glass" className={styles.example} aria-label="Knee example" onClick={() => openExample("knee")}>Knee</Pill>
-              <Pill tone="glass" className={styles.example} aria-label="Lower back example" onClick={() => openExample("spine")}>Lower back</Pill>
-            </div>
+            <button type="button" className={styles.row} aria-label="Knee example" onClick={() => openExample("knee")}><img src={SLICE.knee} alt="" />Knee<ChevronRight size={14} strokeWidth={1.8} aria-hidden /></button>
+            <button type="button" className={styles.row} aria-label="Lower back example" onClick={() => openExample("spine")}><img src={SLICE.spine} alt="" />Lower back<ChevronRight size={14} strokeWidth={1.8} aria-hidden /></button>
           </div>
+          {note && <p className={styles.wrong} role="status">{note}</p>}
         </div>
       </div>
     ),
