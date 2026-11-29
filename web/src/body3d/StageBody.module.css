@@ -1,4 +1,13 @@
 .host { position: relative; overflow: hidden; }
+.host[data-head-backdrop] {
+  background-image: linear-gradient(
+    to bottom,
+    rgba(54, 57, 64, .085) 0%,
+    rgba(54, 57, 64, .073) 15%,
+    rgba(54, 57, 64, .036) 25%,
+    rgba(54, 57, 64, 0) 34%
+  );
+}
 .canvas { display: block; width: 100%; height: 100%; }
 .note {
   position: absolute;
