@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACL, angleFor, followsTopic, timelineAt, animatedSteps, asTrigger, liftedFor, matchShot, scrubPose, talksOfTheKnee, problemAnimation, problemShots, surgeryFrameFor, treatmentShots, treatmentToPlay, triggerFromText } from "./liveAnimation";
+import { ACL, angleFor, followsTopic, timelineAt, animatedSteps, asTrigger, liftedFor, matchShot, scrubPose, talksOfTheKnee, problemAnimation, problemShots, problemVisualFor, surgeryFrameFor, treatmentShots, treatmentToPlay, triggerFromText } from "./liveAnimation";
 import type { Step } from "./treatment";
 
 type Act = Step["actions"][number] & { a?: string; b?: string };
@@ -49,6 +49,27 @@ describe("the live visit's animations", () => {
     // How it happened plays the injury movement itself (D-032); pivot-shift plays rotatory subluxation + clunk.
     expect(shots.map((s) => !!s.injury)).toEqual([false, false, true, false, false]);
     expect(shots.map((s) => !!s.pivotShift)).toEqual([false, false, false, false, true]);
+    // The ACL's job is a healthy pull on the shin, its place a still knee (D-032).
+    expect(shots.map((s) => !!s.pull)).toEqual([false, true, false, false, false]);
+  });
+
+  it("picks the knee problem visuals by the shot that is up, and the meniscus only while its movement plays", () => {
+    const shots = problemShots([
+      step("acl-where", [{ do: "focus", partId: ACL }]),
+      step("acl-job", [{ do: "flex", state: "healthy" }]),
+      step("injury-movement", [{ do: "flex", state: "injury" }]),
+      step("slides-forward", [{ do: "compare", a: "healthy", b: "torn", motion: "forward-slide" }]),
+      step("pivot-shift", [{ do: "compare", a: "healthy", b: "torn", motion: "pivot-shift" }]),
+    ]);
+    expect(shots.map((s) => problemVisualFor(s, null))).toEqual(["healthy-check", "healthy-check", "injury", "lachman", "pivot-shift"]);
+    // The telling outside a walk-through: one injury shot and no step (Stage.tsx, toldRef).
+    expect(problemVisualFor({ index: 0, view: "drag", mode: "torn", injury: true }, null)).toBe("injury");
+    // A shot wins over a movement; the treatment's shots draw none of the problem.
+    expect(problemVisualFor(shots[0], "meniscus-load")).toBe("healthy-check");
+    for (const s of treatmentShots([step("tunnels", [{ do: "add_pin", id: "t" }])])) expect(problemVisualFor(s, null)).toBeNull();
+    expect(problemVisualFor(null, "meniscus-load")).toBe("meniscus-load");
+    expect(problemVisualFor(null, "anterior-drawer")).toBeNull();
+    expect(problemVisualFor(null, null)).toBeNull();
   });
 
   it("takes the route's trigger only when the chapter has a sentence for it", () => {
