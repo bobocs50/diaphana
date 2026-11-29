@@ -23,7 +23,7 @@ import { HomeLight } from "./HomeLight";
 import { JOINT, KNEE_SOFT } from "./kneeLook";
 import { DragKnee } from "./DragKnee";
 import { LivePhase, type AnimState, type LivePart } from "./LivePhase";
-import { onConsultation } from "../live/sentScan";
+import { onConsultation, onExample } from "../live/sentScan";
 import { loadMriCase, readMri, type MriCase, type MriRead } from "./mri";
 import { INITIAL, reduce, regionOpen } from "./machine";
 import { OpenPhase } from "./OpenPhase";
@@ -314,6 +314,20 @@ export function Stage() {
     setMriRead({ region: "left-knee", findings: [], context: scan.context, source: "gemini" });
     dispatch({ type: "menu.take", row: "demo" });
   }), []);
+  // The sample visits under the home screen's drop zone (web/src/live/MriSubmit.tsx). Which sample a page shows is
+  // fixed by its address, so the other one is a new address that starts by itself (`start`).
+  useEffect(() => onExample((which) => {
+    if ((which === "spine") === spineDemo) return dispatch({ type: "menu.take", row: "demo" });
+    window.location.assign(which === "spine" ? "/?demo=spine&start=1" : "/?start=1");
+  }), [spineDemo]);
+  useEffect(() => {
+    const query = new URLSearchParams(window.location.search);
+    if (!query.has("start")) return;
+    // Taken out of the address, so a reload during the visit comes back to the home screen.
+    query.delete("start");
+    window.history.replaceState(null, "", `${window.location.pathname}${query.size ? `?${query}` : ""}`);
+    dispatch({ type: "menu.take", row: "demo" });
+  }, []);
   // The scan is read in the background as soon as it is there: no button. By the time the visit starts the
   // 3D already knows what the report names.
   useEffect(() => {
@@ -1154,14 +1168,7 @@ export function Stage() {
       <StageApiContext value={api}>
       <AnimatePresence mode="wait">
         {phase === "menu" && (
-          <VisitMenu
-            key="menu"
-            patient={patient}
-            focused={state.menuRow}
-            quick={returned}
-            onFocus={(row) => dispatch({ type: "menu.focus", row })}
-            onTake={(row) => dispatch({ type: "menu.take", row })}
-          />
+          <VisitMenu key="menu" quick={returned} />
         )}
         {phase === "profile" && (
           <ProfilePhase
