@@ -970,7 +970,17 @@ export function Stage() {
     handover.current = { visit, route, choice: choiceRef.current, ...(spineDemo ? { choices: [...spine.choices] } : {}), turns, mriRead, trigger: triggerRef.current };
     // With the fixed code the take-home is kept on the server as soon as the visit is finished, so the
     // patient's own device opens it with that code; with two factors the doctor's side saves it (VerifiedOpenPhase.tsx).
-    if (!twoFactor) void save({ sample: true });
+    if (!twoFactor) saving.current = save({ sample: true });
+    step("next");
+  };
+  // The fixed-code save of the visit, still on its way when the code is typed on this same screen.
+  const saving = useRef<Promise<unknown> | null>(null);
+  // The code typed on this screen opens the visit on the server too: once it is saved there it answers only a
+  // browser that passed the code, so without this every model call of the take-home was refused (D-042).
+  const openHere = async () => {
+    await saving.current?.catch(() => undefined);
+    await startTakeHome(visitId, SAMPLE_VISIT_CODE);
+    setAddress(visitId);
     step("next");
   };
   const prepareTakeHome = async (phone: string) => {
@@ -1325,10 +1335,7 @@ export function Stage() {
             patientFirst={!!fromAddress}
             check={fromAddress ? openWithCode : undefined}
             onPrev={fromAddress ? close : () => step("prev")}
-            onOpen={() => {
-              setAddress(visitId);
-              step("next");
-            }}
+            onOpen={() => void openHere()}
           />
         )}
         {phase === "open" && twoFactor && (

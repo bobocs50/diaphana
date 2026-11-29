@@ -230,3 +230,14 @@ Open: how remaining findings are counted, whether ignored and pentest findings c
 Replaces: D-006's "many fixes and many tools over time is the winning point"; the targets of D-011 and D-013
 Rejected: planting what the scanners catch, for volume (it scores nothing under the rule and reads as gaming)
 Source: user, 2026-11-28 ("yes tell her agent to execute this plan"); Amina told her agents to stop red and fix the open findings (her monitor agent, 29 Nov 00:04) · Decided: 2026-11-29 · Detail: AIKIDO_STRATEGY.md
+
+## D-042 — The take-home answers questions with the model, every time
+Rationale: "The questions in the take-home ask box seem deterministic and the slides don't seem to generate. A question that is not in the visit summary should be generated on the spot." Then, firm: "any question that goes beyond the visit summary must be a REAL AI call every time - never a ready-made/deterministic sample answer, not even as a silent fallback" (Philipp, 2026-11-29, through Firstmate). Measured the same morning: the take-home opened on the doctor's screen never unlocked the saved visit on the server, so the summary and every answer came back 403 and the sample's ready boxes and the "Not covered in this visit" card stood in.
+Rules:
+- The code typed on the doctor's screen opens the visit on the server too, as on the patient's own device.
+- Every question asked in the take-home goes to the model, chips included, and its answer is drawn as a new presentation with its sources.
+- One retry when the model fails or is slow, with a wait well above the model's own; then a calm "could not answer right now" slide with a way to ask again. Never a ready-made answer for a question the visit summary does not literally hold.
+- A sample explanation may stand in only for one of the sample's own questions, word for word, whose boxes restate the sample doctor's sentences.
+- While the answer is on its way, its slide is already up with the question as its title and a few calm words saying it is being drawn (allowed here, D-031).
+Replaces: in Stage.tsx, drawing the sample's ready explanation at once when no model had answered the visit, and the sample's "Not covered in this visit" card as a fallback answer
+Source: user, 2026-11-29 · Decided: 2026-11-29

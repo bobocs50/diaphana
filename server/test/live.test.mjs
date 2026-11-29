@@ -1,10 +1,13 @@
 import { test, before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import http from "node:http";
 import { readFileSync, existsSync, rmSync, rmdirSync } from "node:fs";
 
 // live.mjs reaches visits.mjs and events.mjs through record.mjs, and lib/env.mjs fills every unset variable from
 // .env. Pinned empty before they load, so loading them never wakes the real ClickHouse and no visit is written there.
+const writer = randomBytes(24).toString("hex");
+process.env.RECORD_WRITE_TOKEN = writer;
 process.env.CLICKHOUSE_URL = "";
 // The same for Tavily: an empty key keeps the real one in .env out, so the gate never makes a paid search.
 process.env.TAVILY_API_KEY = "";
@@ -130,7 +133,7 @@ beforeEach(() => {
 
 const api = async (path, body, raw) => {
   const res = await fetch(`http://localhost:${app.address().port}${path}`, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: raw ?? JSON.stringify(body),
+    method: "POST", headers: { "Content-Type": "application/json", ...(path === "/api/record" ? { Authorization: `Bearer ${writer}` } : {}) }, body: raw ?? JSON.stringify(body),
   });
   const out = { status: res.status, body: await res.json() };
   responses.push(out);
