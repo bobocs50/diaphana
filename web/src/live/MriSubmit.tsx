@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useReducedMotion } from "motion/react";
-import { CircleAlert, Upload } from "lucide-react";
+import { ChevronRight, CircleAlert, Plus, Upload } from "lucide-react";
 import { Glass, Pill } from "../kit";
 import { SYSTEM_LOOK, partOf, regionFor, type PackId, type Region } from "../body3d/atlas";
 import { lumbarContext } from "../body3d/spine/entry";
@@ -87,6 +87,9 @@ const FORMATS = "Send a lumbar spine scan as .mha, .nii or .nii.gz, or a knee sc
 /** The drop zone at rest, with a file held over the page, and after a scan that could not be loaded. */
 type State = "idle" | "over" | "error";
 const TITLE: Record<State, string> = { idle: "Drop the MRI here", over: "Let go to load it", error: "That did not work" };
+// Temporary: the compact entries the captain is choosing between, by address (?drop=1..4). 0 is the zone as it is.
+const DROP = Math.min(4, Math.max(0, Number(new URLSearchParams(window.location.search).get("drop")) || 0));
+const SLICES = ["/samples/mri/knee-acl-left/slice-2.png", "/samples/mri/spine-spider-4/slice-3.png", "/samples/mri/knee-acl-left/slice-3.png"];
 const ICON = { size: 20, strokeWidth: 1.7, "aria-hidden": true } as const;
 
 // What stands on the page while a scan is read: one calm line of type over the floor, a hairline under it that
@@ -265,6 +268,57 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
     ) : loading ? (
       <Reading loading={loading} since={read.since} kind={read.kind} />
     ) : (
+      DROP ? (
+      <div className={styles.send} data-drop={DROP}>
+        {over && <div className={styles.glow} aria-hidden="true" />}
+        <div className={`${styles.slot} hud-right`}>
+          {DROP === 1 && (
+            <label className={styles.slim} data-state={state}>
+              <span className={styles.badge}><Upload {...ICON} /></span>
+              <strong>Choose a file</strong>
+              <input type="file" accept=".mha,.nii,.gz,.npy,.pck" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void pick(f); }} />
+            </label>
+          )}
+          {DROP === 2 && (
+            <label className={styles.upload} data-state={state}>
+              <Upload size={17} strokeWidth={1.9} aria-hidden />
+              Upload MRI
+              <input type="file" accept=".mha,.nii,.gz,.npy,.pck" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void pick(f); }} />
+            </label>
+          )}
+          {DROP === 3 && (
+            <label className={styles.stack} data-state={state}>
+              <span className={styles.slices} aria-hidden="true">{SLICES.map((src) => <img key={src} src={src} alt="" />)}</span>
+              <strong>Add MRI</strong>
+              <span className={styles.plus}><Plus size={16} strokeWidth={2} aria-hidden /></span>
+              <input type="file" accept=".mha,.nii,.gz,.npy,.pck" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void pick(f); }} />
+            </label>
+          )}
+          {DROP === 4 && (
+            <div className={styles.recent} data-state={state}>
+              <label className={styles.row} data-main>
+                <span className={styles.badge}><Upload {...ICON} /></span>
+                <strong>Upload MRI</strong>
+                <input type="file" accept=".mha,.nii,.gz,.npy,.pck" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void pick(f); }} />
+              </label>
+              <p className={styles.caption}>Last runs</p>
+              <button type="button" className={styles.row} aria-label="Knee example" onClick={() => openExample("knee")}><img src={SLICES[0]} alt="" />Knee<ChevronRight size={16} strokeWidth={1.8} aria-hidden /></button>
+              <button type="button" className={styles.row} aria-label="Lower back example" onClick={() => openExample("spine")}><img src={SLICES[1]} alt="" />Lower back<ChevronRight size={16} strokeWidth={1.8} aria-hidden /></button>
+            </div>
+          )}
+          {note && <p className={styles.wrong} role="status">{note}</p>}
+          {DROP !== 4 && (
+            <div className={styles.runs}>
+              <p className={styles.caption}>Last runs</p>
+              <div className={styles.examples}>
+                <Pill tone="glass" className={styles.example} aria-label="Knee example" onClick={() => openExample("knee")}>Knee</Pill>
+                <Pill tone="glass" className={styles.example} aria-label="Lower back example" onClick={() => openExample("spine")}>Lower back</Pill>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+      ) : (
       <div className={styles.send}>
         {over && <div className={styles.veil} aria-hidden="true" />}
         <div className={`${styles.slot} hud-right`}>
@@ -286,6 +340,7 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
           </div>
         </div>
       </div>
+      )
     ),
     document.body,
   );
