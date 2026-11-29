@@ -2,17 +2,18 @@ import { test, before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 
-// A fake /api/live/answer and /api/sources behind ASSISTANT_UPSTREAM, and a fake Gradium caught in fetch,
-// so the whole spoken round trip runs with no paid call.
-const fake = { answer: null, answerStatus: 200, answerDelayMs: 0, sources: [], sourcesStatus: 200, asked: [], gradium: [] };
+const fake = { answer: null, answerStatus: 200, answerDelayMs: 0, sources: [], sourcesStatus: 200, asked: [], gemini: [], gradium: [] };
 let up, app, mod;
 
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (url, init = {}) => {
   const u = new URL(String(url));
+  if (u.hostname === "generativelanguage.googleapis.com") {
+    fake.gemini.push(JSON.parse(init.body));
+    return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify({ speech: true, text: "Will it heal by itself?" }) }] } }] });
+  }
   if (u.hostname !== "api.gradium.ai") return realFetch(url, init);
-  fake.gradium.push({ path: u.pathname, query: Object.fromEntries(u.searchParams), body: init.body, type: (init.headers || {})["Content-Type"] });
-  if (u.pathname === "/api/speech/asr") return new Response('{"type":"text","text":"Will it heal"}\n{"type":"text","text":"by itself?"}\n', { status: 200 });
+  fake.gradium.push({ path: u.pathname, body: init.body });
   if (u.pathname === "/api/speech/tts") return new Response(Buffer.from("RIFFfakewav"), { status: 200 });
   return new Response("", { status: 404 });
 };
@@ -20,7 +21,7 @@ globalThis.fetch = async (url, init = {}) => {
 beforeEach(() => {
   Object.assign(fake, {
     answer: { head: "A partial ACL tear can settle without surgery.", body: "Many people do well with physiotherapy. Your doctor will check how stable the knee feels.", partId: "anterior_cruciate_ligament", askDoctor: false, sources: [{ title: "NHS: knee ligament injury", url: "https://www.nhs.uk/conditions/knee-ligament-injury/" }] },
-    answerStatus: 200, answerDelayMs: 0, sourcesStatus: 200, asked: [], gradium: [],
+    answerStatus: 200, answerDelayMs: 0, sourcesStatus: 200, asked: [], gemini: [], gradium: [],
     sources: [{ title: "Mayo Clinic: ACL injury", url: "https://www.mayoclinic.org/acl" }, { title: "NHS again", url: "https://www.nhs.uk/conditions/knee-ligament-injury/" }, { title: "MedlinePlus", url: "https://medlineplus.gov/acl" }],
   });
 });
@@ -40,10 +41,13 @@ before(async () => {
   });
   await new Promise((ok) => up.listen(0, ok));
   process.env.ASSISTANT_UPSTREAM = `http://localhost:${up.address().port}`;
+  process.env.GEMINI_API_KEY = "test-key";
+  process.env.GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta";
   process.env.GRADIUM_API_KEY = "test-key";
   mod = await import("../routes/assistant.mjs");
   const voice = await import("../routes/voice.mjs");
-  const routes = { ...mod.routes, ...voice.routes };
+  const live = await import("../routes/live.mjs");
+  const routes = { ...mod.routes, ...voice.routes, ...live.routes };
   app = http.createServer((req, res) => {
     const handler = routes[`${req.method} ${new URL(req.url, "http://x").pathname}`];
     if (handler) return handler(req, res);
@@ -145,8 +149,9 @@ test("empty, too long or broken questions are refused", async () => {
   assert.equal(r.status, 400);
 });
 
-test("the spoken round trip: transcribe, ask, speak, all against fakes", async () => {
-  const pcm = Buffer.alloc(24_000 * 2, 42);
+test("the spoken round trip sends audio to Gemini and only the reply text to Gradium", async () => {
+  const pcm = Buffer.alloc(24_000 * 2);
+  pcm.fill(Buffer.from([0, 32]), 9_600, 33_600);
   const t = await (await realFetch(`${base()}/api/transcribe`, { method: "POST", headers: { "Content-Type": "audio/pcm" }, body: pcm })).json();
   assert.equal(t.text, "Will it heal by itself?");
   const a = await (await ask({ question: t.text, diagnosis: "partial ACL tear" })).json();
@@ -155,12 +160,11 @@ test("the spoken round trip: transcribe, ask, speak, all against fakes", async (
   assert.equal(s.headers.get("content-type"), "audio/wav");
   const tts = fake.gradium.find((g) => g.path === "/api/speech/tts");
   assert.equal(JSON.parse(tts.body).text, a.speech);
-  const calls = fake.gradium.filter((g) => g.path === "/api/speech/asr");
-  assert.equal(calls.length, 1);
-  const [asr] = calls;
-  assert.equal(asr.type, "application/octet-stream");
-  assert.equal(asr.query.input_format, "wav");
-  const wav = asr.body;
+  assert.equal(fake.gradium.length, 1);
+  assert.equal(fake.gemini.length, 1);
+  const { inlineData } = fake.gemini[0].contents[0].parts[0];
+  assert.equal(inlineData.mimeType, "audio/wav");
+  const wav = Buffer.from(inlineData.data, "base64");
   assert.equal(wav.toString("ascii", 0, 4), "RIFF");
   assert.equal(wav.readUInt32LE(4), wav.length - 8);
   assert.equal(wav.toString("ascii", 8, 16), "WAVEfmt ");
@@ -173,7 +177,7 @@ test("the spoken round trip: transcribe, ask, speak, all against fakes", async (
   assert.deepEqual(wav.subarray(44), pcm);
 });
 
-test("transcription rejects audio over 15 seconds before contacting Gradium", async () => {
+test("transcription rejects audio over 15 seconds before contacting Gemini", async () => {
   const response = await realFetch(`${base()}/api/transcribe`, {
     method: "POST",
     headers: { "Content-Type": "audio/pcm" },
@@ -181,6 +185,7 @@ test("transcription rejects audio over 15 seconds before contacting Gradium", as
   });
   assert.equal(response.status, 413);
   assert.equal((await response.json()).error.code, "too_large");
+  assert.deepEqual(fake.gemini, []);
   assert.deepEqual(fake.gradium, []);
 });
 
@@ -191,6 +196,7 @@ test("a caller-sent ?seconds= does not raise the 15 second audio cap (round 21)"
     body: Buffer.alloc(24_000 * 2 * 15 + 2),
   });
   assert.equal(response.status, 413);
+  assert.deepEqual(fake.gemini, []);
   assert.deepEqual(fake.gradium, []);
 });
 

@@ -1,20 +1,21 @@
 // Sending a scan in is how a visit starts on the home screen (D-027, CONTRACTS.md "AI pre-read of a scan"): the
-// scan is dropped anywhere on the page, or chosen by a click on the drop zone; the sample visits are two small
-// glass buttons under it, with no sentence beside them (Vitor, 2026-11-29; D-031). A scan loads here for as long
-// as the read runs: the body a cloud with a thin band of its points showing stronger as a sweep passes, and under
-// it, in the middle, one message and a quiet feed of what the read is doing (mriLoading.ts); then a
+// scan is dropped anywhere on the page, or chosen by a click on "Upload MRI" in one small glass panel; the sample
+// visits are the rows under it in the same panel, each with a slice of its scan (captain, 2026-11-29; D-031). A scan loads here for as long
+// as the read runs: the body falls apart into a cloud that turns slowly, a thin band of its points showing stronger
+// as a sweep passes, and under it one message and a quiet feed of what the read is doing (mriLoading.ts); once the
+// read is back the cloud faces the front and builds up slowly into the body; then a
 // knee opens the profile on what the reader returned and a lumbar scan the spine's visit (captain, 2026-11-29). A
 // read that did not go through says so on the same line, with a way to try again; an example opens at once.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useReducedMotion } from "motion/react";
-import { CircleAlert, Upload } from "lucide-react";
+import { ChevronRight, Upload } from "lucide-react";
 import { Glass, Pill } from "../kit";
 import { SYSTEM_LOOK, partOf, regionFor, type PackId, type Region } from "../body3d/atlas";
 import { lumbarContext } from "../body3d/spine/entry";
 import { KNEE_SOFT } from "../stage/kneeLook";
 import type { ReportMark } from "./report";
-import { ALMOST, CLOUD, GIVE_UP_MS, MIN_MS, NOTHING_YET, READING, REVEAL_MS, feedLines, feedShare, readAnswer, rebuildAt, scanKind, withStep, type Answer, type Loading, type ScanKind } from "./mriLoading";
+import { BUILD_MS, CLOUD, GIVE_UP_MS, MIN_MS, NOTHING_YET, SETTLE_MS, SOLID_MS, buildUpAt, headlines, feedShare, readAnswer, rebuildAt, scanKind, withStep, type Answer, type Loading, type ScanKind } from "./mriLoading";
 import { isScanFile, startConsultation, startExample, type Example } from "./sentScan";
 import styles from "./MriSubmit.module.css";
 
@@ -86,25 +87,25 @@ const FORMATS = "Send a lumbar spine scan as .mha, .nii or .nii.gz, or a knee sc
 
 /** The drop zone at rest, with a file held over the page, and after a scan that could not be loaded. */
 type State = "idle" | "over" | "error";
-const TITLE: Record<State, string> = { idle: "Drop the MRI here", over: "Let go to load it", error: "That did not work" };
-const ICON = { size: 20, strokeWidth: 1.7, "aria-hidden": true } as const;
+// The pictures beside the two last runs: a slice of each sample's own scan (web/public/samples/mri).
+const SLICE = { knee: "/samples/mri/knee-acl-left/slice-2.png", spine: "/samples/mri/spine-spider-4/slice-3.png" } as const;
+const ICON = { size: 22, strokeWidth: 1.7, "aria-hidden": true } as const;
 
-// What stands on the page while a scan is read: one calm line of type over the floor, a hairline under it that
-// fills with the feed, and under that the one step the read is at, the next taking its place (captain,
-// 2026-11-29: no pill, nothing stacked over the floor's rings). Reduced motion has the same, standing still.
+// What stands on the page while a scan is read: one big calm line at the foot of the page, under the floor's rings,
+// that opens on "Reading your scan" and then says each step the read is at, the next fading in where the last
+// fades out, and a hairline under it that fills with the feed (captain, 2026-11-29: no pill, nothing over the body). Reduced motion has the same, standing still.
 function Reading({ loading, since, kind }: { loading: Loading; since: number; kind: ScanKind }) {
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
     const id = window.setInterval(() => setSeconds((performance.now() - since) / 1000), 200);
     return () => window.clearInterval(id);
   }, [since]);
-  // The step shown and the one before it: the older fades out where the newer fades in.
-  const steps = feedLines(loading, seconds, kind).slice(-2);
+  // The line shown and the one before it: the older fades out where the newer fades in.
+  const lines = headlines(loading, seconds, kind);
   return (
     <div className={styles.reading} role="status">
-      <p className={styles.title}>{READING}</p>
+      <p className={styles.title}>{lines.map((line, i) => <span key={line} data-old={i < lines.length - 1 || undefined} aria-hidden={i < lines.length - 1 || undefined}>{line}</span>)}</p>
       <span className={styles.line} aria-hidden="true"><i style={{ scale: `${feedShare(loading, seconds, kind)} 1` }} /></span>
-      <p className={styles.step}>{steps.map((step, i) => <span key={step} data-old={i < steps.length - 1 || undefined} aria-hidden={i < steps.length - 1 || undefined}>{step}</span>)}</p>
     </div>
   );
 }
@@ -204,13 +205,29 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
     // A scan that is there at once still loads for a moment: the cloud is seen, it does not flash.
     if (!reduced) await wait(MIN_MS - (performance.now() - started));
     const sent = mine() && answer.ok ? parseSent(answer.json, file.name) : null;
-    // The answer is back: the feed says what the page does with it before the visit opens.
-    if (sent && !reduced) {
-      now = { ...now, built: ALMOST, back: (performance.now() - started) / 1000 };
-      setLoading(now);
-      await wait(REVEAL_MS);
-    }
     window.clearInterval(beat);
+    // The answer is back: the feed says what the page does with it while the cloud stops turning, faces the
+    // front, and then builds up slowly into the body before the visit opens.
+    if (sent && !reduced) {
+      now = { ...now, back: (performance.now() - started) / 1000 };
+      setLoading(now);
+      const from = Math.max(CLOUD, shown);
+      onView({ assemble: from, scan: null });
+      await wait(SETTLE_MS);
+      const since = performance.now();
+      await new Promise<void>((done) => {
+        const id = window.setInterval(() => {
+          const ms = performance.now() - since;
+          onView({ assemble: buildUpAt(from, ms), scan: null });
+          if (ms >= BUILD_MS || !mine()) {
+            window.clearInterval(id);
+            done();
+          }
+        }, 50);
+      });
+      if (mine()) onView(null);
+      await wait(SOLID_MS);
+    }
     if (!mine()) return;
     run.current = null;
     if (!sent) {
@@ -266,24 +283,19 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
       <Reading loading={loading} since={read.since} kind={read.kind} />
     ) : (
       <div className={styles.send}>
-        {over && <div className={styles.veil} aria-hidden="true" />}
+        {over && <div className={styles.glow} aria-hidden="true" />}
         <div className={`${styles.slot} hud-right`}>
-          <label className={styles.zone} data-state={state}>
-            <span className={styles.well} role="status">
-              <span className={styles.badge}>{state === "error" ? <CircleAlert {...ICON} /> : <Upload {...ICON} />}</span>
-              <strong>{TITLE[state]}</strong>
-              {state !== "idle" && <span className={styles.sub}>{state === "error" ? note : "Anywhere on the page"}</span>}
-              {state !== "over" && <span className={styles.cta}>{state === "error" ? "Choose another file" : "Choose a file"}</span>}
-            </span>
-            <input type="file" accept=".mha,.nii,.gz,.npy,.pck" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void pick(f); }} />
-          </label>
-          <div className={styles.runs}>
+          <div className={styles.recent} data-state={state}>
+            <label className={styles.row} data-main>
+              <span className={styles.badge}><Upload {...ICON} /></span>
+              <strong>Upload MRI</strong>
+              <input type="file" accept=".mha,.nii,.gz,.npy,.pck" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void pick(f); }} />
+            </label>
             <p className={styles.caption}>Last runs</p>
-            <div className={styles.examples}>
-              <Pill tone="glass" className={styles.example} aria-label="Knee example" onClick={() => openExample("knee")}>Knee</Pill>
-              <Pill tone="glass" className={styles.example} aria-label="Lower back example" onClick={() => openExample("spine")}>Lower back</Pill>
-            </div>
+            <button type="button" className={styles.row} aria-label="Knee example" onClick={() => openExample("knee")}><img src={SLICE.knee} alt="" />Knee<ChevronRight size={14} strokeWidth={1.8} aria-hidden /></button>
+            <button type="button" className={styles.row} aria-label="Lower back example" onClick={() => openExample("spine")}><img src={SLICE.spine} alt="" />Lower back<ChevronRight size={14} strokeWidth={1.8} aria-hidden /></button>
           </div>
+          {note && <p className={styles.wrong} role="status">{note}</p>}
         </div>
       </div>
     ),

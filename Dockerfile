@@ -30,6 +30,6 @@ COPY --from=app /app/atlas/dist/ atlas/dist/
 COPY frontend/public/anatomy/ frontend/public/anatomy/
 ENV HOST=0.0.0.0
 EXPOSE 8787
-RUN mkdir -p -m 700 /app/data/takehome && chown node:node /app/data/takehome
+RUN mkdir -p -m 700 /app/data/takehome /app/data/waitlist && chown node:node /app/data/takehome /app/data/waitlist
 USER node
 CMD ["npm", "--prefix", "server", "start"]

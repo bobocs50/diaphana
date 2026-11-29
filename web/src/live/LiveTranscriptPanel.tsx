@@ -15,7 +15,7 @@ const AUTO_EVERY = 3
 
 export interface LiveTranscriptPanelProps {
   visitId?: string
-  /** BCP 47 tag for browser speech recognition and the explanation language. */
+  /** BCP 47 tag for the explanation language. */
   speechLang?: string
   onResult?: (result: LiveResult) => void
   /** A host that draws the board itself (the doctor dashboard); see useLivePipeline. */
@@ -42,7 +42,7 @@ export function LiveTranscriptPanel({
   tone = 'light',
   className,
 }: LiveTranscriptPanelProps) {
-  const speech = useSpeech(speechLang)
+  const speech = useSpeech()
   const [ownLevel, setLevel] = useState<Level>('adult')
   const level = hostLevel ?? ownLevel
   const [typed, setTyped] = useState('')
@@ -98,7 +98,7 @@ export function LiveTranscriptPanel({
         </Button>
       </div>
       {speech.supported && !speech.listening && (
-        <p className={styles.note}>Gradium transcribes the microphone in English. If the browser handles transcription, Chrome sends the audio to Google.</p>
+        <p className={styles.note}>Gemini transcribes the microphone.</p>
       )}
       {speech.error && <p className={styles.error} role="alert">{speech.error}</p>}
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent, type CSSProperties } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Glass, Pill } from "../kit";
 import { LEG_FLIGHT, legView } from "./legView";
@@ -71,8 +71,6 @@ const KNEE_CORE = ["femur", "tibia", "femoral_cartilage", "lateral_tibial_cartil
  * Two stand as chips and the rest behind `+N` (SourceChips.tsx; captain, 2026-11-29, before that three in all).
  */
 const MAX_SOURCES = 5;
-/** After the voice has read a slide the next one comes after this long. */
-const READ_ON_MS = 700;
 /** The deck's own explanations: the visit is 0, the treatment's sheets count down from -1. Questions count up from 1. */
 const VISIT_TURN = 0, TREATMENT_TURN = -1;
 /**
@@ -199,7 +197,8 @@ export function Stage() {
   const [scrubT, setScrubT] = useState<number | null>(null);
   // Where the part's timeline slider stands, 0 to 1 (KneeScrub.tsx).
   const [timeT, setTimeT] = useState(0);
-  // Counts the walk-throughs begun: each one gets a slider of its own, which the treatment's plays at once (D-040).
+  // Counts the walk-throughs begun: each one gets a slider of its own, which plays at once: the treatment's (D-040) and
+  // the problem's too, which had waited for a word or the small play sign with no `Next: treatment` until its end (Vitor, 2026-11-29).
   const [walkRun, setWalkRun] = useState(0);
   useEffect(() => {
     animRef.current = anim;
@@ -229,9 +228,16 @@ export function Stage() {
   const [spineDemo] = useState(() => new URLSearchParams(window.location.search).get("demo") === "spine");
   const [spineReplay, setSpineReplay] = useState(0);
   const patient = spineDemo ? SPINE_PATIENT : SAMPLE_PATIENT;
-  const speech = useSpeech("en-US");
+  const speech = useSpeech();
   const level = useMicLevel(speech.listening);
   const { phase } = state;
+  // The phase as it is now, for a press that comes from a phase already on its way out: its buttons stay
+  // pressable while they fade, and a second press on `Start live visit` took the next phases' steps too and
+  // landed in the take-home with the visit skipped (Vitor, 2026-11-29).
+  const phaseNow = useRef(phase);
+  useLayoutEffect(() => {
+    phaseNow.current = phase;
+  }, [phase]);
   // The lumbar visit: every option the doctor named, in order, for the take-home (spine/useSpineVisit.ts).
   const spine = useSpineVisit(spineDemo, phase === "report");
   const spineNamed = spine.named;
@@ -861,8 +867,8 @@ export function Stage() {
   };
 
   // The slides are read aloud (captain, 2026-11-28): the voice says the slide's own sentences while it is
-  // drawn and the knee moves, and when it has finished the presentation goes on to its next slide. Next
-  // does the same at any time. A presentation that answers a question asked out loud has its own spoken
+  // drawn and the knee moves. The slide stays up when it has finished: only the patient turns the page
+  // (captain, 2026-11-29). A presentation that answers a question asked out loud has its own spoken
   // reply (useTakeHomeVoice.ts) and is not read a second time.
   const [muted, setMuted] = useState(false);
   // While the patient asks out loud the slides are not read: the voice would talk into the open mic and be
@@ -871,22 +877,7 @@ export function Stage() {
   const replied = useRef(new Set<number>());
   const up = slides[here];
   const reads = phase === "report" && !allSlides && !muted && !askingAloud && pending === null && !!up && !replied.current.has(up.turn.id) && !spineDemo;
-  const voice = useNarration(up ? narrationOf(up.turn.explainer, up.from, up.to) : null, up ? `${up.turn.explainer.key}:${up.from}` : "", reads, () => {
-    window.clearTimeout(reading.current);
-    reading.current = window.setTimeout(() => readOn.current(), READ_ON_MS);
-  });
-  const reading = useRef(0);
-  const readOn = useRef(() => undefined as void);
-  useEffect(() => {
-    // On to the next slide of the same presentation; its last slide stays up.
-    readOn.current = () => {
-      const next = slides[here + 1];
-      if (phase === "report" && !allSlides && pending === null && next && mine?.slides.includes(next)) go(1);
-    };
-  });
-  // A slide that changes by any other way takes the voice's next step with it.
-  const readId = up ? `${up.turn.explainer.key}:${up.from}` : "";
-  useEffect(() => () => window.clearTimeout(reading.current), [readId, muted, allSlides]);
+  const voice = useNarration(up ? narrationOf(up.turn.explainer, up.from, up.to) : null, up ? `${up.turn.explainer.key}:${up.from}` : "", reads);
 
   const ask = async (question: string, title = question, voiceSignal?: AbortSignal) => {
     if (pending !== null) return "";
@@ -1045,7 +1036,8 @@ export function Stage() {
   // The patient's address stands in the address bar while the take-home is open, so it can be opened again elsewhere.
   const setAddress = useCallback((id: string | null) => window.history.replaceState(window.history.state, "", addressWith(window.location.href, id)), []);
   const finish = () => {
-    handover.current = { visit, route, choice: choiceRef.current, ...(spineDemo ? { choices: [...spine.choices] } : {}), turns, mriRead, trigger: triggerRef.current };
+    if (phaseNow.current !== "live") return;
+    handover.current ={ visit, route, choice: choiceRef.current, ...(spineDemo ? { choices: [...spine.choices] } : {}), turns, mriRead, trigger: triggerRef.current };
     // With the fixed code the take-home is kept on the server as soon as the visit is finished, so the
     // patient's own device opens it with that code; with two factors the doctor's side saves it (VerifiedOpenPhase.tsx).
     if (!twoFactor) saving.current = save({ sample: true });
@@ -1090,6 +1082,7 @@ export function Stage() {
     return openFromAddress();
   };
   const step = (type: "next" | "prev") => {
+    if (state.phase !== phaseNow.current) return;
     leave();
     if (type === "prev") setAddress(null);
     setReturned(true);

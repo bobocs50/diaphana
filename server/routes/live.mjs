@@ -5,7 +5,7 @@
 //   source is "gemini", or "sample" when no Gemini key is set: then plain word rules pick the structures.
 // POST /api/live/answer  { visitId, question, partId, level, language }  ->  { head, body, partId, askDoctor, sources: [{ title, url, publisher }], citations?, board? }
 //   A visit this process never saw live is answered from its saved take-home record, behind GET /api/record's gate.
-// POST /api/live/transcribe  body: raw 16-bit mono PCM at 24 kHz, one phrase  ->  { text }
+// POST /api/live/transcribe and /api/transcribe accept one phrase of 16-bit mono PCM at 24 kHz.
 // POST /api/live/translate  { visitId, text, from, to }  ->  { text, machine: true }
 // POST /api/live/summary  { visitId, level, language }  ->  { have, next, watch, sections: [{ from, to, title, said, partIds, citations? }], elsewhere, sources }
 import { readFileSync } from "node:fs";
@@ -15,6 +15,7 @@ import { send, readJson } from "../lib/http.mjs";
 import { generateJson, hasGemini, GeminiError } from "../lib/gemini.mjs";
 import { partFromReport, kneeSide } from "./mri.mjs";
 import { spineFindings, LUMBAR_IDS } from "./mri_spine.mjs";
+import { budget, caller } from "./mri_budget.mjs";
 import { recordFor } from "./record.mjs";
 import { stageAccessFor } from "./takehome.mjs";
 import { isUnlocked } from "./visits.mjs";
@@ -566,7 +567,6 @@ async function liveAnswer(req, res) {
 
 // ---- Transcribe step ----
 
-// The live transcript is heard by Gemini (D-024): one spoken phrase in, its words out.
 // No example terms and no earlier transcript in here: with "L4-L5" as a spelling example, noise came back as
 // "L3-L4", and with the previous sentence given, as its continuation (28 Nov).
 const TRANSCRIBE_SYSTEM = `You transcribe one short piece of audio from a doctor's visit.
@@ -576,10 +576,19 @@ Never write a word you did not hear. Add nothing, explain nothing, translate not
 const transcribeMs = () => Number(process.env.LIVE_TRANSCRIBE_TIMEOUT_MS) || 15_000;
 const PCM_RATE = 24_000;
 const MAX_PCM = PCM_RATE * 2 * 15; // 15 s of 16-bit mono per phrase, the limit the live page cuts phrases to
+const transcriptionsOver = budget(240);
 function readBytes(req, limit) {
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
-    req.on("data", (c) => { size += c.length; if (size > limit) { reject(new Error("too large")); req.destroy(); } else chunks.push(c); });
+    const collect = (chunk) => {
+      size += chunk.length;
+      if (size > limit) {
+        req.off("data", collect);
+        chunks.length = 0;
+        reject(new Error("too large"));
+      } else chunks.push(chunk);
+    };
+    req.on("data", collect);
     req.on("end", () => resolve(Buffer.concat(chunks)));
     req.on("error", reject);
   });
@@ -616,6 +625,9 @@ async function liveTranscribe(req, res) {
   if (pcm.length % 2) pcm = pcm.subarray(0, pcm.length - 1);
   if (voicedSeconds(pcm) < 0.2) return send(res, 200, { text: "" }); // nothing loud enough to be a word
   if (!hasGemini()) return send(res, 503, { error: { code: "no_key", message: "GEMINI_API_KEY is not set on the server." } });
+  if (transcriptionsOver(caller(req))) return send(res, 429, {
+    error: { code: "too_many_voice_requests", message: "Too many voice requests from this address. Try again in a few minutes." },
+  });
   try {
     const out = await generateJson({ system: TRANSCRIBE_SYSTEM, user: "Transcribe this audio.", images: [{ mime: "audio/wav", data: wav(pcm).toString("base64") }],
       schema: { type: "object", properties: { speech: { type: "boolean" }, text: { type: "string" } }, required: ["speech", "text"] }, timeoutMs: transcribeMs(), ...transcribeModel() });
@@ -722,5 +734,5 @@ async function liveSummary(req, res) {
 export const _resetForTests = () => { visits.clear(); translations.clear(); sourceCache.clear(); sourceInflight.clear(); searchesBy.clear(); };
 
 export const routes = { "POST /api/live/prompt": livePrompt, "POST /api/live/answer": liveAnswer, "POST /api/live/translate": liveTranslate,
-  "POST /api/live/summary": liveSummary, "POST /api/live/transcribe": liveTranscribe };
+  "POST /api/live/summary": liveSummary, "POST /api/live/transcribe": liveTranscribe, "POST /api/transcribe": liveTranscribe };
 export const health = () => ({ gemini: Boolean(hasGemini() && process.env.GEMINI_MODEL) });

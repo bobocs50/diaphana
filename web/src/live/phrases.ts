@@ -1,4 +1,4 @@
-// Gradium receives one recording per request, so cut the microphone stream at the speaker's pauses.
+// Each transcription request receives one recording, so cut the stream at the speaker's pauses.
 
 export const PHRASE_RATE = 24_000
 const PAUSE_S = 0.4     // a pause this long ends the phrase; at 0.7 a sentence often waited for the next one to end

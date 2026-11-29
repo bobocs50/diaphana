@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Explainer } from "./board";
 import { MAX_SPOKEN, narrationOf, speechCache } from "./narration";
@@ -40,5 +42,22 @@ describe("the audio of a slide", () => {
     let calls = 0;
     expect(await speechCache(async () => { calls++; return new Blob(); })("  ")).toBeNull();
     expect(calls).toBe(0);
+  });
+});
+
+// Only the patient turns a slide (captain, 2026-11-29): the source is read as text, as there is no DOM here.
+describe("the take-home deck", () => {
+  const read = (file: string) => readFileSync(path.join(__dirname, file), "utf8");
+  it("is not turned when the voice has finished a slide", () => {
+    const hook = read("useNarration.ts");
+    expect(hook).toMatch(/useNarration\(text: string \| null, id: string, on: boolean\)/);
+    expect(hook).toMatch(/audio\.onended = \(\) => setSpeaking\(false\);/);
+  });
+  it("has no timer that steps it on", () => {
+    const stage = read("Stage.tsx");
+    expect(stage).not.toMatch(/READ_ON_MS|readOn/);
+    // Every call that turns the deck: none sits inside a timer.
+    for (const m of stage.matchAll(/setTimeout\(([^;]*)/g)) expect(m[1]).not.toMatch(/\bgo\(|turnPage|step\(|readOn/);
+    expect(read("EpicDeck.tsx")).not.toMatch(/setTimeout\([^;]*onGo/);
   });
 });

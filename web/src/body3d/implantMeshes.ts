@@ -231,11 +231,12 @@ function donorTrack(flat: Float32Array | null, fallback: [Vector3, Vector3], rad
  * thread bites into the graft. With a fixed squeeze the graft kept the middle of the hole and the screw ran
  * through it or stood outside the wall.
  */
-function besideScrew(tunnel: number, graft: number, screw: number): { keep: number; push: number } {
-  const bite = screw * (SCREW_CORE_RATIO + (1 - SCREW_CORE_RATIO) * 0.5);
+function besideScrew(tunnel: number, graft: number, screw: number): { keep: number; push: number; maxRadius: number } {
+  // Let the screw's helical threads bite cleanly into the graft flank so the compressed bundle hugs the screw with zero gap.
+  const bite = screw * (SCREW_CORE_RATIO + (1 - SCREW_CORE_RATIO) * 0.32);
   const near = tunnel * SCREW_OFFSET_RATIO - bite;
   const far = -tunnel * SCREW_FIT;
-  return { keep: (near - far) / 2 / (graft * GRAFT_REACH), push: -(near + far) / 2 / graft };
+  return { keep: (near - far) / 2 / (graft * GRAFT_REACH), push: -(near + far) / 2 / graft, maxRadius: tunnel * SCREW_FIT };
 }
 
 function shareNear(points: readonly Vector3[], p: Vector3): number {
@@ -567,21 +568,20 @@ export class Implants {
     inFemur.add(this.femScrewMesh);
     inTibia.add(this.tibScrewMesh);
 
-    // 4. Cortical button, drawn larger than life so its flip reads; its section still fits the channel it passes.
+    // 4. Cortical button: sleek surgical EndoButton/TightRope proportions that still read clearly during the 90° flip.
     const wide = plan.tunnel.femur.radius;
-    this.buttonLength = wide * 3.8;
-    this.buttonThickness = wide * 0.44;
+    this.buttonLength = wide * 2.85;
+    this.buttonThickness = wide * 0.36;
     this.buttonRig = keep(buildCorticalButton(
-      wide * 0.82,
+      wide * 0.72,
       this.buttonLength,
       this.buttonThickness,
       this.buttonPlateMat,
       this.buttonDarkMat,
       this.buttonLoopMat,
-      wide * 0.075,
-      // Both of the loop's holes over the channel's mouth: at the plate's quarter points the threads started
-      // outside the hole they hang in and ran to the graft through solid bone.
-      plan.femoralChannel.radius * 0.56,
+      wide * 0.068,
+      // Keep both loop eyelets strictly inside the center of the 4.5 mm cortical channel even when the plate leans on bone.
+      plan.femoralChannel.radius * 0.40,
     ));
     // It turns about its width, and that width faces the viewer in front, turned a little aside so the flat
     // face shows too: the flip is seen as the plate swinging across the hole, not as a sliver.
@@ -594,7 +594,10 @@ export class Implants {
     // the bone: once flipped it leans onto the bone's own surface. In the button's frame, where +Y is the tunnel.
     const onBone = new Quaternion().setFromUnitVectors(axis, _v4.copy(vec(plan.button.normal)).normalize());
     this.buttonLean = this.buttonQuat.clone().invert().multiply(onBone).multiply(this.buttonQuat);
-    this.buttonSeat = new Vector3(0, 1, 0).applyQuaternion(this.buttonLean).multiplyScalar(this.buttonThickness / 2);
+    // Align the narrow channel's outer cortical aperture collar to the same slanted bone normal so it sits flush under the button.
+    const tunnelQuat = new Quaternion().setFromUnitVectors(UP, axis);
+    this.femTunnel.exitRing.quaternion.copy(tunnelQuat).invert().multiply(onBone).multiply(tunnelQuat);
+    this.buttonSeat = new Vector3(0, 1, 0).applyQuaternion(this.buttonLean).multiplyScalar(this.buttonThickness * 0.55 + wide * 0.06);
     this.buttonRig.group.visible = false;
     inFemur.add(this.buttonRig.group);
 
@@ -1108,10 +1111,10 @@ export class Implants {
     pivot.position.set(0, y, 0).lerp(this.buttonSeat, seated);
     pivot.quaternion.identity().slerp(this.buttonLean, seated).multiply(_q1.setFromAxisAngle(_zAxis, angle));
 
-    // The loop hangs from the plate's two holes down the channel to the top of the graft, its threads side by
-    // side (each on its own hole's side: crossed over, they drew an X under the plate), drawn in as it cinches.
-    const bottomY = -this.femChannelLen * (1.22 - 0.22 * cinch);
-    const spread = Math.min(T * 0.9, this.plan.femoralChannel.radius * 0.8);
+    // The two suspensory threads descend cleanly inside the middle of the 4.5 mm channel and converge inward
+    // to cradle the rounded folded apex of the graft just inside the femoral socket.
+    const bottomY = -this.femChannelLen * (1.24 - 0.20 * cinch);
+    const spread = this.plan.femoralChannel.radius * 0.22;
     for (let i = 0; i < this.buttonRig.strands.length; i++) {
       const strand = this.buttonRig.strands[i];
       const side = i === 0 ? -1 : 1;
@@ -1246,6 +1249,12 @@ export class Implants {
   anchor(id: string): Vector3 | null {
     if (id === "implant:scope" && this.scopeRig.group.visible) {
       return this.scopeRig.group.getWorldPosition(new Vector3());
+    }
+    if (id === "implant:stripper" && this.stripperRig.group.visible) {
+      return this.stripperRig.group.getWorldPosition(new Vector3());
+    }
+    if (id === "implant:shaver" && this.shaverRig.group.visible) {
+      return this.shaverRig.group.getWorldPosition(new Vector3());
     }
     if (id === "implant:button" && this.buttonRig.group.visible && this.buttonPlateMat.opacity > 0.25) {
       return this.buttonRig.platePivot.getWorldPosition(new Vector3());

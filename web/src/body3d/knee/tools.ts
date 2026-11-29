@@ -285,6 +285,8 @@ export interface GraftSqueeze {
   fade: number;
   keep: number;
   push: number;
+  /** Optional inner bore radius so the flattened bundle conforms to the curved circular tunnel wall. */
+  maxRadius?: number;
 }
 
 const _sq = { ln: 0, lb: 0, nScale: 1, dn: 0, db: 0, w: 0 };
@@ -315,6 +317,14 @@ function applySqueeze(q: GraftSqueeze | null, ln: number, lb: number, radius: nu
   const shift = (target - along) * _sq.w;
   _sq.ln = ln + shift * _sq.dn;
   _sq.lb = lb + shift * _sq.db;
+  if (q.maxRadius !== undefined) {
+    const r = Math.hypot(_sq.ln, _sq.lb);
+    if (r > q.maxRadius) {
+      const k = 1 + (q.maxRadius / r - 1) * _sq.w;
+      _sq.ln *= k;
+      _sq.lb *= k;
+    }
+  }
   _sq.nScale = 1 + (1 / Math.max(0.2, q.keep) - 1) * _sq.w;
 }
 
@@ -368,9 +378,10 @@ export function buildQuadrupledGraftGeometry(
     const T = frames.tangents[i];
     const N = frames.normals[i];
     const B = frames.binormals[i];
-    // Gently close both tips so the graft reads as a rounded tendon bundle rather than an open pipe.
-    const tipTaper = smoothstep(0.0, 0.035, u) * (1 - smoothstep(0.965, 1.0, u));
-    const rScale = 0.22 + 0.78 * tipTaper;
+    // Bluntly cut tibial tail (u = 0) and rounded folded femoral loop apex (u = 1) rather than pointy cones.
+    const tibTip = smoothstep(0.0, 0.03, u);
+    const femTip = 1 - smoothstep(0.96, 1.0, u);
+    const rScale = (0.70 + 0.30 * tibTip) * (0.62 + 0.38 * femTip);
     const squeeze = squeezeAt(squeezes, u, N, B);
 
     for (let s = 0; s < strands; s++) {

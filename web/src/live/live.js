@@ -17,24 +17,13 @@
     spine: "Hello, I have looked at the MRI of your lower back. The bones themselves are fine. The disc between L4 and L5 is herniated, it has slipped out a little and presses on a nerve. The disc below it, L5-S1, looks normal.",
   };
 
-  var SR = window.SpeechRecognition || window.webkitSpeechRecognition, rec = null, listening = false;
+  var listening = false;
   var health = fetch("/api/health").then(function (r) { return r.json(); }).catch(function () { return {}; });
-  // Use ?stt=gemini or ?stt=browser to compare against the Gradium default.
-  var sttPick = $("#stt"), wantStt = new URLSearchParams(location.search).get("stt");
-  function sttNote() {
-    $("#micBtn").disabled = !sttPick.value;
-    $("#micNote").textContent = sttPick.value === "gemini" ? "Speech recognition: Gemini, a phrase at a time."
-      : sttPick.value === "gradium" ? "Speech recognition: Gradium, a phrase at a time."
-      : sttPick.value ? "Speech recognition: the browser's own (Chrome sends the audio to Google)."
-      : "No speech recognition here. Add a Gradium key, open the page in Chrome, or type.";
-  }
   health.then(function (h) {
-    var mic = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia), can = { gemini: !!h.gemini && mic, gradium: !!h.gradium && mic, browser: !!SR };
-    Array.prototype.forEach.call(sttPick.options, function (o) { o.disabled = !can[o.value]; });
-    sttPick.value = can[wantStt] ? wantStt : can.gradium ? "gradium" : can.gemini ? "gemini" : can.browser ? "browser" : "";
-    sttNote();
+    var available = h.gemini && navigator.mediaDevices && navigator.mediaDevices.getUserMedia;
+    $("#micBtn").disabled = !available;
+    $("#micNote").textContent = available ? "Gemini transcribes the microphone." : "Transcription is unavailable. You can type below.";
   });
-  sttPick.addEventListener("change", function () { if (listening) stopMic(); sttNote(); });
   function setListening(on) {
     listening = on; $("#micBtn").textContent = on ? "Stop listening" : "Start listening"; $("#micBtn").className = on ? "rec" : "primary";
     if (!on) interim.textContent = "";
@@ -43,32 +32,11 @@
   function addFinal(text) { if (!text) return; ta.value = (ta.value + " " + text.trim()).trim(); draw(); }
   $("#micBtn").addEventListener("click", function () {
     if (listening) { stopMic(); return; }
-    if (sttPick.value === "browser") startBrowser(); else startPhrases(PHRASE[sttPick.value]);
+    startPhrases();
   });
   var stopMic = function () {};
 
-  function startBrowser() {
-    if (!SR) return;
-    rec = new SR(); rec.lang = "en-GB"; rec.continuous = true; rec.interimResults = true;
-    rec.onresult = function (e) {
-      var fin = "", mid = "";
-      for (var i = e.resultIndex; i < e.results.length; i++) {
-        if (e.results[i].isFinal) fin += e.results[i][0].transcript; else mid += e.results[i][0].transcript;
-      }
-      addFinal(fin); interim.textContent = mid;
-    };
-    rec.onerror = function (e) { $("#micNote").textContent = "Speech recognition stopped: " + e.error + "."; };
-    rec.onend = function () { setListening(false); };
-    stopMic = function () { rec.stop(); };
-    rec.start(); setListening(true);
-  }
-
-  // Gemini and Gradium: record 24 kHz mono PCM, cut it at pauses, send each phrase to the server in order.
-  var PHRASE = {
-    gemini: { name: "Gemini", url: function () { return "/api/live/transcribe"; } },
-    gradium: { name: "Gradium", url: function () { return "/api/transcribe"; } },
-  };
-  function startPhrases(engine) {
+  function startPhrases() {
     navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } }).then(function (stream) {
       // the device's own rate, not 24 kHz: Firefox cannot connect a microphone to a context of another rate
       var ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -82,9 +50,9 @@
         var body = rate === 24000 ? pcm.buffer : resample(pcm, rate, 24000).buffer;
         interim.textContent = "Transcribing";
         queue = queue.then(function () {
-          return fetch(engine.url(), { method: "POST", headers: { "Content-Type": "audio/pcm" }, body: body })
-            .then(function (r) { return r.json(); }).then(function (j) { if (j.text) { showErr(""); addFinal(j.text); } else showErr(j.error ? j.error.message : engine.name + " heard that phrase but returned no words."); })
-            .catch(function () { showErr(engine.name + " could not be reached."); })
+          return fetch("/api/live/transcribe", { method: "POST", headers: { "Content-Type": "audio/pcm" }, body: body })
+            .then(function (r) { return r.json(); }).then(function (j) { if (j.text) { showErr(""); addFinal(j.text); } else showErr(j.error ? j.error.message : "Gemini heard no words."); })
+            .catch(function () { showErr("Gemini could not be reached."); })
             .then(function () { if (listening) interim.textContent = "Listening"; });
         });
       }
@@ -115,13 +83,12 @@
     return out;
   }
 
-  // ---- read the facts aloud: Gradium when available, otherwise the browser's voice
   var player = null;
   function readAloud() {
     var text = Array.prototype.map.call(document.querySelectorAll("#facts li"), function (li) { return li.textContent; }).join(". ");
     if (!text) return;
     health.then(function (h) {
-      if (!h.gradium) { try { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(text)); } catch (e) {} return; }
+      if (!h.gradium) { showErr("Read aloud is unavailable."); return; }
       $("#speakBtn").disabled = true;
       fetch("/api/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: text, level: $("#level").value }) })
         .then(function (r) { if (!r.ok) throw new Error("Gradium could not read this aloud."); return r.blob(); })

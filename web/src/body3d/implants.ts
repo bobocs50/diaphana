@@ -157,8 +157,8 @@ export function centreLine(positions: ArrayLike<number>, slices = 12): { line: V
   return { line, radius: seen ? off / seen : axis.radius };
 }
 
-/** A tunnel is a little wider than the graft it takes. */
-const TUNNEL_WIDER = 1.25;
+/** A tunnel is slightly wider than the graft it takes, tight enough that screw and compressed graft fill the bore. */
+const TUNNEL_WIDER = 1.18;
 /** Default tunnel lengths (as shares of ACL length) when no bone mesh raycast is supplied. */
 const DEFAULT_FEMUR_SHARE = 0.85;
 const DEFAULT_TIBIA_SHARE = 0.85;
@@ -169,11 +169,10 @@ const CHANNEL_RATIO = 0.5;
 /**
  * Interference screw, as shares of the tunnel radius: how thick it is and how far its axis stands off the tunnel's.
  * It sits beside the graft inside the same hole, so the two together must not reach past the tunnel's wall
- * (SCREW_FIT): at 0.5 and 0.6 the thread stood a tenth of a radius outside the hole and the screw read as lying
- * next to the tunnel. The graft is drawn pressed into the room the screw leaves (knee/tools.ts GraftSqueeze).
+ * (SCREW_FIT): 0.64 + 0.33 = 0.97 fills the bore cleanly alongside the compressed graft (knee/tools.ts GraftSqueeze).
  */
-export const SCREW_RADIUS_RATIO = 0.56;
-export const SCREW_OFFSET_RATIO = 0.41;
+export const SCREW_RADIUS_RATIO = 0.64;
+export const SCREW_OFFSET_RATIO = 0.33;
 /** The share of the tunnel's radius the screw's thread may reach, a hair inside the wall. */
 export const SCREW_FIT = 0.98;
 
@@ -314,14 +313,26 @@ export function planImplants(a: LigamentAxis, raycast?: BoneRaycast): ImplantPla
     // Straight across the joint from one tunnel mouth to the other, as a pulled graft runs: the ligament's own
     // slice centres wander, and following them drew the graft as an S.
     graft: {
-      // Its tail reaches past the screw's head, so the screw lies beside the graft for its whole length: with
-      // the tail at 0.78 the screw's lower third stood alone in the hole, below a graft that ended in a point.
-      line: [inTibia(0.93), inTibia(0.5), inTibia(0.08), mid(a.tibial, a.femoral), inFemur(0.08), inFemur(0.38), socketEnd],
+      // Collinear lead-in points right across both tunnel mouths keep the braided graft dead-center through
+      // each aperture collar instead of cutting the corner and poking through the tunnel wall.
+      line: [
+        inTibia(0.96),
+        inTibia(0.52),
+        inTibia(0.14),
+        a.tibial,
+        inTibia(-0.06),
+        mid(a.tibial, a.femoral),
+        inFemur(-0.08),
+        a.femoral,
+        inFemur(0.14),
+        inFemur(0.42),
+        socketEnd,
+      ],
       radius: a.radius,
     },
     // Screws stay strictly collinear with their tunnel axes (inside bone); `screwOffset` shifts rendering eccentrically.
     screw: {
-      tibia: { from: inTibia(0.88), to: inTibia(0.32), radius: wide * SCREW_RADIUS_RATIO },
+      tibia: { from: inTibia(0.93), to: inTibia(0.20), radius: wide * SCREW_RADIUS_RATIO },
       femur: { from: inFemur(0.08), to: inFemur(0.56), radius: wide * SCREW_RADIUS_RATIO },
     },
     screwOffset: {

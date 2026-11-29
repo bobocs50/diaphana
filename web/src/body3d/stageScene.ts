@@ -101,6 +101,12 @@ const SWAY = 0.35;
 const SWAY_SECONDS = 36;
 /** Seconds of rest after a drag or a hover before the sway picks up again. */
 const SWAY_REST = 1.5;
+/**
+ * While a scan is read the cloud turns slowly to each side, 25 degrees, once there and back in SCAN_SWAY_SECONDS;
+ * the turn eases in over SCAN_TURN_FADE and, once the read is back, eases out to face the front again before the
+ * body builds up (captain, 2026-11-29).
+ */
+const SCAN_SWAY = (25 * Math.PI) / 180, SCAN_SWAY_SECONDS = 14, SCAN_TURN_FADE = 1.2;
 
 // 3D simplex noise by Ian McEwan and Stefan Gustavson (Ashima Arts, MIT licence), github.com/ashima/webgl-noise (R5).
 const SNOISE = /* glsl */ `
@@ -610,6 +616,10 @@ export class StageScene {
   private scanKey = "";
   private scanOn = 0;
   private scanLean = 0;
+  /** How much of the read's slow turn is on (0 to 1), its own clock, and the angle the camera has been turned by. */
+  private scanTurn = 0;
+  private scanTurnClock = 0;
+  private scanTurnAngle = 0;
   private scanY = 0;
   private scanFocus = new Vector3();
   private progress = 0;
@@ -1297,6 +1307,13 @@ export class StageScene {
     this.formed = formed;
   }
 
+  /** Turns the camera round the body's upright axis by `turn` radians. */
+  private turnAround(turn: number): void {
+    const off = this.camera.position.clone().sub(this.controls.target);
+    const cos = Math.cos(turn), sin = Math.sin(turn);
+    this.camera.position.set(this.controls.target.x + off.x * cos + off.z * sin, this.camera.position.y, this.controls.target.z - off.x * sin + off.z * cos);
+  }
+
   /**
    * Holds the assemble part-way: 0 is the empty cloud, 1 the formed body, and the points come in from the
    * feet up between them. While it is held below 1 the solid body gives way to its points; null lets the
@@ -1644,21 +1661,6 @@ export class StageScene {
       return v && Math.abs(v.z) <= 1 ? { x: (v.x + 1) * this.host.clientWidth / 2, y: (1 - v.y) * this.host.clientHeight / 2 } : null;
     }
     if (picked.pack === "knee" && picked.id.startsWith("implant:")) {
-      if (picked.id === "implant:harvest") {
-        const step = this.kneeSurgery?.step;
-        if (step !== "harvest-hamstring" && step !== "harvest-patellar") return null;
-        const piece = this.pieces.knee.get(step === "harvest-patellar" ? "patellar_ligament" : "semitendinosus_tendon");
-        if (!piece || piece.level <= 0.04) return null;
-        const p = new Box3().setFromObject(piece.mesh).getCenter(PROBLEM_AT).project(this.camera);
-        return Math.abs(p.z) <= 1 ? { x: (p.x + 1) * this.host.clientWidth / 2, y: (1 - p.y) * this.host.clientHeight / 2 } : null;
-      }
-      if (picked.id === "implant:remnant") {
-        if (this.kneeSurgery?.step !== "clear-remnant") return null;
-        const piece = this.pieces.knee.get("anterior_cruciate_ligament");
-        if (!piece || piece.level <= 0.15) return null;
-        const p = new Box3().setFromObject(piece.mesh).getCenter(PROBLEM_AT).project(this.camera);
-        return Math.abs(p.z) <= 1 ? { x: (p.x + 1) * this.host.clientWidth / 2, y: (1 - p.y) * this.host.clientHeight / 2 } : null;
-      }
       const v = this.implants?.anchor(picked.id)?.project(this.camera);
       return v && Math.abs(v.z) <= 1 ? { x: (v.x + 1) * this.host.clientWidth / 2, y: (1 - v.y) * this.host.clientHeight / 2 } : null;
     }
@@ -2161,6 +2163,14 @@ export class StageScene {
       this.place({ at: new Vector3().fromArray(g.at), look: new Vector3().fromArray(g.look) });
       if (this.flight.t === 1) this.flight = null;
     } else {
+      this.scanTurn = approach(this.scanTurn, this.scan && !this.reduced ? 1 : 0, dt / SCAN_TURN_FADE);
+      if (this.scanTurn > 0 || this.scanTurnAngle !== 0) {
+        this.scanTurnClock += dt;
+        const angle = this.scanTurn === 0 ? 0 : Math.sin((this.scanTurnClock * 2 * Math.PI) / SCAN_SWAY_SECONDS) * SCAN_SWAY * smooth(this.scanTurn);
+        this.turnAround(angle - this.scanTurnAngle);
+        this.scanTurnAngle = angle;
+        if (this.scanTurn === 0) this.scanTurnClock = 0;
+      }
       // A very slow idle sway of the whole body. It rests while someone drags or hovers the body and picks
       // up from where they left it; it is off in a region and for reduced motion.
       this.rested = this.held || this.hover ? 0 : this.rested + dt;
@@ -2170,9 +2180,7 @@ export class StageScene {
         const turn = angle - this.swayAngle;
         this.swayAngle = angle;
         // Turn the camera round the body by the difference, so the sway works from any view the user chose.
-        const off = this.camera.position.clone().sub(this.controls.target);
-        const cos = Math.cos(turn), sin = Math.sin(turn);
-        this.camera.position.set(this.controls.target.x + off.x * cos + off.z * sin, this.camera.position.y, this.controls.target.z - off.x * sin + off.z * cos);
+        this.turnAround(turn);
       }
       this.controls.update();
     }
