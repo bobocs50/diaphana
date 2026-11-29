@@ -50,12 +50,12 @@ type Walk = { part: LivePart; steps: Step[]; shots: Shot[]; at: number; n: numbe
 const SAMPLE_PACE = 0.55;
 /** A flight to a board takes this long: unhurried, and over before the pen has finished (docs/FRONTEND.md 4, camera 900-1800 ms). */
 const GLIDE_SECONDS = 1.2;
+// The knee carries at most this many names at once, the newest; more crowd it (captain, 2026-11-29).
+const MAX_LABELS = 3;
 /**
  * The knee joint by the knee pack's own groups: what the take-home shows, and what the live visit's panel
  * switches take out. In the live visit it keeps the scene's own look (captain, 2026-11-29, "like before").
  */
-// The knee carries at most this many names at once, the newest; more crowd it (captain, 2026-11-29).
-const MAX_LABELS = 3;
 const JOINT = ATLAS.knee.filter((p) => ["bone", "cartilage", "meniscus", "ligament", "tendon"].includes(p.group)).map((p) => p.id);
 /** How much of the picture's height and free width the knee takes in the take-home: it is the picture there. */
 const KNEE_FILL = { tall: 0.86, wide: 0.92 };
@@ -1071,20 +1071,13 @@ export function Stage() {
   const taken = reportPicture?.gone.join("|") ?? "";
   // What the slide names stands with the joint even when it is no part of it: the tendons a graft is taken from.
   const also = kneeAct?.named.join("|") ?? "";
-  useEffect(() => {
-    if (!inReport) return;
-    const body = bodyRef.current;
-    const apply = () => body?.isolate((alone ? alone.split("|") : [...new Set([...JOINT, ...also.split("|")])]).filter((id) => id && !taken.split("|").includes(id)), true, true);
-    apply();
-    // The scene drops an isolate that comes before its knee is loaded and has no way to say when it is, so
-    // it is told again for a few seconds. To port: a ready signal, or an `only` that keeps a trace, in StageBody.
-    let tries = 0;
-    const again = window.setInterval(() => { apply(); if (++tries >= 16) window.clearInterval(again); }, 500);
-    return () => {
-      window.clearInterval(again);
-      body?.isolate(null);
-    };
-  }, [alone, taken, also, inReport]);
+  // The take-home keeps the live visit's glass look (captain, 2026-11-29): what the slide is about is marked
+  // and solid, the bones pale glass round it; what lies outside the slide's spot is taken out, not isolated away.
+  const reportOff = useMemo(() => {
+    if (!inReport || !alone) return [];
+    const stays = new Set([...alone.split("|"), ...also.split("|")]);
+    return JOINT.filter((id) => !stays.has(id) && !taken.split("|").includes(id));
+  }, [inReport, alone, also, taken]);
   // The damaged structure as a healthy one looks, for as long as a slide asks for it and the knee is open.
   useEffect(() => {
     if (!damagedId || phase !== "report") return;
@@ -1132,7 +1125,7 @@ export function Stage() {
         apart={phase === "live" && zoomed ? apart : onDeck && !allSlides ? spread : 0}
         // The take-home opens the knee along the leg, as a joint; the doctor's slider lays it out on a sheet.
         apartHow={onDeck || phase === "live" ? "joint" : "sheet"}
-        treatment={shownPicture || (hides && (hiddenParts.length || lifted.length)) || switchedOff.length ? { implants: shownPicture?.implants ?? [], gone: [...(shownPicture?.gone ?? []), ...(hides ? [...hiddenParts, ...lifted] : []), ...switchedOff] } : null}
+        treatment={shownPicture || (hides && (hiddenParts.length || lifted.length)) || switchedOff.length || reportOff.length ? { implants: shownPicture?.implants ?? [], gone: [...(shownPicture?.gone ?? []), ...(hides ? [...hiddenParts, ...lifted] : []), ...switchedOff, ...reportOff] } : null}
         nudge={phase === "profile" && nudge}
         anchors={anchors}
         onPick={(p) => {
