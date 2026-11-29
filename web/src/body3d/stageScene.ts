@@ -2150,7 +2150,8 @@ function problemLabelsFor(kind: ProblemVisualInput["kind"], f: ProblemVisualFram
   if (kind === "healthy-check" || kind === "idle") return 0;
   const tear = f.aclTorn > 0.5 && f.wispFlare > 0.3 ? 1 : 0;
   if (kind === "injury") return tear | (tear && f.bruiseFemur > 0.25 ? 2 : 0);
-  const slip = f.glideCueOpacity > 0.25 || f.ghostOpacity > 0.4 ? 8 : 0;
+  // In the pivot shift the slip is named only while the arrow says forward, not as the shin drops back.
+  const slip = f.glideCueOpacity > 0.25 || (kind !== "pivot-shift" && f.ghostOpacity > 0.4) ? 8 : 0;
   if (kind === "pivot-shift") return slip ? slip | (f.meniscusShear > 0.3 ? 4 : 0) : tear;
   if (kind === "meniscus-load") return f.meniscusShear > 0.3 ? 4 : 0;
   return slip | tear;

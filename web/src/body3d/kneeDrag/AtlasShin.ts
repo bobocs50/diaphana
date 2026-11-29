@@ -52,7 +52,7 @@ function glowFollowsPaint(shader: { fragmentShader: string }): void {
   );
 }
 
-const ACL_EMISSIVE_CALM = new Color("#e07a3c");
+const ACL_EMISSIVE_CALM = new Color("#d8705a");
 const ACL_EMISSIVE_HOT = new Color("#ff4a24");
 const ACL_EMISSIVE_TORN = new Color("#ff3a26");
 const WHITE = new Color(1, 1, 1);
@@ -393,7 +393,7 @@ export class AtlasShin {
       mat.emissiveIntensity = 0.55 + 0.35 * (1 - this.stumpRecoil);
     } else {
       mat.emissive.copy(ACL_EMISSIVE_CALM).lerp(ACL_EMISSIVE_HOT, strain);
-      mat.emissiveIntensity = 0.3 + 0.55 * strain * strain * (0.9 + 0.1 * Math.sin(this.clock * 16));
+      mat.emissiveIntensity = 0.3 + 0.8 * strain * strain * (0.9 + 0.1 * Math.sin(this.clock * 16));
     }
   }
 

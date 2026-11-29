@@ -307,10 +307,10 @@ export function jointMatrix(
 }
 
 // The ligament's own colours, warm enough to read against the stage's pale glass bones and lavender field.
-const ACL_CALM = new Color("#ec8a4e");
-const ACL_SHIMMER = new Color("#ffd08c");
-const ACL_AMBER = new Color("#f7a020");
-const ACL_CORAL = new Color("#f04a2c");
+const ACL_CALM = new Color("#e8987a");
+const ACL_SHIMMER = new Color("#ffd6b0");
+const ACL_AMBER = new Color("#ffb21a");
+const ACL_CORAL = new Color("#f03a1e");
 const ACL_TORN_END = new Color("#d81e2a");
 const ACL_ATTACHED = new Color("#e6a07a");
 /** The ligament's palette, for checks that must not hard-code a colour chosen by looking at frames. */
@@ -600,9 +600,9 @@ export function createProblemVisuals(opts: ProblemVisualsOptions = {}): ProblemV
 
   // The ligament pulled tight glows in its middle; the instant it gives way that glow bursts and is gone.
   const strainMaterial = new MeshStandardMaterial({
-    color: "#ff7a3a",
-    emissive: new Color("#ff4a1e"),
-    emissiveIntensity: 0.9,
+    color: "#ff6a2a",
+    emissive: new Color("#ff3a12"),
+    emissiveIntensity: 1.1,
     roughness: 0.5,
     metalness: 0,
     transparent: true,
@@ -897,7 +897,7 @@ export function createProblemVisuals(opts: ProblemVisualsOptions = {}): ProblemV
         strainGlow.position.copy(SCRATCH_V1);
         strainMaterial.opacity = Math.min(1, strainAlpha);
         // Pulled, it gathers round the middle; torn, it bursts out from there and fades.
-        strainGlow.scale.setScalar(flash > 0 ? 0.07 + 0.16 * (1 - flash) : 0.05 + 0.03 * strain);
+        strainGlow.scale.setScalar(flash > 0 ? 0.06 + 0.2 * (1 - flash) : 0.05 + 0.035 * strain);
       }
 
       // 2. The healthy stop, the slide past it and, in the pivot shift, the drop back into place.
