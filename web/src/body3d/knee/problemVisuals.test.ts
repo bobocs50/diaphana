@@ -530,6 +530,40 @@ describe("what the problem names, and the ghost it names", () => {
     rig.dispose();
     tibia.dispose();
   });
+
+  it("shows only the frayed torn strands for torn-rest and shrinks them away with remnantScale", () => {
+    const f = problemVisualFrame({ kind: "torn-rest", progress: 0 });
+    expect(f.aclTorn).toBe(1);
+    expect(f.recoil).toBe(1);
+    expect(f.wispFlare).toBeGreaterThan(0.8);
+    expect(f.ghostOpacity).toBe(0);
+    expect(f.glideCueOpacity).toBe(0);
+    expect(f.meniscusShear).toBe(0);
+    expect(f.bruiseFemur).toBe(0);
+    expect(f.bruiseTibia).toBe(0);
+    expect(problemLabelsFor("torn-rest", f)).toBe(0);
+
+    const rig = createProblemVisuals();
+    const fem = rig.root.getObjectByName("acl-femoral-wisps")!;
+    const tib = rig.root.getObjectByName("acl-tibial-wisps")!;
+    const eye = new Matrix4();
+
+    rig.update({ frame: f, lowerMatrix: eye, opacity: 1, aclOpacity: 1, remnantScale: 1, timeSec: 0 });
+    expect(fem.visible).toBe(true);
+    expect(tib.visible).toBe(true);
+    const fullScale = fem.scale.x;
+    const fullDist = fem.position.distanceTo(tib.position);
+
+    rig.update({ frame: f, lowerMatrix: eye, opacity: 1, aclOpacity: 1, remnantScale: 0.45, timeSec: 0 });
+    expect(fem.visible).toBe(true);
+    expect(fem.scale.x).toBeLessThan(fullScale * 0.55);
+    expect(fem.position.distanceTo(tib.position)).toBeGreaterThan(fullDist);
+
+    rig.update({ frame: f, lowerMatrix: eye, opacity: 1, aclOpacity: 1, remnantScale: 0, timeSec: 0 });
+    expect(fem.visible).toBe(false);
+    expect(tib.visible).toBe(false);
+    rig.dispose();
+  });
 });
 
 describe("where a healthy shin would stop", () => {

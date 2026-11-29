@@ -436,11 +436,13 @@ export class StageScene {
     this.kneeProblem = playback;
   }
 
-  // The problem's overlays, drawn from the frame the shin last put on screen (AtlasShin.shown): they are up
-  // while the shin is, healthy or torn, in the open knee, together, with no operation on it.
+  // The problem's overlays, drawn from the frame the shin last put on screen (AtlasShin.shown): full overlays
+  // while no operation is running, and the frayed torn ACL strands alone during the opening surgery steps
+  // (keyhole, harvest, clear-remnant) so the torn ligament keeps one continuous look until the shaver clears it (D-029).
   private advanceKneeProblem(): void {
     const shin = this.shin, knee = this.roots.knee;
-    const on = !!shin && !!knee && !!this.region && this.zoomed && !this.kneeSurgery && this.apart === 0 && this.apartGoal === 0 && !this.motion && (shin.mode === "healthy" || shin.mode === "torn");
+    const surgeryTorn = !!this.kneeSurgery && shin?.mode === "torn";
+    const on = !!shin && !!knee && !!this.region && this.zoomed && this.apart === 0 && this.apartGoal === 0 && !this.motion && ((!this.kneeSurgery && (shin.mode === "healthy" || shin.mode === "torn")) || surgeryTorn);
     if (!on && !this.problemArt) return;
     if (!this.problemArt && knee) {
       this.problemArt = createProblemVisuals({ tibiaGeometry: this.pieces.knee.get("tibia")?.mesh.geometry, meniscusGeometry: this.pieces.knee.get("medial_meniscus")?.mesh.geometry, lateralMeniscusGeometry: this.pieces.knee.get("lateral_meniscus")?.mesh.geometry, cal: CALIBRATION });
@@ -453,7 +455,7 @@ export class StageScene {
     const up = PROBLEM_UPDATE;
     if (!on || !shin) {
       up.frame = problemVisualFrame(PROBLEM_IDLE, CALIBRATION, PROBLEM_FRAME);
-      up.lowerMatrix = PROBLEM_STOP; up.healthyStopMatrix = null; up.opacity = 0; up.aclOpacity = 0; up.timeSec = this.time;
+      up.lowerMatrix = PROBLEM_STOP; up.healthyStopMatrix = null; up.opacity = 0; up.aclOpacity = 0; up.remnantScale = 1; up.timeSec = this.time;
       art.update(up);
       this.problemLabels = 0;
       return;
@@ -463,7 +465,11 @@ export class StageScene {
     const seen = shin.shown, input = PROBLEM_INPUT;
     input.progress = 0; input.trigger = null; input.mode = seen.mode; input.pose = seen.pose; input.injury = undefined; input.clunk = undefined; input.timeSec = this.time;
     let stop: typeof PROBLEM_STOP | null = null;
-    if (seen.motion === "injury" && seen.injury) {
+    let remnantScale = 1;
+    if (surgeryTorn) {
+      input.kind = "torn-rest";
+      remnantScale = this.kneeSurgery?.step === "clear-remnant" && this.implants ? this.implants.remnantOpacity() : 1;
+    } else if (seen.motion === "injury" && seen.injury) {
       input.kind = "injury"; input.progress = seen.injuryT; input.injury = seen.injury; input.trigger = seen.trigger;
     } else if (seen.motion === "pivot-shift" && seen.pivot) {
       input.kind = "pivot-shift"; input.progress = seen.pivotT; input.pose = seen.pivot.pose; input.clunk = seen.pivot.clunk;
@@ -481,9 +487,9 @@ export class StageScene {
     const frame = problemVisualFrame(input, CALIBRATION, PROBLEM_FRAME);
     const acl = this.pieces.knee.get("anterior_cruciate_ligament");
     up.frame = frame; up.lowerMatrix = seen.lower as typeof PROBLEM_STOP; up.healthyStopMatrix = stop;
-    up.opacity = this.solid * this.opacity * (1 - this.away); up.aclOpacity = acl ? Math.min(1, acl.level) : 1; up.timeSec = this.time;
+    up.opacity = this.solid * this.opacity * (1 - this.away); up.aclOpacity = acl ? Math.min(1, acl.level) : 1; up.remnantScale = remnantScale; up.timeSec = this.time;
     art.update(up);
-    this.problemLabels = this.kneeProblem ? problemLabelsFor(input.kind, frame) : 0;
+    this.problemLabels = this.kneeProblem && !surgeryTorn ? problemLabelsFor(input.kind, frame) : 0;
   }
 
   /** Drives the procedural knee ACL reconstruction choreography (knee/surgeryMotion.ts) from a named step. */
@@ -998,8 +1004,8 @@ export class StageScene {
       if (ask && this.implants) this.setSurgeryView(ask.frame, ask.angle, ask.seconds);
     }
     this.implants?.advance(dt, { reduced: this.reduced, level: (open ? 1 - this.apart : 0) * this.solid * this.opacity * (1 - this.away), hush, timeSec: this.time });
-    if (this.kneeSurgery?.step === "clear-remnant" && this.implants && this.shin) {
-      this.shin.setRemnantScale(this.implants.remnantOpacity());
+    if (this.kneeSurgery && this.shin) {
+      this.shin.setRemnantScale(this.kneeSurgery.step === "clear-remnant" && this.implants ? this.implants.remnantOpacity() : 1);
     }
   }
 

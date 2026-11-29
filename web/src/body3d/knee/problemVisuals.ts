@@ -38,6 +38,7 @@ import {
 
 export type ProblemVisualKind =
   | "idle"
+  | "torn-rest"
   | "healthy-check"
   | "injury"
   | "lachman"
@@ -49,7 +50,7 @@ export type ProblemVisualKind =
  * KneeSurgeryPlayback. It names the step and gates the labels; where the knee stands comes from the shin.
  */
 export interface KneeProblemPlayback {
-  kind: Exclude<ProblemVisualKind, "idle">;
+  kind: Exclude<ProblemVisualKind, "idle" | "torn-rest">;
   progress: number | null;
   trigger?: InjuryTrigger | null;
   key: string;
@@ -116,6 +117,8 @@ export interface ProblemVisualUpdate {
   opacity: number;
   /** How much of the ACL itself is shown: its frayed ends go with it. */
   aclOpacity?: number;
+  /** How much of the torn ACL remnant remains while the shaver clears it away (0..1, default 1). */
+  remnantScale?: number;
   timeSec?: number;
 }
 
@@ -195,6 +198,7 @@ export function problemVisualFrame(
   resetFrame(out, null);
 
   if (input.kind === "idle") return out;
+  if (input.kind === "torn-rest") return tornAtRest(out);
 
   if (input.kind === "healthy-check") {
     const heldMax = Math.max(1e-5, cal.clamps.forward * HELD_SHARE);
@@ -289,7 +293,7 @@ export const PROBLEM_LABEL_BITS: Readonly<Record<ProblemAnchorId, number>> = {
  * pivot shift the slip and the menisci it puts at risk ("risk-instability", Q-023, D-028).
  */
 export function problemLabelsFor(kind: ProblemVisualKind, f: ProblemVisualFrame): number {
-  if (kind === "idle") return 0;
+  if (kind === "idle" || kind === "torn-rest") return 0;
   if (kind === "healthy-check") return f.aclStress >= 0.08 ? 64 : 32;
   const tear = f.aclTorn >= 0.5 && f.wispFlare > 0.3 ? 1 : 0;
   if (kind === "injury") {
@@ -929,8 +933,10 @@ export function createProblemVisuals(opts: ProblemVisualsOptions = {}): ProblemV
       tibialGroup.matrix.copy(lowerMatrix);
       tibialGroup.matrixWorldNeedsUpdate = true;
 
-      // 1. The frayed ends follow their stumps back towards the bones and splay as they go.
-      const wispAlpha = clamp01(frame.aclTorn * frame.wispFlare * aclOpacity / 0.85);
+      // 1. The frayed ends follow their stumps back towards the bones and splay as they go, shrinking into
+      // the bone attachments alongside the stumps while the arthroscopic shaver clears the torn remnant (D-029).
+      const remain = clamp01(params.remnantScale ?? 1);
+      const wispAlpha = clamp01(frame.aclTorn * frame.wispFlare * aclOpacity / 0.85) * remain;
       const showWisps = wispAlpha > 0.005;
       wispMaterial.opacity = wispAlpha;
       wispMaterial.depthWrite = wispAlpha > 0.98;
@@ -939,10 +945,10 @@ export function createProblemVisuals(opts: ProblemVisualsOptions = {}): ProblemV
       if (showWisps) {
         const recoil = clamp01(frame.recoil);
         // From the middle where it split back to where the retracted stumps end (skin.ts, STUMP_SHRINK).
-        const stumpU = 0.50 - 0.14 * recoil;
+        const stumpU = (0.50 - 0.14 * recoil) * remain;
         femoralWispGroup.position.copy(femurEnd).lerp(tibiaEnd, stumpU);
         tibialWispGroup.position.copy(tibiaEnd).lerp(femurEnd, stumpU);
-        const flareScale = 0.45 + 0.55 * clamp01(frame.wispFlare);
+        const flareScale = (0.45 + 0.55 * clamp01(frame.wispFlare)) * remain;
         const breath = 1 + 0.04 * Math.sin(timeSec * 3.1);
         femoralWispGroup.scale.setScalar(flareScale * breath);
         tibialWispGroup.scale.setScalar(flareScale * breath);
