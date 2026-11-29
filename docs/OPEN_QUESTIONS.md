@@ -94,3 +94,9 @@ Who: Vitor · Opened: 2026-11-28 · Blocks: calling the scripts clinician-review
 Jonas’s sample records a herniation at L3-L4 and bulging at L4-L5 and L5-S1. His doctor has recorded no treatment choice. The stage shows those findings and offers a general explanation of activity and exercise (729ca3c). Amina and Vitor are deciding which further treatment or movement to illustrate.
 
 The script needs sources for its steps (D-029). Clinician review is tracked separately (Q-018).
+
+## Q-020 What exact disclosure did the Aikido assessment report?
+
+The open export lists disclosure issue 1241648769 at `scripts/boundary_check.py`. Amina provided the other three subissue titles, for malformed requests, the public F13 relay and JavaScript URLs in prototype SVGs. The workspace API credential received HTTP 403 from the per-issue assessment evidence endpoint, and the exact disclosure evidence is still needed.
+
+The Aikido workspace owner can settle this by retrieving the disclosure report and passing on the affected source location and condition still applicable to the current app (D-041).
