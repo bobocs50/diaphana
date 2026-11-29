@@ -13,6 +13,7 @@ import type { TibiaModel } from "./tibia/model";
 import { LUMBAR_FRAGMENT, LUMBAR_NERVE, type LumbarPlayback } from "./spine/motion";
 import type { ImplantAsk } from "./implants";
 import type { KneeSurgeryPlayback } from "./implantMeshes";
+import type { KneeProblemPlayback } from "./knee/problemVisuals";
 import type { MotionName } from "./motions";
 import type { InjuryTrigger, KneeMode, Pose as ShinPose } from "./kneeDrag/drag";
 import { ShinControls } from "./kneeDrag/ShinControls";
@@ -22,7 +23,7 @@ import { MriSubmit, type SentView } from "../live/MriSubmit";
 import styles from "./StageBody.module.css";
 
 
-export type { MarkKind, Part, Picked, Region, Scrub };
+export type { KneeProblemPlayback, MarkKind, Part, Picked, Region, Scrub };
 
 /** Something that follows a structure on screen: a label. */
 export interface Anchor extends Picked { key: string; content: ReactNode }
@@ -87,6 +88,8 @@ export interface StageBodyProps {
   lumbar?: LumbarPlayback | null;
   /** Procedural knee ACL reconstruction step choreography (knee/surgeryMotion.ts). */
   kneeSurgery?: KneeSurgeryPlayback | null;
+  /** The knee problem step that is up: what the procedural problem visuals show over the stage's own knee (D-028, D-032). */
+  kneeProblem?: KneeProblemPlayback | null;
   /** Drives the stage's own knee shin (healthy / torn / graft) inside the translucent body (D-040). */
   shinMode?: KneeMode | null;
   /** Scrubs the stage's own knee shin pose, ACL tear, or pivot shift directly (0..1). */

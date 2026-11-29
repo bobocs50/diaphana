@@ -43,6 +43,17 @@ export type ProblemVisualKind =
   | "pivot-shift"
   | "meniscus-load";
 
+/**
+ * What the stage asks of the knee problem visuals for the step that is up, shaped like LumbarPlayback and
+ * KneeSurgeryPlayback: `progress` holds it where a slider stands, null lets it play; a new `key` is a new step.
+ */
+export interface KneeProblemPlayback {
+  kind: Exclude<ProblemVisualKind, "idle">;
+  progress: number | null;
+  trigger?: InjuryTrigger | null;
+  key: string;
+}
+
 export interface ProblemVisualInput {
   kind: ProblemVisualKind;
   progress: number;
