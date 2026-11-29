@@ -14,7 +14,6 @@ import {
   Mesh,
   MeshStandardMaterial,
   SphereGeometry,
-  TorusGeometry,
   TubeGeometry,
   Vector3,
 } from "three";
@@ -752,30 +751,6 @@ export function createProblemVisuals(opts: ProblemVisualsOptions = {}): ProblemV
   glideGroup.visible = false;
   tibialGroup.add(glideGroup);
 
-  const clunkMaterial = new MeshStandardMaterial({
-    color: "#ff7a52",
-    emissive: new Color("#e2452a"),
-    emissiveIntensity: 0.7,
-    roughness: 0.35,
-    metalness: 0.02,
-    transparent: true,
-    opacity: 0,
-    depthWrite: false,
-    depthTest: true,
-  });
-  ownedMaterials.push(clunkMaterial);
-
-  const clunkGeo = new TorusGeometry(0.06, 0.009, 12, 40);
-  ownedGeometries.push(clunkGeo);
-  const clunkRing = new Mesh(clunkGeo, clunkMaterial);
-  clunkRing.name = "pivot-shift-clunk-ring";
-  // Facing out of the knee's outer side, at the front of the outer half of the shin's top, where it drops back.
-  clunkRing.position.set(0.5, cal.joint.line - 0.05, 0.2);
-  clunkRing.rotation.y = Math.PI / 2;
-  clunkRing.renderOrder = GLOW_ORDER;
-  clunkRing.visible = false;
-  root.add(clunkRing);
-
   // 3. The menisci, lit only on the sentence that a knee that keeps giving way puts them at risk: no source we
   // read says which part is loaded or how ("risk-instability", server/treatments/knee.json; Q-023).
   const meniscusMat = new MeshStandardMaterial({
@@ -1001,7 +976,6 @@ export function createProblemVisuals(opts: ProblemVisualsOptions = {}): ProblemV
         }
       }
 
-      const clunk = clamp01(frame.clunkPulse);
       const glideAlpha = 0.9 * clamp01(frame.glideCueOpacity) * opacity;
       const showGlide = glideAlpha > 0.005;
       glideGroup.visible = showGlide;
@@ -1010,13 +984,6 @@ export function createProblemVisuals(opts: ProblemVisualsOptions = {}): ProblemV
         glideMaterial.opacity = glideAlpha;
         glideMaterial.color.copy(torn ? GLIDE_CORAL : GLIDE_TEAL);
         glideMaterial.emissive.copy(torn ? GLIDE_EMISSIVE_CORAL : GLIDE_EMISSIVE_TEAL);
-      }
-
-      const clunkAlpha = 0.28 * clunk * opacity;
-      clunkRing.visible = clunkAlpha > 0.005;
-      if (clunkRing.visible) {
-        clunkMaterial.opacity = clunkAlpha;
-        clunkRing.scale.setScalar(0.92 + 0.18 * clunk);
       }
 
       // 3. The menisci at risk.
