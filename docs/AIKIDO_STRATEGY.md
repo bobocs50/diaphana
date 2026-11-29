@@ -1,4 +1,19 @@
-# Aikido strategy: plant, find, fix (D-006)
+# Aikido strategy: the fewest open findings (D-041)
+
+**Changed on 2026-11-29 (D-041). This section is the current word; everything from "The loop" down is the earlier plant, find, fix plan (D-006), kept as the record of what we did until 28 Nov 23:29.**
+
+Aikido's own rule for this edition: the team with the fewest remaining security vulnerabilities wins, shown by screenshots of the final scan and checked on site in the workspace. So:
+
+1. No planting. The red agent is stopped.
+2. Close the real open findings: fix in code where the fix is small, otherwise ignore with a short reason a reviewer accepts.
+3. Name an Aikido tool in a commit subject only when that tool detected the issue.
+4. Keep the open count per category current in AIKIDO_SIDETRACK.md.
+5. Proposed: code freeze at 11:30 on 29 Nov, then a full rescan of the latest commit and the screenshots with the repository name visible.
+6. A person asks Aikido how findings are counted, whether ignores and pentest findings count, and how a tie at zero is broken (Q-006, Q-008).
+
+The 22 planted rounds stay in the log as a table of what each tool caught and missed. That is the story for a tie, not the main case.
+
+## The earlier plan: plant, find, fix (D-006), until 28 Nov
 
 <!--
 Status: current - changes when the loop changes
