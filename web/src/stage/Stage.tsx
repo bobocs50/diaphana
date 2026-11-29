@@ -743,6 +743,8 @@ export function Stage() {
     sources: ((p.main ? summary?.sources : p.slides[0].turn.sources) ?? []).filter((x) => !x.sample).slice(0, MAX_SOURCES),
   })), [presentations, summary]);
   const allSlides = overview && phase === "report";
+  const overviewOn = useRef(false);
+  overviewOn.current = allSlides;
   // The camera goes to the structures a slide is about and the knee shows them alone; with none named it
   // shows the whole knee.
   const moving = useRef(0);
@@ -1121,7 +1123,8 @@ export function Stage() {
       if ((e.target as HTMLElement).closest("input, textarea")) return;
       // Esc steps back to see all slides, and back in again.
       if (e.key === "Escape") setOverview((open) => !open);
-      if (e.key === "ArrowRight" || e.key === "ArrowLeft") turnPage.current(e.key === "ArrowRight" ? 1 : -1);
+      // Over all slides the arrows move the canvas (EpicDeck.tsx, DeckOverview), not the deck.
+      if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && !overviewOn.current) turnPage.current(e.key === "ArrowRight" ? 1 : -1);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
