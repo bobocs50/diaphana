@@ -15,9 +15,9 @@
   "sagittal",
   "sagittal"
  ],
- "report": "",
+ "report": "MRI left knee, sagittal. Full-thickness rupture of the anterior cruciate ligament. Bone bruise of the lateral femoral condyle and posterolateral tibial plateau. Menisci intact.",
  "sample": true,
- "reportNote": "No written report in this sample: the scan is shown as it came, and the knee reader looks at the whole of it on the server, as an AI pre-read for the doctor to confirm. Not medical advice (R3).",
+ "reportNote": "Sample report written for the demo (captain, 2026-11-29), to go with the sample patient's left-knee ACL story: not written by a radiologist and not a reading of this volume. The knee reader looks at the whole volume on the server, as an AI pre-read for the doctor to confirm. Not medical advice (R3).",
  "credit": "KneeMRI dataset, Clinical Hospital Centre Rijeka, Stajduhar et al. 2017, https://zenodo.org/records/14789903, CC BY-NC-ND 4.0. Five middle sagittal slices of volume 482432-6, unchanged apart from contrast scaling and resizing for the screen (tools/mri_slices.py). Non-commercial use.",
  "licence": "CC-BY-NC-ND-4.0",
  "licenceUrl": "https://creativecommons.org/licenses/by-nc-nd/4.0/",
