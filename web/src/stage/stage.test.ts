@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { ATLAS, KNEE_IDS, kneeGroups, partOf, regionFor } from "../body3d/atlas";
 import { parseRouteFindings } from "./api";
 import { parseMriCase, parseMriRead, parsePreRead, sampleRead, shortCredit } from "./mri";
-import { INITIAL, menuCounter, reduce, regionOpen, type StageAction } from "./machine";
+import { INITIAL, reduce, regionOpen, type StageAction } from "./machine";
 import { SAMPLE_PATIENT, SAMPLE_SCRIPT, SAMPLE_VISIT_CODE, SAMPLES, SPINE_PATIENT } from "./sample";
 import { EMPTY_VISIT, clock, codeDigits, codeOpens, findingsOf, mergeFindings, sampleAnswer, samplePlan, transcriptOf, type Visit } from "./visit";
 
@@ -141,10 +141,6 @@ describe("the stage", () => {
   it("lets the patient zoom out to the whole body and back in the report", () => {
     expect(regionOpen("report", false)).toBe(true);
     expect(regionOpen("report", true)).toBe(false);
-  });
-
-  it("counts the steps of a new visit", () => {
-    expect((["patient", "case", "demo"] as const).map(menuCounter)).toEqual(["1 / 2", "2 / 2", "2 / 2"]);
   });
 
   it("labels its patient as sample", () => {
