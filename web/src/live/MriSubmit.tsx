@@ -1,22 +1,33 @@
-// Sending a scan in from the home screen instead of taking the sample patient (D-027, CONTRACTS.md "AI pre-read of
-// a scan"). Self-contained on purpose: the file goes to POST /api/mri/upload, the answer is shown in a card of its
-// own, and the 3D body is told what to mark through `onView`. For the demo the reading is shown as confirmed
-// (Vitor, 2026-11-28); the card still says an AI read it and that it is not medical advice (R3).
-import { useEffect, useState, type ReactNode } from "react";
+// Sending a scan in from the home screen instead of taking the sample patient (D-027). Self-contained on purpose:
+// the file goes to POST /api/mri/upload, the body is told what to show through `onView`, and the scan's pictures
+// stand in a box of their own. The stage loads the scan and shows its pictures, nothing more (captain,
+// 2026-11-29): what is on them is the doctor's to say, so nothing the route's reader found is marked, named or
+// listed here. While the scan loads the body falls back to its cloud of points and builds up again from the
+// feet (mriLoading.ts), the pictures flip through as a small stack, and one line says so.
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { partOf, regionFor, type PackId, type Region } from "../body3d/atlas";
+import { useReducedMotion } from "motion/react";
+import { Glass, Pill } from "../kit";
+import { SYSTEM_LOOK, partOf, regionFor, type PackId, type Region } from "../body3d/atlas";
+import { ASSEMBLE_SECONDS } from "../body3d/particles";
+import { JOINT, KNEE_SOFT } from "../stage/kneeLook";
+import { MriCard } from "../stage/MriCard";
+import { CLOUD, GIVE_UP_MS, MIN_MS, NOTHING_YET, readAnswer, rebuildAt, withStep, type Answer, type Loading } from "./mriLoading";
 import { startConsultation } from "./sentScan";
 import styles from "./MriSubmit.module.css";
 
 type Kind = "damaged" | "important";
 export interface SentItem { id: string; pack: PackId; label: string; note: string; rank: number; flagged: boolean }
 export interface SentScan { name: string; region: string; pack: PackId; items: SentItem[]; context: string[]; images: string[] }
-/** What the body is asked to show for a sent scan: a subset of StageBody's own props. */
+/** What the body is asked to show for a scan: a subset of StageBody's own props, each left as the stage has it when not set. */
 export interface SentView {
-  region: Region | null; zoomed: boolean; atHome: boolean;
-  marks: Record<string, Kind>; bodyMarks?: Record<string, Kind>; bodyContext?: string[]; keep?: string[];
-  look: { pack: PackId; id: string } | null;
-  anchors: { key: string; pack: PackId; id: string; content: ReactNode }[];
+  region?: Region | null; zoomed?: boolean; atHome?: boolean;
+  marks?: Record<string, Kind>; bodyMarks?: Record<string, Kind>; bodyContext?: string[]; keep?: string[];
+  look?: { pack: PackId; id: string } | null;
+  anchors?: { key: string; pack: PackId; id: string; content: ReactNode }[];
+  only?: readonly string[] | null; hiddenGroups?: readonly string[];
+  /** While the scan loads: how far the body is built up from its cloud (StageBody `assemble`). */
+  assemble?: number | null;
 }
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -37,54 +48,127 @@ export function parseSent(json: unknown, fallbackName = ""): SentScan | null {
   return { name: str(j.name) || fallbackName, region: str(j.region), pack, items, context: ids(j.context), images };
 }
 
-/** The first place is the problem, in red; any other the reader flagged is a part worth pointing at. */
+/**
+ * What the body shows behind a scan's pictures. A knee: the camera goes to the knee, in the one look the visit
+ * has for it (D-040), with nothing marked and nothing named. Anything else: the body as it stands.
+ */
 export function viewOf(sent: SentScan): SentView {
-  const shown = sent.items.filter((p) => p.rank === 1 || p.flagged);
-  const kind = (p: SentItem): Kind => (p.rank === 1 ? "damaged" : "important");
-  const marks = Object.fromEntries(shown.map((p) => [p.id, kind(p)]));
-  const anchors = shown.map((p) => ({
-    key: `sent-${p.id}`, pack: p.pack, id: p.id,
-    content: (
-      <div className={styles.label} data-first={p.rank === 1}>
-        {p.label}
-        <small>{p.rank === 1 ? "Found on your MRI" : "Also seen"}</small>
-      </div>
-    ),
-  }));
   return sent.pack === "knee"
-    ? { region: regionFor("right", "knee"), zoomed: true, atHome: false, marks, keep: sent.context, look: shown[0] ? { pack: "knee", id: shown[0].id } : null, anchors }
-    : { region: null, zoomed: false, atHome: false, marks: {}, bodyMarks: marks, bodyContext: sent.context, look: null, anchors };
+    ? { region: regionFor("right", "knee"), zoomed: true, atHome: false, marks: {}, look: null, anchors: [], only: JOINT, hiddenGroups: [...SYSTEM_LOOK.hidden, ...KNEE_SOFT] }
+    : { region: null, zoomed: false, atHome: false, marks: {}, look: null, anchors: [] };
 }
 
-async function send(file: File): Promise<SentScan | { error: string }> {
-  try {
-    const res = await fetch(`/api/mri/upload?name=${encodeURIComponent(file.name)}`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file });
-    const json = (await res.json()) as Record<string, unknown>;
-    if (!res.ok) return { error: str((json.error as Record<string, unknown> | undefined)?.message) || "The scan could not be read." };
-    return parseSent(json, file.name) ?? { error: "The scan could not be read." };
-  } catch {
-    return { error: "The server could not be reached." };
-  }
+/** The body takes a moment to turn solid once its last points are in, before the camera moves on; and the plates' beat. */
+const SETTLE_MS = 350, FLIP_MS = 1000;
+const PLATES = [0, 1, 2];
+
+// The scan's pictures as a small stack of plates, the top one going to the back on every beat. It stands only
+// once the route has said what the pictures are: a plate with nothing on it would show nothing of the scan.
+function SliceStack({ images }: { images: readonly string[] }) {
+  const [top, setTop] = useState(0);
+  useEffect(() => {
+    const id = window.setInterval(() => setTop((t) => t + 1), FLIP_MS);
+    return () => window.clearInterval(id);
+  }, []);
+  return (
+    <div className={styles.stack} aria-hidden="true">
+      {PLATES.map((i) => {
+        // A plate comes back with the next picture each time it has been to the back.
+        const src = images[(i + PLATES.length * Math.floor((top - i + 2) / PLATES.length)) % images.length];
+        return (
+          <div key={i} className={styles.plate} data-depth={(((i - top) % PLATES.length) + PLATES.length) % PLATES.length} data-flip={top > 0 && (top - 1) % PLATES.length === i}>
+            <img src={src} alt="" draggable={false} />
+          </div>
+        );
+      })}
+    </div>
+  );
 }
+
+const wait = (ms: number) => new Promise<void>((done) => window.setTimeout(done, Math.max(0, ms)));
 
 export function MriSubmit({ onView }: { onView: (view: SentView | null) => void }) {
+  const reduced = useReducedMotion() ?? false;
   const [sent, setSent] = useState<SentScan | null>(null);
   const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
-  // The home screen's own words and menu are hidden while the answer stands in their place (MriSubmit.module.css).
+  // What is known of the scan on its way, or null when none is.
+  const [loading, setLoading] = useState<Loading | null>(null);
+  const run = useRef<AbortController | null>(null);
+  // The home screen's own words and menu step aside while a scan loads and while its pictures are shown (MriSubmit.module.css).
   useEffect(() => {
     if (!sent) return;
     document.body.dataset.mriSent = "true";
     return () => { delete document.body.dataset.mriSent; };
   }, [sent]);
-  useEffect(() => () => onView(null), [onView]);
+  const cloud = loading !== null && !reduced;
+  useEffect(() => {
+    if (!cloud) return;
+    document.body.dataset.mriLoading = "true";
+    return () => { delete document.body.dataset.mriLoading; };
+  }, [cloud]);
+  useEffect(() => () => {
+    run.current?.abort();
+    run.current = null;
+    onView(null);
+  }, [onView]);
 
   const pick = async (file: File) => {
-    setBusy(true); setNote(`Reading ${file.name}…`);
-    const answer = await send(file);
-    setBusy(false);
-    if ("error" in answer) return setNote(answer.error);
-    setNote(""); setSent(answer); onView(viewOf(answer));
+    // Never a second scan while one loads.
+    if (run.current) return;
+    const ctrl = new AbortController();
+    run.current = ctrl;
+    const mine = () => run.current === ctrl;
+    const started = performance.now();
+    let now: Loading = NOTHING_YET, shown = -1;
+    setNote("");
+    setLoading(now);
+    // The body is held as a cloud that builds up from the feet: by the route's own steps when it tells them,
+    // and otherwise by the time that has passed, which never brings it to the whole body. Reduced motion
+    // keeps the body as it is and shows the line alone.
+    const build = () => {
+      const built = now.built ?? rebuildAt((performance.now() - started) / 1000);
+      if (reduced || Math.abs(built - shown) < 0.004) return;
+      shown = built;
+      onView({ assemble: built });
+    };
+    if (!reduced) onView({ assemble: CLOUD });
+    const beat = window.setInterval(build, 100);
+    const giveUp = window.setTimeout(() => ctrl.abort(), GIVE_UP_MS);
+    let answer: Answer;
+    try {
+      const res = await fetch(`/api/mri/upload?name=${encodeURIComponent(file.name)}&stream=1`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file, signal: ctrl.signal });
+      answer = await readAnswer(res, (step) => {
+        now = withStep(now, step);
+        if (mine()) setLoading(now);
+      });
+    } catch {
+      answer = { ok: false, message: ctrl.signal.aborted ? "The scan took too long to load. Send it again." : "The server could not be reached.", images: [] };
+    }
+    window.clearTimeout(giveUp);
+    // A scan that is there at once still loads for a moment: the cloud is seen, it does not flash.
+    if (!reduced) await wait(MIN_MS - (performance.now() - started));
+    window.clearInterval(beat);
+    if (!mine()) return;
+    const scan = answer.ok ? parseSent(answer.json, file.name) : null;
+    if (!scan) {
+      // The body forms again as it was, the menu and the words come back, and the route's own sentence stands under the button.
+      run.current = null;
+      setLoading(null);
+      onView(null);
+      setNote(answer.ok ? "The scan could not be loaded." : answer.message);
+      return;
+    }
+    // The last points come in and hand over to the body; only then does the camera go where the answer says
+    // the scan is. However far the body had built up, the wait is what is left of the assemble.
+    if (!reduced) {
+      onView({});
+      await wait((1 - Math.max(0, shown)) * ASSEMBLE_SECONDS * 1000 + SETTLE_MS);
+      if (!mine()) return;
+    }
+    run.current = null;
+    setLoading(null);
+    setSent(scan);
+    onView(viewOf(scan));
   };
   const back = () => { setSent(null); onView(null); };
   // The way forward: the visit itself. A knee goes on in the stage with this scan as the patient's MRI; the lumbar
@@ -97,31 +181,29 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
 
   return createPortal(
     sent ? (
-      <aside className={styles.sheet} data-keeps-clear aria-label="Your MRI">
-        <div className={styles.panel}>
-          <p className={styles.head}>Your MRI · {REGION[sent.region] ?? "scan"}<span>AI READ</span></p>
-          <ul className={styles.rows}>
-            {sent.items.length === 0 && <li><i /><span>Nothing marked on this scan</span></li>}
-            {sent.items.map((p) => (
-              <li key={p.id} data-first={p.rank === 1}><i /><span>{p.label}<small>{p.note}</small></span></li>
-            ))}
-          </ul>
-          {sent.images.length > 0 && <div className={styles.strip}>{sent.images.map((src, i) => <img key={i} src={src} alt={`Slice ${i + 1} of the scan`} draggable={false} />)}</div>}
-          <p className={styles.notice}>Read by an AI from the scan and shown as confirmed for this demo. Not medical advice.</p>
-          <p className={styles.file}>{sent.name}</p>
-        </div>
-        <div className={styles.go}>
-          {(sent.pack === "body" || sent.items.length > 0) && <button type="button" className={styles.pick} onClick={consult}>Start consultation</button>}
-          <button type="button" className={`${styles.pick} ${styles.quiet}`} onClick={back}>Back</button>
+      <aside className={styles.sheet} aria-label="Your MRI">
+        <div className={`${styles.box} hud-left`} data-keeps-clear>
+          <MriCard mri={{ slices: sent.images.map((src) => ({ src, plane: "" })) }} title={`Your MRI · ${REGION[sent.region] ?? "Scan"}`} dots />
+          <div className={styles.go}>
+            <Pill tone="white" onClick={consult}>Confirm and start visit</Pill>
+            <button type="button" className={styles.back} onClick={back}>Back</button>
+          </div>
         </div>
       </aside>
+    ) : loading ? (
+      <>
+        {!reduced && loading.images.length > 0 && <SliceStack images={loading.images} />}
+        <div className={styles.send}>
+          <Glass className={styles.status} role="status">Loading your scan{loading.count ? ` · ${loading.count.done} of ${loading.count.of}` : ""}</Glass>
+        </div>
+      </>
     ) : (
       <div className={styles.send}>
-        <label className={styles.pick} aria-busy={busy}>
-          {busy ? "Reading the scan…" : "Submit an MRI"}
-          <input type="file" accept=".mha,.nii,.gz,.npy,.pck" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void pick(f); }} />
+        <label className={styles.pick}>
+          Submit an MRI
+          <input type="file" accept=".mha,.nii,.gz,.npy,.pck" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void pick(f); }} />
         </label>
-        {note && !busy && <p className={styles.note} role="status">{note}</p>}
+        {note && <p className={styles.note} role="status">{note}</p>}
       </div>
     ),
     document.body,

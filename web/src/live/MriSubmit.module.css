@@ -1,34 +1,55 @@
 /* Sending a scan in from the home screen (D-027). Everything here is drawn outside the stage's own layout. */
 .send { position: fixed; z-index: 5; right: clamp(24px, 6vw, 96px); bottom: clamp(24px, 9vh, 96px); display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 .pick { display: inline-flex; align-items: center; gap: 10px; padding: 12px 18px; border: 0; border-radius: 999px; font: inherit; font-size: 15px; color: #fff; background: #5a48d6; box-shadow: 0 10px 30px rgba(60, 40, 160, .28); cursor: pointer; }
-.pick[aria-busy="true"] { opacity: .7; cursor: progress; }
 .pick input { display: none; }
 .note { margin: 0; max-width: 300px; font-size: 12px; line-height: 1.4; text-align: right; opacity: .75; }
 
-/* The answer. Not called "card": the app's palette (styles/palette.css) paints every class with "_card_" in its name white. */
-.sheet { position: fixed; z-index: 5; right: clamp(24px, 6vw, 96px); top: 0; bottom: 0; width: min(360px, calc(100% - 48px)); display: flex; flex-direction: column; justify-content: center; gap: 14px; align-items: flex-start; pointer-events: none; }
-.sheet > * { pointer-events: auto; }
-.panel { width: 100%; max-height: 82vh; overflow: auto; padding: 18px 18px 14px; border-radius: 22px; background: rgba(236, 232, 252, .92); border: 1px solid rgba(120, 100, 220, .35); box-shadow: 0 18px 50px rgba(60, 40, 160, .18); color: #1f1b3a; }
-.head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 0 0 12px; font-size: 16px; }
-.head span { font: 500 11px/1 ui-monospace, monospace; letter-spacing: .14em; opacity: .6; }
-.rows { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-.rows li { display: grid; grid-template-columns: 12px 1fr; gap: 10px; align-items: baseline; font-size: 15px; }
-.rows i { width: 10px; height: 10px; border-radius: 50%; background: #eda100; }
-.rows li[data-first="true"] i { background: #e23d2d; }
-.rows small { display: block; font-size: 13px; opacity: .7; }
-.strip { display: flex; gap: 6px; overflow-x: auto; margin: 0 0 10px; }
-.strip img { height: 132px; border-radius: 8px; background: #000; flex: none; }
-.notice { margin: 0; font-size: 12px; line-height: 1.45; opacity: .72; }
-.file { margin: 4px 0 0; font-size: 11px; opacity: .5; word-break: break-all; }
+/* While a scan loads: one quiet line of glass where the button was. It says what is going on and is nothing to press. */
+.status { padding: 10px 16px; border-radius: var(--radius-pill); font-size: 14px; line-height: 1.3; color: var(--ink-80); font-variant-numeric: tabular-nums; cursor: default; animation: come var(--duration-slow) var(--ease-enter) backwards; }
+@keyframes come { from { opacity: 0; } }
 
-/* On the body: the name of what was found, beside the structure. */
-.label { position: absolute; left: 22px; top: -14px; padding: 5px 10px; border-radius: 10px; background: rgba(255, 255, 255, .94); box-shadow: 0 6px 18px rgba(40, 30, 90, .16); font-size: 13px; white-space: nowrap; color: #1f1b3a; }
-.label small { display: block; font: 500 10px/1.3 ui-monospace, monospace; letter-spacing: .1em; text-transform: uppercase; opacity: .6; }
-.label::before { content: ""; position: absolute; left: -26px; top: 10px; width: 9px; height: 9px; border-radius: 50%; background: #eda100; box-shadow: 0 0 0 1.5px #fff; }
-.label[data-first="true"]::before { background: #e23d2d; }
+/* The scan's pictures as a small stack of plates, where the menu was. The top plate goes to the back on every
+   beat (MriSubmit.tsx): it slides out to the side, drops behind the others and comes to rest there. */
+.stack { position: fixed; z-index: 5; right: clamp(84px, 11vw, 190px); top: 50%; width: clamp(150px, 15vw, 210px); aspect-ratio: 1 / 1; translate: 0 -50%; pointer-events: none; animation: come var(--duration-slow) var(--ease-enter) 300ms backwards; }
+.plate { position: absolute; inset: 0; overflow: hidden; border-radius: var(--radius); background: #07060f; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14), 0 14px 30px rgba(50, 36, 130, .2); transition: transform 520ms var(--ease), opacity 520ms var(--ease); }
+.plate img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.plate[data-depth="0"] { z-index: 3; }
+.plate[data-depth="1"] { z-index: 2; transform: translate(14px, -13px) scale(.95); opacity: .82; }
+.plate[data-depth="2"] { z-index: 1; transform: translate(28px, -26px) scale(.9); opacity: .6; }
+.plate[data-flip="true"] { animation: toBack 640ms var(--ease) both; }
+@keyframes toBack {
+  0% { z-index: 4; transform: none; opacity: 1; }
+  45% { z-index: 4; transform: translate(-58%, 4px) rotate(-7deg); opacity: 1; }
+  46% { z-index: 0; }
+  100% { z-index: 1; transform: translate(28px, -26px) scale(.9); opacity: .6; }
+}
 
-/* While an answer is shown the home screen's words and menu step aside: they are the stage's, so they are only hidden, not touched. */
+/* The scan's pictures, once it is there: a box on the left, standing as the stage's own side panels do
+   (styles/hud.css), with the way on under it. Not called "card": the app's palette (styles/palette.css)
+   paints every class with "_card_" in its name white. The stage's own side padding is 56 px. */
+.sheet { position: fixed; z-index: 5; inset: 0; display: flex; align-items: center; padding: 0 56px; pointer-events: none; }
+.box { display: flex; flex-direction: column; gap: 14px; width: clamp(248px, 21vw, 304px); pointer-events: auto; animation: slide 420ms var(--ease-enter) 250ms backwards; }
+/* `translate`, not `transform`: the panel's angle is a transform and must stay while the box comes in */
+@keyframes slide { from { opacity: 0; translate: -14px 0; } }
+.go { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.back { padding: 6px 4px; border: 0; background: none; font: inherit; font-size: 14px; color: var(--ink-80); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--ink) 30%, transparent); text-underline-offset: 3px; cursor: pointer; }
+.back:focus-visible { outline: var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
+@media (hover: hover) and (pointer: fine) {
+  .back:hover { color: var(--ink); text-decoration-color: currentColor; }
+}
+
+/* While a scan's pictures are shown the home screen's words and menu step aside: they are the stage's, so they
+   are only hidden, not touched. While a scan loads they fade out, and come back the same way if it fails. */
 :global(body[data-mri-sent] [class*="_home_"]) { visibility: hidden; }
+:global([class*="_home_"]) { transition: opacity 360ms var(--ease), visibility 0s; }
+:global(body[data-mri-loading] [class*="_home_"]) { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 360ms var(--ease), visibility 0s 360ms; }
 
-.go { display: flex; gap: 10px; flex-wrap: wrap; }
-.quiet { background: rgba(255, 255, 255, .7); color: #2a2450; box-shadow: none; border: 1px solid rgba(120, 100, 220, .35); }
+/* One column: the box stands under the body, in the middle */
+@media (max-width: 900px) {
+  .sheet { align-items: flex-end; justify-content: center; padding: 0 20px 24px; }
+  .box { width: min(300px, 100%); }
+  .stack { right: 50%; top: auto; bottom: 120px; translate: 50% 0; width: 132px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .status, .box { animation: come var(--duration-slow) var(--ease) backwards; }
+}

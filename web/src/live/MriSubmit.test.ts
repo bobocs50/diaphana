@@ -19,20 +19,23 @@ describe("a scan sent in from the home screen", () => {
     expect(parseSent({ ...spine, pack: "elbow" })).toBeNull();
   });
 
-  it("marks the first place as the problem and the other flagged ones as worth pointing at, on the whole body for a spine", () => {
+  it("marks and names nothing on the body: the scan's pictures are shown, what is on them is the doctor's to say", () => {
     const view = viewOf(parseSent(spine)!);
     expect(view.region).toBeNull();
-    expect(view.bodyMarks).toEqual({ intervertebral_disk_of_third_lumbar_vertebra: "damaged", intervertebral_disk_of_fourth_lumbar_vertebra: "important" });
-    expect(view.anchors.map((a) => a.id)).toEqual(["intervertebral_disk_of_third_lumbar_vertebra", "intervertebral_disk_of_fourth_lumbar_vertebra"]);
+    expect(view.marks).toEqual({});
+    expect(view.bodyMarks).toBeUndefined();
+    expect(view.anchors).toEqual([]);
     expect(view.atHome).toBe(false);
   });
 
-  it("opens the knee and looks at the ACL for a knee scan, and marks nothing on a knee the reader left alone", () => {
+  it("goes to the knee for a knee scan, in the one knee look, with nothing marked and nothing looked at", () => {
     const knee = parseSent({ region: "right-knee", pack: "knee", source: "model", context: ["femur"], preRead: [{ id: "anterior_cruciate_ligament", label: "Anterior cruciate ligament", rank: 1, flagged: true, note: "likely injured" }] })!;
     const view = viewOf(knee);
     expect(view.zoomed).toBe(true); expect(view.region).not.toBeNull();
-    expect(view.marks).toEqual({ anterior_cruciate_ligament: "damaged" });
-    expect(view.look).toEqual({ pack: "knee", id: "anterior_cruciate_ligament" });
-    expect(viewOf(parseSent({ region: "right-knee", pack: "knee", source: "model", preRead: [] })!).marks).toEqual({});
+    expect(view.marks).toEqual({});
+    expect(view.look).toBeNull();
+    expect(view.anchors).toEqual([]);
+    expect(view.only).toContain("anterior_cruciate_ligament");
+    expect(view.hiddenGroups).toContain("muscle");
   });
 });
