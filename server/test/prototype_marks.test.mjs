@@ -82,8 +82,9 @@ test("prototype SVG import retains drawing markup and checks both root and desce
   const part = make("g", { "data-part": "sample", "aria-label": "Sample" }, [geometry, make("animate")]);
   const local = make("use", { "xlink:href": "#outline" });
   const outside = make("use", { href: "https://example.invalid/drawing.svg" });
+  const scriptUrl = make("use", { href: "javascript:0", "xlink:href": "JaVaScRiPt:0" });
   const svg = make("svg", { viewBox: "0 0 10 10", width: "10", height: "10", onload: "sample", style: "color: red" }, [
-    make("defs", {}, [gradient]), part, local, outside, make("style"), make("foreignObject"),
+    make("defs", {}, [gradient]), part, local, outside, scriptUrl, make("style"), make("foreignObject"),
     make("g", {}, [], "http://www.w3.org/1999/xhtml"),
   ]);
   const clean = (documentElement, doctype = null) => {
@@ -106,13 +107,14 @@ test("prototype SVG import retains drawing markup and checks both root and desce
 
   assert.equal(clean(svg), svg);
   assert.deepEqual(attributes(svg), { viewBox: "0 0 10 10" });
-  assert.deepEqual(svg.children.map(({ localName }) => localName), ["defs", "g", "use", "use"]);
+  assert.deepEqual(svg.children.map(({ localName }) => localName), ["defs", "g", "use", "use", "use"]);
   assert.deepEqual(attributes(part), { "data-part": "sample", "aria-label": "Sample" });
   assert.deepEqual(part.children, [geometry]);
   assert.deepEqual(attributes(geometry), { id: "outline", d: "M0 0L1 1", fill: "url(#shade)" });
   assert.deepEqual(attributes(gradient.children[0]), { offset: "0", "stop-color": "#fff" });
   assert.deepEqual(attributes(local), { "xlink:href": "#outline" });
   assert.deepEqual(attributes(outside), {});
+  assert.deepEqual(attributes(scriptUrl), {});
   assert.equal(clean(make("svg", {}, [], null)), null);
   assert.equal(clean(make("svg"), { name: "svg" }), null);
 });
