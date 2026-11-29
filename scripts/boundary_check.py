@@ -15,6 +15,14 @@ SECRET_PATTERNS = (
     rf"^[[:blank:]]*(export[[:blank:]]+)?{KEY_NAME}[[:blank:]]*=[[:blank:]]*"
     r"[A-Za-z0-9_+./=-]{12,}[[:space:]]*(#.*)?$",
 )
+# These two tests configure the same loopback mock with published sample credentials.
+VONAGE_FIXTURE_PATHS = {"server/test/live.test.mjs", "server/test/record.test.mjs"}
+VONAGE_FIXTURE_LINE = (
+    r"^[[:blank:]]*(Object\.assign\(process\.env,[[:blank:]]*\{[[:blank:]]*)?"
+    r"VONAGE_BASE_URL:[[:blank:]]*`http://localhost:\$\{vonage\.address\(\)\.port\}`,"
+    r'[[:blank:]]*VONAGE_API_KEY:[[:blank:]]*"sample-key",'
+    r'[[:blank:]]*VONAGE_API_SECRET:[[:blank:]]*"sample-secret"[[:blank:]]*\}\);[[:space:]]*$'
+)
 
 
 def git_files(*args):
@@ -27,17 +35,21 @@ def staged_secret_paths():
     staged = subprocess.check_output(
         ["git", "diff", "--cached", "--name-only", "--no-renames", "--diff-filter=ACMT", "-z"], cwd=ROOT,
     )
-    paths = [os.fsdecode(path) for path in staged.split(b"\0") if path]
+    paths = {os.fsdecode(path) for path in staged.split(b"\0") if path}
     command = ["git", "--literal-pathspecs", "grep", "--cached", "--no-textconv", "-I", "-l", "-z", "-E"]
-    for pattern in SECRET_PATTERNS:
-        command.extend(("-e", pattern))
+    patterns = [arg for pattern in SECRET_PATTERNS for arg in ("-e", pattern)]
+    searches = (
+        (sorted(paths - VONAGE_FIXTURE_PATHS), patterns),
+        (sorted(paths & VONAGE_FIXTURE_PATHS), ["(", *patterns, ")", "--and", "--not", "-e", VONAGE_FIXTURE_LINE]),
+    )
     matched = []
     # Search the index so later unstaged edits cannot affect the result. Only Git path names reach the log.
-    for start in range(0, len(paths), 128):
-        result = subprocess.run([*command, "--", *paths[start:start + 128]], cwd=ROOT, capture_output=True)
-        if result.returncode not in (0, 1):
-            raise SystemExit("Could not scan staged file contents")
-        matched.extend(repr(os.fsdecode(path)) for path in result.stdout.split(b"\0") if path)
+    for files, expression in searches:
+        for start in range(0, len(files), 128):
+            result = subprocess.run([*command, *expression, "--", *files[start:start + 128]], cwd=ROOT, capture_output=True)
+            if result.returncode not in (0, 1):
+                raise SystemExit("Could not scan staged file contents")
+            matched.extend(repr(os.fsdecode(path)) for path in result.stdout.split(b"\0") if path)
     return sorted(matched)
 
 
