@@ -15,7 +15,7 @@ Built at Big Berlin Hack 2026 (Open Innovation track + Aikido side track). An MR
 
 | Part | What happens |
 | --- | --- |
-| Profile and MRI | Drop an MRI anywhere on the home screen (or pick a sample patient) to run a validated volumetric ML pre-read on the server, pre-highlighting the ACL for the doctor to confirm (not a diagnosis, R3; [mri/knee/README.md](mri/knee/README.md)). |
+| Profile and MRI | Submit an MRI on the home screen (or take the sample patient): the server runs a validated volumetric ML pre-read, and the stage shows the scan's pictures for the doctor to confirm; what is on them is the doctor's to say (not a diagnosis, R3; [mri/knee/README.md](mri/knee/README.md)). |
 | Live visit | The doctor talks; the stage follows the words hands-free from the whole body into the region, through injury, instability, and treatment. One timeline slider scrubs every step; a side panel pulls the knee apart and hides structures (D-040). |
 | Take-home | A Vonage SMS 2FA code unlocks the visit on any device: the same 3D anatomy synced to narrated, pen-drawn slides, hold-to-talk voice Q&A, and verified medical sources. |
 

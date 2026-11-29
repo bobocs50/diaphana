@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { parseSent, viewOf } from "./MriSubmit";
-import { isScanFile } from "./sentScan";
 
 const spine = { name: "4_t2.mha", region: "lumbar-spine", pack: "body", source: "model", context: ["sacrum", "no_such_part"], images: ["data:image/png;base64,AAAA", "javascript:alert(1)"],
   preRead: [
@@ -11,10 +10,6 @@ const spine = { name: "4_t2.mha", region: "lumbar-spine", pack: "body", source: 
   ] };
 
 describe("a scan sent in from the home screen", () => {
-  it("takes only the formats the readers know, before anything is sent", () => {
-    expect(["4_t2.mha", "spine.nii", "SPINE.NII.GZ", "knee.npy", "knee.pck"].every(isScanFile)).toBe(true);
-    expect(["report.pdf", "scan.zip", "photo.png", "archive.gz", "mha"].some(isScanFile)).toBe(false);
-  });
   it("keeps only structures the anatomy pack has, and only PNG pictures", () => {
     const sent = parseSent(spine)!;
     expect(sent.items.map((p) => p.label)).toEqual(["L3-L4 disc", "L4-L5 disc", "L5-S1 disc"]);

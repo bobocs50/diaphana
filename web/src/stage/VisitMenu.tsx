@@ -1,12 +1,21 @@
-import type { CSSProperties } from "react";
+import { useEffect, useRef, type CSSProperties } from "react";
+import { ClipboardList, MonitorPlay, User } from "lucide-react";
 import { motion } from "motion/react";
-import { DURATION, EASE_ENTER } from "../kit";
+import { DURATION, EASE_ENTER, GlassMenu, type GlassMenuRow } from "../kit";
+import { MENU_ROWS, type MenuRow } from "./machine";
+import type { Patient } from "./profile";
 import lockup from "../assets/diaphana-lockup.svg";
 import styles from "./Home.module.css";
+
+const ICON = { size: 16, strokeWidth: 1.7 } as const;
 
 // The team's own line, from the top of the README: nothing is said here that the README does not say.
 // One sentence a line, so each can arrive on its own. No other words on this screen (decided by Philipp).
 const HEADLINE = ["Doctors explain once.", "Patients see through."] as const;
+
+function isRow(id: string): id is MenuRow {
+  return (MENU_ROWS as readonly string[]).includes(id);
+}
 
 /** When a piece of the home screen arrives, in ms after the first frame, and how far it rises. The
  * entrance is a CSS animation (Home.module.css "arrive"): the 3D scene sets itself up in these same
@@ -18,16 +27,29 @@ function arrive(wait: number, lift = 12, className = "") {
 const LEAVE = { initial: false, exit: { opacity: 0, transition: { duration: DURATION.fast, ease: EASE_ENTER } } } as const;
 
 export type VisitMenuProps = {
-  /** true when the home screen is come back to after a visit: it arrives at once instead of as an opening. */
+  patient: Patient;
+  focused: MenuRow;
+  /** true when the menu is come back to after a visit: it arrives at once instead of as an opening. */
   quick?: boolean;
+  onFocus: (row: MenuRow) => void;
+  onTake: (row: MenuRow) => void;
 };
 
 // The first thing on the stage (docs/FRONTEND.md 3.1 "First visit", frontend_references/12 and 20): one
-// line on the left, the body in the middle. What starts a visit stands on the right and is not drawn here:
-// the drop zone for a scan, with the sample visits under it (web/src/live/MriSubmit.tsx, Vitor 2026-11-29).
-export function VisitMenu({ quick = false }: VisitMenuProps) {
+// line on the left, the body in the middle, the menu that starts a visit on the right.
+export function VisitMenu({ patient, focused, quick = false, onFocus, onTake }: VisitMenuProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  // The keyboard works without a click first: Enter takes the focused row straight away.
+  useEffect(() => {
+    ref.current?.querySelector<HTMLButtonElement>('[aria-current="true"]')?.focus({ preventScroll: true });
+  }, []);
+  const rows: GlassMenuRow[] = [
+    { id: "patient", icon: <User {...ICON} />, label: "Patient", value: patient.name },
+    { id: "case", icon: <ClipboardList {...ICON} />, label: "Case", value: patient.caseLabel },
+    { id: "demo", icon: <MonitorPlay {...ICON} />, label: "Try the demo instead", apart: true },
+  ];
   return (
-    <div className={styles.home} data-quick={quick}>
+    <div className={styles.home} ref={ref} data-quick={quick}>
       <motion.div className={styles.wordmark} {...LEAVE}><span {...arrive(0, 0)}><img className={styles.lockup} src={lockup} alt="diaphana" /></span></motion.div>
       <motion.section className={styles.hero} {...LEAVE}>
         <h1 className={styles.headline}>
@@ -36,6 +58,17 @@ export function VisitMenu({ quick = false }: VisitMenuProps) {
           ))}
         </h1>
       </motion.section>
+      <div className={styles.side}>
+        <div className={styles.menu}>
+          <GlassMenu
+            title="New visit"
+            rows={rows}
+            focused={focused}
+            onFocus={(id) => isRow(id) && onFocus(id)}
+            onActivate={(id) => isRow(id) && onTake(id)}
+          />
+        </div>
+      </div>
     </div>
   );
 }

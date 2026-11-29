@@ -1,22 +1,19 @@
-// Sending a scan in is how a visit starts on the home screen (D-027, CONTRACTS.md "AI pre-read of a scan"): the
-// scan is dropped anywhere on the page, or chosen by a click on the drop zone; the sample visits are a small line
-// under it (Vitor, 2026-11-29). Self-contained on purpose: the file goes to POST /api/mri/upload, the body is told
-// what to show through `onView`, and the scan's pictures stand in a box of their own. The stage loads the scan
-// and shows its pictures, nothing more (captain, 2026-11-29): what is on them is the doctor's to say, so nothing
-// the route's reader found is marked, named or listed here. While the scan loads the body falls back to its
-// cloud of points and builds up again from the feet (mriLoading.ts), and one line says so.
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+// Sending a scan in from the home screen instead of taking the sample patient (D-027). Self-contained on purpose:
+// the file goes to POST /api/mri/upload, the body is told what to show through `onView`, and the scan's pictures
+// stand in a box of their own. The stage loads the scan and shows its pictures, nothing more (captain,
+// 2026-11-29): what is on them is the doctor's to say, so nothing the route's reader found is marked, named or
+// listed here. While the scan loads the body falls back to its cloud of points and builds up again from the
+// feet (mriLoading.ts), the pictures flip through as a small stack, and one line says so.
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useReducedMotion } from "motion/react";
-import { Upload } from "lucide-react";
 import { Glass, Pill } from "../kit";
-import glass from "../kit/Glass.module.css";
 import { SYSTEM_LOOK, partOf, regionFor, type PackId, type Region } from "../body3d/atlas";
 import { ASSEMBLE_SECONDS } from "../body3d/particles";
 import { KNEE_SOFT } from "../stage/kneeLook";
 import { MriCard } from "../stage/MriCard";
 import { CLOUD, GIVE_UP_MS, MIN_MS, NOTHING_YET, readAnswer, rebuildAt, withStep, type Answer, type Loading } from "./mriLoading";
-import { isScanFile, startConsultation, startExample } from "./sentScan";
+import { startConsultation } from "./sentScan";
 import styles from "./MriSubmit.module.css";
 
 type Kind = "damaged" | "important";
@@ -64,8 +61,6 @@ export function viewOf(sent: SentScan): SentView {
     : { region: null, zoomed: false, atHome: false, marks: {}, look: null, anchors: [] };
 }
 
-const FORMATS = "Send a lumbar spine scan as .mha, .nii or .nii.gz, or a knee scan as .npy or .pck.";
-
 /** The body takes a moment to turn solid once its last points are in, before the camera moves on; and the plates' beat. */
 const SETTLE_MS = 350, FLIP_MS = 1000;
 const PLATES = [0, 1, 2];
@@ -99,7 +94,6 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
   const reduced = useReducedMotion() ?? false;
   const [sent, setSent] = useState<SentScan | null>(null);
   const [note, setNote] = useState("");
-  const [over, setOver] = useState(false);
   // What is known of the scan on its way, or null when none is.
   const [loading, setLoading] = useState<Loading | null>(null);
   const run = useRef<AbortController | null>(null);
@@ -121,10 +115,9 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
     onView(null);
   }, [onView]);
 
-  const pick = useCallback(async (file: File) => {
-    // Never a second scan while one loads; and a file the readers do not take costs no wait.
+  const pick = async (file: File) => {
+    // Never a second scan while one loads.
     if (run.current) return;
-    if (!isScanFile(file.name)) return setNote(FORMATS);
     const ctrl = new AbortController();
     run.current = ctrl;
     const mine = () => run.current === ctrl;
@@ -179,35 +172,13 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
     setLoading(null);
     setSent(scan);
     onView(viewOf(scan));
-  }, [onView, reduced]);
-  // The whole page takes the drop, so nobody has to aim; and a file let go beside the zone is never opened by the browser.
-  const idle = !sent && !loading;
-  useEffect(() => {
-    if (!idle) return;
-    let depth = 0;
-    const files = (e: DragEvent) => !!e.dataTransfer && [...e.dataTransfer.types].includes("Files");
-    const enter = (e: DragEvent) => { if (files(e)) { e.preventDefault(); depth += 1; setOver(true); } };
-    const move = (e: DragEvent) => { if (files(e)) e.preventDefault(); };
-    const leave = (e: DragEvent) => { if (files(e)) { depth = Math.max(0, depth - 1); if (!depth) setOver(false); } };
-    const drop = (e: DragEvent) => {
-      if (!files(e)) return;
-      e.preventDefault(); depth = 0; setOver(false);
-      const f = e.dataTransfer?.files[0];
-      if (f) void pick(f);
-    };
-    window.addEventListener("dragenter", enter); window.addEventListener("dragover", move);
-    window.addEventListener("dragleave", leave); window.addEventListener("drop", drop);
-    return () => {
-      window.removeEventListener("dragenter", enter); window.removeEventListener("dragover", move);
-      window.removeEventListener("dragleave", leave); window.removeEventListener("drop", drop);
-    };
-  }, [idle, pick]);
+  };
   const back = () => { setSent(null); onView(null); };
   // The way forward: the visit itself. A knee goes on in the stage with this scan as the patient's MRI; the lumbar
   // spine has a visit of its own on the stage, opened by its address.
   const consult = () => {
     if (!sent) return;
-    if (sent.pack === "body") return window.location.assign("/?demo=spine&start=1");
+    if (sent.pack === "body") return window.location.assign("/?demo=spine");
     if (startConsultation(sent)) { setSent(null); onView(null); }
   };
 
@@ -223,27 +194,19 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
         </div>
       </aside>
     ) : loading ? (
-      <div className={styles.send}>
-        <div className={styles.slot}>
-          {!reduced && loading.images.length > 0 && <SliceStack images={loading.images} />}
+      <>
+        {!reduced && loading.images.length > 0 && <SliceStack images={loading.images} />}
+        <div className={styles.send}>
           <Glass className={styles.status} role="status">Loading your scan{loading.count ? ` · ${loading.count.done} of ${loading.count.of}` : ""}</Glass>
         </div>
-      </div>
+      </>
     ) : (
       <div className={styles.send}>
-        <div className={styles.slot}>
-          <label className={`${glass.glass} ${styles.drop}`} data-over={over}>
-            <Upload size={22} strokeWidth={1.6} aria-hidden="true" />
-            <strong>{over ? "Let go to load it" : "Drop an MRI here"}</strong>
-            <span>or click to choose a file</span>
-            <input type="file" accept=".mha,.nii,.gz,.npy,.pck" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void pick(f); }} />
-          </label>
-          {note && <p className={styles.note} role="status">{note}</p>}
-          <p className={styles.examples}>
-            No scan at hand? Try an example:{" "}
-            <button type="button" onClick={() => startExample("knee")}>Knee</button> · <button type="button" onClick={() => startExample("spine")}>Lower back</button>
-          </p>
-        </div>
+        <label className={styles.pick}>
+          Submit an MRI
+          <input type="file" accept=".mha,.nii,.gz,.npy,.pck" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void pick(f); }} />
+        </label>
+        {note && <p className={styles.note} role="status">{note}</p>}
       </div>
     ),
     document.body,
