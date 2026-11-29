@@ -263,15 +263,26 @@ const SHOT_ARRIVE = 0.14;
 const SHOT_HOLD = 0.86;
 
 /**
+ * Seconds a step takes while its part waits for the doctor's word (D-045): half as long, the movement itself
+ * at twice the speed (Vitor, 2026-11-29: "it is a bit too slow now"). The camera still gets about a second
+ * to arrive, and the dwell to read at the end is gone: the step stands there until the doctor moves on.
+ */
+export const CUED_SHOT_SECONDS = 3.5;
+
+const CUED_ARRIVE = 0.26;
+// Below where the slider waits (`holdAt`), so the step stands on its finished pose.
+const CUED_HOLD = 0.98;
+
+/**
  * Paces a step's raw `within` fraction (0 to 1) into arrival, animation, and dwell (D-040): the camera
  * finishes arriving on the opening pose before motion starts, and the completed pose holds cleanly so no
- * step cuts off mid-motion before advancing.
+ * step cuts off mid-motion before advancing. `cued` is the pace of a part that waits (CUED_SHOT_SECONDS).
  */
-export function shotProgress(within: number): number {
-  const w = Math.min(1, Math.max(0, within));
-  if (w <= SHOT_ARRIVE) return 0;
-  if (w >= SHOT_HOLD) return 1;
-  return (w - SHOT_ARRIVE) / (SHOT_HOLD - SHOT_ARRIVE);
+export function shotProgress(within: number, cued = false): number {
+  const w = Math.min(1, Math.max(0, within)), arrive = cued ? CUED_ARRIVE : SHOT_ARRIVE, hold = cued ? CUED_HOLD : SHOT_HOLD;
+  if (w <= arrive) return 0;
+  if (w >= hold) return 1;
+  return (w - arrive) / (hold - arrive);
 }
 
 /**

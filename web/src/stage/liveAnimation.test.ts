@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import knee from "../../../server/treatments/knee.json";
 import heard from "./cueHeard.json";
-import { ACL, angleFor, followsTopic, SHOT_SECONDS, shotProgress, timelineAt, animatedSteps, asTrigger, cueShot, CUES, holdAt, liftedFor, matchShot, opensPart, waitsForCues, scrubPose, talksOfTheKnee, problemAnimation, problemShots, problemVisualFor, stillTorn, surgeryFrameFor, treatmentShots, treatmentToPlay, triggerFromText } from "./liveAnimation";
+import { ACL, angleFor, followsTopic, SHOT_SECONDS, shotProgress, timelineAt, animatedSteps, asTrigger, cueShot, CUED_SHOT_SECONDS, CUES, holdAt, liftedFor, matchShot, opensPart, waitsForCues, scrubPose, talksOfTheKnee, problemAnimation, problemShots, problemVisualFor, stillTorn, surgeryFrameFor, treatmentShots, treatmentToPlay, triggerFromText } from "./liveAnimation";
 import type { Step } from "./treatment";
 
 type Act = Step["actions"][number] & { a?: string; b?: string };
@@ -210,9 +210,29 @@ describe("the live visit's animations", () => {
       const { index, within } = timelineAt(holdAt(at, 8), 8);
       expect(index).toBe(at);
       expect(shotProgress(within)).toBe(1);
+      expect(shotProgress(within, true)).toBe(1);
     }
     expect(holdAt(7, 8)).toBe(1);
     expect(holdAt(0, 1)).toBe(1);
+    const five = timelineAt(holdAt(0, 5), 5);
+    expect(shotProgress(five.within, true)).toBe(1);
+  });
+
+  it("plays a step of a part that waits in half the time, its movement at twice the speed, the camera still arriving first (D-045)", () => {
+    expect(CUED_SHOT_SECONDS).toBe(SHOT_SECONDS / 2);
+    // Seconds from the first frame of the movement to its last, at each pace.
+    const span = (cued: boolean, seconds: number) => {
+      let from = 1, to = 0;
+      for (let i = 0; i <= 1000; i++) {
+        const p = shotProgress(i / 1000, cued);
+        if (p > 0 && p < 1) { from = Math.min(from, i / 1000); to = Math.max(to, i / 1000); }
+      }
+      return (to - from) * seconds;
+    };
+    expect(span(false, SHOT_SECONDS) / span(true, CUED_SHOT_SECONDS)).toBeCloseTo(2, 1);
+    expect(shotProgress(0.25, true)).toBe(0);
+    expect(0.26 * CUED_SHOT_SECONDS).toBeGreaterThan(0.9);
+    expect(shotProgress(0.62, true)).toBeCloseTo(0.5, 5);
   });
 
   it("hears how the injury happened only when the doctor says it", () => {

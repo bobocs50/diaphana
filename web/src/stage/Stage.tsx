@@ -38,7 +38,7 @@ import { SAMPLE_PATIENT, SAMPLE_QUESTIONS, SAMPLE_SCRIPT, SAMPLE_VISIT, SAMPLE_E
 import { StageApiContext, createTapHub, type StageApi, type ViewAngle } from "./stageApi";
 import { digestOf, segmentsOf } from "./summary";
 import { pictureOf, treatmentFor, treatmentFromText, type Choice, type Played, type Step } from "./treatment";
-import { ACL, BETWEEN_SECONDS, followsTopic, SHOT_SECONDS, shotProgress, timelineAt, angleFor, asTrigger, cueShot, holdAt, liftedFor, matchShot, opensPart, waitsForCues, scrubPose, stillTorn, surgeryFrameFor, talksOfTheKnee, problemAnimation, problemVisualFor, treatmentToPlay, triggerFromText, type Shot, type Trigger } from "./liveAnimation";
+import { ACL, BETWEEN_SECONDS, CUED_SHOT_SECONDS, followsTopic, SHOT_SECONDS, shotProgress, timelineAt, angleFor, asTrigger, cueShot, holdAt, liftedFor, matchShot, opensPart, waitsForCues, scrubPose, stillTorn, surgeryFrameFor, talksOfTheKnee, problemAnimation, problemVisualFor, treatmentToPlay, triggerFromText, type Shot, type Trigger } from "./liveAnimation";
 import { entryFor } from "./library";
 import { KNEE_LOOK, bodyHidden, kneeShown, type Layers } from "./kneeLayers";
 import { addressWith, openTakeHome, saveTakeHome, startTakeHome, visitInAddress, type TakeHome } from "./takeHome";
@@ -1297,7 +1297,8 @@ export function Stage() {
   }, [damagedId, healthy, phase]);
 
   // Map raw 0..1 within-step scrub into arrive -> animate -> dwell uniformly across Problem, Surgery, and Spine (D-040).
-  const stepT = scrubT === null ? null : shotProgress(scrubT);
+  // A part that waits for the doctor's word plays each step in half the time (liveAnimation.ts, D-045).
+  const stepT = scrubT === null ? null : shotProgress(scrubT, waits);
 
   const lumbar = useMemo<LumbarPlayback | null>(() => {
     if (!spineMotion) return null;
@@ -1460,7 +1461,7 @@ export function Stage() {
             // The spine's button names the operation itself: the one way besides the doctor's words to pick it (D-028).
             onTreatment={spineDemo ? () => { spine.named(MICRODISCECTOMY); pick(MICRODISCECTOMY); startTreatment(); } : () => byHand(startTreatment)}
             treatmentLabel={spineDemo ? "Explore microdiscectomy" : undefined}
-            scrub={walk && walk.part === part ? { t: timeT, onT: onTimeline, seconds: walk.shots.length * SHOT_SECONDS, run: walkRun, autoPlay: true, wait: 0.8, steps: walk.shots.length, readout: true, holdAt: waits ? holdAt(walk.at, walk.shots.length) : undefined, go: stepGo, onNext: nextStep } : undefined}
+            scrub={walk && walk.part === part ? { t: timeT, onT: onTimeline, seconds: walk.shots.length * (waits ? CUED_SHOT_SECONDS : SHOT_SECONDS), run: walkRun, autoPlay: true, wait: 0.8, steps: walk.shots.length, readout: true, holdAt: waits ? holdAt(walk.at, walk.shots.length) : undefined, go: stepGo, onNext: nextStep } : undefined}
             onProblem={() => byHand(backToProblem)}
             onFinish={finish}
             voice={{ on: voiceNav, onToggle: () => { voiceNavRef.current = !voiceNav; setVoiceNav(!voiceNav); } }}
