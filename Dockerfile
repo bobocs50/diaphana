@@ -19,6 +19,8 @@ RUN cd atlas && npm run build
 
 FROM node:24.22.3-alpine
 WORKDIR /app
+COPY server/package.json server/package-lock.json server/
+RUN npm ci --prefix server --omit=dev --no-audit --no-fund
 COPY server/ server/
 COPY samples/knee-labelled.svg samples/
 COPY prototype/ prototype/
@@ -30,4 +32,4 @@ ENV HOST=0.0.0.0
 EXPOSE 8787
 RUN mkdir -p -m 700 /app/data/takehome && chown node:node /app/data/takehome
 USER node
-CMD ["node", "server/server.mjs"]
+CMD ["npm", "--prefix", "server", "start"]
