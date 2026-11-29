@@ -733,8 +733,11 @@ export function Stage() {
   });
   // The knee's two parts wait at each step's end for the doctor's word (D-045), so the doctor sets the pace
   // and not a clock. Only while words can come: with the microphone off, the voice switch off or the visit's
-  // own recording playing, a part plays through as it did, and so does every other entry of the library.
-  const waits = !!walk && walk.part === part && entry?.id === "acl-tear" && voiceNav && speech.listening && !playThrough && waitsForCues(walk.steps, walk.shots);
+  // own recording playing, a part plays through as it did. It goes by the walk's own steps and not by the
+  // entry the visit points to now: that changes with every answer of the transcript route, and a sentence
+  // that called the ACL anything but damaged let a waiting part go. A script without cues, as every other
+  // entry's is, plays through.
+  const waits = !!walk && walk.part === part && voiceNav && speech.listening && !playThrough && waitsForCues(walk.steps, walk.shots);
   const waited = useRef(false);
   useEffect(() => {
     waitsRef.current = waits;
