@@ -42,8 +42,8 @@ export type EpicDeckProps = {
   voice: { muted: boolean; onMute: (muted: boolean) => void } | null;
 };
 
-/** A presentation of the deck, for the overview: what it is called, and its slides. */
-export interface DeckGroup { key: string; label: string; slides: readonly { explainer: Explainer; from: number; to: number }[] }
+/** A presentation of the deck, for the overview: what it is called, its slides, and the pages its sentences were checked against, when the server found some (D-023). */
+export interface DeckGroup { key: string; label: string; slides: readonly { explainer: Explainer; from: number; to: number }[]; sources: readonly { title: string; url: string; publisher?: string }[] }
 
 /** What the pen is told about a piece: the run it belongs to, and when in that run it is drawn, for how long. */
 type Ink = { run: string; at: number; lasts: number };
@@ -491,6 +491,14 @@ export function DeckOverview({ groups, current, drawing, mirrored, onOpen }: { g
               </li>
             ))}
           </ol>
+          {/* Where to read on: one quiet line under the presentation it belongs to, and nowhere on the slides (captain, 2026-11-28) */}
+          {group.sources.length > 0 && (
+            <ul className={styles.sources} aria-label={`Sources for ${group.label}`}>
+              {group.sources.map((source) => (
+                <li key={source.url}><a href={source.url} target="_blank" rel="noreferrer">{source.publisher || source.title}</a></li>
+              ))}
+            </ul>
+          )}
         </motion.li>
       ))}
     </motion.ol>

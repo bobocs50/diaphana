@@ -72,6 +72,9 @@ const TRIGGERS = ["turning", "landing", "contact"];
 // What the doctor can be heard turning to, and the grafts server/treatments/knee.json has steps for (D-028).
 const TREATMENT_KINDS = ["surgery", "rehabilitation", "other"];
 const GRAFTS = ["hamstring", "patellar-tendon"];
+// What the last sentence is about: the stage follows the talk between its two parts on it.
+const TOPICS = ["problem", "treatment", "other"];
+const cleanTopic = (t) => (t === "problem" || t === "treatment" ? t : null);
 const VISIT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const LANGUAGE = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/;
 // 8000 characters of UTF-8 even when every one is JSON-escaped, plus the same again as timed segments.
@@ -119,12 +122,27 @@ export function pickSources(results) {
 }
 
 const sourceCache = new Map(), sourceInflight = new Map();
-// Tavily is an extra, never a dependency: no key, an error or a timeout gives no sources and the route answers anyway.
-async function findSources(query) {
+// Each uncached query is a paid Tavily search, so one caller must not loop through made-up questions; the same
+// per-address limit as GET /api/sources (D-002). Cached and in-flight queries cost nothing and are never counted.
+const SEARCHES_PER_IP = 20, SEARCH_WINDOW_MS = 10 * 60_000, MAX_SEARCHERS = 1000;
+const searchesBy = new Map();
+function overSearchBudget(ip, now = Date.now()) {
+  const recent = (searchesBy.get(ip) || []).filter((t) => now - t < SEARCH_WINDOW_MS);
+  const over = recent.length >= SEARCHES_PER_IP;
+  if (!over) recent.push(now);
+  searchesBy.delete(ip);
+  if (searchesBy.size >= MAX_SEARCHERS) searchesBy.delete(searchesBy.keys().next().value);
+  searchesBy.set(ip, recent);
+  return over;
+}
+// Tavily is an extra, never a dependency: no key, an error, a timeout or a spent budget gives no sources and the
+// route answers anyway. null means the search itself failed, so the answer route does not try a second one.
+async function lookupSources(query, ip) {
   const key = flat(query);
   if (!key || !hasTavilyKey()) return [];
   if (sourceCache.has(key)) return sourceCache.get(key);
   if (!sourceInflight.has(key)) {
+    if (overSearchBudget(ip)) return [];
     sourceInflight.set(key, tavilySearch(key, { includeDomains: SITES }).then((results) => {
       const found = pickSources(results);
       if (sourceCache.size >= SOURCE_CACHE_MAX) sourceCache.delete(sourceCache.keys().next().value);
@@ -134,9 +152,11 @@ async function findSources(query) {
   }
   try { return await sourceInflight.get(key); } catch (e) {
     console.warn("live: trusted source lookup failed, answering without sources", e?.name || "error"); // no user text, no key in logs
-    return [];
+    return null;
   }
 }
+const findSources = async (query, ip = "unknown") => (await lookupSources(query, ip)) ?? [];
+const callerIp = (req) => req.socket?.remoteAddress || "unknown";
 // What the model reads and what the patient's page links to are kept apart: the excerpt never leaves the server.
 const forModel = (sources) => sources.map((s, index) => ({ index, title: s.title, publisher: s.publisher, excerpt: s.excerpt }));
 const forPage = (sources) => sources.map(({ title, url, publisher }) => ({ title, url, publisher }));
@@ -227,7 +247,11 @@ Return JSON with:
   for a question nobody has answered yet, and for a remark about treatments in general.
   kind: "surgery" for an operation (a reconstruction, a new ligament, a graft, a repair); "rehabilitation" for physiotherapy, exercises or strengthening without an operation; "other" for anything else.
   graft: "hamstring" or "patellar-tendon" if the doctor says the new ligament is made from that tendon; otherwise "unknown".
-  sentence: that sentence copied from the text word for word; empty when told is false.`;
+  sentence: that sentence copied from the text word for word; empty when told is false.
+- topic: what the last sentence of the text is about, judged on that sentence alone.
+  "problem": the doctor explains what is injured, how the injury happened or what the body can no longer do because of it, or says they are going back to that ("let me go back to what went wrong").
+  "treatment": the doctor explains what will be done about it: an operation, any step of it or of the recovery, also when that step names the injured part ("the torn ligament is taken out"), or says they are turning to that ("now, what we do about it").
+  "other": everything else: a greeting, a question, small talk, a sentence that could be either.`;
 
 // No maxItems: measured on 28 Nov, Gemini answers 400 "too many states" when an array limit meets the 48-id enum.
 // cleanPrompt caps the lists instead.
@@ -254,8 +278,9 @@ const promptSchema = (ids) => ({
       told: { type: "boolean" }, trigger: { type: "string", enum: [...TRIGGERS, "unknown"] }, sentence: { type: "string" } }, required: ["told", "trigger", "sentence"] },
     treatment: { type: "object", properties: {
       told: { type: "boolean" }, kind: { type: "string", enum: TREATMENT_KINDS }, graft: { type: "string", enum: [...GRAFTS, "unknown"] }, sentence: { type: "string" } }, required: ["told", "kind", "graft", "sentence"] },
+    topic: { type: "string", enum: TOPICS },
   },
-  required: ["onTopic", "marks", "segments", "facts", "cause", "treatment"],
+  required: ["onTopic", "marks", "segments", "facts", "cause", "treatment", "topic"],
 });
 
 // The model's output is untrusted: an id outside the region's parts is dropped, a kind outside the enum is dropped,
@@ -263,7 +288,7 @@ const promptSchema = (ids) => ({
 export function cleanPrompt(out, parts, text) {
   const label = new Map(parts.map((p) => [p.id, p.label]));
   // The story of the injury is often told before any structure is named, so it does not wait for onTopic.
-  if (out?.onTopic !== true) return { marks: [], segments: [], facts: [], cause: cleanCause(out?.cause, flat(text)), treatment: cleanTreatment(out?.treatment, flat(text)) };
+  if (out?.onTopic !== true) return { marks: [], segments: [], facts: [], cause: cleanCause(out?.cause, flat(text)), treatment: cleanTreatment(out?.treatment, flat(text)), topic: cleanTopic(out?.topic) };
   const marks = [], marked = new Map();
   for (const f of (Array.isArray(out.marks) ? out.marks : []).slice(0, 12)) {
     if (!f || !label.has(f.id) || !KINDS.includes(f.kind)) continue;
@@ -281,7 +306,7 @@ export function cleanPrompt(out, parts, text) {
   }
   const facts = (Array.isArray(out.facts) ? out.facts : []).slice(0, 4)
     .map((f) => ({ head: str(f?.head, 60), body: str(f?.body, 300) })).filter((f) => f.head || f.body);
-  return { marks, segments, facts, cause: cleanCause(out.cause, said), treatment: cleanTreatment(out.treatment, said) };
+  return { marks, segments, facts, cause: cleanCause(out.cause, said), treatment: cleanTreatment(out.treatment, said), topic: cleanTopic(out.topic) };
 }
 
 // "How it happened" plays only when the doctor or the patient told it (D-032): the sentence has to be in the
@@ -317,7 +342,7 @@ export function sampleAnswer(info, text) {
   // No facts: plain-language facts need a model, and a fixed text would say things this doctor did not (R3).
   // No cause either: whether a sentence tells how it happened is a judgement the word rules cannot make.
   // No treatment for the same reason: the stage's own word rules still hear the graft at once.
-  return { marks, segments, facts: [], cause: null, treatment: null };
+  return { marks, segments, facts: [], cause: null, treatment: null, topic: null };
 }
 
 // Timed pieces of the live transcript, so the summary can point at moments of the visit without inventing times.
@@ -369,7 +394,7 @@ async function livePrompt(req, res) {
     const answer = hasGemini()
       ? cleanPrompt(await generateJson({ system: PROMPT_SYSTEM + BODY_SYSTEM + style, user: JSON.stringify({ region: "whole body", parts: BODY_PARTS.map((x) => x.id), text }),
           schema: promptSchema(null), timeoutMs: llmMs(), ...promptModel() }), BODY_PARTS, text)
-      : { marks: [], segments: [], facts: [], cause: null, treatment: null };
+      : { marks: [], segments: [], facts: [], cause: null, treatment: null, topic: null };
     const context = bonesNear(answer.marks.map((m) => m.id));
     // The answer and summary routes offer the model this visit's structures as an enum, so they get the few
     // this visit is about, not the whole pack.
@@ -399,6 +424,13 @@ async function livePrompt(req, res) {
     // still happened that way; a new telling replaces it (D-032).
     const cause = out.answer.cause ?? before?.cause ?? null;
     remember(visitId, { region: out.region, text, segments, level, language, parts: out.parts, marks: out.answer.marks, facts: out.answer.facts, cause, elsewhere });
+    // The summary searches this same query, so starting it now has the pages cached by the end of the visit; the
+    // response never waits for it (D-023). Only warm when the primary mark changes, so rephrased notes during live
+    // speech do not spend the per-address search budget.
+    const mark = primaryMark(out.answer.marks);
+    if (mark && mark.id !== primaryMark(before?.marks)?.id && hasTavilyKey()) {
+      void findSources(summaryQuery({ region: out.region, marks: out.answer.marks }), callerIp(req));
+    }
     return send(res, 200, { region: out.region, pack: out.pack, ...out.answer, context: out.context, elsewhere, source });
   } catch (e) { return fail(res, e); }
 }
@@ -468,7 +500,15 @@ async function liveAnswer(req, res) {
   const ids = new Set(ctx.parts.map((x) => x.id)), byKey = new Map([...ids].map((id) => [idKey(id), id]));
   const looking = typeof b.partId === "string" ? byKey.get(idKey(b.partId)) ?? null : null;
   try {
-    const sources = await findSources(answerQuery(ctx, looking, question));
+    // A question in Polish or in the patient's own words often matches no page on the English site list; then the
+    // visit's own finding gives the sources, usually from the cache (D-019, D-023). A failed search is not tried twice.
+    const ip = callerIp(req), asked = answerQuery(ctx, looking, question);
+    let sources = await lookupSources(asked, ip);
+    if (sources && !sources.length) {
+      const fallback = summaryQuery(ctx);
+      if (fallback && flat(fallback) !== flat(asked)) sources = await lookupSources(fallback, ip);
+    }
+    sources ??= [];
     const out = await generateJson({
       system: ANSWER_SYSTEM + `\nAnswer language: ${language}. Reading level: ${LEVEL_STYLE[level]}.`,
       user: JSON.stringify({
@@ -619,7 +659,7 @@ async function liveSummary(req, res) {
   const ids = [...new Set(ctx.parts.map((x) => x.id))];
   const segs = ctx.segments || [];
   try {
-    const sources = await findSources(summaryQuery(ctx));
+    const sources = await findSources(summaryQuery(ctx), callerIp(req));
     const out = await generateJson({
       system: SUMMARY_SYSTEM + `\nLanguage: ${language}. Reading level: ${LEVEL_STYLE[level]}.`,
       // The model sees segment numbers, never their times: times come only from the stored segments.
@@ -651,7 +691,7 @@ async function liveSummary(req, res) {
 }
 
 // Tests only: the caches are process-wide, so each test starts from an empty one.
-export const _resetForTests = () => { visits.clear(); translations.clear(); sourceCache.clear(); sourceInflight.clear(); };
+export const _resetForTests = () => { visits.clear(); translations.clear(); sourceCache.clear(); sourceInflight.clear(); searchesBy.clear(); };
 
 export const routes = { "POST /api/live/prompt": livePrompt, "POST /api/live/answer": liveAnswer, "POST /api/live/translate": liveTranslate,
   "POST /api/live/summary": liveSummary, "POST /api/live/transcribe": liveTranscribe };

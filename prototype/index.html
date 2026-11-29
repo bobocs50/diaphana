@@ -705,6 +705,29 @@ function logEvent(text){
   state.events.push({t:("0"+d.getHours()).slice(-2)+":"+("0"+d.getMinutes()).slice(-2),text:text});
 }
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function renderMarkChips(ids,suggested){
+  var chips=document.createDocumentFragment();
+  function add(id,mark){
+    var button=document.createElement("button"), label=nm(id,"adult");
+    button.type="button";
+    button.className=mark?"chip":"chip red";
+    button.dataset[mark?"mark":"unmark"]=id;
+    button.textContent=mark?"Mark "+label.toLowerCase():label;
+    if(!mark && !state.sent){
+      var svgNS="http://www.w3.org/2000/svg";
+      var icon=document.createElementNS(svgNS,"svg"), path=document.createElementNS(svgNS,"path");
+      icon.setAttribute("class","ic");
+      icon.setAttribute("viewBox","0 0 24 24");
+      path.setAttribute("d","M18 6 6 18M6 6l12 12");
+      icon.appendChild(path);
+      button.appendChild(icon);
+    }
+    chips.appendChild(button);
+  }
+  ids.forEach(function(id){add(id,false)});
+  if(!state.sent) suggested.forEach(function(id){if(!state.marked[id]) add(id,true)});
+  $("#markChips").replaceChildren(chips);
+}
 function render(){
   var d=DX[state.dx], lv=level(), txt=d[lv], name=pname(), isDoc=state.role==="doctor";
   $$("#roleSeg button").forEach(function(b){b.setAttribute("aria-pressed",String(b.dataset.role===state.role))});
@@ -728,10 +751,8 @@ function render(){
   $("#backBtn").hidden=isDoc || showGate || !(why || state.patLevel!==state.docLevel);
   // doctor
   $$("#docLevel button").forEach(function(b){b.setAttribute("aria-pressed",String(b.dataset.level===state.docLevel))});
-  var ids=markedIds(), chips="";
-  ids.forEach(function(id){chips+='<button type="button" class="chip red" data-unmark="'+id+'">'+esc(nm(id,"adult"))+(state.sent?"":'<svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>')+'</button>'});
-  if(!state.sent){d.mark.forEach(function(id){if(!state.marked[id]) chips+='<button type="button" class="chip" data-mark="'+id+'">Mark '+esc(nm(id,"adult")).toLowerCase()+'</button>'})}
-  $("#markChips").innerHTML=chips;
+  var ids=markedIds();
+  renderMarkChips(ids,d.mark);
   $("#markHint").hidden=state.sent;
   $("#previewLabel").textContent="What "+name+" will read";
   $("#prevHead").textContent=d[state.docLevel].head; $("#prevBody").textContent=d[state.docLevel].body;

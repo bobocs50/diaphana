@@ -1,7 +1,7 @@
 // The stage's calls to the server. Each one is optional: without the route the stage still works on the
 // plain rules of body3d/findings.js and on labelled samples (docs/CONTRACTS.md).
 import { summaryFrom, type Summary } from "./summary";
-import type { BoardStep, Source } from "./visit";
+import { sourcesOf, type BoardStep, type Source } from "./visit";
 
 /** `label` is the route's name for it, kept when given: for the lumbar spine it says the level ("L4-L5 disc"). */
 export interface RouteMark { id: string; kind: "damaged" | "important"; note: string; label?: string }
@@ -22,6 +22,10 @@ export interface RouteFindings {
   cause: { trigger: string | null; text: string } | null;
   /** The doctor has turned to what will be done: the cue to open the treatment part by voice (D-028). `text` is the sentence that told it. */
   treatment: { kind: "surgery" | "rehabilitation" | "other"; graft: "hamstring" | "patellar-tendon" | null; text: string } | null;
+  /** What the last sentence is about: the live visit follows it between its two parts. null for anything else. */
+  topic: "problem" | "treatment" | null;
+  /** The transcript this answer read, set by the stage: what is acted on once per answer is keyed on it. */
+  heard?: string;
 }
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -45,6 +49,7 @@ export function parseRouteFindings(json: unknown): RouteFindings {
     source: str(j.source),
     cause: str((j.cause as Record<string, unknown> | null)?.text) ? { trigger: str((j.cause as Record<string, unknown>).trigger) || null, text: str((j.cause as Record<string, unknown>).text) } : null,
     treatment: treatmentOf(j.treatment),
+    topic: j.topic === "problem" || j.topic === "treatment" ? j.topic : null,
   };
 }
 
@@ -117,14 +122,6 @@ export interface AnswerJson {
   speech?: string;
 }
 
-/** http(s) pages only: a link in the chat is opened by the patient. */
-function sourcesFrom(json: unknown): Source[] {
-  return (Array.isArray(json) ? (json as Record<string, unknown>[]) : []).flatMap((x) => {
-    const url = str(x?.url);
-    return /^https?:\/\//i.test(url) ? [{ title: str(x?.title) || url, url, sample: x?.sample === true }] : [];
-  });
-}
-
 /** Reads the route's board defensively: fewer than two usable steps is no board, as the contract says. */
 export function boardFrom(json: unknown): AnswerJson["board"] {
   const j = (json ?? {}) as Record<string, unknown>;
@@ -154,7 +151,7 @@ export async function answerFor(visitId: string, question: string, partId: strin
     const body = str(j.body);
     return body ? {
       head: str(j.head), body, askDoctor: j.askDoctor === true, partId: part === "none" ? "" : part,
-      board: j.askDoctor === true ? null : boardFrom(j.board), sources: sourcesFrom(j.sources),
+      board: j.askDoctor === true ? null : boardFrom(j.board), sources: sourcesOf(j.sources),
       ...(voiceSignal ? { speech: str(j.speech) } : {}),
     } : null;
   } catch {
@@ -170,7 +167,7 @@ export async function sourcesFor(diagnosis: string, signal?: AbortSignal): Promi
   if (!diagnosis) return [];
   try {
     const res = await fetch(`/api/sources?diagnosis=${encodeURIComponent(diagnosis.slice(0, 200))}`, { signal });
-    return res.ok ? sourcesFrom(await res.json()) : [];
+    return res.ok ? sourcesOf(await res.json()) : [];
   } catch {
     return [];
   }

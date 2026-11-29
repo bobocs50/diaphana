@@ -89,7 +89,7 @@ before(async () => {
     req.on("data", (c) => (raw += c));
     req.on("end", () => {
       tavilyCalls.push({ auth: req.headers.authorization, body: JSON.parse(raw) });
-      reply(res, tavilyFake ? tavilyFake() : { json: { results: [] } });
+      reply(res, tavilyFake ? tavilyFake(JSON.parse(raw)) : { json: { results: [] } });
     });
   });
   await new Promise((ok) => tavily.listen(0, ok));
@@ -176,6 +176,7 @@ test("happy path: the contract shape, every id from the knee manifest, labels fr
     facts: [{ head: "Sample head", body: "Sample body." }],
     cause: null,
     treatment: null,
+    topic: null,
     context: ["femur", "tibia", "fibula", "patella"],
     elsewhere: [], source: "gemini",
   });
@@ -259,7 +260,7 @@ test("no region in the request: knee and spine words pick their region, anything
 
 test("region body is accepted; a body call that names nothing answers empty", async () => {
   const r = await prompt({ region: "body", transcript: "Sample: good morning, take a seat." });
-  assert.deepEqual(r.body, { region: "body", pack: "body", marks: [], segments: [], facts: [], cause: null, treatment: null, context: [], elsewhere: [], source: "gemini" });
+  assert.deepEqual(r.body, { region: "body", pack: "body", marks: [], segments: [], facts: [], cause: null, treatment: null, topic: null, context: [], elsewhere: [], source: "gemini" });
   assert.equal(geminiCalls.length, 1);
 });
 
@@ -299,7 +300,7 @@ test("no Gemini key: word rules answer, labelled as a sample, with no facts", as
   assert.deepEqual(r.body.segments, [{ text: "Sample: the front cruciate ligament is partly torn.", ids: ["anterior_cruciate_ligament"] }]);
   assert.deepEqual(r.body.facts, []);
   // No word rules exist for the whole body: nothing is marked rather than guessed.
-  assert.deepEqual((await prompt({ region: null, transcript: "Sample: the shoulder." })).body, { region: "body", pack: "body", marks: [], segments: [], facts: [], cause: null, treatment: null, context: [], elsewhere: [], source: "sample" });
+  assert.deepEqual((await prompt({ region: null, transcript: "Sample: the shoulder." })).body, { region: "body", pack: "body", marks: [], segments: [], facts: [], cause: null, treatment: null, topic: null, context: [], elsewhere: [], source: "sample" });
   const spine = await prompt({ region: "lumbar-spine", transcript: "Sample: there is a herniation at L4-L5." });
   assert.deepEqual(spine.body.marks.map((m) => [m.id, m.label, m.kind]), [["intervertebral_disk_of_fourth_lumbar_vertebra", "L4-L5 disc", "damaged"]]);
   assert.equal(geminiCalls.length, 0);
@@ -309,8 +310,8 @@ test("cleanPrompt and sampleAnswer never let an id through that the region does 
   const parts = [{ id: "femur", label: "Femur" }];
   const out = cleanPrompt({ onTopic: true, marks: [{ id: "__proto__", kind: "damaged", note: "" }, { id: "tibia", kind: "damaged", note: "" }],
     segments: [{ text: "sample", ids: ["tibia", "constructor"] }, { text: "sample", ids: "femur" }, null], facts: "sample" }, parts, "sample");
-  assert.deepEqual(out, { marks: [], segments: [], facts: [], cause: null, treatment: null });
-  assert.deepEqual(cleanPrompt(null, parts, "sample"), { marks: [], segments: [], facts: [], cause: null, treatment: null });
+  assert.deepEqual(out, { marks: [], segments: [], facts: [], cause: null, treatment: null, topic: null });
+  assert.deepEqual(cleanPrompt(null, parts, "sample"), { marks: [], segments: [], facts: [], cause: null, treatment: null, topic: null });
   assert.deepEqual(sampleAnswer({ pack: "knee", parts }, "Sample: the ACL is torn and the femur is fractured.").marks.map((m) => m.id), ["femur"]);
 });
 
@@ -345,6 +346,11 @@ test("cleanPrompt lets a treatment through only when the sentence was said (D-02
   assert.equal(treatment({ told: true, kind: "transplant", graft: "unknown", sentence: said }), null);
   assert.equal(treatment({ told: true, kind: "surgery", graft: "unknown", sentence: "" }), null);
   assert.equal(treatment(null), null);
+  const topic = (t) => cleanPrompt({ ...base, topic: t }, parts, text).topic;
+  assert.equal(topic("problem"), "problem");
+  assert.equal(topic("treatment"), "treatment");
+  assert.equal(topic("other"), null);
+  assert.equal(topic("anything"), null);
 });
 
 test("Gemini 500 then success: retried once", async () => {
@@ -860,6 +866,43 @@ test("Tavily failing or too slow never fails the answer or the summary", async (
   assert.deepEqual([s.status, s.body.sources], [200, []]);
   assert.ok(logs.some((l) => l.includes("trusted source lookup failed")));
   assert.ok(!logs.some((l) => l.includes("Another sample question")), "no user text in logs");
+});
+
+test("prompt warms the summary's search in the background: the summary makes no second paid search (D-023)", async () => {
+  withTavily();
+  const r = await prompt();
+  assert.equal(r.status, 200);
+  const s = await summary();
+  assert.deepEqual(s.body.sources, PICKED);
+  assert.equal(tavilyCalls.length, 1);
+  assert.equal(tavilyCalls[0].body.query, "anterior cruciate ligament sample note one");
+});
+
+test("answer: a question matching no allowlisted page falls back to the visit's finding (D-019, D-023)", async () => {
+  await prompt();
+  withTavily();
+  tavilyFake = (b) => ({ json: { results: b.query.startsWith("anterior cruciate ligament sample note") ? PAGES : [] } });
+  const r = await answer({ question: "Czy to się samo zagoi?" });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.sources, PICKED);
+  assert.deepEqual(tavilyCalls.map((c) => c.body.query), ["anterior cruciate ligament czy to się samo zagoi?", "anterior cruciate ligament sample note one"]);
+  // A failed search is not followed by a second one.
+  tavilyCalls.length = 0;
+  withTavily({ status: 500, json: { error: "sample" } });
+  assert.deepEqual((await answer({ question: "Another sample question?" })).body.sources, []);
+  assert.equal(tavilyCalls.length, 1);
+});
+
+test("answer: one address gets 20 uncached searches per window; cached ones stay free (D-002)", async () => {
+  await prompt();
+  withTavily();
+  for (let i = 0; i < 20; i++) assert.deepEqual((await answer({ question: `Sample question ${i}?` })).body.sources, PICKED);
+  assert.equal(tavilyCalls.length, 20);
+  const over = await answer({ question: "Sample question 20?" });
+  assert.deepEqual([over.status, over.body.sources], [200, []]);
+  assert.equal(tavilyCalls.length, 20);
+  assert.deepEqual((await answer({ question: "Sample question 3?" })).body.sources, PICKED);
+  assert.equal(tavilyCalls.length, 20);
 });
 
 test("cleanCitations keeps real phrases pointing at real sources only", () => {

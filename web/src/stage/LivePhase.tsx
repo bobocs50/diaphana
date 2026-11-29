@@ -23,13 +23,12 @@ export type LivePhaseProps = {
   onTreatment: () => void;
   /** What the treatment's button says when it names one option itself (the spine's operation). */
   treatmentLabel?: string;
-  onReplay: () => void;
-  /** While the knee drag is up: the slider that moves slowly through its movement. */
+  /** The part's one slider: its steps forwards and backwards, and the shin's pull inside them (D-040). */
   scrub?: KneeScrubProps;
+  /** Whether the stage moves on the doctor's words, and the switch for it: off, only the buttons and the slider move it. */
+  voice: { on: boolean; onToggle: () => void };
   /** The doctor's panel on the right, while the knee is open (D-040). */
   panel?: DoctorPanelProps;
-  /** While a part is walked through: the tap that moves to its next step when the doctor's words have not. */
-  onNextStep?: () => void;
   onProblem: () => void;
   onFinish: () => void;
 };
@@ -57,7 +56,7 @@ export function LivePhase(p: LivePhaseProps) {
         </section>
       )}
       <div className={styles.kneeFoot}>
-        {p.scrub && <KneeScrub {...p.scrub} />}
+        {p.scrub && <KneeScrub key={p.scrub.run} {...p.scrub} />}
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={`${p.part}-${p.anim === "playing" ? "playing" : played ? "played" : "ready"}`}
@@ -77,6 +76,9 @@ export function LivePhase(p: LivePhaseProps) {
             )}
           </motion.div>
         </AnimatePresence>
+        <button type="button" className={styles.voiceNav} aria-pressed={p.voice.on} onClick={p.voice.onToggle}>
+          {p.voice.on ? "Follows your voice" : "Voice off: buttons only"}
+        </button>
       </div>
     </div>
   );
