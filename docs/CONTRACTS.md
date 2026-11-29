@@ -166,7 +166,7 @@ The phone number and the patient's name are not stored in ClickHouse.
 
 `POST /api/mri/upload?name=scan.mha`, with the file itself as the body, reads a scan someone sends in. The file name's ending picks the reader: `.mha`, `.nii`, `.nii.gz` for a lumbar spine, `.npy`, `.pck` for a knee. It answers like `POST /api/mri/read`, without `sample`, plus `name` and `images` (up to six PNG data URLs of the middle slices, to show what was sent).
 
-- A sent-in knee is filed as `right-knee`: the file does not say which knee it is.
+- A sent-in knee is filed as `left-knee`: the file does not say which knee it is, and the visit it opens on the stage is the left knee's. The reader still orients the slices as a right knee (`--side right`), as before.
 - A sent-in spine scan that is byte for byte one of the demo scans uses the outline that came with it (`maskSource: "expert"`) and answers in about a second. Any other spine scan is outlined by the segmenter first (`"totalspineseg"`), which takes minutes and needs `mri/spine/setup.sh --segmenter`.
 - Before an answer is given, Gemini is shown the pictures and asked which part of the body they show. A clear other part (a shoulder, a brain) is refused with 422 `other_part` and a sentence saying so; `not-sure`, no Gemini key or a failed call lets the reading go ahead. The demo scans skip the check.
 - Errors as above, and 415 `unsupported` for another kind of file, 413 over 150 MB. The file is deleted when the answer is sent. DICOM is not read.

@@ -1,8 +1,10 @@
 // Procedural lumbar disc herniation, microdiscectomy, and coupled flexion illustration (D-028, D-037).
-// Grounded in Truumees et al. (2016) lumbar microdiscectomy, Nagel et al. (2014) in vivo lumbar kinematics,
-// and Fardon et al. (2014) disc nomenclature 2.0: conus medullaris tapers at L1-L2 into the thecal sac and
-// cauda equina; a posterolateral L3-L4 extrusion impinges the traversing L4 nerve root while sparing the
-// exiting L3 root; microdiscectomy retracts the root medially and removes only the extruded fragment.
+// Grounded in Fennell et al. (1996) & Alexander et al. (2007) posterior nuclear migration in flexion,
+// Adams & Dolan (2012) annulus-driven posterolateral fissuring, Truumees et al. (2016) lumbar microdiscectomy,
+// Nagel et al. (2014) in vivo lumbar kinematics, and Fardon et al. (2014) disc nomenclature 2.0.
+// Conus medullaris tapers at L1-L2 into the thecal sac and cauda equina; a posterolateral L3-L4 extrusion
+// impinges the traversing L4 nerve root while sparing the exiting L3 root; microdiscectomy retracts the
+// root medially and removes only the extruded fragment, leaving the cushioning disc intact.
 import {
   BufferAttribute,
   BufferGeometry,
@@ -28,8 +30,11 @@ export interface LumbarPoseOptions {
   levelMatrices?: readonly Matrix4[];
   /** Elapsed clock in seconds for subtle physiological radiculopathy pulse when compressed. */
   timeSec?: number;
+  /** True during the adjacent bulging-discs step so the canal stays continuous while L4-L5/L5-S1 stand out. */
+  bulgeFocus?: boolean;
 }
-export const LUMBAR_SECONDS = 3.8;
+/** Matches SHOT_SECONDS (4 s) so wall-clock playback and timeline scrubbing share one natural tempo. */
+export const LUMBAR_SECONDS = 4.0;
 export const LUMBAR_FRAGMENT = "disc-fragment";
 export const LUMBAR_NERVE = "schematic-nerve";
 export const lumbarLevels = ["first", "second", "third", "fourth", "fifth"] as const;
@@ -61,6 +66,12 @@ export interface LumbarFrame {
   removal: number;
   fragmentOpacity: number;
   bend: number;
+  /** 0..1 posterior-left migration of the inner L3-L4 nucleus pulposus gel under flexion load (Fennell 1996). */
+  nuclearShift: number;
+  /** 0..1 strain/fissuring of the posterolateral L3-L4 annulus wall before and during extrusion. */
+  annularStrain: number;
+  /** 0..1 reversible elastic posterior shift inside intact/adjacent discs during flexion (returns to 0 upright). */
+  intactShift: number;
   /** 0..1 mechanical impingement of the traversing L4 nerve root by the L3-L4 fragment. */
   compression: number;
   /** 0..1 localized irritation/radiculopathy glow on the traversing L4 nerve root. */
@@ -77,17 +88,52 @@ export interface LumbarFrame {
   jawOpen: number;
 }
 
+/** Calm settled herniation frame held across adjacent lumbar steps so the neural canal never vanishes. */
+export function lumbarSettledFrame(): LumbarFrame {
+  return {
+    emergence: 1,
+    removal: 0,
+    fragmentOpacity: 1,
+    bend: 0,
+    nuclearShift: 0.58,
+    annularStrain: 0.65,
+    intactShift: 0,
+    compression: 0.92,
+    irritation: 0.72,
+    retraction: 0,
+    corridor: 0,
+    retractorIn: 0,
+    rongeurIn: 0,
+    jawOpen: 0,
+  };
+}
+
 export function lumbarFrame(motion: LumbarMotion, progress: number): LumbarFrame {
   const t = clamp01(progress);
-  const eased = smooth(t);
   if (motion === "herniate") {
-    const compression = range(t, 0.25, 0.92);
-    const irritation = range(t, 0.35, 1.0);
+    // 4-beat biomechanical herniation story (Fennell 1996, Adams & Dolan 2012, Nagel 2014):
+    // 0.00-0.34 forward flexion & anterior disc wedging drives the inner nucleus gel posteriorly (-Z)
+    // 0.28-0.48 peak flexion strains & opens the posterolateral annular wall; gel turns pressurized coral-red
+    // 0.40-0.74 focal lobule extrudes into the lateral recess, bowing & inflaming the traversing L4 nerve root
+    // 0.72-0.98 spine returns upright to neutral while the extruded fragment stays trapped outside the disc!
+    const flexFactor = bell(t, 0.02, 0.34, 0.58, 0.96);
+    const bend = 0.108 * flexFactor;
+    const shiftUp = range(t, 0.04, 0.42);
+    const shiftRecoil = range(t, 0.72, 0.96);
+    const nuclearShift = shiftUp * (1 - 0.42 * shiftRecoil);
+    const annularStrain = range(t, 0.24, 0.50) * (1 - 0.32 * shiftRecoil);
+    const emergence = range(t, 0.38, 0.74);
+    const fragmentOpacity = range(t, 0.36, 0.54);
+    const compression = range(t, 0.46, 0.76);
+    const irritation = range(t, 0.50, 0.80);
     return {
-      emergence: eased,
+      emergence,
       removal: 0,
-      fragmentOpacity: eased,
-      bend: 0,
+      fragmentOpacity,
+      bend,
+      nuclearShift,
+      annularStrain,
+      intactShift: flexFactor,
       compression,
       irritation,
       retraction: 0,
@@ -100,7 +146,7 @@ export function lumbarFrame(motion: LumbarMotion, progress: number): LumbarFrame
   if (motion === "remove") {
     // 4-beat microdiscectomy choreography (Truumees et al. 2016):
     // 0.00-0.25 corridor & retractor sweep L4 root medially -> 0.14-0.32 rongeur opens & grips fragment ->
-    // 0.32-0.78 fragment extracted posterolaterally (-Z, +X) as nerve decompresses -> 0.78-1.00 clean resolution.
+    // 0.32-0.82 fragment extracted posterolaterally (-Z, +X) as nerve decompresses -> 0.82-1.00 clean resolution.
     const corridor = bell(t, 0.0, 0.14, 0.78, 0.95);
     const retractorIn = bell(t, 0.02, 0.20, 0.66, 0.86);
     const retraction = bell(t, 0.08, 0.25, 0.62, 0.80);
@@ -110,11 +156,17 @@ export function lumbarFrame(motion: LumbarMotion, progress: number): LumbarFrame
     const fragmentOpacity = 1 - range(t, 0.72, 0.94);
     const compression = 1 - range(t, 0.22, 0.56);
     const irritation = 1 - range(t, 0.42, 0.88);
+    // As the extruded fragment is removed, the remaining intradiscal gel relaxes calmly back to center.
+    const nuclearShift = 0.58 * (1 - removal);
+    const annularStrain = 0.65 * (1 - 0.8 * removal);
     return {
       emergence: 1,
       removal,
       fragmentOpacity,
       bend: 0,
+      nuclearShift,
+      annularStrain,
+      intactShift: 0,
       compression,
       irritation,
       retraction,
@@ -132,7 +184,11 @@ export function lumbarFrame(motion: LumbarMotion, progress: number): LumbarFrame
     removal: hasFragment ? 0 : 1,
     fragmentOpacity: hasFragment ? 1 : 0,
     bend,
-    // Pre-op flexion drives nuclear pressure posteriorly against the traversing L4 root; post-op stays clear.
+    // Pre-op flexion drives nuclear pressure further posteriorly against the trapped extrusion;
+    // post-op flexion shows the remaining central gel shifting slightly posteriorly and returning cleanly!
+    nuclearShift: hasFragment ? 0.58 + 0.38 * bendPulse : 0.42 * bendPulse,
+    annularStrain: hasFragment ? 0.65 + 0.35 * bendPulse : 0.12 * bendPulse,
+    intactShift: bendPulse,
     compression: hasFragment ? 1 + 0.28 * bendPulse : 0,
     irritation: hasFragment ? 0.85 + 0.15 * bendPulse : 0,
     retraction: 0,
@@ -152,7 +208,6 @@ export function lumbarRotation(pivot: Vector3, radians: number): Matrix4 {
 /** Synthesizes anatomically scaled L1-L2..L5-S1 disc boxes around the L3-L4 box when called standalone (tests). */
 function resolveDiscBoxes(l3Box: Box3, levelBoxes?: readonly (Box3 | null)[]): Box3[] {
   const s = l3Box.getSize(new Vector3());
-  // Lordotic offsets from body.manifest.json relative to L3-L4 disc (in multiples of disc height / depth).
   const dy = Math.max(s.y * 1.85, 0.031);
   const dz = s.z;
   const offsets: readonly [number, number, number][] = [
@@ -171,7 +226,6 @@ function resolveDiscBoxes(l3Box: Box3, levelBoxes?: readonly (Box3 | null)[]): B
   });
 }
 
-/** Smooth organic radius profile for a procedural tube built around a CatmullRomCurve3. */
 interface DeformableTube {
   geometry: BufferGeometry;
   restPos: Float32Array;
@@ -280,14 +334,12 @@ function buildFragmentGeometry(): SphereGeometry {
 function buildRetractor(scale: number, material: MeshStandardMaterial): Group {
   const g = new Group();
   g.name = "nerve-retractor";
-  // Local +Z points back along approach vector toward surgeon; blunt spatula sits at origin.
   const shaftLen = scale * 1.55;
   const shaft = new Mesh(new CylinderGeometry(scale * 0.026, scale * 0.036, shaftLen, 12), material);
   shaft.rotation.x = Math.PI / 2;
   shaft.position.set(0, scale * 0.02, shaftLen * 0.5 + scale * 0.22);
   shaft.renderOrder = 10;
 
-  // Angled neck tapering into a blunt ribbon blade that cradles the nerve root medially.
   const bladeCurve = new CatmullRomCurve3([
     new Vector3(0, scale * 0.02, scale * 0.24),
     new Vector3(-scale * 0.015, scale * 0.005, scale * 0.08),
@@ -350,6 +402,14 @@ function buildRongeur(scale: number, material: MeshStandardMaterial, darkMateria
 const HEALTHY_NERVE = new Color("#f2d583");
 const INFLAMED_NERVE = new Color("#ff3b22");
 const PULSE_NERVE = new Color("#ff7644");
+const NUCLEUS_CALM = new Color("#4ea8de");
+const NUCLEUS_EMISSIVE_CALM = new Color("#2874ad");
+const NUCLEUS_STRESSED = new Color("#ee4334");
+const NUCLEUS_EMISSIVE_STRESSED = new Color("#b82016");
+const ANNULUS_CALM = new Color("#91a0b6");
+const ANNULUS_STRAINED = new Color("#cf6252");
+const BULGE_REST = new Color("#e29a58");
+const BULGE_FOCUS = new Color("#f2a641");
 const TMP_COLOR = new Color();
 const TMP_V = new Vector3();
 const TMP_A = new Vector3();
@@ -431,7 +491,7 @@ export function lumbarIllustration(box: Box3, levelBoxes?: readonly (Box3 | null
     root.add(mesh);
   }
 
-  // 3. Helper to build exiting/traversing nerve roots anchored to disc levels (with dorsal root ganglion swell).
+  // 3. Bilateral context nerve roots (exiting L3 left/right spared, traversing L4 right, L5 left/right).
   const makeRootCurve = (side: 1 | -1, startIdx: number, exitIdx: number, lateralBias = 0) => {
     const cStart = canalCenters[Math.max(0, startIdx)];
     const cMid = canalCenters[Math.min(4, exitIdx - 1 >= 0 ? exitIdx - 1 : exitIdx)];
@@ -443,8 +503,6 @@ export function lumbarIllustration(box: Box3, levelBoxes?: readonly (Box3 | null
       new Vector3(cExit.x + side * refScale * 0.68, cExit.y - 0.014, cExit.z + 0.008),
     ]);
   };
-
-  // Context bilateral nerve roots (exiting L3 left/right, traversing L4 right, L5 left/right).
   const contextNerveMaterial = new MeshStandardMaterial({
     color: "#edd186",
     emissive: "#b98a32",
@@ -454,12 +512,9 @@ export function lumbarIllustration(box: Box3, levelBoxes?: readonly (Box3 | null
     depthWrite: false,
   });
   const contextRootCurves = [
-    // Left & Right exiting L3 roots (exit above L3-L4 disc under L3 pedicle — spared by posterolateral L3-L4 herniation)
     makeRootCurve(1, 1, 2, -0.001),
     makeRootCurve(-1, 1, 2, -0.001),
-    // Right traversing L4 root (symmetric healthy counterpart to the impinged left L4 root)
     makeRootCurve(-1, 1, 3, 0.002),
-    // Left & Right L5 roots
     makeRootCurve(1, 2, 4, 0.001),
     makeRootCurve(-1, 2, 4, 0.001),
   ];
@@ -477,13 +532,13 @@ export function lumbarIllustration(box: Box3, levelBoxes?: readonly (Box3 | null
     root.add(mesh);
   }
 
-  // 4. Hero Target: Left Traversing L4 Nerve Root (`LUMBAR_NERVE`), descending right behind L3-L4 posterolateral disc.
+  // 4. Hero Target: Left Traversing L4 Nerve Root (`LUMBAR_NERVE`), descending behind L3-L4 posterolateral disc.
   const l4Canal = canalCenters[3];
   const l2Canal = canalCenters[1];
   const targetNerveCurve = new CatmullRomCurve3([
     new Vector3(l2Canal.x + sacRadius * 0.48, l2Canal.y - 0.002, l2Canal.z + 0.001),
     new Vector3(posterior.x + size.x * 0.06, center.y + size.y * 0.62, posterior.z - size.z * 0.24),
-    new Vector3(posterior.x + size.x * 0.11, center.y - size.y * 0.05, posterior.z - size.z * 0.23), // impingement site
+    new Vector3(posterior.x + size.x * 0.11, center.y - size.y * 0.05, posterior.z - size.z * 0.23),
     new Vector3(l4Canal.x + refScale * 0.28, l4Canal.y + 0.010, l4Canal.z + 0.001),
     new Vector3(l4Canal.x + refScale * 0.64, l4Canal.y - 0.014, l4Canal.z + 0.007),
   ]);
@@ -512,42 +567,99 @@ export function lumbarIllustration(box: Box3, levelBoxes?: readonly (Box3 | null
   targetNerve.renderOrder = 8;
   root.add(targetNerve);
 
-  // Anchor point on the traversing L4 nerve root (lower portion clear of fragment label).
   const nerveAnchorRest = targetNerveCurve.getPointAt(0.72);
   const nerveAnchorNow = nerveAnchorRest.clone();
 
-  // 5. Mild diffuse posterior bulging halos for L4-L5 and L5-S1 (Fardon et al. 2014: broad >25% arc).
-  const bulgeMaterial = new MeshStandardMaterial({
-    color: "#e69a5c",
-    emissive: "#b85c24",
-    emissiveIntensity: 0.34,
-    roughness: 0.45,
+  // 5. Intradiscal L3-L4 Anatomy (visible through the frosted-glass L3-L4 disc shell in stageScene.ts):
+  //    concentric annulus fibrosus lamellae + hydrated gel nucleus pulposus that visibly migrates posteriorly
+  //    during forward flexion, turns coral-red at the tear, and feeds the extruded fragment!
+  const l3DiscGroup = new Group();
+  l3DiscGroup.name = "l3-intradiscal";
+  l3DiscGroup.matrixAutoUpdate = false;
+  root.add(l3DiscGroup);
+
+  const annulusMaterial = new MeshStandardMaterial({
+    color: ANNULUS_CALM.clone(),
+    emissive: "#60708a",
+    emissiveIntensity: 0.24,
+    roughness: 0.50,
     transparent: true,
     depthWrite: false,
   });
-  const bulgeMeshes: { mesh: Mesh; level: number; basePos: Vector3 }[] = [];
+  const annulusRings: Mesh[] = [];
+  for (const factor of [0.34, 0.42, 0.49] as const) {
+    const ringGeo = new TorusGeometry(size.z * factor, size.y * 0.075, 8, 32);
+    ringGeo.rotateX(Math.PI / 2);
+    const ring = new Mesh(ringGeo, annulusMaterial);
+    ring.position.copy(center);
+    ring.scale.set(size.x / Math.max(size.z, 1e-4), 1, 0.96);
+    ring.renderOrder = 5;
+    annulusRings.push(ring);
+    l3DiscGroup.add(ring);
+  }
+
+  const nucleusMaterial = new MeshStandardMaterial({
+    color: NUCLEUS_CALM.clone(),
+    emissive: NUCLEUS_EMISSIVE_CALM.clone(),
+    emissiveIntensity: 0.42,
+    roughness: 0.26,
+    metalness: 0.05,
+    transparent: true,
+    depthWrite: false,
+  });
+  const nucleusGel = new Mesh(new SphereGeometry(1, 24, 16), nucleusMaterial);
+  nucleusGel.name = "nucleus-pulposus";
+  nucleusGel.renderOrder = 6;
+  l3DiscGroup.add(nucleusGel);
+
+  // Subtle internal bridge/channel connecting the migrating nucleus gel to the posterolateral tear during extrusion.
+  const neckMaterial = new MeshStandardMaterial({
+    color: "#e64838",
+    emissive: "#a81d14",
+    emissiveIntensity: 0.48,
+    roughness: 0.34,
+    transparent: true,
+    depthWrite: false,
+  });
+  const extrusionNeck = new Mesh(new SphereGeometry(1, 16, 12), neckMaterial);
+  extrusionNeck.name = "annular-channel";
+  extrusionNeck.renderOrder = 7;
+  l3DiscGroup.add(extrusionNeck);
+
+  // 6. Mild diffuse posterior bulging collars on L4-L5 & L5-S1 (Fardon et al. 2014: broad >25% arc, intact wall).
+  const bulgeMaterial = new MeshStandardMaterial({
+    color: BULGE_REST.clone(),
+    emissive: "#b85c24",
+    emissiveIntensity: 0.34,
+    roughness: 0.44,
+    transparent: true,
+    depthWrite: false,
+  });
+  const bulgeItems: { holder: Group; mesh: Mesh; level: number; aspectX: number }[] = [];
   for (const level of [3, 4] as const) {
     const b = discs[level];
     const bc = b.getCenter(new Vector3());
     const bs = b.getSize(new Vector3());
-    // Partial torus hugging the posterior ~140° arc of the disc (-Z posterior in body.glb).
-    const torus = new TorusGeometry(bs.z * 0.48, bs.y * 0.22, 10, 24, Math.PI * 0.78);
-    torus.rotateZ(Math.PI * 0.11);
+    const holder = new Group();
+    holder.matrixAutoUpdate = false;
+    const torus = new TorusGeometry(bs.z * 0.48, bs.y * 0.22, 10, 28, Math.PI * 0.84);
+    torus.rotateZ(Math.PI * 0.08);
     torus.rotateX(-Math.PI / 2);
     const mesh = new Mesh(torus, bulgeMaterial);
-    const basePos = new Vector3(bc.x, bc.y, bc.z);
-    mesh.position.copy(basePos);
-    mesh.scale.set(bs.x / Math.max(bs.z, 1e-4), 0.9, 1.04);
+    mesh.position.copy(bc);
+    const aspectX = bs.x / Math.max(bs.z, 1e-4);
+    mesh.scale.set(aspectX, 0.9, 1.04);
     mesh.renderOrder = 7;
-    bulgeMeshes.push({ mesh, level, basePos });
-    root.add(mesh);
+    holder.add(mesh);
+    root.add(holder);
+    bulgeItems.push({ holder, mesh, level, aspectX });
   }
 
-  // 6. L3-L4 Posterolateral Annular Fissure Patch (soft recessed seat flush on the disc wall, not a hollow donut).
+  // 7. L3-L4 Posterolateral Annular Fissure Patch (recessed seat flush on the posterolateral disc wall).
   const tearMaterial = new MeshStandardMaterial({
-    color: "#962826",
+    color: "#8f2020",
     emissive: "#6b1514",
-    emissiveIntensity: 0.35,
+    emissiveIntensity: 0.42,
     roughness: 0.55,
     transparent: true,
     depthWrite: false,
@@ -557,9 +669,10 @@ export function lumbarIllustration(box: Box3, levelBoxes?: readonly (Box3 | null
   tearRim.position.set(posterior.x, posterior.y, posterior.z + size.z * 0.04);
   tearRim.scale.set(1.05, 0.72, 0.32);
   tearRim.renderOrder = 7;
-  root.add(tearRim);
+  l3DiscGroup.add(tearRim);
 
-  // 7. Sculpted Extruded Disc Fragment (`LUMBAR_FRAGMENT`) + Soft Impingement Contact Halo.
+  // 8. Sculpted Extruded Disc Fragment (`LUMBAR_FRAGMENT`, direct child of `root` for world-space extraction & tests)
+  //    + Soft Impingement Contact Halo.
   const fragmentGeometry = buildFragmentGeometry();
   const fragmentMaterial = new MeshStandardMaterial({
     color: "#ee3f32",
@@ -585,11 +698,11 @@ export function lumbarIllustration(box: Box3, levelBoxes?: readonly (Box3 | null
   });
   const contactHalo = new Mesh(new SphereGeometry(refScale * 0.16, 16, 12), haloMaterial);
   contactHalo.name = "impingement-halo";
+  contactHalo.position.set(posterior.x + size.x * 0.08, posterior.y, posterior.z - size.z * 0.21);
   contactHalo.renderOrder = 8;
-  root.add(contactHalo);
+  l3DiscGroup.add(contactHalo);
 
-  // 8. Minimally Invasive Microdiscectomy Instruments (visible ONLY during `remove`).
-  // Bright brushed surgical steel tuned for Lilac Air (matching implantMeshes.ts).
+  // 9. Minimally Invasive Microdiscectomy Instruments (visible ONLY during `remove`).
   const titaniumMaterial = new MeshStandardMaterial({
     color: "#d8e4f4",
     emissive: "#6a80a3",
@@ -619,7 +732,6 @@ export function lumbarIllustration(box: Box3, levelBoxes?: readonly (Box3 | null
     side: DoubleSide,
   });
 
-  // Distinct posterior-left approach angles so retractor and rongeur read cleanly instead of parallel chopsticks.
   const rongeurDir = new Vector3(0.62, 0.06, -0.78).normalize();
   const retractorDir = new Vector3(0.36, -0.24, -0.90).normalize();
   const rongeurQuat = new Matrix4().lookAt(
@@ -659,7 +771,7 @@ export function lumbarIllustration(box: Box3, levelBoxes?: readonly (Box3 | null
   rongeurHolder.add(rongeur.group);
   root.add(rongeurHolder);
 
-  // Reusable per-frame level-blending helper: smoothly maps any rest-space vertex y across L1..L5 flexion matrices.
+  // Reusable per-frame level-blending helper: smoothly maps rest-space vertices across L1..L5 flexion matrices.
   const transformBySpine = (rest: Vector3, y: number, mats: readonly Matrix4[] | undefined, out: Vector3) => {
     if (!mats || mats.length < 5) {
       out.copy(rest);
@@ -670,7 +782,6 @@ export function lumbarIllustration(box: Box3, levelBoxes?: readonly (Box3 | null
       return;
     }
     if (y <= levelY[4]) {
-      // Below L5-S1 disc blends into stationary sacrum.
       const s = clamp01((y - (levelY[4] - 0.03)) / 0.03);
       if (s <= 0) {
         out.copy(rest);
@@ -683,7 +794,7 @@ export function lumbarIllustration(box: Box3, levelBoxes?: readonly (Box3 | null
     for (let i = 0; i < 4; i++) {
       if (y <= levelY[i] && y >= levelY[i + 1]) {
         const span = Math.max(1e-5, levelY[i] - levelY[i + 1]);
-        const alpha = (levelY[i] - y) / span; // 0 at upper level i, 1 at lower level i+1
+        const alpha = (levelY[i] - y) / span;
         TMP_A.copy(rest).applyMatrix4(mats[i]);
         TMP_B.copy(rest).applyMatrix4(mats[i + 1]);
         out.copy(TMP_A).lerp(TMP_B, alpha);
@@ -693,7 +804,6 @@ export function lumbarIllustration(box: Box3, levelBoxes?: readonly (Box3 | null
     out.copy(rest);
   };
 
-  /** Applies smooth lumbar flexion (plus optional localized offset per ring) to a deformable tube with zero allocations. */
   const updateTube = (
     tube: DeformableTube,
     mats: readonly Matrix4[] | undefined,
@@ -731,19 +841,63 @@ export function lumbarIllustration(box: Box3, levelBoxes?: readonly (Box3 | null
   };
 
   let lastMotion: LumbarMotion = "herniate";
-  const l3RestMat = new Matrix4();
+  let lastBulgeFocus = false;
   const fragRestPos = new Vector3();
 
   return {
     root,
     pose(frame: LumbarFrame, motion: LumbarMotion, opacity: number, options?: LumbarPoseOptions) {
       lastMotion = motion;
+      const bulgeFocus = options?.bulgeFocus === true;
+      lastBulgeFocus = bulgeFocus;
       const mats = options?.levelMatrices;
       const timeSec = options?.timeSec ?? 0;
       const l3Mat = mats?.[2] ?? IDENT;
-      l3RestMat.copy(l3Mat);
+      const pulse = 0.5 + 0.5 * Math.sin(timeSec * 5.2);
 
-      // 1. Update extruded fragment position & plump 3D lobule scale (strictly along rongeurDir during extraction).
+      // Move all intradiscal L3-L4 anatomy cleanly with the flexed L3-L4 disc matrix!
+      l3DiscGroup.matrix.copy(l3Mat);
+      l3DiscGroup.matrixWorldNeedsUpdate = true;
+
+      // 1. Intradiscal L3-L4 Concentric Annulus Rings + Migrating Nucleus Pulposus Gel Core.
+      const strain = clamp01(frame.annularStrain);
+      annulusMaterial.color.copy(ANNULUS_CALM).lerp(ANNULUS_STRAINED, strain * 0.65);
+      annulusMaterial.opacity = (bulgeFocus ? 0.16 : 0.28) * opacity;
+      for (const ring of annulusRings) ring.visible = opacity > 0.01;
+
+      const shift = clamp01(frame.nuclearShift);
+      // Forward flexion compresses anterior height and drives the inner gel posteriorly-laterally toward the tear!
+      nucleusGel.position.set(
+        center.x + size.x * 0.16 * shift,
+        center.y,
+        center.z - size.z * 0.26 * shift,
+      );
+      const massLoss = 1 - 0.18 * frame.emergence * frame.fragmentOpacity;
+      const flexSquash = 1 - 0.16 * Math.min(1, frame.bend / 0.105);
+      nucleusGel.scale.set(
+        size.x * 0.25 * massLoss,
+        size.y * 0.34 * flexSquash * massLoss,
+        size.z * (0.24 + 0.07 * shift) * massLoss,
+      );
+      // Calm hydrated cyan-blue shifts toward pressurized coral-red as it breaches the posterolateral wall!
+      const gelStress = clamp01(strain * 0.85 + frame.emergence * frame.fragmentOpacity * 0.25);
+      nucleusMaterial.color.copy(NUCLEUS_CALM).lerp(NUCLEUS_STRESSED, gelStress);
+      nucleusMaterial.emissive.copy(NUCLEUS_EMISSIVE_CALM).lerp(NUCLEUS_EMISSIVE_STRESSED, gelStress);
+      nucleusMaterial.opacity = (bulgeFocus ? 0.36 : 0.66) * opacity;
+      nucleusGel.visible = opacity > 0.01;
+
+      // Translucent radial channel bridging the displaced inner gel to the posterolateral tear during extrusion.
+      const bridgeStrength = clamp01(strain * 0.7 + frame.emergence * 0.5) * (1 - 0.85 * frame.removal);
+      extrusionNeck.position.set(
+        (nucleusGel.position.x + posterior.x) * 0.5,
+        center.y,
+        (nucleusGel.position.z + posterior.z) * 0.5,
+      );
+      extrusionNeck.scale.set(size.x * 0.10, size.y * 0.22, size.z * (0.14 + 0.10 * frame.emergence));
+      neckMaterial.opacity = (bulgeFocus ? 0.22 : 0.52) * bridgeStrength * opacity;
+      extrusionNeck.visible = neckMaterial.opacity > 0.01;
+
+      // 2. Extruded Disc Fragment (`LUMBAR_FRAGMENT`) — follows l3Mat whenever spine flexes (`herniate` or `bend-with-fragment`).
       const bendPush = motion === "bend-with-fragment" ? frame.bend * 1.15 : 0;
       const extractDist = refScale * 1.05 * frame.removal;
       fragRestPos.set(
@@ -751,39 +905,31 @@ export function lumbarIllustration(box: Box3, levelBoxes?: readonly (Box3 | null
         posterior.y + size.y * 0.04 * frame.emergence + rongeurDir.y * extractDist,
         posterior.z + size.z * (0.08 - (0.27 + bendPush * 0.65) * frame.emergence) + rongeurDir.z * extractDist,
       );
-      if (mats && motion === "bend-with-fragment") {
+      if (mats && (motion === "herniate" || motion === "bend-with-fragment")) {
         fragment.position.copy(fragRestPos).applyMatrix4(l3Mat);
       } else {
         fragment.position.copy(fragRestPos);
       }
-      const grow = 0.34 + frame.emergence * 0.66;
-      // Plump rounded nucleus extrusion (~8.5 x 7.2 x 9.8 mm) rather than a flat disc pancake.
+      const grow = 0.28 + frame.emergence * 0.72;
       fragment.scale.set(refScale * 0.19, refScale * 0.16, refScale * 0.22).multiplyScalar(grow);
-      fragmentMaterial.opacity = frame.fragmentOpacity * opacity;
+      fragmentMaterial.opacity = frame.fragmentOpacity * (bulgeFocus ? 0.72 : 1) * opacity;
       fragment.visible = fragmentMaterial.opacity > 0.01;
 
-      // 2. Recessed annular fissure patch tracks L3-L4 disc margin and softens after decompression.
-      TMP_A.set(posterior.x, posterior.y, posterior.z + size.z * 0.04);
-      if (mats) TMP_A.applyMatrix4(l3Mat);
-      tearRim.position.copy(TMP_A);
-      const tearOpen = 0.72 + 0.32 * frame.emergence * (1 - 0.35 * frame.removal);
+      // 3. Recessed Annular Fissure Patch at posterolateral L3-L4 margin.
+      const tearOpen = 0.65 + 0.40 * strain;
       tearRim.scale.set(1.05 * tearOpen, 0.72 * tearOpen, 0.32);
-      const tearBase = motion === "bend" ? 0.14 : motion === "remove" ? 0.52 * (1 - 0.7 * frame.removal) : 0.45 * frame.emergence;
-      tearMaterial.opacity = tearBase * opacity;
+      const tearBase = motion === "bend" ? 0.14 : motion === "remove" ? 0.52 * (1 - 0.7 * frame.removal) : 0.52 * strain;
+      tearMaterial.opacity = tearBase * (bulgeFocus ? 0.6 : 1) * opacity;
       tearRim.visible = tearMaterial.opacity > 0.01;
 
-      // 3. Soft contact halo pulses at the L3-L4 impingement point while compressed.
-      const pulse = 0.5 + 0.5 * Math.sin(timeSec * 5.2);
-      const haloStrength = clamp01(frame.compression) * frame.fragmentOpacity;
-      TMP_A.set(posterior.x + size.x * 0.08, posterior.y, posterior.z - size.z * 0.21);
-      if (mats) TMP_A.applyMatrix4(l3Mat);
-      contactHalo.position.copy(TMP_A);
+      // 4. Soft Contact Halo pulsing at the L3-L4 nerve impingement site.
+      const haloStrength = clamp01(frame.compression) * frame.fragmentOpacity * (bulgeFocus ? 0.45 : 1);
       const haloScale = (0.88 + 0.24 * pulse) * (0.65 + 0.35 * clamp01(frame.compression));
       contactHalo.scale.setScalar(haloScale);
       haloMaterial.opacity = 0.30 * haloStrength * opacity * (0.7 + 0.3 * pulse);
       contactHalo.visible = haloMaterial.opacity > 0.01;
 
-      // 4. Deform translucent thecal sac (slight indentation at L3-L4 + smooth lumbar flexion).
+      // 5. Deform translucent thecal sac (localized anterior-left indentation + smooth lumbar flexion).
       const sacIndent = clamp01(frame.compression) * size.z * 0.095;
       updateTube(sacTube, mats, (u, out) => {
         const hit = gauss(u, 0.50, 0.075);
@@ -792,7 +938,7 @@ export function lumbarIllustration(box: Box3, levelBoxes?: readonly (Box3 | null
       sacMaterial.opacity = 0.27 * opacity;
       thecalSac.visible = opacity > 0.01;
 
-      // 5. Flex cauda equina strands & bilateral context roots smoothly along L1-S1.
+      // 6. Flex cauda equina strands & bilateral context roots smoothly along L1-S1.
       for (const ct of caudaTubes) updateTube(ct, mats);
       caudaMaterial.opacity = 0.56 * opacity;
       for (const cm of caudaMeshes) cm.visible = opacity > 0.01;
@@ -801,27 +947,28 @@ export function lumbarIllustration(box: Box3, levelBoxes?: readonly (Box3 | null
       contextNerveMaterial.opacity = 0.78 * opacity;
       for (const nm of contextNerveMeshes) nm.visible = opacity > 0.01;
 
-      // 6. Mild diffuse bulging halos on L4-L5 & L5-S1 track their own flexed levels.
-      for (const bm of bulgeMeshes) {
-        const m = mats?.[bm.level];
-        if (m) bm.mesh.position.copy(bm.basePos).applyMatrix4(m);
-        else bm.mesh.position.copy(bm.basePos);
-        bm.mesh.visible = opacity > 0.01;
+      // 7. Diffuse bulging collars on L4-L5 & L5-S1: tilt with flexed discs, expand subtly under load & highlight on Step 2!
+      const bulgeSwell = 1.04 + 0.09 * clamp01(frame.intactShift) + (bulgeFocus ? 0.08 + 0.03 * pulse : 0);
+      bulgeMaterial.color.copy(BULGE_REST).lerp(BULGE_FOCUS, bulgeFocus ? 0.85 : 0);
+      bulgeMaterial.emissiveIntensity = bulgeFocus ? 0.45 + 0.25 * pulse : 0.32;
+      bulgeMaterial.opacity = (bulgeFocus ? 0.48 : 0.25) * opacity;
+      for (const bi of bulgeItems) {
+        bi.holder.matrix.copy(mats?.[bi.level] ?? IDENT);
+        bi.holder.matrixWorldNeedsUpdate = true;
+        bi.mesh.scale.set(bi.aspectX, 0.9, bulgeSwell);
+        bi.mesh.visible = opacity > 0.01;
       }
-      bulgeMaterial.opacity = 0.24 * opacity;
 
-      // 7. Hero Target: Left Traversing L4 Nerve Root — physical deflection + medial retraction + radiculopathy glow!
+      // 8. Hero Target: Left Traversing L4 Nerve Root — deflection + medial retraction + radiculopathy glow!
       const compMag = frame.compression * size.z * 0.16;
       const retractMag = frame.retraction * size.x * 0.21;
-      const irr = clamp01(frame.irritation);
+      const irr = clamp01(frame.irritation) * (bulgeFocus ? 0.55 : 1);
       const waveHead = (timeSec * 0.75) % 1;
       updateTube(
         targetNerveTube,
         mats,
         (u, out) => {
-          // Gaussian deflection centered on the L3-L4 lateral recess impingement point (u ≈ 0.48).
           const pinch = gauss(u, 0.48, 0.13);
-          // Smooth medial retraction centered slightly broader around the surgical window.
           const sweep = gauss(u, 0.46, 0.18);
           out.set(
             compMag * 0.72 * pinch - retractMag * sweep,
@@ -831,7 +978,6 @@ export function lumbarIllustration(box: Box3, levelBoxes?: readonly (Box3 | null
         },
         (u, out) => {
           const localPinch = gauss(u, 0.48, 0.16);
-          // Traveling distal radiculopathy pulse from the impingement zone (u >= 0.45) down the exiting L4 root.
           const distal = u >= 0.44 ? gauss(u, 0.44 + waveHead * 0.56, 0.085) * (1 - 0.35 * (u - 0.44)) : 0;
           const hot = clamp01(irr * (localPinch * 0.95 + distal * 0.55));
           out.copy(HEALTHY_NERVE).lerp(INFLAMED_NERVE, hot);
@@ -843,11 +989,10 @@ export function lumbarIllustration(box: Box3, levelBoxes?: readonly (Box3 | null
       targetNerveMaterial.opacity = 0.94 * opacity;
       targetNerve.visible = opacity > 0.01;
 
-      // Keep nerve anchor aligned with flexed L4 nerve root.
       transformBySpine(nerveAnchorRest, nerveAnchorRest.y, mats, nerveAnchorNow);
 
-      // 8. Choreographed Microdiscectomy Instruments (only during `remove`).
-      const showTools = motion === "remove" && opacity > 0.01;
+      // 9. Choreographed Microdiscectomy Instruments (only during `remove`).
+      const showTools = motion === "remove" && !bulgeFocus && opacity > 0.01;
       corridorMaterial.opacity = 0.20 * frame.corridor * opacity;
       corridorGroup.visible = showTools && corridorMaterial.opacity > 0.005;
 
@@ -855,7 +1000,6 @@ export function lumbarIllustration(box: Box3, levelBoxes?: readonly (Box3 | null
       titaniumMaterial.opacity = toolOpacity;
       darkTitaniumMaterial.opacity = toolOpacity;
 
-      // Nerve root retractor enters slightly inferior-posterior and sweeps the traversing L4 root medially (-X).
       retractorHolder.visible = showTools && frame.retractorIn > 0.01;
       if (retractorHolder.visible) {
         const backoff = (1 - frame.retractorIn) * refScale * 0.95;
@@ -866,11 +1010,9 @@ export function lumbarIllustration(box: Box3, levelBoxes?: readonly (Box3 | null
         ).addScaledVector(retractorDir, backoff);
       }
 
-      // Pituitary rongeur approaches the fragment with open jaws, closes on it, and pulls it straight out along rongeurDir.
       rongeurHolder.visible = showTools && frame.rongeurIn > 0.01;
       if (rongeurHolder.visible) {
         if (frame.removal > 0) {
-          // Clamped onto fragment: jaws stay 100% locked onto the fragment center along extraction!
           rongeurHolder.position.copy(fragment.position).addScaledVector(rongeurDir, refScale * 0.02);
         } else {
           const backoff = (1 - frame.rongeurIn) * refScale * 1.05;
@@ -883,11 +1025,10 @@ export function lumbarIllustration(box: Box3, levelBoxes?: readonly (Box3 | null
     },
 
     anchor(id: string): Vector3 | null {
-      if (!root.visible) return null;
+      if (!root.visible || lastBulgeFocus) return null;
       if (id === LUMBAR_FRAGMENT && fragment.visible && fragmentMaterial.opacity > 0.22) {
         return fragment.getWorldPosition(new Vector3());
       }
-      // Keep the nerve pill off during the post-op bend so the clear decompressed canal reads without label clutter.
       if (id === LUMBAR_NERVE && lastMotion !== "bend" && targetNerve.visible && targetNerveMaterial.opacity > 0.22) {
         return root.localToWorld(nerveAnchorNow.clone());
       }
@@ -906,6 +1047,9 @@ export function lumbarIllustration(box: Box3, levelBoxes?: readonly (Box3 | null
         caudaMaterial,
         contextNerveMaterial,
         targetNerveMaterial,
+        annulusMaterial,
+        nucleusMaterial,
+        neckMaterial,
         bulgeMaterial,
         tearMaterial,
         fragmentMaterial,

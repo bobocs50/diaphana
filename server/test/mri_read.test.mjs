@@ -73,7 +73,7 @@ const send = (name, body) => fetch(`${base}/api/mri/upload?name=${encodeURICompo
 test("a sent-in knee scan is read by the knee reader and comes back with pictures to show", async () => {
   const [status, a] = await send("my knee.npy", "volume-bytes");
   assert.equal(status, 200);
-  assert.equal(a.region, "right-knee"); assert.equal(a.pack, "knee"); assert.equal(a.source, "model");
+  assert.equal(a.region, "left-knee"); assert.equal(a.pack, "knee"); assert.equal(a.source, "model");
   assert.deepEqual(a.preRead.map((p) => p.id), ["anterior_cruciate_ligament"]);
   assert.deepEqual(a.images, ["data:image/png;base64,AAAA"]); // anything that is not a PNG data URL is dropped
   assert.match(a.notice, /doctor to confirm/);

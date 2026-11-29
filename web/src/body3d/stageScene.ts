@@ -25,7 +25,7 @@ import type { KneeMode, Pose as ShinPose } from "./kneeDrag/drag";
 import { fractureMeshes } from "./tibia/meshes";
 import type { TibiaModel } from "./tibia/model";
 import { Implants } from "./implantMeshes";
-import { LUMBAR_FLEX_WEIGHTS, LUMBAR_FRAGMENT, LUMBAR_NERVE, LUMBAR_SECONDS, herniatedDisc, lumbarDisc, lumbarFrame, lumbarIllustration, lumbarLevels, lumbarRotation, lumbarVertebra, type LumbarPlayback } from "./spine/motion";
+import { LUMBAR_FLEX_WEIGHTS, LUMBAR_FRAGMENT, LUMBAR_NERVE, LUMBAR_SECONDS, herniatedDisc, lumbarDisc, lumbarFrame, lumbarIllustration, lumbarLevels, lumbarRotation, lumbarSettledFrame, lumbarVertebra, type LumbarPlayback } from "./spine/motion";
 import type { ImplantAsk } from "./implants";
 import { ASSEMBLE_SECONDS, DELAY_SHARE, bodyFlight, columnOf, dust, dustBehind, mulberry32, type Column } from "./particles";
 
@@ -345,6 +345,8 @@ export class StageScene {
   private lumbar: { playback: LumbarPlayback; started: number | null } | null = null;
   private lumbarArt: ReturnType<typeof lumbarIllustration> | null = null;
   private lumbarBent = false;
+  /** Keeps the lumbar neural canal & settled L3-L4 herniation visible across adjacent lumbar steps (no vanish on Step 2). */
+  private lumbarHold = false;
   private implants: Implants | null = null;
   private implantAsks: ImplantAsk[] = [];
   /** Structures of the open region a treatment has taken away: gone whatever their mark says. */
@@ -1037,13 +1039,21 @@ export class StageScene {
     this.fracture?.art.update(time);
   }
 
+  private isLumbarFocused(): boolean {
+    return !this.region && this.bodyContext.has("sacrum") && this.bodyMarks.size > 0 && [...this.bodyMarks.keys()].every(isLumbarPart);
+  }
+
   setLumbarPlayback(playback: LumbarPlayback | null): void {
     if (!playback) {
       this.lumbar = null;
       this.poseLumbar(0);
-      if (this.lumbarArt) this.lumbarArt.root.visible = false;
+      if (!this.isLumbarFocused()) {
+        this.lumbarHold = false;
+        if (this.lumbarArt) this.lumbarArt.root.visible = false;
+      }
       return;
     }
+    this.lumbarHold = true;
     if (this.lumbar?.playback.key === playback.key) {
       this.lumbar.playback = playback;
     } else {
@@ -1080,7 +1090,11 @@ export class StageScene {
 
   private advanceLumbar(now: number): void {
     const active = this.lumbar;
-    if (!active || this.solid < 0.95) return;
+    const hold = !active && this.lumbarHold && this.isLumbarFocused();
+    if ((!active && !hold) || this.solid < 0.95) {
+      if (!active && !hold && this.lumbarArt) this.lumbarArt.root.visible = false;
+      return;
+    }
     const disc = this.bodyParts.get(herniatedDisc)?.mesh;
     if (!disc || !this.singles.has(herniatedDisc)) return;
     if (!this.lumbarArt) {
@@ -1091,9 +1105,16 @@ export class StageScene {
       this.lumbarArt = lumbarIllustration(new Box3().setFromObject(disc), levelBoxes);
       this.scene.add(this.lumbarArt.root);
     }
-    active.started ??= now;
-    const { motion, progress } = active.playback;
-    const frame = lumbarFrame(motion, progress ?? (now - active.started) / 1000 / LUMBAR_SECONDS);
+    if (hold) {
+      this.lumbarArt.root.visible = true;
+      this.lumbarArt.root.matrix.identity();
+      this.lumbarArt.root.matrixWorldNeedsUpdate = true;
+      this.lumbarArt.pose(lumbarSettledFrame(), "herniate", this.solid * this.opacity * (1 - this.away), { timeSec: now / 1000, bulgeFocus: true });
+      return;
+    }
+    active!.started ??= now;
+    const { motion, progress } = active!.playback;
+    const frame = lumbarFrame(motion, progress ?? (now - active!.started) / 1000 / LUMBAR_SECONDS);
     const levelMatrices = this.poseLumbar(frame.bend);
     this.lumbarArt.root.visible = true;
     this.lumbarArt.root.matrix.identity();
@@ -1112,17 +1133,24 @@ export class StageScene {
     this.applyRegion();
     if (this.region) {
       this.bodyFrameKey = "";
+      this.lumbarHold = false;
+      if (this.lumbarArt) this.lumbarArt.root.visible = false;
       return;
     }
     const marked = [...this.bodyMarks.keys()];
     const lumbar = marked.length > 0 && marked.every(isLumbarPart);
+    if (!lumbar) {
+      this.lumbarHold = false;
+      if (this.lumbarArt) this.lumbarArt.root.visible = false;
+    }
     const ids = lumbar ? new Set([...marked, ...context.filter(isLumbarPart)]) : new Set(marked);
     const parts = [...ids].sort().flatMap((id) => {
       const part = this.bodyParts.get(id);
       return part ? [{ id, mesh: part.mesh }] : [];
     });
     if (marked.length && !parts.length) return;
-    const key = parts.length ? JSON.stringify([marked.sort(), lumbar, parts.map((part) => part.id)]) : "";
+    // Lumbar framing always encloses the full lumbarContext, so switching marked discs across steps must not re-fly the camera.
+    const key = parts.length ? JSON.stringify([lumbar ? "lumbar" : marked.sort(), lumbar, parts.map((part) => part.id)]) : "";
     if (key === this.bodyFrameKey) return;
     this.bodyFrameKey = key;
     const boxes = parts.map(({ mesh }) => {
@@ -1810,9 +1838,12 @@ export class StageScene {
       this.draw(p);
       this.uncull(p, bent);
     }
+    const lumbarShown = Boolean(this.lumbar || (this.lumbarHold && this.isLumbarFocused()));
     for (const [id, single] of this.singles) {
-      const mark = this.lumbar && id === herniatedDisc ? undefined : this.bodyMarks.get(id), m = single.material;
-      m.opacity = approach(m.opacity, single.want * this.solid * this.opacity * (1 - this.away), step);
+      const mark = lumbarShown && id === herniatedDisc ? undefined : this.bodyMarks.get(id), m = single.material;
+      // Frosted-glass L3-L4 disc shell during lumbar animation so internal annulus rings and migrating nucleus gel stay visible.
+      const want = lumbarShown && id === herniatedDisc ? Math.min(single.want, 0.30) : single.want;
+      m.opacity = approach(m.opacity, want * this.solid * this.opacity * (1 - this.away), step);
       single.mesh.visible = m.opacity > 0.004 && !(this.fracture && id === "left_tibia");
       m.depthWrite = m.opacity >= 0.99;
       if (mark === "damaged") this.paintDamaged(m, Math.min(1, step * 2.5), 1, pulse);
