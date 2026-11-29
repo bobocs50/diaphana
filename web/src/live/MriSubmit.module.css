@@ -9,8 +9,9 @@
    Wide enough that a picture is what one looks at, and never taller than the window leaves for the card and
    the two buttons under it. The card is as tall as the pictures' card needs: its picture is square, and the
    title, the dots and the card's own inset take 66 px more than the picture's width, which is the box less the
-   52 px the panel's angle keeps for its shadow (styles/hud.css). The foot under a card is as tall as the two buttons. */
-.send, .sheet { --box-w: min(clamp(372px, 31.5vw, 520px), calc(100vh - 260px)); --box-h: calc(var(--box-w) + 22px); --foot-h: 76px; --side-pad: 56px; }
+   52 px the panel's angle keeps for its shadow (styles/hud.css). The foot under a card is as tall as the caption and the two small buttons under the drop zone, and holds the
+   row of the two buttons under the pictures. */
+.send, .sheet { --box-w: min(clamp(372px, 31.5vw, 520px), calc(100vh - 260px)); --box-h: calc(var(--box-w) + 22px); --foot-h: 52px; --side-pad: 56px; }
 .send { position: fixed; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: flex-end; padding: 0 var(--side-pad); pointer-events: none; }
 .slot { width: var(--box-w); display: flex; flex-direction: column; gap: 14px; pointer-events: auto; animation: rise 560ms var(--ease-enter) 480ms backwards; }
 /* `translate`, not `transform`: the panel's angle is a transform and must stay while it comes in */
@@ -92,13 +93,11 @@
   .phrase:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
   .phrase[aria-pressed="true"]:hover { background: color-mix(in srgb, var(--mark) 21%, transparent); }
 }
-.go { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; height: var(--foot-h); box-sizing: border-box; }
+/* The way on and the way back, one row on the pictures' left edge: the solid action and beside it a real second
+   button of the same height, white and opaque, so the body never shows through either (captain, 2026-11-29). */
+.go { display: flex; align-items: flex-start; gap: var(--space-2); height: var(--foot-h); box-sizing: border-box; }
 .go[aria-hidden="true"] { visibility: hidden; }
-.back { padding: 6px 4px; border: 0; background: none; font: inherit; font-size: 14px; color: var(--ink-80); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--ink) 30%, transparent); text-underline-offset: 3px; cursor: pointer; }
-.back:focus-visible { outline: var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
-@media (hover: hover) and (pointer: fine) {
-  .back:hover { color: var(--ink); text-decoration-color: currentColor; }
-}
+.go .second { padding-right: var(--space-4); background: var(--card-fill); color: var(--ink); box-shadow: var(--button-quiet-shadow), inset 0 0 0 1px var(--card-edge); backdrop-filter: none; -webkit-backdrop-filter: none; }
 
 /* While a scan's pictures are shown the home screen's words and menu step aside: they are the stage's, so they
    are only hidden, not touched. While a scan loads they fade out, and come back the same way if it fails. */

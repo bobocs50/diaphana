@@ -326,7 +326,7 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
             <MriCard mri={{ slices: shown.slices }} title={shown.title} dots />
             <div className={styles.go}>
               <Pill tone="white" onClick={consult}>Confirm and start visit</Pill>
-              <button type="button" className={styles.back} onClick={back}>Back</button>
+              <Pill tone="pale" className={styles.second} onClick={back}>Back</Pill>
             </div>
           </div>
           {phrases.length > 0 && (
@@ -338,7 +338,7 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
                   ) : <p key={i}>{p.text}</p>))}
                 </div>
               </GlassList>
-              <div className={styles.go} aria-hidden="true" inert><Pill tone="white" tabIndex={-1}>Confirm and start visit</Pill><span className={styles.back}>Back</span></div>
+              <div className={styles.go} aria-hidden="true" inert><Pill tone="white" tabIndex={-1}>Confirm and start visit</Pill></div>
             </div>
           )}
         </div>
