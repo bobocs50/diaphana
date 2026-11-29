@@ -23,11 +23,14 @@ import {
 } from "../kneeDrag/drag";
 import {
   ACL_COLORS,
+  GHOST_LABEL_DEPTH,
+  PROBLEM_LABEL_BITS,
   createProblemVisuals,
   ensureAclVertexColors,
   healthyStopPose,
   jointMatrix,
   paintAclVertexColors,
+  problemLabelsFor,
   problemVisualFrame,
   type ProblemAnchorId,
   type ProblemVisualFrame,
@@ -162,7 +165,7 @@ describe("problemVisualFrame choreographer", () => {
     expect(derived.recoil).toBe(explicit.recoil);
   });
 
-  it("drives lachman ghost presence above 15% slide, excess glide cue past HELD_SHARE, and strong meniscus shear", () => {
+  it("drives lachman ghost presence above 15% slide and the glide cue past HELD_SHARE, with the menisci left quiet", () => {
     const maxF = CALIBRATION.clamps.forward;
     const atRest = problemVisualFrame({ kind: "lachman", progress: 0, pose: { slide: 0, twist: 0, bend: 0.2 } });
     const slight = problemVisualFrame({ kind: "lachman", progress: 0.3, pose: { slide: maxF * 0.2, twist: 0, bend: 0.2 } });
@@ -176,11 +179,12 @@ describe("problemVisualFrame choreographer", () => {
     // Subtle ghost shows once slide exceeds 15%, while glide cue waits until slide passes HELD_SHARE (0.30).
     expect(slight.ghostOpacity).toBeGreaterThan(0.22);
     expect(slight.glideCueOpacity).toBe(0);
-    expect(slight.meniscusShear).toBeGreaterThan(0.05);
+    expect(slight.meniscusShear).toBe(0);
 
     expect(full.ghostOpacity).toBeCloseTo(1, 4);
     expect(full.glideCueOpacity).toBeCloseTo(1, 4);
-    expect(full.meniscusShear).toBeCloseTo(1, 4);
+    // The menisci's sentence is about a knee that keeps giving way: the pivot shift, not the plain pull.
+    expect(full.meniscusShear).toBe(0);
   });
 
   it("tracks lateral plateau subluxation and reduction clunk pulse during pivot-shift", () => {
@@ -328,7 +332,7 @@ describe("createProblemVisuals 3D rig", () => {
     expect(landing.visible).toBe(false);
     expect(contact.visible).toBe(true);
 
-    // Null trigger shows the subtle valgus + internal twist pair.
+    // With no trigger named it is the twist alone, the common pattern its sentence names: no side blow.
     rig.update({
       frame: problemVisualFrame({ kind: "injury", progress: 0.30, trigger: null }),
       lowerMatrix: poseMat,
@@ -336,7 +340,7 @@ describe("createProblemVisuals 3D rig", () => {
     });
     expect(turning.visible).toBe(true);
     expect(landing.visible).toBe(false);
-    expect(contact.visible).toBe(true);
+    expect(contact.visible).toBe(false);
 
     rig.dispose();
   });
@@ -383,6 +387,7 @@ describe("createProblemVisuals 3D rig", () => {
       "knee-bone-bruise",
       "knee-meniscus-shear",
       "knee-tibial-slip",
+      "knee-healthy-stop",
     ];
     const idMat = new Matrix4();
 
@@ -421,6 +426,10 @@ describe("createProblemVisuals 3D rig", () => {
       opacity: 1,
     });
     expect(rig.anchor("knee-tibial-slip")).toBeInstanceOf(Vector3);
+    expect(rig.anchor("knee-meniscus-shear")).toBeNull();
+
+    // The pivot shift is the knee giving way: there the menisci are lit and named.
+    rig.update({ frame: problemVisualFrame({ kind: "pivot-shift", progress: 0.4 }), lowerMatrix: idMat, opacity: 1 });
     expect(rig.anchor("knee-meniscus-shear")).toBeInstanceOf(Vector3);
 
     rig.update({
@@ -431,6 +440,64 @@ describe("createProblemVisuals 3D rig", () => {
     for (const id of allIds) expect(rig.anchor(id)).toBeNull();
 
     rig.dispose();
+  });
+});
+
+describe("what the problem names, and the ghost it names", () => {
+  const named = (bits: number) => (Object.keys(PROBLEM_LABEL_BITS) as ProblemAnchorId[]).filter((id) => bits & PROBLEM_LABEL_BITS[id]).sort();
+  const fullPull = { slide: CALIBRATION.clamps.forward, twist: 0.05, bend: 0.3 };
+
+  it("names the pair each shot is about, never more than two, and not the tear again on the torn pull", () => {
+    expect(named(problemLabelsFor("healthy-check", problemVisualFrame({ kind: "healthy-check", progress: 0.5 })))).toEqual([]);
+    expect(named(problemLabelsFor("injury", problemVisualFrame({ kind: "injury", progress: 0.3 })))).toEqual([]);
+    expect(named(problemLabelsFor("injury", problemVisualFrame({ kind: "injury", progress: 0.6 })))).toEqual(["knee-acl-tear", "knee-bone-bruise"]);
+    const pull = problemVisualFrame({ kind: "lachman", progress: 0.5, pose: fullPull });
+    expect(named(problemLabelsFor("lachman", pull))).toEqual(["knee-healthy-stop", "knee-tibial-slip"]);
+    const rest = problemVisualFrame({ kind: "lachman", progress: 0, pose: { slide: 0, twist: 0, bend: 0.2 } });
+    expect(named(problemLabelsFor("lachman", rest))).toEqual([]);
+    expect(named(problemLabelsFor("pivot-shift", problemVisualFrame({ kind: "pivot-shift", progress: 0.4 })))).toEqual(["knee-meniscus-shear", "knee-tibial-slip"]);
+    for (const kind of ALL_KINDS) {
+      for (let i = 0; i <= 40; i++) {
+        const bits = problemLabelsFor(kind, problemVisualFrame({ kind, progress: i / 40 }));
+        expect(named(bits).length, `${kind} ${i / 40}`).toBeLessThanOrEqual(2);
+        if (kind === "lachman") expect(bits & PROBLEM_LABEL_BITS["knee-acl-tear"]).toBe(0);
+      }
+    }
+  });
+
+  it("draws the pull on a held shin cool and the slide of a torn one warm", () => {
+    const rig = createProblemVisuals();
+    const cue = rig.root.getObjectByName("anterior-glide-cue")!;
+    const mat = (cue.children[0] as Mesh).material as MeshStandardMaterial;
+    const id = new Matrix4();
+    rig.update({ frame: problemVisualFrame({ kind: "healthy-check", progress: 0.5 }), lowerMatrix: id, opacity: 1 });
+    expect(cue.visible).toBe(true);
+    expect(mat.color.b).toBeGreaterThan(mat.color.r);
+    rig.update({ frame: problemVisualFrame({ kind: "lachman", progress: 0.5, pose: fullPull }), lowerMatrix: id, opacity: 1 });
+    expect(cue.visible).toBe(true);
+    expect(mat.color.r).toBeGreaterThan(mat.color.b);
+    rig.dispose();
+  });
+
+  it("points the healthy-stop label at the ghost's own front edge, and only while the ghost shows", () => {
+    const line = CALIBRATION.joint.line;
+    const tibia = new BoxGeometry(0.6, 0.5, 0.5, 1, 10, 1).translate(0.1, line - 0.25, 0);
+    const parent = new Group();
+    const rig = createProblemVisuals({ tibiaGeometry: tibia });
+    parent.add(rig.root);
+    const stopMat = lowerMatrix(healthyStopPose(fullPull, { slide: 0, twist: 0, bend: 0 }));
+    rig.update({ frame: problemVisualFrame({ kind: "lachman", progress: 0.5, pose: fullPull }), lowerMatrix: lowerMatrix(fullPull), healthyStopMatrix: stopMat, opacity: 1 });
+    const at = rig.anchor("knee-healthy-stop");
+    expect(at).toBeInstanceOf(Vector3);
+    const onGhost = at!.clone().applyMatrix4(stopMat.clone().invert());
+    expect(onGhost.z).toBeCloseTo(0.25, 5);
+    expect(onGhost.y).toBeGreaterThanOrEqual(line - GHOST_LABEL_DEPTH[1]);
+    expect(onGhost.y).toBeLessThanOrEqual(line - GHOST_LABEL_DEPTH[0]);
+
+    rig.update({ frame: problemVisualFrame({ kind: "lachman", progress: 0, pose: { slide: 0, twist: 0, bend: 0.2 } }), lowerMatrix: new Matrix4(), healthyStopMatrix: stopMat, opacity: 1 });
+    expect(rig.anchor("knee-healthy-stop")).toBeNull();
+    rig.dispose();
+    tibia.dispose();
   });
 });
 

@@ -1,6 +1,6 @@
 // What the knee problem shows over the stage's own knee (D-028, D-032): the torn ends of the ACL, where a
-// healthy shin would have stopped, the force of the injury, the bruise it leaves in the bone and the meniscus
-// that takes over the ACL's job. Built in knee.glb's own space (+x the outer side of a left knee, +y up, +z the
+// healthy shin would have stopped, the force of the injury, the bruise it leaves in the bone and the menisci
+// a knee that keeps giving way puts at risk (Q-023). Built in knee.glb's own space (+x the outer side of a left knee, +y up, +z the
 // front) inside the knee's root, so a right knee mirrors with it. Two layers, as spine/motion.ts: a pure
 // choreographer that is a function of where the knee stands, and a rig that only draws what it is handed.
 import {
@@ -96,12 +96,13 @@ export type ProblemAnchorId =
   | "knee-acl-tear"
   | "knee-bone-bruise"
   | "knee-meniscus-shear"
-  | "knee-tibial-slip";
+  | "knee-tibial-slip"
+  | "knee-healthy-stop";
 
 export interface ProblemVisualsOptions {
   /** The knee's tibia, borrowed for the healthy-stop ghost: never cloned, never disposed here. */
   tibiaGeometry?: BufferGeometry | null;
-  /** The menisci in the knee's own space: their back halves are copied once to light up under load. */
+  /** The menisci in the knee's own space: their back halves are copied once to light up while the knee gives way. */
   meniscusGeometry?: BufferGeometry | null;
   lateralMeniscusGeometry?: BufferGeometry | null;
   cal?: Calibration;
@@ -234,7 +235,9 @@ export function problemVisualFrame(
       : clamp01(0.24 * range(slideNorm, 0.02, 0.15) + 0.76 * smooth(slideNorm));
     // The arrow comes up as the shin passes where a held ligament would have stopped it.
     out.glideCueOpacity = range(slideNorm, HELD_SHARE * 0.8, HELD_SHARE + 0.3);
-    out.meniscusShear = smooth(clamp01(slideNorm * 1.05));
+    // The menisci stay quiet: their sentence is about a knee that keeps giving way, which is the pivot shift,
+    // and lit here beside the torn ends they read as more of the ACL ("risk-instability", Q-023).
+    out.meniscusShear = 0;
     return tornAtRest(out);
   }
 
@@ -256,11 +259,31 @@ export function problemVisualFrame(
     return tornAtRest(out);
   }
 
-  // "meniscus-load": isolates posterior-horn brake-stop shear under load.
+  // "meniscus-load": the menisci alone, lit as the shin is pulled ("risk-instability" only, Q-023).
   out.meniscusShear = input.pose
     ? smooth(clamp01(Math.max(0, input.pose.slide) / maxForward))
     : bell(s, 0.04, 0.28, 0.72, 0.96);
   return input.mode === "torn" ? tornAtRest(out) : out;
+}
+
+/** Each of the problem's labels as one bit, so a frame can say which of them may show. */
+export const PROBLEM_LABEL_BITS: Readonly<Record<ProblemAnchorId, number>> = {
+  "knee-acl-tear": 1, "knee-bone-bruise": 2, "knee-meniscus-shear": 4, "knee-tibial-slip": 8, "knee-healthy-stop": 16,
+};
+
+/**
+ * The problem's labels that may show for what is drawn, as bits of PROBLEM_LABEL_BITS, never more than two:
+ * the tear and its bruise as it happens; on the torn pull the slide and where a healthy knee stops, the tear
+ * named already; in the pivot shift the slip and the menisci it puts at risk ("risk-instability", Q-023).
+ */
+export function problemLabelsFor(kind: ProblemVisualKind, f: ProblemVisualFrame): number {
+  if (kind === "healthy-check" || kind === "idle") return 0;
+  const tear = f.aclTorn > 0.5 && f.wispFlare > 0.3 ? 1 : 0;
+  if (kind === "injury") return tear | (tear && f.bruiseFemur > 0.25 ? 2 : 0);
+  if (kind === "meniscus-load") return f.meniscusShear > 0.3 ? 4 : 0;
+  if (kind === "lachman") return (f.glideCueOpacity > 0.25 ? 8 : 0) | (f.ghostOpacity > 0.4 ? 16 : 0);
+  // In the pivot shift the slip is named only while the arrow says forward, not as the shin drops back.
+  return f.glideCueOpacity > 0.25 ? 8 | (f.meniscusShear > 0.3 ? 4 : 0) : tear;
 }
 
 /**
@@ -327,8 +350,12 @@ const RIBBON_HOT = new Color("#f2452e");
 const RIBBON_EMISSIVE_CALM = new Color("#d66a0a");
 const RIBBON_EMISSIVE_HOT = new Color("#c4261a");
 
+// Cool says healthy, warm says what went wrong: the pull on a held shin is blue, the slide of a torn one coral,
+// of the torn ends' family.
 const GLIDE_TEAL = new Color("#139be0");
 const GLIDE_EMISSIVE_TEAL = new Color("#1576b0");
+const GLIDE_CORAL = new Color("#f04a32");
+const GLIDE_EMISSIVE_CORAL = new Color("#c42a1c");
 
 const SCRATCH_COLOR = new Color();
 const SCRATCH_V1 = new Vector3();
@@ -346,11 +373,14 @@ function softEdge(shader: { fragmentShader: string }): void {
   );
 }
 
-/** The reverse: an outline that is strongest where the surface turns away, for a ghost of a bone. */
+/**
+ * The reverse: an outline that is strongest where the surface turns away, for a ghost of a bone. Its face is
+ * all but clear, so it reads as a line to compare against and never as a second bone.
+ */
 function rimOnly(shader: { fragmentShader: string }): void {
   shader.fragmentShader = shader.fragmentShader.replace(
     "#include <opaque_fragment>",
-    "float facing = abs( dot( normalize( normal ), normalize( vViewPosition ) ) );\n\tdiffuseColor.a *= 0.1 + 0.9 * pow( 1.0 - facing, 2.0 );\n\t#include <opaque_fragment>",
+    "float facing = abs( dot( normalize( normal ), normalize( vViewPosition ) ) );\n\tdiffuseColor.a *= 0.05 + 0.95 * pow( 1.0 - facing, 2.5 );\n\t#include <opaque_fragment>",
   );
 }
 
@@ -512,8 +542,8 @@ function buildWispCluster(
 }
 
 /**
- * The back of the medial meniscus, copied once: its own shape, lit from the back horn forwards, so the
- * highlight sits exactly on it and nowhere else. Its weights live in the copy's colour alpha.
+ * The back of a meniscus, copied once: its own shape, lit from the back horn forwards, so the highlight
+ * sits exactly on it and nowhere else. Its weights live in the copy's colour alpha.
  */
 function meniscusBack(source: BufferGeometry): { geometry: BufferGeometry; horn: Vector3 } {
   const pos = source.getAttribute("position") as BufferAttribute;
@@ -530,7 +560,7 @@ function meniscusBack(source: BufferGeometry): { geometry: BufferGeometry; horn:
   const horn = new Vector3();
   let weightSum = 0;
   for (let i = 0; i < pos.count; i++) {
-    // 1 on the back horn, nothing on the front half: the back is what catches the shin's forward slide.
+    // 1 on the back horn, nothing on the front half, as first drawn: no source says which part is at risk (Q-023).
     const w = 1 - smooth((pos.getZ(i) - box.min.z) / (0.5 * depth));
     colors[i * 4] = 1;
     colors[i * 4 + 1] = 1;
@@ -550,6 +580,26 @@ function meniscusBack(source: BufferGeometry): { geometry: BufferGeometry; horn:
   geometry.scale(1.04, 1.12, 1.04);
   geometry.translate(mid.x, mid.y, mid.z);
   return { geometry, horn };
+}
+
+/** How strong the healthy-stop ghost gets: below the real shin's own outline, a reference and not a bone. */
+const GHOST_PEAK = 0.8;
+/** How far under the joint line the healthy-stop label may point, top and bottom of the band. */
+export const GHOST_LABEL_DEPTH: readonly [number, number] = [0.04, 0.1];
+
+/** The front-most point of `geometry` between two heights, written into `out`: a place on its front edge. */
+function frontEdge(geometry: BufferGeometry, low: number, high: number, out: Vector3): Vector3 {
+  const pos = geometry.getAttribute("position") as BufferAttribute | undefined;
+  let best = -Infinity;
+  if (pos) {
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i), z = pos.getZ(i);
+      if (y < low || y > high || z <= best) continue;
+      best = z;
+      out.set(pos.getX(i), y, z);
+    }
+  }
+  return out;
 }
 
 /**
@@ -622,9 +672,9 @@ export function createProblemVisuals(opts: ProblemVisualsOptions = {}): ProblemV
 
   // 2. Where a healthy shin would have stopped: a ghost of the knee's own tibia, and an arrow for the slide past it.
   const ghostMaterial = new MeshStandardMaterial({
-    color: "#2fa6ec",
-    emissive: new Color("#1e88d0"),
-    emissiveIntensity: 0.7,
+    color: "#5aaee0",
+    emissive: new Color("#2f86c0"),
+    emissiveIntensity: 0.45,
     roughness: 0.4,
     metalness: 0,
     transparent: true,
@@ -636,7 +686,11 @@ export function createProblemVisuals(opts: ProblemVisualsOptions = {}): ProblemV
   ownedMaterials.push(ghostMaterial);
 
   let ghostTibia: Mesh | null = null;
+  // Its label points at the front of the ghost's top, where the healthy shin's front stands behind the torn
+  // one's: above the arrow's tip, so the two labels stack without one pushing the other onto the arrow.
+  const ghostFront = new Vector3();
   if (opts.tibiaGeometry) {
+    frontEdge(opts.tibiaGeometry, cal.joint.line - GHOST_LABEL_DEPTH[1], cal.joint.line - GHOST_LABEL_DEPTH[0], ghostFront);
     ghostTibia = new Mesh(opts.tibiaGeometry, ghostMaterial);
     ghostTibia.name = "healthy-stop-ghost-tibia";
     ghostTibia.matrixAutoUpdate = false;
@@ -700,7 +754,8 @@ export function createProblemVisuals(opts: ProblemVisualsOptions = {}): ProblemV
   clunkRing.visible = false;
   root.add(clunkRing);
 
-  // 3. The medial meniscus's back horn, which takes the forward slide once the ACL is gone.
+  // 3. The menisci, lit only on the sentence that a knee that keeps giving way puts them at risk: no source we
+  // read says which part is loaded or how ("risk-instability", server/treatments/knee.json; Q-023).
   const meniscusMat = new MeshStandardMaterial({
     color: MENISCUS_AMBER.clone(),
     emissive: MENISCUS_EMISSIVE.clone(),
@@ -716,9 +771,8 @@ export function createProblemVisuals(opts: ProblemVisualsOptions = {}): ProblemV
   ownedMaterials.push(meniscusMat);
   let meniscusMesh: Mesh | null = null;
   const meniscusHorn = new Vector3();
-  // Both menisci: the knee that keeps giving way puts both at risk ("risk-instability", server/treatments/knee.json).
   const meniscusGroup = new Group();
-  meniscusGroup.name = "meniscus-posterior-horn-shear";
+  meniscusGroup.name = "meniscus-at-risk";
   meniscusGroup.visible = false;
   tibialGroup.add(meniscusGroup);
   for (const source of [opts.meniscusGeometry, opts.lateralMeniscusGeometry]) {
@@ -733,7 +787,9 @@ export function createProblemVisuals(opts: ProblemVisualsOptions = {}): ProblemV
     meniscusMesh = mesh;
   }
 
-  // 4. The force that does it, for each way it happens (D-032).
+  // 4. The force that does it, one cue for each way it happens: a knowing departure from D-032's one movement
+  // for every trigger, asked for by Vitor on 2026-11-29 (Q-023). With no trigger named it is the twist alone,
+  // the common pattern its sentence names.
   const ribbonMaterial = new MeshStandardMaterial({
     color: RIBBON_CALM.clone(),
     emissive: RIBBON_EMISSIVE_CALM.clone(),
@@ -748,25 +804,27 @@ export function createProblemVisuals(opts: ProblemVisualsOptions = {}): ProblemV
   ownedMaterials.push(ribbonMaterial);
 
   // The shin turning inward: an arc round its front from the outer side to the inner one, tipped towards
-  // the viewer so it reads as a turn and not as a flat line.
+  // the viewer so it reads as a turn and not as a flat line. Thin, so the loading ligament leads and it supports.
   const turnPoints: Vector3[] = [];
   const tilt = new Matrix4().makeRotationX(0.45);
   for (let i = 0; i <= 8; i++) {
     const a = (1.75 - (3.5 * i) / 8);
-    turnPoints.push(new Vector3(0.34 * Math.sin(a), 0, 0.34 * Math.cos(a)).applyMatrix4(tilt).add(new Vector3(0.06, -0.36, 0.04)));
+    turnPoints.push(new Vector3(0.3 * Math.sin(a), 0, 0.3 * Math.cos(a)).applyMatrix4(tilt).add(new Vector3(0.06, -0.36, 0.04)));
   }
-  const { group: turningRibbon } = createArrowRibbon(turnPoints, 0.016, 0.038, 0.08, ribbonMaterial, ownedGeometries);
+  const { group: turningRibbon } = createArrowRibbon(turnPoints, 0.01, 0.028, 0.06, ribbonMaterial, ownedGeometries);
   turningRibbon.name = "force-ribbon-turning";
   turningRibbon.visible = false;
   root.add(turningRibbon);
 
   const landingRibbon = new Group();
   landingRibbon.name = "force-ribbon-landing";
+  // Down onto the outer half of the joint from over the thigh bone's end, short enough to start under the
+  // page's title when the knee is framed close from the front.
   const { group: landingAxial } = createArrowRibbon(
     [
-      new Vector3(0.12, 0.78, 0.12),
-      new Vector3(0.12, 0.6, 0.12),
-      new Vector3(0.12, 0.42, 0.12),
+      new Vector3(0.2, 0.34, 0.14),
+      new Vector3(0.2, 0.22, 0.14),
+      new Vector3(0.2, 0.1, 0.14),
     ],
     0.018,
     0.04,
@@ -778,10 +836,11 @@ export function createProblemVisuals(opts: ProblemVisualsOptions = {}): ProblemV
   landingRibbon.visible = false;
   root.add(landingRibbon);
 
+  // In from the outer side, short enough to stay clear of the doctor's panel on the right.
   const { group: contactRibbon } = createArrowRibbon(
     [
-      new Vector3(0.8, -0.06, 0.08),
-      new Vector3(0.69, -0.07, 0.07),
+      new Vector3(0.75, -0.06, 0.08),
+      new Vector3(0.665, -0.07, 0.07),
       new Vector3(0.58, -0.08, 0.06),
     ],
     0.018,
@@ -901,7 +960,7 @@ export function createProblemVisuals(opts: ProblemVisualsOptions = {}): ProblemV
       }
 
       // 2. The healthy stop, the slide past it and, in the pivot shift, the drop back into place.
-      const ghostAlpha = 0.85 * clamp01(frame.ghostOpacity) * opacity;
+      const ghostAlpha = GHOST_PEAK * clamp01(frame.ghostOpacity) * opacity;
       if (ghostTibia) {
         const showGhost = Boolean(healthyStopMatrix) && ghostAlpha > 0.002;
         ghostTibia.visible = showGhost;
@@ -916,7 +975,12 @@ export function createProblemVisuals(opts: ProblemVisualsOptions = {}): ProblemV
       const glideAlpha = 0.9 * clamp01(frame.glideCueOpacity) * opacity;
       const showGlide = glideAlpha > 0.005;
       glideGroup.visible = showGlide;
-      if (showGlide) glideMaterial.opacity = glideAlpha;
+      if (showGlide) {
+        const torn = frame.aclTorn > 0.5;
+        glideMaterial.opacity = glideAlpha;
+        glideMaterial.color.copy(torn ? GLIDE_CORAL : GLIDE_TEAL);
+        glideMaterial.emissive.copy(torn ? GLIDE_EMISSIVE_CORAL : GLIDE_EMISSIVE_TEAL);
+      }
 
       const clunkAlpha = 0.85 * clunk * opacity;
       clunkRing.visible = clunkAlpha > 0.005;
@@ -925,7 +989,7 @@ export function createProblemVisuals(opts: ProblemVisualsOptions = {}): ProblemV
         clunkRing.scale.setScalar(0.8 + 0.7 * clunk);
       }
 
-      // 3. The back horn of the medial meniscus warms as it takes the load.
+      // 3. The menisci at risk.
       const shear = clamp01(frame.meniscusShear);
       const meniscusAlpha = 0.85 * shear * opacity;
       if (meniscusMesh) {
@@ -946,12 +1010,12 @@ export function createProblemVisuals(opts: ProblemVisualsOptions = {}): ProblemV
         ribbonMaterial.color.copy(RIBBON_CALM).lerp(RIBBON_HOT, stress);
         ribbonMaterial.emissive.copy(RIBBON_EMISSIVE_CALM).lerp(RIBBON_EMISSIVE_HOT, stress);
         ribbonMaterial.emissiveIntensity = 0.45 + 0.2 * stress;
-        const isPair = frame.trigger === null;
-        ribbonMaterial.opacity = 0.85 * ribbonBase;
+        const turning = frame.trigger !== "landing" && frame.trigger !== "contact";
+        ribbonMaterial.opacity = (turning ? 0.6 : 0.85) * ribbonBase;
         const ribbonScale = 0.92 + 0.1 * stress;
-        turningRibbon.visible = isPair || frame.trigger === "turning";
+        turningRibbon.visible = turning;
         landingRibbon.visible = frame.trigger === "landing";
-        contactRibbon.visible = isPair || frame.trigger === "contact";
+        contactRibbon.visible = frame.trigger === "contact";
         turningRibbon.scale.setScalar(ribbonScale);
         landingRibbon.scale.setScalar(ribbonScale);
         contactRibbon.scale.setScalar(ribbonScale);
@@ -997,6 +1061,11 @@ export function createProblemVisuals(opts: ProblemVisualsOptions = {}): ProblemV
         if (!meniscusMesh || !meniscusGroup.visible || meniscusMat.opacity <= 0.08) return null;
         tibialGroup.updateWorldMatrix(true, false);
         return out.copy(meniscusHorn).applyMatrix4(tibialGroup.matrixWorld);
+      }
+      if (id === "knee-healthy-stop") {
+        if (!ghostTibia?.visible || ghostMaterial.opacity <= 0.3 * GHOST_PEAK) return null;
+        ghostTibia.updateWorldMatrix(true, false);
+        return out.copy(ghostFront).applyMatrix4(ghostTibia.matrixWorld);
       }
       if (id === "knee-tibial-slip") {
         const glideActive = glideGroup.visible && glideMaterial.opacity > 0.08;
