@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent, type CSSProperties } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Glass } from "../kit";
+import { legView } from "./legView";
 import { ATLAS, KNEE_IDS, SYSTEM_LOOK, partOf, regionFor } from "../body3d/atlas";
 import type { KneeMode } from "../body3d/kneeDrag/drag";
 import { StageBody, type Anchor, type MarkKind, type Part, type Picked, type StageBodyHandle } from "../body3d/StageBody";
@@ -441,12 +442,20 @@ export function Stage() {
   // the knee itself. The knee keeps one look in every step: nothing turns to glass (D-040).
   const lookKey = picture ? picture.look.join(" ") : null, stepMotion = picture?.motion ?? null;
   const stepAngle = walk && shot ? angleFor(walk.steps[shot.index]) : undefined;
+  const jointAt = region?.focus;
   useEffect(() => {
     if (lookKey === null) return;
     const ids = lookKey ? lookKey.split(" ") : [];
-    if (stepMotion) bodyRef.current?.playMotion(stepMotion);
-    else bodyRef.current?.setCameraView(ids, stepAngle);
-  }, [lookKey, stepMotion, stepAngle, walk?.n]);
+    if (stepMotion) {
+      // A leg movement is watched from far enough back for thigh and shin, and the camera stays put while it
+      // plays: the movement waits for the camera to arrive and does not turn it (legView.ts, D-040).
+      if (stepMotion !== "meniscus-load" && jointAt) {
+        const view = legView(jointAt);
+        bodyRef.current?.flyTo(view.at, view.look);
+      }
+      bodyRef.current?.playMotion(stepMotion);
+    } else bodyRef.current?.setCameraView(ids, stepAngle);
+  }, [lookKey, stepMotion, stepAngle, walk?.n, jointAt]);
   // What stands in front of the structure talked about lifts off while it is (liveAnimation.ts).
   const lifted = useMemo(() => (phase === "live" ? liftedFor([...(picture?.look ?? []), current]) : phase === "report" ? kneeAct?.lifted ?? [] : []), [phase, picture, current, kneeAct]);
   // The live visit opens on the see-through body zooming in to the knee (captain, 2026-11-28); the knee drag
