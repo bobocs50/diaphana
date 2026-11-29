@@ -92,8 +92,8 @@ The microphone cuts phrases at pauses and sends them to Gemini Flash-Lite. Gemin
 
 | Partner | Scope | Role |
 | --- | --- | --- |
-| **Gemini** | Live in stage | Doctor transcription (`gemini-3.5-flash-lite`), real-time 3D routing (`gemini-3.1-flash-lite`), grounded Q&A & summaries |
-| **Gradium** | Live in stage | Transcribes the patient's spoken questions (`POST /api/transcribe`) and reads the take-home slides and answers aloud (`POST /api/speak`) |
+| **Gemini** | Live in stage | Doctor and patient transcription (`gemini-3.5-flash-lite`), real-time 3D routing (`gemini-3.1-flash-lite`), grounded Q&A & summaries |
+| **Gradium** | Live in stage | Reads the take-home slides and answers aloud (`POST /api/speak`) |
 | **Tavily** | Live in stage | Pre-warms and fetches patient pages from allowlisted clinical sites (NHS, Mayo Clinic, Cleveland Clinic, AAOS OrthoInfo, MedlinePlus, NIAMS, Healthdirect), shown on take-home slides with verified citations |
 | **Vonage** | Live SMS 2FA | Sends and verifies the 6-digit SMS code that unlocks the patient's take-home visit (`server/routes/visits.mjs`) |
 | **Aikido** | Repo & runtime | Scans every push plus optional Zen runtime firewall (`server/package.json`); findings triaged toward fewest open issues ([docs/AIKIDO_SIDETRACK.md](docs/AIKIDO_SIDETRACK.md), D-041) |
@@ -110,7 +110,7 @@ node server/server.mjs              # terminal 1: the API on http://127.0.0.1:87
 cd web && npm ci && npm run dev     # terminal 2: the app on http://127.0.0.1:5173
 ```
 
-The live visit uses `GEMINI_API_KEY` for doctor transcription and anatomy routing. `GRADIUM_API_KEY` powers patient voice input and narration. `TAVILY_API_KEY` enables medical source links, and `VONAGE_API_KEY`/`VONAGE_API_SECRET` enable SMS 2FA. The knee scan reader is set up once with `sh mri/knee/setup.sh` (~1.7 GB).
+The app uses `GEMINI_API_KEY` for doctor and patient transcription and anatomy routing, and `GRADIUM_API_KEY` for read-aloud audio. `TAVILY_API_KEY` enables medical source links, and `VONAGE_API_KEY`/`VONAGE_API_SECRET` enable SMS 2FA. The knee scan reader is set up once with `sh mri/knee/setup.sh` (~1.7 GB).
 
 Before a commit: `scripts/gate.sh`. In `web/`: `npm test`, `npm run lint`.
 

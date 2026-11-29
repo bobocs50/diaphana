@@ -224,14 +224,13 @@ The phone number and the patient's name are not stored in ClickHouse.
 - The latest call for a `visitId` is what `/api/live/answer` and `/api/live/summary` read.
 - Errors: 400 `bad_request`; 502 `llm_error`, 504 `timeout`, 503 `no_model` when Gemini fails. All as `{ "error": { "code": "", "message": "" } }`.
 
-## Hear the doctor (Gemini, D-044)
+## Transcribe speech (Gemini, D-044)
 
-`POST /api/live/transcribe` accepts one spoken phrase as 16-bit mono PCM at 24 kHz with `Content-Type: audio/pcm` and a 15-second limit. The answer is `{ "text": "the front cruciate ligament is partly torn." }`.
+`POST /api/live/transcribe` and `POST /api/transcribe` accept one spoken phrase as 16-bit mono PCM at 24 kHz with `Content-Type: audio/pcm` and a 15-second limit. Both return `{ "text": "the front cruciate ligament is partly torn." }`.
 
-- The page cuts the microphone at pauses and appends finished phrases in spoken order. The resulting transcript goes to `/api/live/prompt` for Gemini to interpret.
-- `text` can be empty when the route hears no speech. The stage uses browser speech recognition if Gemini is unavailable at microphone startup.
-- Errors are 413 `too_large`, 503 `no_key`, 502 `llm_error`, and 504 `timeout` (15 seconds by default).
-- The legacy `/live/` page can select Gradium via `?stt=gradium`. It uses `POST /api/transcribe` with the same PCM format.
+- The doctor page cuts the microphone at pauses and appends finished phrases in spoken order. The resulting transcript goes to `/api/live/prompt` for Gemini to interpret. The patient page sends a recorded question through the same transcription handler.
+- `text` can be empty when the route hears no speech.
+- Errors are 413 `too_large`, 429 `too_many_voice_requests`, 503 `no_key`, 502 `llm_error`, and 504 `timeout` (15 seconds by default). Both paths share the transcription quota.
 
 ## Translate a transcript sentence (LLM)
 
@@ -352,7 +351,7 @@ What happens next, as steps the 3D stage can play: chapter 3 of the visit (D-028
 
 ## Ask out loud (voice assistant)
 
-The patient holds one button on the stage, next to the body, and asks a question about their scan. The page records it, `POST /api/transcribe` turns it into text, `POST /api/assistant` answers, and `POST /api/speak` reads `speech` aloud.
+The patient records a question about their scan. `POST /api/transcribe` uses Gemini to turn it into text, `POST /api/assistant` answers, and `POST /api/speak` uses Gradium to read `speech` aloud.
 
 `POST /api/assistant`
 
@@ -360,7 +359,7 @@ The patient holds one button on the stage, next to the body, and asks a question
 { "visitId": "", "question": "Will it heal by itself?", "partId": "anterior_cruciate_ligament", "diagnosis": "partial ACL tear", "level": "adult", "language": "en" }
 ```
 
-`partId`, `diagnosis` and `level` are optional. `question` is at most 500 characters. `language` is `en` for now: Gradium hears and speaks only English, French, German, Spanish and Portuguese, so the Polish demo patient talks to the assistant in English (D-019).
+`partId`, `diagnosis` and `level` are optional. `question` is at most 500 characters. The assistant answers in English for the demo (D-019).
 
 ```json
 {

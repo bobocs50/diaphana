@@ -246,11 +246,11 @@ Replaces: in Stage.tsx, drawing the sample's ready explanation at once when no m
 Source: user, 2026-11-29 · Decided: 2026-11-29
 
 ## D-043 - Gradium transcribes the doctor's live microphone
-Superseded for doctor transcription by D-044.
+Superseded by D-044.
 
 The stage and `/live/` send the doctor's phrases to the Gradium route used by patient voice questions. Gemini continues to interpret the transcript for anatomy and stage routing. The stage keeps browser speech recognition as its startup fallback.
 Source: Amina, 2026-11-29. Replaces the doctor transcription choice in D-024. Detail: CONTRACTS.md "Hear the doctor".
 
-## D-044 - Gemini transcribes the doctor's live microphone
+## D-044 - Gemini transcribes speech and Gradium generates playback
 
-In a 48-phrase paired holdout with generated speech, Gemini Flash-Lite preserved every required phrase on 45 clips and Gradium on 33. Gemini was faster on all 48 clips. The stage uses Gemini for doctor transcription. Gradium handles the patient's spoken questions and playback.
+In a 48-phrase paired holdout with generated speech, Gemini Flash-Lite preserved every required phrase on 45 clips and Gradium on 33. Gemini was faster on all 48 clips. Amina chose Gemini for doctor and patient transcription and Gradium for read-aloud audio on 29/11/2026.

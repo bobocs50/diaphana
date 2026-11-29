@@ -58,7 +58,7 @@ async function assistant(req, res) {
   if (question.length > MAX_QUESTION) return send(res, 400, { error: { code: "bad_request", message: `question is longer than ${MAX_QUESTION} characters.` } });
   const ask = {
     visitId: String(b.visitId || ""), question, partId: b.partId || null,
-    level: b.level || "adult", language: "en", // Gradium has no Polish (D-019)
+    level: b.level || "adult", language: "en", // Demo language (D-019)
   };
   const diagnosis = String(b.diagnosis || "").trim();
   if (stageAccessFor(ask.visitId) && !isUnlocked(ask.visitId, req)) {

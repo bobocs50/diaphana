@@ -228,7 +228,7 @@ export function Stage() {
   const [spineDemo] = useState(() => new URLSearchParams(window.location.search).get("demo") === "spine");
   const [spineReplay, setSpineReplay] = useState(0);
   const patient = spineDemo ? SPINE_PATIENT : SAMPLE_PATIENT;
-  const speech = useSpeech("en-US");
+  const speech = useSpeech();
   const level = useMicLevel(speech.listening);
   const { phase } = state;
   // The phase as it is now, for a press that comes from a phase already on its way out: its buttons stay

@@ -285,7 +285,7 @@ async function loadSources(r) {
   } catch { /* sources are a bonus; the page works without them */ }
 }
 
-// ---- ask out loud: Gradium hears the question, the assistant answers about this case, Gradium reads it back.
+// The voice assistant transcribes with Gemini and reads the answer aloud with Gradium.
 // POST /api/assistant is Amina's route (docs/CONTRACTS.md); until it is on the server the button stays hidden.
 async function setupAsk() {
   try {
