@@ -35,7 +35,7 @@ import { SAMPLE_PATIENT, SAMPLE_QUESTIONS, SAMPLE_SCRIPT, SAMPLE_VISIT, SAMPLE_V
 import { StageApiContext, createTapHub, type StageApi, type ViewAngle } from "./stageApi";
 import { digestOf, segmentsOf } from "./summary";
 import { pictureOf, treatmentFor, treatmentFromText, type Choice, type Played, type Step } from "./treatment";
-import { ACL, BETWEEN_SECONDS, followsTopic, SHOT_SECONDS, timelineAt, angleFor, asTrigger, liftedFor, matchShot, scrubPose, surgeryFrameFor, talksOfTheKnee, problemAnimation, problemVisualFor, treatmentToPlay, triggerFromText, type Shot, type Trigger } from "./liveAnimation";
+import { ACL, BETWEEN_SECONDS, followsTopic, SHOT_SECONDS, timelineAt, angleFor, asTrigger, liftedFor, matchShot, scrubPose, stillTorn, surgeryFrameFor, talksOfTheKnee, problemAnimation, problemVisualFor, treatmentToPlay, triggerFromText, type Shot, type Trigger } from "./liveAnimation";
 import { entryFor } from "./library";
 import { KNEE_LOOK, bodyHidden, kneeShown, type Layers } from "./kneeLayers";
 import { addressWith, openTakeHome, saveTakeHome, startTakeHome, visitInAddress, type TakeHome } from "./takeHome";
@@ -1180,8 +1180,11 @@ export function Stage() {
 
   // The problem's steps in the stage's knee keep its shin up and healthy, so one rig holds the ligament from its
   // place to its tear and nothing pops when the injury starts (D-040).
-  const shinOn = dragOn || problemStage;
-  const shinMode = phase === "live" && shinOn ? kneeMode : null;
+  // The operation's first steps work on the knee as the injury left it: the stage's shin stands there too, at
+  // rest, wearing the torn ligament of the problem part, and the shaver takes its ends away (stageScene.ts).
+  const tornStage = part === "treatment" && shot?.view === "stage" && stillTorn(liveStep ?? undefined);
+  const shinOn = dragOn || problemStage || tornStage;
+  const shinMode = phase === "live" && shinOn ? (tornStage ? "torn" : kneeMode) : null;
   const shinScrub = useMemo<ShinScrub | null>(() => {
     if (phase !== "live" || !shinOn || scrubT === null || !shot) return null;
     if (shot.injury) return { kind: "injury", t: scrubT, trigger: triggerRef.current };

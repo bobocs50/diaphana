@@ -238,6 +238,15 @@ export function angleFor(step: Step | undefined): ViewAngle | undefined {
   return undefined;
 }
 
+/**
+ * Whether a step of an operation still works on the knee as the injury left it: the ligament torn, its ends
+ * not yet cleared away. The stage shows those steps on the torn ligament of the problem part, so the knee
+ * does not turn back into one with a whole ligament painted red when the treatment begins.
+ */
+export function stillTorn(step: Step | undefined): boolean {
+  return !!step && (AT_THE_PORTALS.has(step.id) || HARVESTS.has(step.id));
+}
+
 /** What of an operation the camera frames in a step: the bones are far larger than either, and would leave it small. */
 export type SurgeryFrame = "hardware" | "portals";
 

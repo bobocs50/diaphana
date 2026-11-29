@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACL, angleFor, followsTopic, timelineAt, animatedSteps, asTrigger, liftedFor, matchShot, scrubPose, talksOfTheKnee, problemAnimation, problemShots, problemVisualFor, surgeryFrameFor, treatmentShots, treatmentToPlay, triggerFromText } from "./liveAnimation";
+import { ACL, angleFor, followsTopic, timelineAt, animatedSteps, asTrigger, liftedFor, matchShot, scrubPose, talksOfTheKnee, problemAnimation, problemShots, problemVisualFor, stillTorn, surgeryFrameFor, treatmentShots, treatmentToPlay, triggerFromText } from "./liveAnimation";
 import type { Step } from "./treatment";
 
 type Act = Step["actions"][number] & { a?: string; b?: string };
@@ -156,6 +156,9 @@ describe("the live visit's animations", () => {
     expect(surgeryFrameFor(harvest)).toBeNull();
     expect(surgeryFrameFor(step("heals", [{ do: "flex" }]))).toBeNull();
     expect(surgeryFrameFor(undefined)).toBeNull();
+    // Until its ends are cleared away the ligament is the torn one the problem part left; from the tunnels on it is gone.
+    expect([keyhole, harvest, clear].map(stillTorn)).toEqual([true, true, true]);
+    expect([tunnels, graft, fix, undefined].map(stillTorn)).toEqual([false, false, false, false]);
   });
 
   it("lays a part's steps end to end on the slider", () => {
