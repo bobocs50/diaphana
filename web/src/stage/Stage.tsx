@@ -38,7 +38,7 @@ import { SAMPLE_PATIENT, SAMPLE_QUESTIONS, SAMPLE_SCRIPT, SAMPLE_VISIT, SAMPLE_E
 import { StageApiContext, createTapHub, type StageApi, type ViewAngle } from "./stageApi";
 import { digestOf, segmentsOf } from "./summary";
 import { pictureOf, treatmentFor, treatmentFromText, type Choice, type Played, type Step } from "./treatment";
-import { ACL, BETWEEN_SECONDS, followsTopic, SHOT_SECONDS, shotProgress, timelineAt, angleFor, asTrigger, cueShot, holdAt, liftedFor, matchShot, waitsForCues, scrubPose, stillTorn, surgeryFrameFor, talksOfTheKnee, problemAnimation, problemVisualFor, treatmentToPlay, triggerFromText, type Shot, type Trigger } from "./liveAnimation";
+import { ACL, BETWEEN_SECONDS, followsTopic, SHOT_SECONDS, shotProgress, timelineAt, angleFor, asTrigger, cueShot, holdAt, liftedFor, matchShot, opensPart, waitsForCues, scrubPose, stillTorn, surgeryFrameFor, talksOfTheKnee, problemAnimation, problemVisualFor, treatmentToPlay, triggerFromText, type Shot, type Trigger } from "./liveAnimation";
 import { entryFor } from "./library";
 import { KNEE_LOOK, bodyHidden, kneeShown, type Layers } from "./kneeLayers";
 import { addressWith, openTakeHome, saveTakeHome, startTakeHome, visitInAddress, type TakeHome } from "./takeHome";
@@ -221,6 +221,8 @@ export function Stage() {
   const causePlayed = useRef("");
   // The transcript whose answer last moved the visit between its two parts by voice.
   const topicHeard = useRef("");
+  // Set when a phrase has just opened a part by itself (D-045), until the transcript holds that phrase.
+  const partOpened = useRef(false);
   // The presenter's switch: off, the doctor's words still mark and are written down, but nothing moves on
   // them; the buttons and the slider do. For a demo where a wrong jump costs more than a missing one.
   const [voiceNav, setVoiceNav] = useState(true);
@@ -290,13 +292,23 @@ export function Stage() {
     }
     const heardOf = spineDemo ? null : treatmentFromText(text, up);
     const named = heardOf && treatmentToPlay(heardOf);
+    // A part opens on the doctor's own word, with no button pressed (D-045): the problem on where the ACL is,
+    // the treatment on the operation named, once the problem has reached its last step (liveAnimation.ts).
+    const opens = !spineDemo && voiceNavRef.current && phaseNow.current === "live" ? opensPart(text, partRef.current, animRef.current) : null;
+    const open = (which: "problem" | "treatment") => {
+      partOpened.current = true;
+      if (which === "problem") liveRef.current.playProblem();
+      else liveRef.current.startTreatment();
+    };
     if (named && (named.treatment !== up?.treatment || named.variant !== up?.variant)) {
       pick(named);
       // A graft named while the treatment is up plays that graft's steps from the start.
       if (partRef.current === "treatment" && voiceNavRef.current) liveRef.current.startTreatment();
+      else if (opens === "treatment") open("treatment");
       return;
     }
     if (!voiceNavRef.current) return;
+    if (opens) return open(opens);
     // A phrase that holds the next step's cue calls it up (D-045); a part that does not wait is moved on,
     // as before, by a sentence that meets one of the next two steps' own words (liveAnimation.ts).
     const w = walkRef.current;
@@ -727,9 +739,9 @@ export function Stage() {
     go();
   };
   // The words of a sentence reach these through a ref: the sentence handler is made once.
-  const liveRef = useRef({ goTo, startTreatment });
+  const liveRef = useRef({ goTo, startTreatment, playProblem });
   useEffect(() => {
-    liveRef.current = { goTo, startTreatment };
+    liveRef.current = { goTo, startTreatment, playProblem };
   });
   // The knee's two parts wait at each step's end for the doctor's word (D-045), so the doctor sets the pace
   // and not a clock. Only while words can come: with the microphone off, the voice switch off or the visit's
@@ -782,6 +794,14 @@ export function Stage() {
     if (!entry || unopened.current !== partRef.current) return;
     if (unopened.current === "problem") playProblem();
     else startTreatment();
+  });
+  // A part opened by the doctor's own word is, like one opened by hand, not undone by the route's answer for
+  // the talk up to that word: an answer about the pivot shift, landing after "this is keyhole surgery" had
+  // opened the treatment, would turn the visit back to the problem's first step.
+  useEffect(() => {
+    if (!partOpened.current) return;
+    partOpened.current = false;
+    topicHeard.current = transcript;
   });
   // The visit follows the talk between its two parts (docs/CONTRACTS.md `topic`, `treatment`): when the
   // doctor's last sentence is about the treatment, the treatment part opens as if `Next: treatment` had been

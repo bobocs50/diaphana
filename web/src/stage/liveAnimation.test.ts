@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import knee from "../../../server/treatments/knee.json";
 import heard from "./cueHeard.json";
-import { ACL, angleFor, followsTopic, SHOT_SECONDS, shotProgress, timelineAt, animatedSteps, asTrigger, cueShot, CUES, holdAt, liftedFor, matchShot, waitsForCues, scrubPose, talksOfTheKnee, problemAnimation, problemShots, problemVisualFor, stillTorn, surgeryFrameFor, treatmentShots, treatmentToPlay, triggerFromText } from "./liveAnimation";
+import { ACL, angleFor, followsTopic, SHOT_SECONDS, shotProgress, timelineAt, animatedSteps, asTrigger, cueShot, CUES, holdAt, liftedFor, matchShot, opensPart, waitsForCues, scrubPose, talksOfTheKnee, problemAnimation, problemShots, problemVisualFor, stillTorn, surgeryFrameFor, treatmentShots, treatmentToPlay, triggerFromText } from "./liveAnimation";
 import type { Step } from "./treatment";
 
 type Act = Step["actions"][number] & { a?: string; b?: string };
@@ -163,6 +163,26 @@ describe("the live visit's animations", () => {
     expect(cueShot("We drill two tunnels and pull the graft through.", treatment.steps, treatment.shots, 2)).toBe(3);
     expect(cueShot("And now the knee holds again.", treatment.steps, treatment.shots, 7)).toBeNull();
     expect(cueShot("How are you feeling today?", treatment.steps, treatment.shots, 3)).toBeNull();
+  });
+
+  it("opens the problem on where the ACL is and the treatment on the operation named, each only when it comes next (D-045)", () => {
+    const where = knee.chapters[0].steps[0].text, keyhole = knee.treatments[0].steps[1].text;
+    for (const line of ["This is your ACL.", "Here's your ACL.", where, "It runs from the thigh bone to the shin bone.", "The ACL sits in the middle of the knee."]) {
+      expect(opensPart(line, "problem", "idle"), line).toBe("problem");
+    }
+    // Naming the ligament, or the scan, is not saying where it is.
+    for (const line of ["Hello, thanks for coming in.", "So I have looked at your MRI.", "Your left knee has a complete tear of the anterior cruciate ligament, the ACL.", "Your ACL is torn.", "This is keyhole surgery."]) {
+      expect(opensPart(line, "problem", "idle"), line).toBeNull();
+    }
+    for (const line of ["This is keyhole surgery.", "The treatment is an ACL reconstruction.", keyhole, "So do I need surgery?"]) {
+      expect(opensPart(line, "problem", "done"), line).toBe("treatment");
+    }
+    // The problem's own last sentences, and its cue, leave the treatment shut; so does a part still playing or already open.
+    const last = knee.chapters[2].steps.map((s) => s.text);
+    for (const line of [...last, "This is the pivot shift.", "This is your ACL."]) expect(opensPart(line, "problem", "done"), line).toBeNull();
+    expect(opensPart("This is keyhole surgery.", "problem", "playing")).toBeNull();
+    expect(opensPart("This is your ACL.", "problem", "playing")).toBeNull();
+    expect(opensPart("This is keyhole surgery.", "treatment", "done")).toBeNull();
   });
 
   it("still finds each step's cue in the card's lines as the transcript route wrote them down (D-045)", () => {

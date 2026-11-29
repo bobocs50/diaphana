@@ -168,6 +168,10 @@ export const CUES: Readonly<Record<string, RegExp>> = {
   "injury-movement": /\b(buckl\w*|inward|twist(s|ing)?|pattern)\b/,
   // "Sliding forward" alone is the ACL's job told again ("stops the shin sliding forward") unless nothing stops it.
   "slides-forward": /\b(slides? (further |too far |more )?forward|slid\w* (more|further)|further forward|(moves?|goes) (more|further)|more (to )?(the )?(front|forward)|torn through|without (it|the acl|the ligament|an acl))\b|^(?!.*\b(stop|keep|prevent)).*\bsliding forward\b/,
+  // The two first steps, which open their part by themselves (`opensPart`): where the ACL is, said of the
+  // ligament or of "it", and the operation named or its keyhole. "Your ACL is torn" names it and says no where.
+  "acl-where": /\b((this|here|that) is (your|the) (acl|anterior cruciate)|here's (your|the) (acl|anterior cruciate)|(acl|ligament) (runs?|sits|lies|goes|connects|is (in|inside|here|right here))|it (runs|sits|lies) (diagonally|in|inside|through|from|between|here|right)|runs? diagonally|(middle|centre|center) of (the|your) knee|from (the|your) thigh ?bone to (the|your) shin ?bone|where (the|your) acl)\b/,
+  keyhole: /\b(key ?hole|arthroscop\w*|small cuts?|camera|reconstruct\w*|operation|operate|surgery|treatment)\b/,
   "pivot-shift": /\b(pivot\w*|gives? way|giving way|gave way|slips?|slipp\w*|out of place|drops? back|jumps? (out|forward))\b/,
   "harvest-hamstring": /\b(hamstrings?|harvest\w*|semitendinosus|gracilis|stripper|upper (shin\w*|tibia)|graft is taken|take the graft)\b/,
   "harvest-patellar": /\b(patellar|kneecap|harvest\w*|bone blocks?|graft is taken|take the graft)\b/,
@@ -207,6 +211,18 @@ export function cueShot(text: string, steps: readonly Step[], shots: readonly Sh
   const next = shots[at + 1];
   if (!next) return null;
   return cueFor(next, steps[next.index], shots[at])?.test(text.toLowerCase()) ? at + 1 : null;
+}
+
+/**
+ * The part a phrase opens by itself, with no button pressed (D-045), or null: the problem when the doctor
+ * says where the ACL is and nothing has been shown yet, the treatment when the operation or its keyhole is
+ * named and the problem has reached its last step. As within a part, only the step that comes next listens.
+ */
+export function opensPart(text: string, part: "problem" | "treatment", anim: "idle" | "playing" | "done"): "problem" | "treatment" | null {
+  if (part !== "problem" || anim === "playing") return null;
+  const said = text.toLowerCase();
+  if (anim === "idle") return CUES["acl-where"].test(said) ? "problem" : null;
+  return CUES.keyhole.test(said) ? "treatment" : null;
 }
 
 /**
