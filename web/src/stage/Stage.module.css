@@ -115,20 +115,19 @@
 /* While the doctor explains in the 3D knee the foot of the stage belongs to the voice band:
    subtitles and the voice line. The phase keeps clear of it. */
 .stage[data-phase="live"] .phase { padding-bottom: 164px; }
-/* With no column on the right, the left one can be wide enough for a structure's full name and its status on one row */
+/* One grid for both parts of the live visit (D-030), so the doctor's panel stands at the same place and size
+   in the problem, the treatment and the drag (captain, 2026-11-29): a second grid for the treatment moved it inwards */
 .stage[data-phase="live"] .phase { grid-template-columns: minmax(240px, 304px) minmax(0, 1fr) minmax(0, 200px); }
 .body { transition: opacity var(--duration-slow) var(--ease); }
-/* The live visit in two parts (D-030). The treatment part has its panel on the right, as wide as the left
-   column of the problem part. */
-.stage[data-phase="live"][data-part="treatment"] .phase { grid-template-columns: minmax(0, 200px) minmax(0, 1fr) minmax(280px, 340px); }
 /* The name of the part under the patient's name: what the doctor is explaining now, said once and clearly */
 .partHeading { margin-top: var(--space-2) !important; font-size: var(--text-card); color: var(--ink-80); animation: appear var(--duration-slow) var(--ease) both; }
-/* Under the knee: the one thing to press now */
-.kneeFoot { grid-column: 1 / -1; grid-row: 2; align-self: end; margin-bottom: -26px; justify-self: center; display: flex; flex-direction: column; align-items: center; pointer-events: auto; }
+/* Under the knee: the one thing to press now, and under it the slider, close above the voice line (captain,
+   2026-11-29). The foot keeps the slider's room while there is none, so the button never moves. */
+.kneeFoot { grid-column: 1 / -1; grid-row: 2; align-self: end; margin-bottom: -35px; justify-self: center; display: flex; flex-direction: column; align-items: center; min-height: 74px; pointer-events: auto; }
 .kneeActions { display: flex; align-items: center; justify-content: center; gap: var(--space-3); min-height: 40px; }
 /* The slider under the knee: the part's timeline, as wide as the knee and as quiet as a hairline, with
    the play button at its start (captain, 2026-11-28) */
-.scrub { display: flex; align-items: center; gap: 10px; width: clamp(260px, 30vw, 440px); margin-bottom: var(--space-3); animation: appear var(--duration-slow) var(--ease) both; }
+.scrub { display: flex; align-items: center; gap: 10px; width: clamp(260px, 30vw, 440px); margin-top: var(--space-3); animation: appear var(--duration-slow) var(--ease) both; }
 .scrubPlay { flex: none; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink-80); cursor: pointer; }
 .scrubPlay:hover { color: var(--accent); }
 .scrubPlay svg { width: 10px; height: 10px; fill: currentColor; }

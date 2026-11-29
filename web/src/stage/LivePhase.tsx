@@ -56,7 +56,6 @@ export function LivePhase(p: LivePhaseProps) {
         </section>
       )}
       <div className={styles.kneeFoot}>
-        {p.scrub && <KneeScrub key={p.scrub.run} {...p.scrub} />}
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={`${p.part}-${p.anim === "playing" ? "playing" : played ? "played" : "ready"}`}
@@ -76,6 +75,7 @@ export function LivePhase(p: LivePhaseProps) {
             )}
           </motion.div>
         </AnimatePresence>
+        {p.scrub && <KneeScrub key={p.scrub.run} {...p.scrub} />}
       </div>
     </div>
   );
