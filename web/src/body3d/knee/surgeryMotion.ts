@@ -33,12 +33,18 @@ export interface KneeSurgeryFrame {
   donorHighlight: number;
   donorLift: number;
 
-  // Stepped tunnel drilling (tibial outside-in first, then femoral socket + cortical channel)
+  // Both tunnels are drilled from outside the bone inwards: the tibial one with a pin and a reamer over it,
+  // the femoral one with a pin that opens into a cutter at the notch and reams the socket on its way back out.
   tibialPinIn: number;
   tibialReamerIn: number;
   tibialTunnel: number;
+  /** Share of its travel the femoral pin has made, from parked outside the lateral cortex (0) to its tip at the notch (1). */
   femoralPinIn: number;
-  femoralReamerIn: number;
+  /** How far the cutter at the femoral pin's tip has opened (0 shut, 1 cutting). */
+  femoralCutterIn: number;
+  /** The narrow channel the femoral pin leaves, grown from the outer cortex inwards to the notch. */
+  femoralChannel: number;
+  /** The wide graft socket, reamed from the notch outwards as the cutter is drawn back. */
   femoralTunnel: number;
   drillSpin: number;
 
@@ -92,6 +98,48 @@ const bell = (t: number, a: number, peakA: number, peakB: number, b: number) => 
   return 1 - range(t, peakB, b);
 };
 
+/** Share of a pin's travel spent outside the bone, so it slides in from the skin instead of popping up on the cortex. */
+export const PIN_PARK = 0.25;
+
+/** Where a pin's tip is along its tunnel for a travel share: below 0 still outside the cortex, 1 at the joint. */
+export function pinDepth(pinIn: number): number {
+  return (clamp01(pinIn) - PIN_PARK) / (1 - PIN_PARK);
+}
+
+export interface TibialDrill { pinIn: number; reamerIn: number; tunnel: number; spin: number }
+export interface FemoralDrill { pinIn: number; cutterIn: number; channel: number; socket: number; spin: number }
+
+/** The tibial tunnel over its own 0..1: pin in from the anteromedial cortex, reamer over it, both out by 1. */
+export function tibialDrill(t: number, out: TibialDrill = { pinIn: 0, reamerIn: 0, tunnel: 0, spin: 0 }): TibialDrill {
+  const c = clamp01(t);
+  out.pinIn = bell(c, 0.0, 0.25, 0.79, 1.0);
+  out.reamerIn = bell(c, 0.21, 0.71, 0.75, 1.0);
+  out.tunnel = range(c, 0.25, 0.75);
+  out.spin = linear(c, 0.21, 0.96);
+  return out;
+}
+
+/**
+ * The femoral tunnel over its own 0..1, outside-in: the pin crosses the condyle from the lateral cortex to the notch
+ * leaving the narrow channel, a cutter opens at its tip and is drawn back outwards reaming the socket, then it shuts
+ * and everything leaves through the outer cortex. Nothing crosses the joint, so the tool never reaches the tibia.
+ */
+export function femoralDrill(
+  t: number,
+  out: FemoralDrill = { pinIn: 0, cutterIn: 0, channel: 0, socket: 0, spin: 0 },
+): FemoralDrill {
+  const c = clamp01(t);
+  out.pinIn = bell(c, 0.0, 0.26, 0.80, 0.98);
+  out.cutterIn = bell(c, 0.26, 0.34, 0.74, 0.82);
+  out.channel = clamp01(pinDepth(range(c, 0.0, 0.26)));
+  out.socket = range(c, 0.34, 0.74);
+  out.spin = 0.25 * linear(c, 0.0, 0.26) + 0.75 * linear(c, 0.30, 0.78);
+  return out;
+}
+
+/** Both tunnels as they are once drilled, for every step after the drilling. */
+const DRILLED = { tibialTunnel: 1, femoralChannel: 1, femoralTunnel: 1 } as const;
+
 function baseFrame(overrides: Partial<KneeSurgeryFrame> = {}): KneeSurgeryFrame {
   return {
     scopeIn: 0,
@@ -107,7 +155,8 @@ function baseFrame(overrides: Partial<KneeSurgeryFrame> = {}): KneeSurgeryFrame 
     tibialReamerIn: 0,
     tibialTunnel: 0,
     femoralPinIn: 0,
-    femoralReamerIn: 0,
+    femoralCutterIn: 0,
+    femoralChannel: 0,
     femoralTunnel: 0,
     drillSpin: 0,
     suturePass: 0,
@@ -193,28 +242,19 @@ export function kneeSurgeryFrame(
     }
 
     case "tunnels": {
-      // Phase 1 (0.00-0.50): outside-in tibial guide pin -> fluted reamer bores anteromedial tibial tunnel -> withdraws.
-      // Phase 2 (0.44-0.98): femoral guide pin -> stepped femoral reamer bores blind socket + 4.5 mm cortex channel -> withdraws.
-      const tibialPinIn = bell(t, 0.0, 0.12, 0.38, 0.48);
-      const tibialReamerIn = bell(t, 0.10, 0.34, 0.36, 0.48);
-      const tibialTunnel = range(t, 0.12, 0.36);
-
-      const femoralPinIn = bell(t, 0.44, 0.56, 0.84, 0.95);
-      const femoralReamerIn = bell(t, 0.54, 0.78, 0.80, 0.94);
-      const femoralTunnel = range(t, 0.56, 0.80);
-
-      // Continuous drill revolutions across both tibial and femoral reaming passes.
-      const drillSpin = 0.5 * linear(t, 0.10, 0.46) + 0.5 * linear(t, 0.54, 0.92);
-
+      // The tibial tunnel first (0.00-0.48), then the femoral one (0.46-0.98), each from outside the bone inwards.
+      const tib = tibialDrill(t / 0.48);
+      const fem = femoralDrill((t - 0.46) / 0.52);
       return baseFrame({
         remnantRemain: 0,
-        tibialPinIn,
-        tibialReamerIn,
-        tibialTunnel,
-        femoralPinIn,
-        femoralReamerIn,
-        femoralTunnel,
-        drillSpin,
+        tibialPinIn: tib.pinIn,
+        tibialReamerIn: tib.reamerIn,
+        tibialTunnel: tib.tunnel,
+        femoralPinIn: fem.pinIn,
+        femoralCutterIn: fem.cutterIn,
+        femoralChannel: fem.channel,
+        femoralTunnel: fem.socket,
+        drillSpin: 0.5 * tib.spin + 0.5 * fem.spin,
       });
     }
 
@@ -224,8 +264,7 @@ export function kneeSurgeryFrame(
       // Beat 4: passing suture withdraws cleanly out lateral cortex.
       return baseFrame({
         remnantRemain: 0,
-        tibialTunnel: 1,
-        femoralTunnel: 1,
+        ...DRILLED,
         suturePass: bell(t, 0.0, 0.20, 0.78, 0.95),
         graftSlide: range(t, 0.14, 0.86),
       });
@@ -238,8 +277,7 @@ export function kneeSurgeryFrame(
       // Beat 4 (0.48-0.96): Nitinol guidewire enters tibial tunnel -> PEEK interference screw turns eccentrically in -> wire retracts.
       return baseFrame({
         remnantRemain: 0,
-        tibialTunnel: 1,
-        femoralTunnel: 1,
+        ...DRILLED,
         graftSlide: 1,
         buttonProgress: range(t, 0.0, 0.26),
         buttonFlip: range(t, 0.24, 0.46),
@@ -261,8 +299,7 @@ export function kneeSurgeryFrame(
 
       return baseFrame({
         remnantRemain: 0,
-        tibialTunnel: 1,
-        femoralTunnel: 1,
+        ...DRILLED,
         graftSlide: 1,
         guidewireIn: Math.max(femWire, tibWire),
         femoralScrewIn,
@@ -279,8 +316,7 @@ export function kneeSurgeryFrame(
       const stabilityCycle = Math.sin(Math.PI * 2 * linear(t, 0.16, 0.96)) ** 2;
       return baseFrame({
         remnantRemain: 0,
-        tibialTunnel: 1,
-        femoralTunnel: 1,
+        ...DRILLED,
         graftSlide: 1,
         buttonProgress: isHamstring ? 1 : 0,
         buttonFlip: isHamstring ? 1 : 0,

@@ -32,7 +32,7 @@ export interface ImplantPlan {
   graft: { line: Vec3[]; radius: number };
   /** Where an interference screw comes to rest along each tunnel axis; `from` is the end it is driven in from. */
   screw: { femur: Segment; tibia: Segment };
-  /** Perpendicular eccentric offset (~0.42 * tunnel radius) so interference screws wedge the graft against the tunnel wall. */
+  /** Perpendicular offset of each screw's axis from its tunnel's (SCREW_OFFSET_RATIO of the tunnel radius). */
   screwOffset: { femur: Vec3; tibia: Vec3 };
   /** Cortical suspension button resting flush on the outer lateral femoral cortex, with its loop reaching `socketEnd`. */
   button: { at: Vec3; axis: Vec3; radius: number; socketEnd: Vec3 };
@@ -49,6 +49,7 @@ const cross = (a: Vec3, b: Vec3): Vec3 => [
 ];
 const len = (a: Vec3) => Math.hypot(a[0], a[1], a[2]);
 const unit = (a: Vec3): Vec3 => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const mid = (a: Vec3, b: Vec3): Vec3 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** Slices along a ligament; enough for a gentle curve, few enough that each holds many vertices. */
@@ -108,6 +109,50 @@ export function ligamentAxis(positions: ArrayLike<number>): LigamentAxis | null 
   return { tibial: line[0], femoral: line[line.length - 1], line, radius, length };
 }
 
+/**
+ * The centre line of a long mesh such as a tendon, from its lower end to its upper end, and how thick it is in its
+ * middle. Unlike `ligamentAxis` the thickness is not held to a ligament's proportions, so a long thin tendon keeps
+ * its own. null for a mesh too small to have a direction.
+ */
+export function centreLine(positions: ArrayLike<number>, slices = 12): { line: Vec3[]; radius: number } | null {
+  const n = Math.floor(positions.length / 3);
+  if (n < 12) return null;
+  const axis = ligamentAxis(positions);
+  if (!axis) return null;
+  const dir = unit(sub(axis.femoral, axis.tibial));
+  const at = (i: number): Vec3 => [positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]];
+  let lo = Infinity, hi = -Infinity;
+  const along = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    along[i] = dot(at(i), dir);
+    lo = Math.min(lo, along[i]);
+    hi = Math.max(hi, along[i]);
+  }
+  const span = hi - lo;
+  if (!(span > 0)) return null;
+  const sums: Vec3[] = Array.from({ length: slices }, () => [0, 0, 0]);
+  const counts = new Array<number>(slices).fill(0);
+  const slice = (i: number) => Math.min(slices - 1, Math.floor(((along[i] - lo) / span) * slices));
+  for (let i = 0; i < n; i++) {
+    const s = slice(i);
+    sums[s] = add(sums[s], at(i));
+    counts[s]++;
+  }
+  const centres = sums.map((c, i) => (counts[i] ? mul(c, 1 / counts[i]) : null));
+  const line = centres.filter((c): c is Vec3 => c !== null);
+  if (line.length < 2) return null;
+  // Thickness from the middle slices only: a tendon fans out where it joins bone or muscle.
+  let off = 0, seen = 0;
+  for (let i = 0; i < n; i++) {
+    const s = slice(i), c = centres[s];
+    if (!c || s < slices * 0.3 || s > slices * 0.7) continue;
+    const d = sub(at(i), c);
+    off += len(sub(d, mul(dir, dot(d, dir))));
+    seen++;
+  }
+  return { line, radius: seen ? off / seen : axis.radius };
+}
+
 /** A tunnel is a little wider than the graft it takes. */
 const TUNNEL_WIDER = 1.25;
 /** Default tunnel lengths (as shares of ACL length) when no bone mesh raycast is supplied. */
@@ -117,8 +162,13 @@ const DEFAULT_TIBIA_SHARE = 0.85;
 const FEMORAL_SOCKET_SHARE = 0.68;
 /** Cortical passing channel (~4.5 mm) relative to the wider graft tunnel (~9 mm). */
 const CHANNEL_RATIO = 0.5;
-/** Eccentric interference screw offset relative to tunnel radius so it wedges the graft against the tunnel wall. */
-const SCREW_OFFSET_RATIO = 0.42;
+/**
+ * Interference screw, as shares of the tunnel radius: how thick it is and how far its axis stands off the tunnel's.
+ * It sits beside the graft, which fills most of the tunnel, so it is thinner than the tunnel and off to one side;
+ * the graft is drawn pressed away from it (knee/tools.ts GraftSqueeze), and only the thread tips meet the graft.
+ */
+export const SCREW_RADIUS_RATIO = 0.5;
+export const SCREW_OFFSET_RATIO = 0.6;
 
 /**
  * Candidate anatomical tunnel axes in knee-root space (+X lateral, +Y superior, +Z anterior).
@@ -219,14 +269,16 @@ export function planImplants(a: LigamentAxis, raycast?: BoneRaycast): ImplantPla
     },
     femoralSocket: { from: a.femoral, to: socketEnd, radius: wide },
     femoralChannel: { from: socketEnd, to: femur.end, radius: wide * CHANNEL_RATIO },
+    // Straight across the joint from one tunnel mouth to the other, as a pulled graft runs: the ligament's own
+    // slice centres wander, and following them drew the graft as an S.
     graft: {
-      line: [inTibia(0.78), inTibia(0.38), ...a.line, inFemur(0.36), socketEnd],
+      line: [inTibia(0.78), inTibia(0.42), inTibia(0.08), mid(a.tibial, a.femoral), inFemur(0.08), inFemur(0.38), socketEnd],
       radius: a.radius,
     },
     // Screws stay strictly collinear with their tunnel axes (inside bone); `screwOffset` shifts rendering eccentrically.
     screw: {
-      tibia: { from: inTibia(0.88), to: inTibia(0.32), radius: wide * 0.85 },
-      femur: { from: inFemur(0.08), to: inFemur(0.56), radius: wide * 0.85 },
+      tibia: { from: inTibia(0.88), to: inTibia(0.32), radius: wide * SCREW_RADIUS_RATIO },
+      femur: { from: inFemur(0.08), to: inFemur(0.56), radius: wide * SCREW_RADIUS_RATIO },
     },
     screwOffset: {
       // Shift femoral screw anterolaterally (+X, +Z) away from both the intercondylar notch and posterior wall.

@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { DoubleSide, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Raycaster, Vector3 } from "three";
+import { DoubleSide, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Raycaster, Vector3, type Object3D } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { ligamentAxis, planImplants, type BoneRaycast, type Vec3 } from "./implants";
+import { SCREW_OFFSET_RATIO, centreLine, ligamentAxis, planImplants, type BoneRaycast, type Vec3 } from "./implants";
 import { Implants } from "./implantMeshes";
 import type { GraftVariant, KneeSurgeryStep } from "./knee/surgeryMotion";
 
@@ -104,7 +104,7 @@ describe("planImplants", () => {
       const axisVec = sub(plan.tunnel[bone].to, plan.tunnel[bone].from);
       const off = plan.screwOffset[bone];
       expect(Math.abs(dot(axisVec, off))).toBeLessThan(1e-6);
-      expect(Math.hypot(off[0], off[1], off[2])).toBeCloseTo(plan.tunnel[bone].radius * 0.42, 6);
+      expect(Math.hypot(off[0], off[1], off[2])).toBeCloseTo(plan.tunnel[bone].radius * SCREW_OFFSET_RATIO, 6);
     }
   });
 
@@ -239,7 +239,9 @@ describe("planImplants", () => {
     expect(implants).not.toBeNull();
     expect(implants.plan.button.at[0]).toBeGreaterThan(0.2);
 
-    // Check procedural geometry triangle budget (< 12,000 tris total across all hardware & instruments).
+    // Procedural geometry triangle budget across all hardware and instruments. Raised from 12,000 to 13,000 for the
+    // pieces added with the outside-in femoral drilling and the fixation pass: the cutter head, the button's striped
+    // loop, the arthroscope's beam and lit spot, and a stripper ring sized to the real tendon.
     let totalTris = 0;
     const seen = new Set<unknown>();
     root.traverse((o) => {
@@ -249,7 +251,7 @@ describe("planImplants", () => {
       }
     });
     expect(totalTris).toBeGreaterThan(2000);
-    expect(totalTris).toBeLessThan(12000);
+    expect(totalTris).toBeLessThan(13000);
 
     // Exercise every surgery step & variant without errors, verifying remnantOpacity sync.
     const steps: KneeSurgeryStep[] = [
@@ -301,6 +303,124 @@ describe("planImplants", () => {
     expect((graftMesh!.material as MeshStandardMaterial).opacity).toBeCloseTo(1, 3);
     expect(implants.grown("graft")).toBe(1);
 
+    implants.dispose();
+  });
+});
+
+describe("centreLine", () => {
+  it("follows a long thin band from its lower end up and keeps its own thickness", () => {
+    const line = centreLine(band([0, -1, 0], [0.1, 1, -0.2], 0.03, 60, 10), 12)!;
+    expect(line.line.length).toBe(12);
+    expect(line.line[0][1]).toBeLessThan(-0.8);
+    expect(line.line[11][1]).toBeGreaterThan(0.8);
+    for (let i = 1; i < line.line.length; i++) expect(line.line[i][1]).toBeGreaterThan(line.line[i - 1][1]);
+    // A ligament's axis would hold this at a twentieth of the length or more; a tendon keeps its own.
+    expect(line.radius).toBeGreaterThan(0.02);
+    expect(line.radius).toBeLessThan(0.04);
+  });
+});
+
+describe("Implants on the real knee", () => {
+  async function loadKnee() {
+    const buf = fs.readFileSync(path.resolve(process.cwd(), "../frontend/public/anatomy/knee.glb"));
+    const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+    const gltf = await new Promise<{ scene: Object3D }>((resolve, reject) =>
+      new GLTFLoader().parse(ab, "", (g) => resolve(g as unknown as { scene: Object3D }), reject),
+    );
+    const root = gltf.scene;
+    root.updateMatrixWorld(true);
+    const meshes = new Map<string, Mesh>();
+    root.traverse((o) => { if (o instanceof Mesh) meshes.set(o.name, o); });
+    const implants = Implants.forKnee(root, (id) => meshes.get(id))!;
+    return { root, implants };
+  }
+  const toolsShowing = (root: Object3D) => {
+    const out: string[] = [];
+    root.traverse((o) => { if (o.name.startsWith("tool-") && o.visible) out.push(o.name); });
+    return out;
+  };
+  const ALL_FIVE = [
+    { id: "femoral-tunnel", kind: "tunnel", bone: "femur" },
+    { id: "tibial-tunnel", kind: "tunnel", bone: "tibia" },
+    { id: "graft", kind: "graft" },
+    { id: "femoral-fixation", kind: "button", bone: "femur" },
+    { id: "tibial-fixation", kind: "screw", bone: "tibia" },
+  ] as const;
+
+  it("puts a settled reconstruction in place at once, with no instruments", async () => {
+    const { root, implants } = await loadKnee();
+    implants.setVariant("hamstring");
+    implants.set(ALL_FIVE, { settled: true });
+    implants.advance(0.016, { reduced: false, level: 1, hush: 0 });
+    for (const [kind, bone] of [["tunnel", "femur"], ["tunnel", "tibia"], ["graft", "femur"], ["button", "femur"], ["screw", "tibia"]] as const) {
+      expect(implants.grown(kind, bone), `${kind} ${bone}`).toBe(1);
+    }
+    expect(toolsShowing(root)).toEqual([]);
+    implants.advance(0.5, { reduced: false, level: 1, hush: 0 });
+    expect(toolsShowing(root)).toEqual([]);
+    implants.dispose();
+  });
+
+  it("keeps what a surgery left in place when the stage leaves it, instead of drilling again", async () => {
+    const { root, implants } = await loadKnee();
+    implants.setSurgery({ step: "graft-heals", variant: "hamstring", progress: 1, key: "heals" });
+    implants.advance(0.016, { reduced: false, level: 1, hush: 0 });
+    implants.setSurgery(null);
+    implants.set(ALL_FIVE);
+    for (let i = 0; i < 10; i++) {
+      implants.advance(0.05, { reduced: false, level: 1, hush: 0 });
+      expect(implants.grown("tunnel", "femur")).toBe(1);
+      expect(implants.grown("graft")).toBe(1);
+      expect(implants.grown("button")).toBe(1);
+      expect(implants.grown("screw", "tibia")).toBe(1);
+      expect(toolsShowing(root)).toEqual([]);
+    }
+    let graft: Mesh | null = null;
+    root.traverse((o) => { if (o instanceof Mesh && o.name === "graft-hamstring") graft = o; });
+    expect(graft!.visible).toBe(true);
+    implants.dispose();
+  });
+
+  it("drills the femoral tunnel from outside: nothing it uses passes the notch into the joint", async () => {
+    const { root, implants } = await loadKnee();
+    const plan = implants.plan;
+    const from = new Vector3(...plan.tunnel.femur.from);
+    const dir = new Vector3(...plan.tunnel.femur.to).sub(from).normalize();
+    const toRoot = new Matrix4().copy(root.matrixWorld).invert();
+    let named: Record<string, Object3D> = {};
+    root.traverse((o) => { if (o.name.startsWith("tool-femoral")) named[o.name] = o; });
+    let sawPin = false, sawCutter = false;
+    for (let i = 0; i <= 60; i++) {
+      const t = 0.46 + (i / 60) * 0.54;
+      implants.setSurgery({ step: "tunnels", variant: "hamstring", progress: t, key: "tunnels" });
+      implants.advance(0.016, { reduced: false, level: 1, hush: 0 });
+      root.updateMatrixWorld(true);
+      for (const name of ["tool-femoral-pin", "tool-femoral-cutter"]) {
+        const o = named[name];
+        if (!o.visible) continue;
+        if (name.endsWith("pin")) sawPin = true; else sawCutter = true;
+        const p = o.getWorldPosition(new Vector3()).applyMatrix4(toRoot);
+        // The tip (and the cutter's face) stays on the bone side of the notch mouth.
+        expect(p.clone().sub(from).dot(dir), `${name} t=${t.toFixed(3)}`).toBeGreaterThan(-1e-6);
+      }
+    }
+    expect(sawPin && sawCutter).toBe(true);
+    named = {};
+    implants.dispose();
+  });
+
+  it("reports how much donor tendon is taken and where the scope's lens is", async () => {
+    const { implants } = await loadKnee();
+    implants.setSurgery({ step: "harvest-hamstring", variant: "hamstring", progress: 0.9, key: "harvest" });
+    implants.advance(0.016, { reduced: false, level: 1, hush: 0 });
+    expect(implants.donorTaken()).toBeGreaterThan(0.9);
+    expect(implants.anchor("implant:scope")).toBeNull();
+    implants.setSurgery({ step: "keyhole", variant: "hamstring", progress: 0.5, key: "keyhole" });
+    implants.advance(0.016, { reduced: false, level: 1, hush: 0 });
+    expect(implants.anchor("implant:scope")).not.toBeNull();
+    implants.setSurgery(null);
+    implants.advance(0.016, { reduced: false, level: 1, hush: 0 });
+    expect(implants.donorTaken()).toBe(0);
     implants.dispose();
   });
 });

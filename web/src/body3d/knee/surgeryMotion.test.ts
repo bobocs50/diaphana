@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   KNEE_SURGERY_SECONDS,
+  PIN_PARK,
+  femoralDrill,
   kneeSurgeryFrame,
+  pinDepth,
+  tibialDrill,
   kneeSurgerySettledFrame,
   kneeSurgeryStepOf,
   type GraftVariant,
@@ -29,7 +33,7 @@ const TEMP_INSTRUMENTS: readonly (keyof KneeSurgeryFrame)[] = [
   "tibialPinIn",
   "tibialReamerIn",
   "femoralPinIn",
-  "femoralReamerIn",
+  "femoralCutterIn",
   "guidewireIn",
   "suturePass",
 ];
@@ -108,27 +112,72 @@ describe("kneeSurgeryFrame clinical choreography", () => {
     expect(kneeSurgeryFrame("clear-remnant", 1).remnantRemain).toBe(0);
   });
 
-  it("tunnels drills the tibial tunnel outside-in first, then the femoral stepped tunnel, leaving both at 1", () => {
+  it("tunnels drills the tibial tunnel outside-in first, then the femoral one, leaving both drilled", () => {
     const early = kneeSurgeryFrame("tunnels", 0.25);
     expect(early.tibialPinIn).toBe(1);
     expect(early.tibialReamerIn).toBeGreaterThan(0.5);
     expect(early.tibialTunnel).toBeGreaterThan(0.4);
     expect(early.femoralPinIn).toBe(0);
+    expect(early.femoralChannel).toBe(0);
     expect(early.femoralTunnel).toBe(0);
 
-    const late = kneeSurgeryFrame("tunnels", 0.7);
+    const late = kneeSurgeryFrame("tunnels", 0.75);
     expect(late.tibialTunnel).toBe(1);
     expect(late.tibialReamerIn).toBe(0);
     expect(late.femoralPinIn).toBe(1);
-    expect(late.femoralReamerIn).toBeGreaterThan(0.5);
-    expect(late.femoralTunnel).toBeGreaterThan(0.4);
+    expect(late.femoralCutterIn).toBe(1);
+    expect(late.femoralChannel).toBe(1);
+    expect(late.femoralTunnel).toBeGreaterThan(0.3);
+    expect(late.femoralTunnel).toBeLessThan(0.9);
     expect(late.drillSpin).toBeGreaterThan(0.5);
 
     const end = kneeSurgerySettledFrame("tunnels");
     expect(end.tibialTunnel).toBe(1);
+    expect(end.femoralChannel).toBe(1);
     expect(end.femoralTunnel).toBe(1);
     expect(end.tibialReamerIn).toBe(0);
-    expect(end.femoralReamerIn).toBe(0);
+    expect(end.femoralCutterIn).toBe(0);
+    expect(end.femoralPinIn).toBe(0);
+  });
+
+  it("drills the femoral tunnel outside-in: the channel first, from the cortex in, then the socket on the way out", () => {
+    // The pin starts outside the bone and only reaches the notch at the end of its travel.
+    expect(pinDepth(0)).toBeLessThan(0);
+    expect(pinDepth(PIN_PARK)).toBeCloseTo(0, 9);
+    expect(pinDepth(1)).toBe(1);
+
+    let prevChannel = 0;
+    let prevSocket = 0;
+    let channelDoneAt = -1;
+    let socketStartAt = -1;
+    for (let i = 0; i <= 100; i++) {
+      const t = i / 100;
+      const f = femoralDrill(t);
+      // The channel never runs ahead of the pin's tip while it goes in.
+      if (f.channel < 1) expect(f.channel).toBeLessThanOrEqual(Math.max(0, pinDepth(f.pinIn)) + 1e-9);
+      expect(f.channel).toBeGreaterThanOrEqual(prevChannel - 1e-9);
+      expect(f.socket).toBeGreaterThanOrEqual(prevSocket - 1e-9);
+      // The cutter cuts only once the pin is all the way in, and only while it is open.
+      if (f.socket > prevSocket + 1e-9) {
+        expect(f.pinIn).toBe(1);
+        expect(f.cutterIn).toBeGreaterThan(0.5);
+      }
+      if (channelDoneAt < 0 && f.channel === 1) channelDoneAt = t;
+      if (socketStartAt < 0 && f.socket > 0) socketStartAt = t;
+      prevChannel = f.channel;
+      prevSocket = f.socket;
+    }
+    expect(channelDoneAt).toBeGreaterThan(0);
+    expect(socketStartAt).toBeGreaterThan(channelDoneAt);
+    const end = femoralDrill(1);
+    expect(end).toEqual({ pinIn: 0, cutterIn: 0, channel: 1, socket: 1, spin: 1 });
+  });
+
+  it("the legacy drilling beats end with only the tunnel left, like the step", () => {
+    expect(tibialDrill(1)).toEqual({ pinIn: 0, reamerIn: 0, tunnel: 1, spin: 1 });
+    const mid = tibialDrill(0.5);
+    expect(mid.pinIn).toBe(1);
+    expect(mid.reamerIn).toBeGreaterThan(0.3);
   });
 
   it("pass-graft leads with passing suture, slides graft to 1, and retracts suture", () => {
