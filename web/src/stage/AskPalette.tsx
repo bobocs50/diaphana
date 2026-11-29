@@ -19,13 +19,15 @@ export type AskPaletteProps = {
   onAskVoice: (question: string, signal: AbortSignal) => Promise<string>;
   /** Told whenever a question out loud starts or ends: while it runs, nothing else may speak into the open mic. */
   onVoiceOpen?: (open: boolean) => void;
+  /** Told whenever the microphone starts or stops listening to the patient. */
+  onListening?: (on: boolean) => void;
 };
 
 // The one ask box of the take-home, at the foot of the stage (frontend_references/21: the ask palette). At
 // rest it is one line. With the keyboard in it, it opens upwards, so the box itself stays where it is: up
 // to three numbered questions to take with the arrow keys or a tap, and the keys that work here. Whatever
 // is asked is answered on the slides, never in here.
-export function AskPalette({ draft, busy, offers, onDraft, onAsk, onAskVoice, onVoiceOpen }: AskPaletteProps) {
+export function AskPalette({ draft, busy, offers, onDraft, onAsk, onAskVoice, onVoiceOpen, onListening }: AskPaletteProps) {
   const field = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   // The offer the arrow keys are on; -1 while the patient's own words are what Enter sends.
@@ -45,6 +47,15 @@ export function AskPalette({ draft, busy, offers, onDraft, onAsk, onAskVoice, on
     told.current?.(voiceBusy);
   }, [voiceBusy]);
   useEffect(() => () => told.current?.(false), []);
+  const listens = useRef(onListening);
+  useEffect(() => {
+    listens.current = onListening;
+  });
+  const listening = voice.phase === "recording";
+  useEffect(() => {
+    listens.current?.(listening);
+  }, [listening]);
+  useEffect(() => () => listens.current?.(false), []);
 
   const take = (o: Offer) => {
     if (busy || voiceBusy) return;
