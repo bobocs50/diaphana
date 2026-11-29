@@ -2,7 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import { PHRASE_RATE, toPcm16 } from "../live/phrases";
 
 const MAX_SECONDS = 15;
-type VoicePhase = "idle" | "opening" | "recording" | "thinking" | "speaking";
+export type VoicePhase = "idle" | "opening" | "recording" | "thinking" | "speaking";
+
+/**
+ * What a tap on the mic does in each phase: open it, send what it heard, or stop the turn. A tap while the
+ * answer is fetched or read aloud stops it (Vitor's lane, 2026-11-29): the patient can always silence it.
+ */
+export function micTap(phase: VoicePhase): "open" | "send" | "stop" {
+  return phase === "idle" ? "open" : phase === "recording" ? "send" : "stop";
+}
 type Turn = {
   audio: AudioContext;
   abort: AbortController;
@@ -87,7 +95,8 @@ export function useTakeHomeVoice(onAsk: (question: string, signal: AbortSignal) 
   async function toggle() {
     const current = active.current;
     if (current) {
-      await finish(current);
+      if (current.capture) await finish(current);
+      else end(current);
       return;
     }
     if (!navigator.mediaDevices?.getUserMedia || !window.AudioContext) {

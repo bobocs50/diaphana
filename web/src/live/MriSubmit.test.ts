@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseSent, viewOf } from "./MriSubmit";
+import { isScanFile } from "./sentScan";
 
 const spine = { name: "4_t2.mha", region: "lumbar-spine", pack: "body", source: "model", context: ["sacrum", "no_such_part"], images: ["data:image/png;base64,AAAA", "javascript:alert(1)"],
   preRead: [
@@ -10,6 +11,10 @@ const spine = { name: "4_t2.mha", region: "lumbar-spine", pack: "body", source: 
   ] };
 
 describe("a scan sent in from the home screen", () => {
+  it("takes only the formats the readers know, before anything is sent", () => {
+    expect(["4_t2.mha", "spine.nii", "SPINE.NII.GZ", "knee.npy", "knee.pck"].every(isScanFile)).toBe(true);
+    expect(["report.pdf", "scan.zip", "photo.png", "archive.gz", "mha"].some(isScanFile)).toBe(false);
+  });
   it("keeps only structures the anatomy pack has, and only PNG pictures", () => {
     const sent = parseSent(spine)!;
     expect(sent.items.map((p) => p.label)).toEqual(["L3-L4 disc", "L4-L5 disc", "L5-S1 disc"]);
@@ -28,14 +33,14 @@ describe("a scan sent in from the home screen", () => {
     expect(view.atHome).toBe(false);
   });
 
-  it("goes to the knee for a knee scan, in the one knee look, with nothing marked and nothing looked at", () => {
+  it("goes to the knee for a knee scan, in the glass look, with nothing marked and nothing looked at", () => {
     const knee = parseSent({ region: "right-knee", pack: "knee", source: "model", context: ["femur"], preRead: [{ id: "anterior_cruciate_ligament", label: "Anterior cruciate ligament", rank: 1, flagged: true, note: "likely injured" }] })!;
     const view = viewOf(knee);
     expect(view.zoomed).toBe(true); expect(view.region).not.toBeNull();
     expect(view.marks).toEqual({});
     expect(view.look).toBeNull();
     expect(view.anchors).toEqual([]);
-    expect(view.only).toContain("anterior_cruciate_ligament");
+    expect(view.calm).toBe(true);
     expect(view.hiddenGroups).toContain("muscle");
   });
 });

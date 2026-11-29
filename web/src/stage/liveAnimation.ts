@@ -202,3 +202,12 @@ export function angleFor(step: Step | undefined): ViewAngle | undefined {
   if (step.actions.some((a) => a.do === "add_pin" || a.do === "focus")) return "front";
   return undefined;
 }
+
+/**
+ * Whether an answer of the transcript route still has a topic to follow: it is for talk not yet followed.
+ * `followed` is the talk the visit last moved for, by the route's answer or by a part chosen by hand, so an
+ * answer that was on its way when the doctor pressed a button does not pull the part back (Stage.tsx).
+ */
+export function followsTopic(heard: string | undefined, followed: string): boolean {
+  return !!heard && heard !== followed;
+}

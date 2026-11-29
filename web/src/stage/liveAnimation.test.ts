@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACL, angleFor, timelineAt, animatedSteps, asTrigger, liftedFor, matchShot, scrubPose, talksOfTheKnee, problemAnimation, problemShots, treatmentShots, treatmentToPlay, triggerFromText } from "./liveAnimation";
+import { ACL, angleFor, followsTopic, timelineAt, animatedSteps, asTrigger, liftedFor, matchShot, scrubPose, talksOfTheKnee, problemAnimation, problemShots, treatmentShots, treatmentToPlay, triggerFromText } from "./liveAnimation";
 import type { Step } from "./treatment";
 
 type Act = Step["actions"][number] & { a?: string; b?: string };
@@ -112,5 +112,20 @@ describe("the live visit's animations", () => {
     expect(timelineAt(0.375, 4)).toEqual({ index: 1, within: 0.5 });
     expect(timelineAt(1, 4)).toEqual({ index: 3, within: 1 });
     expect(timelineAt(0.5, 0)).toEqual({ index: 0, within: 0 });
+  });
+});
+
+describe("the topic the live visit follows", () => {
+  it("follows an answer for talk it has not moved for yet", () => {
+    expect(followsTopic("We will do a reconstruction.", "")).toBe(true);
+  });
+  it("does not pull back a part chosen by hand for the talk said before the press", () => {
+    const beforePress = "The ACL is torn. We will do a reconstruction.";
+    // The doctor pressed Back to the problem while the route was still answering for this talk.
+    expect(followsTopic(beforePress, beforePress)).toBe(false);
+    expect(followsTopic(`${beforePress} The shin slides forward.`, beforePress)).toBe(true);
+  });
+  it("has nothing to follow without an answer", () => {
+    expect(followsTopic(undefined, "")).toBe(false);
   });
 });
