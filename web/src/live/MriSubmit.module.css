@@ -24,15 +24,17 @@
 .recent input { display: none; }
 .recent strong { font-size: 18px; font-weight: var(--weight-medium); letter-spacing: -.01em; }
 .recent[data-state="over"] { transform: scale(1.03); box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 0 5px color-mix(in srgb, var(--accent) 16%, transparent), var(--soft-shadow); }
-.badge { display: grid; place-items: center; flex: none; width: 48px; height: 48px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); transition: background-color var(--duration-base) var(--ease), color var(--duration-base) var(--ease); }
+.badge { display: flex; align-items: center; justify-content: center; flex: none; line-height: 0; width: 48px; height: 48px; border-radius: 50%; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); transition: background-color var(--duration-base) var(--ease), color var(--duration-base) var(--ease); }
 .recent[data-state="over"] .badge { background: var(--accent); color: #fff; }
+.badge svg { display: block; flex: none; margin: 0; }
 .caption { margin: var(--space-2) 0 0; padding: 0 var(--space-3); font-size: 11px; line-height: 1.3; color: var(--soft-muted); }
 .row { display: flex; align-items: center; gap: var(--space-3); width: 100%; box-sizing: border-box; min-height: 34px; padding: 4px var(--space-3) 4px var(--space-2); border: 0; border-radius: var(--radius-small); background: transparent; font: inherit; font-size: 13px; color: var(--soft-muted); text-align: left; cursor: pointer; transition: background-color var(--duration-base) var(--ease); }
 /* The one action is what the panel is for: taller, in full ink, on a lighter well of the same glass. The last
    runs under it are smaller and quieter (captain, 2026-11-29). */
 .row[data-main] { min-height: 78px; gap: 14px; padding-left: var(--space-3); background: rgba(255, 255, 255, .22); color: var(--soft-ink); }
 .row img { width: 24px; height: 24px; object-fit: cover; border-radius: 6px; opacity: .85; box-shadow: 0 0 0 1px rgba(255, 255, 255, .6); }
-.row svg:last-child { margin-left: auto; color: var(--soft-muted); }
+/* Only the row's own chevron: the upload sign inside its round badge is a last child too, and must stay in the middle */
+.row > svg:last-child { margin-left: auto; color: var(--soft-muted); }
 .row:focus-visible, .row:has(input:focus-visible) { outline: var(--focus-ring); outline-offset: 1px; }
 @media (hover: hover) and (pointer: fine) { .row:hover { background: rgba(255, 255, 255, .26); color: var(--soft-ink); } .row[data-main]:hover { background: rgba(255, 255, 255, .36); } }
 /* A file the readers do not take: one line under the panel says which they do */
