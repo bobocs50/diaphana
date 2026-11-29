@@ -528,21 +528,17 @@ export function Stage() {
   useEffect(() => {
     if (lookKey === null) return;
     if (shotView === "drag") {
-      // The injury is seen from the front, where buckling inward is seen as what it is, played or held by the
-      // slider, at the same distance as the steps round it (D-032, D-040). This is its only flight: with the
-      // problem's step named, StageScene.playInjury flies nowhere itself, so a camera the doctor turned is not
-      // pulled back when the slider takes a played injury over. The shin's pull and the pivot shift
-      // are watched from the outer side, where a slide forward is seen.
-      // The knee held by its graft is watched close in, on the graft that holds it; the torn knee's movements with
-      // room for the whole shin to go.
-      if (!(part === "treatment" && bodyRef.current?.setSurgeryView("hardware", "outer"))) bodyRef.current?.setCameraView(["femur", "tibia"], shotInjury ? "front" : "outer");
+      // One slow monotonic turn round the knee, matching surgery (D-032, D-040): the injury stays on the
+      // front-outer oblique arrived at in the healthy pull (showing inward buckle, twist, shear and outer bone
+      // bruise with zero camera whip), then Lachman and pivot shift continue once to the outer side profile.
+      // The knee held by its graft is watched close in, on the graft that holds it.
+      if (!(part === "treatment" && bodyRef.current?.setSurgeryView("hardware", "outer"))) bodyRef.current?.setCameraView(["femur", "tibia"], shotInjury ? "front-outer" : "outer");
       return;
     }
     if (problemStage) {
-      // Close on the knee, not the whole leg: Vitor's instruction of 2026-11-29, against D-040's thigh and shin
-      // in view (Q-023). The ACL's place from the front, its job from the outer side the torn pull is seen from
-      // after it, so the two pulls compare.
-      bodyRef.current?.setCameraView(shotPull ? ["femur", "tibia"] : [ACL, "femur", "tibia"], shotPull ? "outer" : "front");
+      // Close on the knee in one continuous arc (Q-023, D-040): the ACL's place from the front, then a gentle
+      // oblique turn for its holding pull that flows straight into the injury without reversing the camera.
+      bodyRef.current?.setCameraView(shotPull ? ["femur", "tibia"] : [ACL, "femur", "tibia"], shotPull ? "front-outer" : "front");
       return;
     }
     const ids = lookKey ? lookKey.split(" ") : [];

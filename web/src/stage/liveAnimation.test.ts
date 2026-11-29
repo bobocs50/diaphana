@@ -113,23 +113,26 @@ describe("the live visit's animations", () => {
     expect(talksOfTheKnee("The ACL keeps the shin from sliding.")).toBe(true);
   });
 
-  it("scrubs from rest to the shin's stop, and further and twisting when the ligament is torn", () => {
+  it("scrubs from rest to a readable peak and returns smoothly to rest, further and twisting when torn", () => {
     expect(scrubPose("torn", 0)).toEqual({ slide: 0, twist: 0, bend: 0 });
-    const torn = scrubPose("torn", 1), held = scrubPose("graft", 1), half = scrubPose("torn", 0.5);
+    expect(scrubPose("torn", 1)).toEqual({ slide: 0, twist: 0, bend: 0 });
+    expect(scrubPose("healthy", 1)).toEqual({ slide: 0, twist: 0, bend: 0 });
+    const torn = scrubPose("torn", 0.58), held = scrubPose("graft", 0.58), mid = scrubPose("torn", 0.3);
     expect(torn.slide).toBeGreaterThan(held.slide);
     expect(torn.twist).toBeGreaterThan(0);
     expect(held.twist).toBe(0);
-    expect(half.slide).toBeGreaterThan(0);
-    expect(half.slide).toBeLessThan(torn.slide);
+    expect(mid.slide).toBeGreaterThan(0);
+    expect(mid.slide).toBeLessThan(torn.slide);
   });
 
-  it("keeps the shin moving at an even pace to the end of the step, with no hold before it", () => {
+  it("holds a calm plateau at peak and unwinds back to rest with no snap at the step boundary", () => {
     for (const mode of ["torn", "healthy", "graft"] as const) {
       const at = (t: number) => scrubPose(mode, t).slide;
-      // Once the knee is bent, each tenth of the step moves the shin about as far as the one before it.
-      const steps = [0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1].map((t) => at(t) - at(t - 0.1));
-      for (const d of steps) expect(d / steps[0], mode).toBeGreaterThan(0.85);
-      expect(at(1), mode).toBeGreaterThan(at(0.9));
+      expect(at(0), mode).toBe(0);
+      expect(at(0.5), mode).toBeGreaterThan(0);
+      expect(at(0.65), mode).toBeCloseTo(at(0.55), 5);
+      expect(at(0.85), mode).toBeLessThan(at(0.65));
+      expect(at(1), mode).toBe(0);
     }
   });
 
@@ -172,9 +175,9 @@ describe("the live visit's animations", () => {
     expect(SHOT_SECONDS).toBe(7);
     expect(shotProgress(-0.25)).toBe(0);
     expect(shotProgress(0)).toBe(0);
-    expect(shotProgress(0.12)).toBe(0);
-    expect(shotProgress(0.48)).toBeCloseTo(0.5, 10);
-    expect(shotProgress(0.84)).toBe(1);
+    expect(shotProgress(0.14)).toBe(0);
+    expect(shotProgress(0.5)).toBeCloseTo(0.5, 10);
+    expect(shotProgress(0.86)).toBe(1);
     expect(shotProgress(1)).toBe(1);
     expect(shotProgress(1.5)).toBe(1);
     // Monotonic non-decreasing across the full step and strictly increasing in the motion window.

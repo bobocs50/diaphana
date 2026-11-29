@@ -66,6 +66,8 @@ const DUST_OPACITY = 0.9;
 const FADE_SECONDS = 0.32; // reduced motion: a fade the length of a UI entrance, no flight
 const SOLID_SECONDS = 0.7; // the particles dissolve away as the solid body comes up, and are gone for good
 const FLIGHT_SECONDS = 1.5; // camera moves take 900-1800 ms (docs/FRONTEND.md 4)
+/** Shorter glide for step-to-step camera turns inside the open knee so the camera settles before motion peaks (D-040). */
+const STEP_FLIGHT_SECONDS = 1.1;
 /** Seconds a structure takes to fade or change colour: nothing on the stage snaps. */
 const FADE = 0.4;
 /**
@@ -334,15 +336,13 @@ export class StageScene {
   }
 
   /** The shin the stage asks for (D-040): this mode is held on every pose, show and pivot shift applied to it. */
-  setShin(mode: KneeMode | null) {
-    // A new ask is a new start, also when the shin already shows that mode because an injury left it there.
-    const asked = mode !== this.shinAsk;
+  setShin(mode: KneeMode | null, preserve = false) {
     this.shinAsk = mode;
-    this.raiseShin(mode, asked);
+    this.raiseShin(mode, preserve);
   }
 
   // The injury raises a healthy shin to tear it, without changing what the stage asked for.
-  private raiseShin(mode: KneeMode | null, fresh = false) {
+  private raiseShin(mode: KneeMode | null, preserve = false) {
     if (!mode) {
       if (!this.shin) return;
       this.shin.dispose();
@@ -371,7 +371,7 @@ export class StageScene {
           this.onShinPose?.(pose);
         });
       }
-      if (made || this.shin.mode !== mode || fresh) this.shin.setMode(mode);
+      if (made || (!preserve && this.shin.mode !== mode)) this.shin.setMode(mode);
     }
     this.showImplants();
     this.applyRegion();
@@ -1008,7 +1008,7 @@ export class StageScene {
    * they lie on, as `focusOn` does; with one ("front", "back", "outer", "inner", "above": cameraView.ts) it
    * looks from there, near enough that they are the picture. An empty list goes back to the open region.
    */
-  setCameraView(ids: readonly string[], angle?: ViewAngle, seconds = FLIGHT_SECONDS, fill?: { tall: number; wide: number }): void {
+  setCameraView(ids: readonly string[], angle?: ViewAngle, seconds = STEP_FLIGHT_SECONDS, fill?: { tall: number; wide: number }): void {
     this.surgeryViewAsk = null;
     const picked = ids.filter((id) => this.pieces.knee.has(id)).map((id): Picked => ({ pack: "knee", id }));
     const region = this.region && this.zoomed ? this.region : null;
@@ -1080,7 +1080,7 @@ export class StageScene {
    * The shapes are placed a frame after they are first asked for; until then the ask is kept and flown once
    * they stand. False when no knee is open to fly to.
    */
-  setSurgeryView(frame: "hardware" | "portals" | "joint", angle: ViewAngle, seconds = FLIGHT_SECONDS): boolean {
+  setSurgeryView(frame: "hardware" | "portals" | "joint", angle: ViewAngle, seconds = STEP_FLIGHT_SECONDS): boolean {
     const region = this.region && this.zoomed ? this.region : null;
     const root = this.roots.knee;
     if (!region || !root) return false;
@@ -2010,6 +2010,9 @@ export class StageScene {
       this.place(to);
       return;
     }
+    // Consecutive steps sharing the same camera pose must not restart a flight or disturb the view (D-040).
+    const goal = this.flight ? this.flight.to : { at: this.camera.position, look: this.controls.target };
+    if (goal.at.distanceTo(to.at) < 0.002 && goal.look.distanceTo(to.look) < 0.002) return;
     this.flight = { from: { at: this.camera.position.clone(), look: this.controls.target.clone() }, to, t: 0, seconds };
   }
 
@@ -2238,7 +2241,7 @@ export class StageScene {
     this.advanceSwap(dt);
     this.advanceApart(dt);
     // The shin the stage asked for while the knee was apart is built in the frame the knee is whole again.
-    if (this.shinAsk && !this.shin && this.apart === 0 && this.apartGoal === 0) this.raiseShin(this.shinAsk, true);
+    if (this.shinAsk && !this.shin && this.apart === 0 && this.apartGoal === 0) this.raiseShin(this.shinAsk);
     // A slider's hold on a movement is refused while a shin stands (setScrub), and the shin of the step before
     // is put away only after it in the same pass: the hold is taken up here once the shin has gone.
     if (!this.motion && !this.shin && this.scrub?.kind === "motion" && this.region && this.zoomed) this.setScrub(this.scrub);
@@ -2419,7 +2422,8 @@ function mergeMeshes(meshes: readonly Mesh[]): BufferGeometry {
 }
 
 function easeInOut(x: number): number {
-  return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+  const c = Math.min(1, Math.max(0, x));
+  return c * c * c * (c * (c * 6 - 15) + 10);
 }
 
 function approach(value: number, goal: number, step: number): number {

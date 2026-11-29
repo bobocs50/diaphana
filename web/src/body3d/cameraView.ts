@@ -14,7 +14,7 @@ export function floorView(w: number, h: number, floor: number, shift: number): [
   return [w, h, -shift * w - ((k - 1) * w) / 2, 0, w * k, h * k];
 }
 
-export type ViewAngle = "front" | "back" | "outer" | "inner" | "above";
+export type ViewAngle = "front" | "front-outer" | "back" | "outer" | "inner" | "above";
 
 /**
  * The direction from what is looked at to the camera, as a unit vector. `side` is +1 for a left limb and -1
@@ -26,6 +26,7 @@ export function viewDirection(angle: ViewAngle, side: number): number[] {
   const s = side < 0 ? -1 : 1;
   const dir = {
     front: [0.2 * s, 0.14, 1],
+    "front-outer": [0.56 * s, 0.12, 0.82],
     back: [0.2 * s, 0.14, -1],
     outer: [s, 0.1, 0.25],
     inner: [-s, 0.1, 0.25],

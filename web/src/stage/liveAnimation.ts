@@ -177,8 +177,8 @@ export function talksOfTheKnee(text: string): boolean {
 /** Seconds each step takes on the part's timeline when it is played: camera arrival, full animation, and dwell to read the sentence (D-040). */
 export const SHOT_SECONDS = 7;
 
-const SHOT_ARRIVE = 0.12;
-const SHOT_HOLD = 0.84;
+const SHOT_ARRIVE = 0.14;
+const SHOT_HOLD = 0.86;
 
 /**
  * Paces a step's raw `within` fraction (0 to 1) into arrival, animation, and dwell (D-040): the camera
@@ -203,20 +203,30 @@ export function timelineAt(t: number, count: number): { index: number; within: n
   const index = Math.min(count - 1, Math.floor(at));
   return { index, within: Math.min(1, at - index) };
 }
+
+function smoother(x: number): number {
+  const u = Math.min(1, Math.max(0, x));
+  return u * u * u * (u * (u * 6 - 15) + 10);
+}
+
+function stepWindow(t: number, a: number, b: number): number {
+  return smoother((t - a) / Math.max(1e-5, b - a));
+}
+
 /**
- * The knee at slider position `t` (0 to 1): it bends a little first, then the shin is pulled forward evenly
- * along the rest of the track, so a held knee is seen stopping early and a torn one sliding on and twisting.
- * The same bend and pull as the knee drag's own "Show movement" (drag.ts).
+ * The knee at slider position `t` (0 to 1): it bends gently, pulls forward smoothly to its stop, holds a
+ * calm readable beat at peak, then eases all the way back to rest before `t = 1` (D-040). Returning cleanly
+ * to rest keeps consecutive steps one continuous flow with zero snap at shot boundaries, matching surgeryMotion.ts.
  */
 export function scrubPose(mode: KneeMode, t: number): Pose {
   const c = CALIBRATION.clamps, at = Math.min(1, Math.max(0, t));
-  const pull = Math.max(0, (at - 0.15) / 0.85);
-  const bend = Math.min(1, at / 0.25) * c.bend * 0.3;
-  // The shin slides at an even pace all the way to where it stops at the step's end. Pulled straight into the
-  // soft stop it covered most of the way early and then barely moved, which looked like the slider holding
-  // still near the end of each step (captain, 2026-11-29). Same start, same end, no plateau in between.
+  const bendEnv = stepWindow(at, 0, 0.22) * (1 - stepWindow(at, 0.76, 1));
+  const pull = stepWindow(at, 0.12, 0.46) * (1 - stepWindow(at, 0.72, 0.94));
+  const bend = bendEnv * c.bend * 0.3;
+  // Map the smoothed envelope through the soft stop's inverse so the glide covers its full travel evenly without
+  // rushing into a flat wall, then unwinds cleanly to rest.
   const stop = c.forward * (mode === "torn" ? tornShare(softStop(bend, c.bend)) : HELD_SHARE);
-  if (stop <= 0) return respond(mode, { forward: 0, bend });
+  if (stop <= 0 || pull <= 0) return respond(mode, { forward: 0, bend });
   const end = softStop(c.forward * 1.3, stop);
   return respond(mode, { forward: stop * Math.atanh((pull * end) / stop), bend });
 }

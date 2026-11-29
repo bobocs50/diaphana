@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { floorView, viewDirection, type ViewAngle } from "./cameraView";
 
-const angles: ViewAngle[] = ["front", "back", "outer", "inner", "above"];
+const angles: ViewAngle[] = ["front", "front-outer", "back", "outer", "inner", "above"];
 
 describe("viewDirection", () => {
   it("is a unit vector for every view, on either leg", () => {

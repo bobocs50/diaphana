@@ -217,7 +217,9 @@ export function problemVisualFrame(
     out.aclStress = clamp01(inj.stress);
     out.aclTorn = inj.torn ? 1 : 0;
     out.recoil = recoil;
-    out.wispFlare = inj.torn ? clamp01(0.35 + 0.65 * recoil) : 0;
+    // Ease peak post-rupture flare smoothly down to tornAtRest's 0.85 so Step 2 flows into Step 3 without a pop (D-032).
+    const settleWisp = 1 - 0.15 * range(s, 0.72, 0.96);
+    out.wispFlare = inj.torn ? clamp01((0.35 + 0.65 * recoil) * settleWisp) : 0;
     out.snapFlash = inj.torn ? 1 - range(s, 0.44, 0.58) : 0;
     // The meniscus is the next chapter's point; while the ligament tears it would only blur the picture.
     out.meniscusShear = 0;

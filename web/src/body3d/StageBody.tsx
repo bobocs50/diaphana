@@ -286,8 +286,12 @@ function StageBodyInner({ formed, assemble = null, scan = null, tibia, lumbar = 
       const shown: { el: HTMLElement; x: number; y: number; w: number; h: number }[] = [];
       for (const el of Array.from(box.children) as HTMLElement[]) {
         const at = scene.project({ pack: el.dataset.pack as PackId, id: el.dataset.id ?? "" });
-        el.style.visibility = at ? "visible" : "hidden";
-        if (!at) continue;
+        if (!at) {
+          el.style.opacity = "0";
+          continue;
+        }
+        el.style.visibility = "visible";
+        el.style.opacity = "1";
         el.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
         const label = el.firstElementChild as HTMLElement | null;
         shown.push({ el, x: at.x, y: at.y, w: label?.offsetWidth ?? 0, h: label?.offsetHeight ?? 0 });
@@ -440,11 +444,13 @@ function StageBodyInner({ formed, assemble = null, scan = null, tibia, lumbar = 
   useEffect(() => {
     sceneRef.current?.setKneeProblem(JSON.parse(kneeProblemKey) as KneeProblemPlayback | null);
   }, [kneeProblemKey, regionKey, zoomed, solid]);
+  const injuryScrub = shinScrub?.kind === "injury";
   useEffect(() => {
     const scene = sceneRef.current;
     if (!scene || shinControls) return;
-    scene.setShin(zoomed && apart === 0 ? shinMode : null);
-  }, [shinMode, shinControls, zoomed, apart, regionKey, solid]);
+    // While the injury scrub is active it owns the intact-to-torn swap at rupture; preserve keeps torn stumps from flashing at t = 0 (D-032).
+    scene.setShin(zoomed && apart === 0 ? shinMode : null, injuryScrub);
+  }, [shinMode, shinControls, injuryScrub, zoomed, apart, regionKey, solid]);
   const shinScrubKey = JSON.stringify(shinScrub);
   useEffect(() => {
     const scene = sceneRef.current;
