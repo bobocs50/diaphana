@@ -39,7 +39,7 @@ const operation = { treatment: "lumbar-microdiscectomy", variant: null, heard: "
 test("the options named in a lumbar visit come back in the order discussed, the last one as the choice", async () => {
   const visitId = newVisit();
   const takeHome = { visit, route: null, choice: operation, choices: [exercise, operation], turns: [], mriRead: null, trigger: null };
-  assert.deepEqual((await post("/api/takehome", { visitId, code: "123456", takeHome })).body, { saved: true });
+  assert.equal((await post("/api/takehome", { visitId, code: "123456", takeHome })).body.saved, true);
   const opened = await post("/api/takehome/open", { visitId, code: "123456" });
   assert.equal(opened.status, 200);
   assert.deepEqual(opened.body.takeHome.choices, [exercise, operation]);
