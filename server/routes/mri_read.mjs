@@ -194,7 +194,8 @@ async function upload(req, res) {
       return send(res, 422, { error: { code: "other_part", message }, images });
     }
     const out = await reading;
-    send(res, 200, { name, ...answerFor(reader, reader === "spine" ? "lumbar-spine" : "right-knee", out), images });
+    // Filed as the left knee: the file does not say which, and the visit a sent-in scan opens is the left knee's (web/src/stage/sample.ts).
+    send(res, 200, { name, ...answerFor(reader, reader === "spine" ? "lumbar-spine" : "left-knee", out), images });
   } catch (e) {
     send(res, e.code === "not_installed" ? 503 : e.code === "timeout" ? 504 : 502, { error: { code: e.code || "reader_error", message: e.message } });
   } finally {
