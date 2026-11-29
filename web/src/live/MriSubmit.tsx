@@ -1,6 +1,6 @@
 // Sending a scan in is how a visit starts on the home screen (D-027, CONTRACTS.md "AI pre-read of a scan"): the
-// scan is dropped anywhere on the page, or chosen by a click on the drop zone; the sample visits are a small line
-// under it (Vitor, 2026-11-29). Self-contained on purpose: the file goes to POST /api/mri/upload, the body is told
+// scan is dropped anywhere on the page, or chosen by a click on the drop zone; the sample visits are two small
+// glass buttons under it, with no sentence beside them (Vitor, 2026-11-29; D-031). Self-contained on purpose: the file goes to POST /api/mri/upload, the body is told
 // what to show through `onView`, and the scan's pictures stand in a box of their own. The stage loads the scan
 // and shows its pictures, nothing more (captain, 2026-11-29): what is on them is the doctor's to say, so nothing
 // the route's reader found is marked, named or listed here. While the scan loads the body falls back to its
@@ -250,10 +250,10 @@ export function MriSubmit({ onView }: { onView: (view: SentView | null) => void 
             </span>
             <input type="file" accept=".mha,.nii,.gz,.npy,.pck" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void pick(f); }} />
           </label>
-          <p className={styles.examples}>
-            No scan at hand? Try an example:{" "}
-            <button type="button" onClick={() => startExample("knee")}>Knee</button> · <button type="button" onClick={() => startExample("spine")}>Lower back</button>
-          </p>
+          <div className={styles.examples}>
+            <Pill tone="glass" className={styles.example} aria-label="Knee example" onClick={() => startExample("knee")}>Knee</Pill>
+            <Pill tone="glass" className={styles.example} aria-label="Lower back example" onClick={() => startExample("spine")}>Lower back</Pill>
+          </div>
         </div>
       </div>
     ),
