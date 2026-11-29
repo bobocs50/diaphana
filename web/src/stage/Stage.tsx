@@ -487,7 +487,8 @@ export function Stage() {
 
   // Each step turns the camera to what it is about from its best side, or plays its movement, which frames
   // the knee itself. The knee stays inside the translucent person on every step, including drag shots (D-040).
-  // The ACL's job is the shin's own healthy pull, not the leg bend its step's `flex` would play (D-032).
+  // The ACL's job is the shin's own healthy pull, not the leg bend its step's `flex` would play: its sentence
+  // is about the shin bone sliding forward ("acl-job", server/treatments/knee.json).
   const lookKey = picture ? picture.look.join(" ") : null, stepMotion = shot?.pull ? null : picture?.motion ?? null;
   const stepAngle = walk && shot ? (shot.view === "drag" ? "outer" : angleFor(walk.steps[shot.index])) : undefined;
   const jointAt = region?.focus;
@@ -496,23 +497,21 @@ export function Stage() {
   // An operation's step is framed on what it works on, not on the two bones: they would leave it small (liveAnimation.ts).
   const stepFrame = walk && shot && shot.view === "stage" && part === "treatment" ? surgeryFrameFor(walk.steps[shot.index]) : null;
   const problemStage = part === "problem" && shotView === "stage", shotPull = !!shot?.pull;
-  // A played injury ends with the camera on the outer side (StageScene.playInjury); the slider taking the
-  // injury over brings it back to the front.
-  const injuryHeld = shotInjury && scrubT !== null;
   useEffect(() => {
     if (lookKey === null) return;
     if (shotView === "drag") {
       // The injury is seen from the front, where buckling inward is seen as what it is, played or held by the
-      // slider, at the same distance as the steps round it (D-032, D-040). Played, StageScene.playInjury asks
-      // for its own front flight in the same commit, from the child's effects, which run first; this one
-      // replaces it before a frame is drawn, so the camera moves once. Lachman, pivot-shift, and post-op graft
+      // slider, at the same distance as the steps round it (D-032, D-040). This is its only flight: with the
+      // problem's step named, StageScene.playInjury flies nowhere itself, so a camera the doctor turned is not
+      // pulled back when the slider takes a played injury over. Lachman, pivot-shift, and post-op graft
       // stability share the continuous outer-oblique camera with tunnels/graft/fixation.
       bodyRef.current?.setCameraView(["femur", "tibia"], shotInjury ? "front" : "outer");
       return;
     }
     if (problemStage) {
-      // Close on the knee, not the whole leg: the ACL's place from the front, its job from the outer side the
-      // torn pull is seen from after it, so the two pulls compare (D-032).
+      // Close on the knee, not the whole leg: Vitor's instruction of 2026-11-29, against D-040's thigh and shin
+      // in view (Q-021). The ACL's place from the front, its job from the outer side the torn pull is seen from
+      // after it, so the two pulls compare.
       bodyRef.current?.setCameraView(shotPull ? ["femur", "tibia"] : [ACL, "femur", "tibia"], shotPull ? "outer" : "front");
       return;
     }
@@ -535,10 +534,11 @@ export function Stage() {
       }
       bodyRef.current?.playMotion(stepMotion);
     } else bodyRef.current?.setCameraView(ids, stepAngle);
-  }, [lookKey, stepMotion, stepAngle, stepFrame, walk?.n, jointAt, shotView, shotInjury, part, problemStage, shotPull, injuryHeld]);
+  }, [lookKey, stepMotion, stepAngle, stepFrame, walk?.n, jointAt, shotView, shotInjury, part, problemStage, shotPull]);
   // What stands in front of the structure talked about lifts off while it is (liveAnimation.ts). Every shot of
   // the problem is about the ACL, also the pivot shift, whose step names only the bones, and the telling outside
-  // a walk-through, which names nothing: the kneecap stays off the notch through all of them (D-032).
+  // a walk-through, which names nothing: the kneecap stays off the notch through all of them, or it covers the
+  // ligament each shot is about.
   const aboutAcl = part === "problem" && !!shot;
   const lifted = useMemo(() => (phase === "live" ? liftedFor([...(picture?.look ?? []), current, aboutAcl ? ACL : null]) : phase === "report" ? kneeAct?.lifted ?? [] : []), [phase, picture, current, kneeAct, aboutAcl]);
   // Unified stage knee (D-040): drag/injury/pivot-shift/graft-stability run directly inside StageBody so the
@@ -565,7 +565,7 @@ export function Stage() {
         else setShowMove((n) => n + 1);
       }
     }
-    // The ACL's job is a pull on the healthy shin, played once as the drag's pulls are (D-032).
+    // The ACL's job is a pull on the healthy shin, played once as the drag's pulls are.
     if (next.pull && !fromSlider) setShowMove((n) => n + 1);
     setScrubT(null);
     setWalk({ ...w, at: i, n: w.n + 1 });
@@ -1175,14 +1175,14 @@ export function Stage() {
   }, [phase, spineDemo, shot?.view, stepMotion, scrubT, scrub]);
 
   // The problem's steps in the stage's knee keep its shin up and healthy, so one rig holds the ligament from its
-  // place to its tear and nothing pops when the injury starts (D-032, D-040).
+  // place to its tear and nothing pops when the injury starts (D-040).
   const shinOn = dragOn || problemStage;
   const shinMode = phase === "live" && shinOn ? kneeMode : null;
   const shinScrub = useMemo<ShinScrub | null>(() => {
     if (phase !== "live" || !shinOn || scrubT === null || !shot) return null;
     if (shot.injury) return { kind: "injury", t: scrubT, trigger: triggerRef.current };
     if (shot.pivotShift) return { kind: "pivot-shift", t: scrubT };
-    // The ACL's place holds the knee at rest, so a pull scrubbed just before it does not stay on (D-032).
+    // The ACL's place holds the knee at rest, so a pull scrubbed just before it does not stay on.
     return { kind: "pose", pose: scrubPose(kneeMode, shot.view === "stage" && !shot.pull ? 0 : scrubT) };
   }, [phase, shinOn, scrubT, shot, kneeMode]);
   const shinTrigger = useMemo<ShinTrigger | null>(() => {
