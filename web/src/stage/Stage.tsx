@@ -1191,7 +1191,7 @@ export function Stage() {
             // The spine's button names the operation itself: the one way besides the doctor's words to pick it (D-028).
             onTreatment={spineDemo ? () => { spine.named(MICRODISCECTOMY); pick(MICRODISCECTOMY); startTreatment(); } : () => byHand(startTreatment)}
             treatmentLabel={spineDemo ? "Explore microdiscectomy" : undefined}
-            scrub={walk && walk.part === part ? { t: timeT, onT: onTimeline, seconds: walk.shots.length * SHOT_SECONDS, run: walkRun, autoPlay: part === "treatment" } : undefined}
+            scrub={walk && walk.part === part ? { t: timeT, onT: onTimeline, seconds: walk.shots.length * SHOT_SECONDS, run: walkRun, autoPlay: part === "treatment", readout: true } : undefined}
             onProblem={() => byHand(backToProblem)}
             onFinish={finish}
             voice={{ on: voiceNav, onToggle: () => { voiceNavRef.current = !voiceNav; setVoiceNav(!voiceNav); } }}

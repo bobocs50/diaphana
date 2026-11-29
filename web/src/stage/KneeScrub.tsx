@@ -13,12 +13,14 @@ export type KneeScrubProps = {
   run?: number;
   /** Seconds an `autoPlay` waits before it starts: the camera arrives first. */
   wait?: number;
+  /** Shows where the slider stands as one plain number, 0 to 100, at the track's end (captain, 2026-11-29). */
+  readout?: boolean;
 };
 
 // The slider under the knee (captain, 2026-11-28): the timeline of the part that is up, the problem or the
 // treatment. Dragged, it moves slowly through its steps and the movements in them, so the doctor can stop
 // exactly where the shin starts to slide; played, it runs the part through. Nothing is written on it.
-export function KneeScrub({ t, onT, seconds, autoPlay = false, wait = 0 }: KneeScrubProps) {
+export function KneeScrub({ t, onT, seconds, autoPlay = false, wait = 0, readout = false }: KneeScrubProps) {
   const [playing, setPlaying] = useState(autoPlay && wait <= 0);
   // Only what was asked for when the slider came up is waited for: a hand on it before then is the last word.
   const touched = useRef(false);
@@ -81,6 +83,7 @@ export function KneeScrub({ t, onT, seconds, autoPlay = false, wait = 0 }: KneeS
           onT(Number(e.currentTarget.value));
         }}
       />
+      {readout && <span className={styles.scrubValue} aria-hidden="true">{Math.round((t ?? 0) * 100)}</span>}
     </div>
   );
 }

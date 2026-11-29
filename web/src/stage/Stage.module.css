@@ -136,6 +136,7 @@
 .scrubRange::-webkit-slider-runnable-track { height: 2px; border-radius: 1px; background: rgba(26, 22, 56, .16); }
 .scrubRange::-moz-range-track { height: 2px; border-radius: 1px; background: rgba(26, 22, 56, .16); }
 .scrubRange::-webkit-slider-thumb { -webkit-appearance: none; width: 10px; height: 10px; margin-top: -4px; border: 0; border-radius: 50%; background: var(--accent); }
+.scrubValue { flex: none; min-width: 3ch; font-size: var(--text-label); line-height: 1; color: var(--ink-80); opacity: .7; text-align: right; font-variant-numeric: tabular-nums; user-select: none; }
 .scrubRange::-moz-range-thumb { width: 10px; height: 10px; border: 0; border-radius: 50%; background: var(--accent); }
 /* The draggable knee stands where the body stands, between the columns and above the voice band, so its
    chips and the subtitles never sit on it; the body steps back while it is there */
