@@ -321,6 +321,7 @@ export function Stage() {
   // The sample visit is a whole take-home on its own (sample.ts): played to the end, stopped on the way or
   // not played at all, the take-home tells all of it, so a demo never opens on an empty page.
   const sampleOn = useMemo(() => !spineDemo && isSampleVisit(visit.bubbles), [spineDemo, visit.bubbles]);
+  const sampleHandover = state.menuRow === "demo" && sampleOn && mri?.sample === true;
   const said = useMemo(() => (phase === "report" && sampleOn ? SAMPLE_BUBBLES : visit.bubbles), [phase, sampleOn, visit.bubbles]);
   const transcript = transcriptOf(said);
   // A whole-body answer of the route comes back as findings of the body pack (D-026).
@@ -869,7 +870,7 @@ export function Stage() {
   };
   const prepareTakeHome = async (phone: string) => {
     if (!handover.current) return { error: "Finish the visit before sharing it." };
-    return saveTakeHome(visitId, saveKey, demoMode ? { sample: true } : { phone }, handover.current);
+    return saveTakeHome(visitId, saveKey, sampleHandover ? { sample: true } : { phone }, handover.current);
   };
   const openFromAddress = useCallback(async (signal?: AbortSignal): Promise<string | null> => {
     const opened = await openTakeHome<Turn>(visitId, signal);
@@ -1137,7 +1138,7 @@ export function Stage() {
             key="open"
             patient={patient}
             visitId={visitId}
-            sample={demoMode}
+            sample={sampleHandover}
             patientFirst={!!fromAddress}
             onLoad={openFromAddress}
             onSave={prepareTakeHome}
