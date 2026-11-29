@@ -38,7 +38,7 @@ import { SAMPLE_PATIENT, SAMPLE_QUESTIONS, SAMPLE_SCRIPT, SAMPLE_VISIT, SAMPLE_E
 import { StageApiContext, createTapHub, type StageApi, type ViewAngle } from "./stageApi";
 import { digestOf, segmentsOf } from "./summary";
 import { pictureOf, treatmentFor, treatmentFromText, type Choice, type Played, type Step } from "./treatment";
-import { ACL, BETWEEN_SECONDS, followsTopic, SHOT_SECONDS, timelineAt, angleFor, asTrigger, liftedFor, matchShot, scrubPose, stillTorn, surgeryFrameFor, talksOfTheKnee, problemAnimation, problemVisualFor, treatmentToPlay, triggerFromText, type Shot, type Trigger } from "./liveAnimation";
+import { ACL, BETWEEN_SECONDS, followsTopic, SHOT_SECONDS, shotProgress, timelineAt, angleFor, asTrigger, liftedFor, matchShot, scrubPose, stillTorn, surgeryFrameFor, talksOfTheKnee, problemAnimation, problemVisualFor, treatmentToPlay, triggerFromText, type Shot, type Trigger } from "./liveAnimation";
 import { entryFor } from "./library";
 import { KNEE_LOOK, bodyHidden, kneeShown, type Layers } from "./kneeLayers";
 import { addressWith, openTakeHome, saveTakeHome, startTakeHome, visitInAddress, type TakeHome } from "./takeHome";
@@ -444,6 +444,7 @@ export function Stage() {
   const shownFindings = useMemo(() => (phase === "menu" ? [] : spineDemo ? (onProfile ? spineFindings : spineSeen) : onProfile ? (mriRead?.findings ?? []) : onBody ? elsewhere : mergeFindings(mriRead?.findings ?? [], findings)), [phase, spineDemo, onProfile, onBody, elsewhere, mriRead, findings, spineSeen]);
   // The step that is up, and what the stage's knee shows for it: keep placed hardware on drag shots too (D-040).
   const shot = walk && walk.part === part && phase === "live" && !!region && !onBody ? walk.shots[walk.at] ?? null : null;
+  const liveStep = walk && shot ? walk.steps[shot.index] ?? null : null;
   const picture = useMemo(() => (walk && shot ? pictureOf(walk.steps, shot.index) : null), [walk, shot]);
   // The problem to show, from what the visit calls damaged (the transcript route's marks and the MRI).
   const damagedIds = useMemo(() => shownFindings.filter((f) => f.pack === (spineDemo ? "body" : "knee") && f.kind === "damaged").map((f) => f.id), [shownFindings, spineDemo]);
@@ -564,11 +565,10 @@ export function Stage() {
       bodyRef.current?.playMotion(stepMotion);
     } else bodyRef.current?.setCameraView(ids, stepAngle);
   }, [lookKey, stepMotion, stepAngle, stepFrame, walk?.n, jointAt, shotView, shotInjury, part, problemStage, shotPull]);
-  // What stands in front of the structure talked about lifts off while it is (liveAnimation.ts). Every shot of
-  // the problem is about the ACL, also the pivot shift, whose step names only the bones, and the telling outside
-  // a walk-through, which names nothing: the kneecap stays off the notch through all of them, or it covers the
-  // ligament each shot is about.
-  const aboutAcl = part === "problem" && !!shot;
+  // What stands in front of the structure talked about lifts off while it is (liveAnimation.ts). Every knee
+  // problem shot and every live knee surgery step except patellar-tendon harvest works inside the notch, so
+  // the kneecap stays off unless the patellar tendon itself is the donor site (D-029, D-040).
+  const aboutAcl = !!shot && (part === "problem" || (part === "treatment" && !spineDemo && liveStep?.id !== "harvest-patellar"));
   const lifted = useMemo(() => (phase === "live" ? liftedFor([...(picture?.look ?? []), current, aboutAcl ? ACL : null]) : phase === "report" ? kneeAct?.lifted ?? [] : []), [phase, picture, current, kneeAct, aboutAcl]);
   // Unified stage knee (D-040): drag/injury/pivot-shift/graft-stability run directly inside StageBody so the
   // translucent leg and placed surgical hardware never disappear on any step.
@@ -606,6 +606,8 @@ export function Stage() {
     walkRef.current = { part, steps, shots, at: 0, n: 0 };
     setWalkRun((n) => n + 1);
     goTo(0);
+    // Hold the opening pose while the camera settles before autoPlay starts moving the slider (D-040).
+    setScrubT(0);
   };
   // The problem: Vitor's chapters step by step, what the ACL does in the stage's knee, then the injury and
   // the knee giving way in the torn drag with the ACL lit; or the stage's movement of the damaged structure
@@ -1223,16 +1225,18 @@ export function Stage() {
     return () => body?.setCompare(damagedId, null);
   }, [damagedId, healthy, phase]);
 
+  // Map raw 0..1 within-step scrub into arrive -> animate -> dwell uniformly across Problem, Surgery, and Spine (D-040).
+  const stepT = scrubT === null ? null : shotProgress(scrubT);
+
   const lumbar = useMemo<LumbarPlayback | null>(() => {
     if (!spineMotion) return null;
     return {
       motion: spineMotion,
       key: phase === "report" ? `report:${board?.turn}:${board?.step}:${spineReplay}` : `live:${run.current}:${walk?.n}`,
-      progress: phase === "live" ? scrubT : null,
+      progress: phase === "live" ? stepT : null,
     };
-  }, [spineMotion, phase, board?.turn, board?.step, spineReplay, walk, scrubT]);
+  }, [spineMotion, phase, board?.turn, board?.step, spineReplay, walk, stepT]);
 
-  const liveStep = phase === "live" && walk && shot ? walk.steps[shot.index] ?? null : null;
   // The last shot, the knee held by its graft, is the operation's last step as it ended: the shapes stay as
   // that step left them. Without a step there they would be asked for anew and be drilled and pulled in again.
   const surgeryStep = !spineDemo
@@ -1248,18 +1252,18 @@ export function Stage() {
     return {
       step: surgeryStep,
       variant: surgeryVariant,
-      progress: phase === "live" ? (dragOn ? 1 : scrubT) : animated ? slideT : null,
+      progress: phase === "live" ? (dragOn ? 1 : stepT) : animated ? slideT : null,
       key: phase === "report" ? `report:${board?.turn}:${board?.step}` : `live:${run.current}:${walk?.n}`,
     };
-  }, [surgeryStep, surgeryVariant, phase, dragOn, scrubT, animated, slideT, board?.turn, board?.step, walk?.n]);
+  }, [surgeryStep, surgeryVariant, phase, dragOn, stepT, animated, slideT, board?.turn, board?.step, walk?.n]);
 
   // Scrub knee-bend cleanly across 0..1 during live graft-heals so it never truncates mid-bend.
   const effectiveScrub = useMemo<Scrub | null>(() => {
-    if (phase === "live" && !spineDemo && shot?.view === "stage" && stepMotion === "knee-bend" && scrubT !== null) {
-      return { kind: "motion", motion: "knee-bend", t: Math.sin(Math.PI * scrubT) ** 2 };
+    if (phase === "live" && !spineDemo && shot?.view === "stage" && stepMotion === "knee-bend" && stepT !== null) {
+      return { kind: "motion", motion: "knee-bend", t: Math.sin(Math.PI * stepT) ** 2 };
     }
     return scrub;
-  }, [phase, spineDemo, shot?.view, stepMotion, scrubT, scrub]);
+  }, [phase, spineDemo, shot?.view, stepMotion, stepT, scrub]);
 
   // The problem's steps in the stage's knee keep its shin up and healthy, so one rig holds the ligament from its
   // place to its tear and nothing pops when the injury starts (D-040).
@@ -1269,12 +1273,12 @@ export function Stage() {
   const shinOn = dragOn || problemStage || tornStage;
   const shinMode = phase === "live" && shinOn ? (tornStage ? "torn" : kneeMode) : null;
   const shinScrub = useMemo<ShinScrub | null>(() => {
-    if (phase !== "live" || !shinOn || scrubT === null || !shot) return null;
-    if (shot.injury) return { kind: "injury", t: scrubT, trigger: triggerRef.current };
-    if (shot.pivotShift) return { kind: "pivot-shift", t: scrubT };
+    if (phase !== "live" || !shinOn || stepT === null || !shot) return null;
+    if (shot.injury) return { kind: "injury", t: stepT, trigger: triggerRef.current };
+    if (shot.pivotShift) return { kind: "pivot-shift", t: stepT };
     // The ACL's place holds the knee at rest, so a pull scrubbed just before it does not stay on.
-    return { kind: "pose", pose: scrubPose(kneeMode, shot.view === "stage" && !shot.pull ? 0 : scrubT) };
-  }, [phase, shinOn, scrubT, shot, kneeMode]);
+    return { kind: "pose", pose: scrubPose(kneeMode, shot.view === "stage" && !shot.pull ? 0 : stepT) };
+  }, [phase, shinOn, stepT, shot, kneeMode]);
   const shinTrigger = useMemo<ShinTrigger | null>(() => {
     if (phase !== "live" || !(dragOn || shot?.pull) || scrubT !== null || !shot) return null;
     if (shot.injury) return injury > 0 ? { kind: "injury", n: injury, trigger: triggerRef.current } : null;
@@ -1289,8 +1293,8 @@ export function Stage() {
   const kneeProblem = useMemo<KneeProblemPlayback | null>(() => {
     const kind = problemKnee ? problemVisualFor(shot, problemMotion) : null;
     if (!kind) return null;
-    return { kind, progress: shot ? scrubT : null, ...(kind === "injury" ? { trigger: triggerRef.current } : {}), key: `live-problem:${run.current}:${shot ? walk?.n : "motion"}` };
-  }, [problemKnee, shot, problemMotion, scrubT, walk?.n]);
+    return { kind, progress: shot ? stepT : null, ...(kind === "injury" ? { trigger: triggerRef.current } : {}), key: `live-problem:${run.current}:${shot ? walk?.n : "motion"}` };
+  }, [problemKnee, shot, problemMotion, stepT, walk?.n]);
 
   const activeLiveStep = spineDemo ? spineLiveStep : liveStep;
   const activeLiveClaim = activeLiveStep?.claims[0];
@@ -1385,7 +1389,7 @@ export function Stage() {
             // The spine's button names the operation itself: the one way besides the doctor's words to pick it (D-028).
             onTreatment={spineDemo ? () => { spine.named(MICRODISCECTOMY); pick(MICRODISCECTOMY); startTreatment(); } : () => byHand(startTreatment)}
             treatmentLabel={spineDemo ? "Explore microdiscectomy" : undefined}
-            scrub={walk && walk.part === part ? { t: timeT, onT: onTimeline, seconds: walk.shots.length * SHOT_SECONDS, run: walkRun, autoPlay: true, readout: true } : undefined}
+            scrub={walk && walk.part === part ? { t: timeT, onT: onTimeline, seconds: walk.shots.length * SHOT_SECONDS, run: walkRun, autoPlay: true, wait: 0.8, steps: walk.shots.length, readout: true } : undefined}
             onProblem={() => byHand(backToProblem)}
             onFinish={finish}
             voice={{ on: voiceNav, onToggle: () => { voiceNavRef.current = !voiceNav; setVoiceNav(!voiceNav); } }}

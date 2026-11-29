@@ -25,32 +25,36 @@ import styles from "./StageBody.module.css";
 
 export type { KneeProblemPlayback, MarkKind, Part, Picked, Region, Scrub };
 
+/** Semantic leader-dot colour for floating 3D callouts so healthy, warning, damage and neutral cues read apart (D-028, D-029). */
+export type LabelTone = "damage" | "warn" | "healthy" | "neutral";
+interface MotionLabel { id: string; text: string; tone: LabelTone }
+
 /** Something that follows a structure on screen: a label. */
-export interface Anchor extends Picked { key: string; content: ReactNode }
-const LUMBAR_LABELS = [
-  { id: LUMBAR_FRAGMENT, text: "Disc fragment from L3-L4" },
-  { id: LUMBAR_NERVE, text: "Nearby nerve" },
+export interface Anchor extends Picked { key: string; content: ReactNode; tone?: LabelTone }
+const LUMBAR_LABELS: readonly MotionLabel[] = [
+  { id: LUMBAR_FRAGMENT, text: "Disc fragment from L3-L4", tone: "damage" },
+  { id: LUMBAR_NERVE, text: "Nearby nerve", tone: "warn" },
 ];
 /**
  * The names an operation's step carries on the knee: only what that step puts in, two at most, in the words
  * of the script's own sentences (server/treatments/knee.json), so the picture is not crowded and names nothing
- * the doctor's sentence does not. Null leaves the step without names.
+ * the doctor's sentence does not (D-029). Null names the finished graft.
  */
-function kneeSurgeryLabels(step: KneeSurgeryPlayback["step"] | null, variant: KneeSurgeryPlayback["variant"]): { id: string; text: string }[] {
-  const graft = { id: "implant:graft", text: variant === "patellar-tendon" ? "Graft from the patellar tendon" : "Graft of four strands" };
+function kneeSurgeryLabels(step: KneeSurgeryPlayback["step"] | null, variant: KneeSurgeryPlayback["variant"]): MotionLabel[] {
+  const graft: MotionLabel = { id: "implant:graft", text: variant === "patellar-tendon" ? "Graft from the patellar tendon" : "Graft of four strands", tone: "neutral" };
   // The knee held by its new ligament, after the operation's last step.
-  if (step === null) return [{ id: "implant:graft", text: "The graft" }];
+  if (step === null) return [{ id: "implant:graft", text: "The graft", tone: "neutral" }];
   // The thin tube with a light and a camera, in the script's own word.
-  if (step === "keyhole") return [{ id: "implant:scope", text: "Camera" }];
+  if (step === "keyhole") return [{ id: "implant:scope", text: "Camera", tone: "neutral" }];
   // Harvest and remnant clearance, in the script's own words (server/treatments/knee.json).
-  if (step === "harvest-hamstring") return [{ id: "semitendinosus_tendon", text: "Hamstring tendon" }, { id: "implant:stripper", text: "Tendon stripper" }];
-  if (step === "harvest-patellar") return [{ id: "patellar_ligament", text: "Patellar tendon" }];
-  if (step === "clear-remnant") return [{ id: "implant:shaver", text: "Clearing torn ACL" }];
-  if (step === "tunnels") return [{ id: "implant:femoral-tunnel", text: "Tunnel in the thigh bone" }, { id: "implant:tibial-tunnel", text: "Tunnel in the shin bone" }];
+  if (step === "harvest-hamstring") return [{ id: "semitendinosus_tendon", text: "Hamstring tendon", tone: "neutral" }, { id: "implant:stripper", text: "Tendon stripper", tone: "neutral" }];
+  if (step === "harvest-patellar") return [{ id: "patellar_ligament", text: "Patellar tendon", tone: "neutral" }];
+  if (step === "clear-remnant") return [{ id: "implant:shaver", text: "Clearing torn ACL", tone: "damage" }];
+  if (step === "tunnels") return [{ id: "implant:femoral-tunnel", text: "Tunnel in the thigh bone", tone: "neutral" }, { id: "implant:tibial-tunnel", text: "Tunnel in the shin bone", tone: "neutral" }];
   if (step === "pass-graft") return [graft];
-  if (step === "fix-hamstring") return [{ id: "implant:button", text: "Metal button" }, { id: "implant:screw-tibia", text: "Screw" }];
-  if (step === "fix-patellar") return [{ id: "implant:screw-femur", text: "Screw" }, { id: "implant:screw-tibia", text: "Screw" }];
-  if (step === "graft-heals") return [{ id: "implant:graft", text: "The graft" }];
+  if (step === "fix-hamstring") return [{ id: "implant:button", text: "Metal button", tone: "neutral" }, { id: "implant:screw-tibia", text: "Screw", tone: "neutral" }];
+  if (step === "fix-patellar") return [{ id: "implant:screw-femur", text: "Screw", tone: "neutral" }, { id: "implant:screw-tibia", text: "Screw", tone: "neutral" }];
+  if (step === "graft-heals") return [{ id: "implant:graft", text: "The graft", tone: "neutral" }];
   return [];
 }
 
@@ -59,12 +63,14 @@ function kneeSurgeryLabels(step: KneeSurgeryPlayback["step"] | null, variant: Kn
  * once. They are Vitor's instruction of 2026-11-29 and stand against the captain's note in Stage.tsx that
  * the live knee names nothing (Q-023).
  */
-const KNEE_PROBLEM_LABELS = [
-  { id: "problem:knee-acl-tear", text: "Torn ACL" },
-  { id: "problem:knee-bone-bruise", text: "Bone bruise" },
-  { id: "problem:knee-meniscus-shear", text: "Meniscus at risk" },
-  { id: "problem:knee-tibial-slip", text: "Shin slides forward" },
-  { id: "problem:knee-healthy-stop", text: "Healthy knee stops here" },
+const KNEE_PROBLEM_LABELS: readonly MotionLabel[] = [
+  { id: "problem:knee-acl-intact", text: "ACL", tone: "neutral" },
+  { id: "problem:knee-acl-hold", text: "ACL holding shin", tone: "warn" },
+  { id: "problem:knee-acl-tear", text: "Torn ACL", tone: "damage" },
+  { id: "problem:knee-bone-bruise", text: "Bone bruise", tone: "damage" },
+  { id: "problem:knee-meniscus-shear", text: "Meniscus at risk", tone: "warn" },
+  { id: "problem:knee-tibial-slip", text: "Shin slides forward", tone: "damage" },
+  { id: "problem:knee-healthy-stop", text: "Healthy knee stops here", tone: "healthy" },
 ];
 
 export type ShinScrub =
@@ -480,20 +486,20 @@ function StageBodyInner({ formed, assemble = null, scan = null, tibia, lumbar = 
       <canvas ref={canvasRef} className={styles.canvas} aria-label="The human body in 3D. Drag to turn it, pinch or scroll to zoom, tap a structure to see its name." role="img" />
       <div ref={anchorsRef} className={styles.anchors}>
         {anchors?.map((a) => (
-          <div key={a.key} data-pack={a.pack} data-id={a.id} className={styles.anchor}>{a.content}</div>
+          <div key={a.key} data-pack={a.pack} data-id={a.id} data-tone={a.tone ?? "damage"} className={styles.anchor}>{a.content}</div>
         ))}
-        {lumbar && LUMBAR_LABELS.map(({ id, text }) => (
-          <div key={id} data-pack="body" data-id={id} className={styles.anchor}>
+        {lumbar && LUMBAR_LABELS.map(({ id, text, tone }) => (
+          <div key={id} data-pack="body" data-id={id} data-tone={tone} className={styles.anchor}>
             <span className={styles.motionLabel}>{text}<i className={styles.motionLeader} aria-hidden="true" /></span>
           </div>
         ))}
-        {problemLabels && problemLabels.map(({ id, text }) => (
-          <div key={id} data-pack="knee" data-id={id} className={styles.anchor}>
+        {problemLabels && problemLabels.map(({ id, text, tone }) => (
+          <div key={id} data-pack="knee" data-id={id} data-tone={tone} className={styles.anchor}>
             <span className={styles.motionLabel}>{text}<i className={styles.motionLeader} aria-hidden="true" /></span>
           </div>
         ))}
-        {surgeryLabels && surgeryLabels.map(({ id, text }) => (
-          <div key={id} data-pack="knee" data-id={id} className={styles.anchor}>
+        {surgeryLabels && surgeryLabels.map(({ id, text, tone }) => (
+          <div key={id} data-pack="knee" data-id={id} data-tone={tone} className={styles.anchor}>
             <span className={styles.motionLabel}>{text}<i className={styles.motionLeader} aria-hidden="true" /></span>
           </div>
         ))}

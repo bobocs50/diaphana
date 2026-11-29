@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACL, angleFor, followsTopic, timelineAt, animatedSteps, asTrigger, liftedFor, matchShot, scrubPose, talksOfTheKnee, problemAnimation, problemShots, problemVisualFor, stillTorn, surgeryFrameFor, treatmentShots, treatmentToPlay, triggerFromText } from "./liveAnimation";
+import { ACL, angleFor, followsTopic, SHOT_SECONDS, shotProgress, timelineAt, animatedSteps, asTrigger, liftedFor, matchShot, scrubPose, talksOfTheKnee, problemAnimation, problemShots, problemVisualFor, stillTorn, surgeryFrameFor, treatmentShots, treatmentToPlay, triggerFromText } from "./liveAnimation";
 import type { Step } from "./treatment";
 
 type Act = Step["actions"][number] & { a?: string; b?: string };
@@ -166,6 +166,26 @@ describe("the live visit's animations", () => {
     expect(timelineAt(0.375, 4)).toEqual({ index: 1, within: 0.5 });
     expect(timelineAt(1, 4)).toEqual({ index: 3, within: 1 });
     expect(timelineAt(0.5, 0)).toEqual({ index: 0, within: 0 });
+  });
+
+  it("paces each step through arrival, full motion, and dwell before advancing", () => {
+    expect(SHOT_SECONDS).toBe(7);
+    expect(shotProgress(-0.25)).toBe(0);
+    expect(shotProgress(0)).toBe(0);
+    expect(shotProgress(0.12)).toBe(0);
+    expect(shotProgress(0.48)).toBeCloseTo(0.5, 10);
+    expect(shotProgress(0.84)).toBe(1);
+    expect(shotProgress(1)).toBe(1);
+    expect(shotProgress(1.5)).toBe(1);
+    // Monotonic non-decreasing across the full step and strictly increasing in the motion window.
+    let prev = shotProgress(0);
+    for (let i = 1; i <= 100; i++) {
+      const next = shotProgress(i / 100);
+      expect(next).toBeGreaterThanOrEqual(prev);
+      prev = next;
+    }
+    expect(shotProgress(0.5)).toBeGreaterThan(shotProgress(0.2));
+    expect(shotProgress(0.8)).toBeGreaterThan(shotProgress(0.5));
   });
 });
 
