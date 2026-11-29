@@ -31,6 +31,8 @@ interface Item {
   want: number;
   level: number;
   grow: number;
+  /** Held here by hand, 0 to 1, instead of growing in by the clock; null when it grows by itself. */
+  held: number | null;
   /** Puts the mesh where it belongs when it has grown this far, 0 to 1. */
   place: (grow: number) => void;
 }
@@ -137,17 +139,35 @@ export class Implants {
     mesh.visible = false;
     parent.add(mesh);
     this.geometries.push(geometry);
-    const item: Item = { kind, mesh, material, want: 0, level: 0, grow: 0, place: placer(mesh) };
+    const item: Item = { kind, mesh, material, want: 0, level: 0, grow: 0, held: null, place: placer(mesh) };
     item.place(0);
     this.items.set(key, item);
   }
 
   /** What to show from now on; whatever is not asked for fades out. A thing asked for twice is one thing. */
   set(asks: readonly ImplantAsk[]): void {
-    const wanted = new Set(asks.map((a) => (a.kind === "graft" ? "graft" : `${a.kind}:${a.bone ?? "femur"}`)));
-    // The pack of shapes has one button, on the thigh bone; a button asked for on the shin bone is shown as a screw there.
-    if (wanted.delete("button:tibia")) wanted.add("screw:tibia");
+    // The pack of shapes has one button, on the thigh bone; a button asked for on the shin bone is shown as a screw there (keyOf).
+    const wanted = new Set(asks.map((a) => this.keyOf(a)));
     for (const [key, item] of this.items) item.want = wanted.has(key) ? 1 : 0;
+  }
+
+  /** The key a thing asked for is kept under: one graft, and one of each other kind in each bone. */
+  private keyOf(a: ImplantAsk): string {
+    const key = a.kind === "graft" ? "graft" : `${a.kind}:${a.bone ?? "femur"}`;
+    return key === "button:tibia" ? "screw:tibia" : key;
+  }
+
+  /**
+   * Holds the shapes asked for with `asks` part-way in, one after the other in that order as `t` goes from 0
+   * to 1: a slider's hand on what a step puts into the knee (captain, 2026-11-29). An empty list lets every
+   * shape grow in by itself again.
+   */
+  hold(asks: readonly ImplantAsk[], t: number): void {
+    for (const item of this.items.values()) item.held = null;
+    asks.forEach((a, i) => {
+      const item = this.items.get(this.keyOf(a));
+      if (item) item.held = Math.min(1, Math.max(0, t * asks.length - i));
+    });
   }
 
   /**
@@ -160,7 +180,9 @@ export class Implants {
       item.level = on.reduced ? item.want : approach(item.level, item.want, dt / FADE);
       // A shape that has gone starts again from nothing the next time it is asked for.
       if (item.level === 0 && item.want === 0) item.grow = 0;
-      else if (item.want === 1) item.grow = on.reduced ? 1 : approach(item.grow, 1, dt / GROW[item.kind]);
+      else if (item.want === 1) item.grow = item.held ?? (on.reduced ? 1 : approach(item.grow, 1, dt / GROW[item.kind]));
+      // A shape held by hand is where the hand is: it has not grown in yet, but it is not fading in either.
+      if (item.held !== null && item.want === 1) item.level = 1;
       const ease = item.grow * item.grow * (3 - 2 * item.grow);
       item.place(ease);
       item.material.opacity = LOOK[item.kind].opacity * item.level * on.level * (item.kind === "graft" ? 1 - on.hush : 1);

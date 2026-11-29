@@ -85,3 +85,12 @@ export function motionFrame(name: MotionName, t: number, still = false): MotionF
   const whole = still ? amount : smooth(0, 0.12, at) * (1 - smooth(0.88, 1, at));
   return { bend: m.bend * amount, slide: m.slide * amount, press: m.press * amount, glow: m.glow ? amount : 0, hush: m.hush ? whole : 0 };
 }
+
+/**
+ * A movement held by hand: `amount` 0 is rest, 1 its furthest point. No loops and no clock, so a slider can
+ * stop it anywhere and it stays there (the take-home; captain, 2026-11-29).
+ */
+export function motionHeld(name: MotionName, amount: number): MotionFrame {
+  const m = MOTIONS[name], a = Math.min(1, Math.max(0, amount));
+  return { bend: m.bend * a, slide: m.slide * a, press: m.press * a, glow: m.glow ? a : 0, hush: m.hush ? smooth(0, 0.25, a) : 0 };
+}

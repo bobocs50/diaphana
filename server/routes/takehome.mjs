@@ -16,7 +16,7 @@ const validVisit = (id) => typeof id === "string" && id.startsWith("stage-") && 
 const fileFor = (id) => path.join(DIR, `${id}.json`);
 const SAMPLE_PIN = "123456";
 
-export const sampleTakeHomeEnabled = () => process.env.STAGE_SAMPLE_TAKEHOME === "1";
+export const sampleTakeHomeEnabled = () => process.env.STAGE_TAKEHOME_2FA !== "1";
 
 function forget(visitId) {
   rmSync(fileFor(visitId), { force: true });
@@ -77,6 +77,9 @@ async function save(req, res) {
   const mode = body.sample === true ? "sample" : "sms";
   if (mode === "sample" && !sampleTakeHomeEnabled()) {
     return send(res, 403, { error: { code: "sample_disabled", message: "Shared sample visits are disabled on this server." } });
+  }
+  if (mode === "sms" && sampleTakeHomeEnabled()) {
+    return send(res, 403, { error: { code: "sms_disabled", message: "This server can share sample visits only." } });
   }
   const phone = mode === "sample" ? "" : normalizePhone(body.phone);
   if (mode === "sms" && !phone) return bad(res, "Enter the mobile number with its country code.");

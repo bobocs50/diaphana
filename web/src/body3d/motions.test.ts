@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MOTIONS, MOTION_LOOPS, jointSide, motionFrame, motionSeconds, type MotionName } from "./motions";
+import { MOTIONS, MOTION_LOOPS, jointSide, motionFrame, motionHeld, motionSeconds, type MotionName } from "./motions";
 
 const names = Object.keys(MOTIONS) as MotionName[];
 const REST = { bend: 0, slide: 0, press: 0, glow: 0, hush: 0 };
@@ -74,5 +74,26 @@ describe("motionFrame", () => {
 
   it("says how long a play takes", () => {
     expect(motionSeconds("knee-bend")).toBeCloseTo(5.6, 9);
+  });
+});
+
+describe("motionHeld", () => {
+  it("is at rest at 0, at the movement's furthest point at 1, and only ever goes on between", () => {
+    for (const name of names) {
+      expect(motionHeld(name, 0)).toEqual(REST);
+      const end = motionHeld(name, 1);
+      expect([end.bend, end.slide, end.press]).toEqual([MOTIONS[name].bend, MOTIONS[name].slide, MOTIONS[name].press]);
+      let last = 0;
+      for (let a = 0; a <= 1; a += 0.05) {
+        const f = motionHeld(name, a), now = f.bend + f.slide + f.press;
+        expect(now).toBeGreaterThanOrEqual(last);
+        last = now;
+      }
+    }
+  });
+  it("stays where it is held, outside 0 to 1 too", () => {
+    expect(motionHeld("anterior-drawer", 0.5)).toEqual(motionHeld("anterior-drawer", 0.5));
+    expect(motionHeld("anterior-drawer", 7).slide).toBe(MOTIONS["anterior-drawer"].slide);
+    expect(motionHeld("anterior-drawer", -1)).toEqual(REST);
   });
 });

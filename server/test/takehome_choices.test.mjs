@@ -11,7 +11,7 @@ import { join } from "node:path";
 
 const DIR = mkdtempSync(join(tmpdir(), "diaphana-takehome-choices-"));
 process.env.TAKEHOME_DIR = DIR;
-process.env.STAGE_SAMPLE_TAKEHOME = "1";
+delete process.env.STAGE_TAKEHOME_2FA;
 const { routes: takeHome } = await import("../routes/takehome.mjs");
 const { routes: visits } = await import("../routes/visits.mjs");
 const routes = { ...takeHome, ...visits };

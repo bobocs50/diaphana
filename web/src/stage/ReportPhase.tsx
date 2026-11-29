@@ -32,6 +32,7 @@ export type ReportPhaseProps = {
   onDraft: (text: string) => void;
   onAsk: (question: string, title?: string) => void;
   onAskVoice: (question: string, signal: AbortSignal) => Promise<string>;
+  onVoiceOpen: (open: boolean) => void;
   onGo: (by: number) => void;
   /** To one slide of a presentation, counted from 0: from the overview. */
   onOpenSlide: (group: string, slide: number) => void;
@@ -41,8 +42,8 @@ export type ReportPhaseProps = {
   onClose: () => void;
 };
 
-// The take-home is one screen (captain, 2026-11-28): the knee on the left, moving with the slide that is
-// up; on the right one deck that tells the visit as slides, first the problem and then the treatment; at the
+// The take-home is one screen (captain, 2026-11-28): the knee on the left, showing what the slide that is
+// up says; on the right one deck that tells the visit as slides, first the problem and then the treatment; at the
 // foot one ask box, whose questions add slides to the same deck. No pages, no transcript, no notes and no
 // boxes of facts on the screen (captain, 2026-11-28). Every sentence was said in the visit, is a step of the treatment script, or answers a question (R3).
 export function ReportPhase(p: ReportPhaseProps) {
@@ -73,7 +74,7 @@ export function ReportPhase(p: ReportPhaseProps) {
         {/* The voice line of the visit runs along the foot while the slides are read aloud, behind the ask box */}
         <div className={epic.voice} data-on={(p.voice?.speaking && !p.overview) || undefined} aria-hidden="true"><Ribbon doctor={p.voice?.speaking ? 0.5 : 0} /></div>
         <div className={epic.under} data-away={p.overview || undefined} inert={p.overview}>
-          <AskPalette draft={p.draft} busy={p.busy} offers={p.offers} onDraft={p.onDraft} onAsk={p.onAsk} onAskVoice={p.onAskVoice} />
+          <AskPalette draft={p.draft} busy={p.busy} offers={p.offers} onDraft={p.onDraft} onAsk={p.onAsk} onAskVoice={p.onAskVoice} onVoiceOpen={p.onVoiceOpen} />
         </div>
       </motion.section>
     </div>

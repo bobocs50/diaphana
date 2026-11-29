@@ -38,7 +38,7 @@ before(async () => {
   process.env.VONAGE_API_SECRET = "mock";
   process.env.VONAGE_BASE_URL = `http://127.0.0.1:${vonage.address().port}`;
   process.env.GEMINI_API_KEY = "";
-  delete process.env.STAGE_SAMPLE_TAKEHOME;
+  process.env.STAGE_TAKEHOME_2FA = "1";
 });
 
 after(() => {
@@ -93,13 +93,16 @@ test("stage live handover uses a PIN, then SMS, then a browser session for the t
   assert.deepEqual((await post("/api/takehome/open", { visitId }, verified.cookie)).body, { takeHome: updated });
 });
 
-test("a shared sample is disabled by default and the creating browser can open it when enabled", async (t) => {
+test("the default demo mode opens a sample without SMS and real mode disables sample links", async (t) => {
   const visitId = newVisit();
   const messages = sent;
   const request = { visitId, saveKey: randomUUID(), sample: true, takeHome: TAKE_HOME };
   assert.equal((await post("/api/takehome", request)).body.error.code, "sample_disabled");
-  process.env.STAGE_SAMPLE_TAKEHOME = "1";
-  t.after(() => { delete process.env.STAGE_SAMPLE_TAKEHOME; });
+  delete process.env.STAGE_TAKEHOME_2FA;
+  t.after(() => { process.env.STAGE_TAKEHOME_2FA = "1"; });
+  const live = await post("/api/takehome", { visitId, saveKey: request.saveKey, phone: "+15550100100", takeHome: TAKE_HOME });
+  assert.equal(live.status, 403);
+  assert.equal(live.body.error.code, "sms_disabled");
   const saved = await post("/api/takehome", request);
   assert.equal(saved.body.accessPin, "123456");
   assert.equal((await post("/api/takehome/open", { visitId, code: "123456" })).status, 403);
@@ -111,7 +114,7 @@ test("a shared sample is disabled by default and the creating browser can open i
   assert.equal((await post("/api/live/summary", { visitId }, unlocked.cookie)).body.error.code, "no_key");
   assert.equal((await post("/api/live/answer", { visitId, question: "What did the doctor say?" }, unlocked.cookie)).body.error.code, "no_key");
 
-  delete process.env.STAGE_SAMPLE_TAKEHOME;
+  process.env.STAGE_TAKEHOME_2FA = "1";
   assert.equal((await post("/api/verify/start", { visitId, accessPin: saved.body.accessPin })).body.error.code, "sample_disabled");
   assert.equal((await post("/api/takehome/open", { visitId }, unlocked.cookie)).status, 403);
 });
