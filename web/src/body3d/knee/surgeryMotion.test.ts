@@ -35,6 +35,7 @@ const TEMP_INSTRUMENTS: readonly (keyof KneeSurgeryFrame)[] = [
   "femoralPinIn",
   "femoralCutterIn",
   "guidewireIn",
+  "femoralGuidewireIn",
   "suturePass",
 ];
 
@@ -212,8 +213,8 @@ describe("kneeSurgeryFrame clinical choreography", () => {
 
     const screw = kneeSurgeryFrame("fix-hamstring", 0.72);
     expect(screw.guidewireIn).toBe(1);
+    expect(screw.femoralGuidewireIn).toBe(0);
     expect(screw.tibialScrewIn).toBeGreaterThan(0.4);
-    expect(screw.screwTurns).toBeGreaterThan(0.4);
 
     const end = kneeSurgerySettledFrame("fix-hamstring", "hamstring");
     expect(end.buttonProgress).toBe(1);
@@ -228,18 +229,45 @@ describe("kneeSurgeryFrame clinical choreography", () => {
     const early = kneeSurgeryFrame("fix-patellar", 0.25);
     expect(early.femoralScrewIn).toBeGreaterThan(0.3);
     expect(early.tibialScrewIn).toBe(0);
-    expect(early.guidewireIn).toBe(1);
+    expect(early.femoralGuidewireIn).toBe(1);
+    expect(early.guidewireIn).toBe(0);
 
     const late = kneeSurgeryFrame("fix-patellar", 0.72);
     expect(late.femoralScrewIn).toBe(1);
     expect(late.tibialScrewIn).toBeGreaterThan(0.3);
     expect(late.guidewireIn).toBe(1);
+    expect(late.femoralGuidewireIn).toBe(0);
 
     const end = kneeSurgerySettledFrame("fix-patellar", "patellar-tendon");
     expect(end.femoralScrewIn).toBe(1);
     expect(end.tibialScrewIn).toBe(1);
     expect(end.buttonFlip).toBe(0);
     expect(end.guidewireIn).toBe(0);
+    expect(end.femoralGuidewireIn).toBe(0);
+  });
+
+  it("fix-patellar leads each screw with its own wire, one after the other, the femoral one from the step's start", () => {
+    let femWireUp = -1, tibWireUp = -1;
+    for (let i = 0; i <= 400; i++) {
+      const t = i / 400;
+      const f = kneeSurgeryFrame("fix-patellar", t, "patellar-tendon");
+      // Never both at once, and each wire is in before its screw starts and out only once it has gone in.
+      expect(f.femoralGuidewireIn > 0 && f.guidewireIn > 0, `t=${t}`).toBe(false);
+      if (f.femoralScrewIn > 0 && f.femoralScrewIn < 0.95) expect(f.femoralGuidewireIn, `t=${t}`).toBeGreaterThan(0.5);
+      if (f.tibialScrewIn > 0 && f.tibialScrewIn < 0.95) expect(f.guidewireIn, `t=${t}`).toBeGreaterThan(0.5);
+      if (femWireUp < 0 && f.femoralGuidewireIn > 0) femWireUp = t;
+      if (tibWireUp < 0 && f.guidewireIn > 0) tibWireUp = t;
+    }
+    expect(femWireUp).toBeLessThan(0.01);
+    expect(tibWireUp).toBeGreaterThan(0.45);
+  });
+
+  it("harvest-patellar takes its graft with no instrument in the picture", () => {
+    for (let i = 0; i <= 20; i++) {
+      const f = kneeSurgeryFrame("harvest-patellar", i / 20, "patellar-tendon");
+      expect(f.stripperIn).toBe(0);
+    }
+    expect(kneeSurgeryFrame("harvest-patellar", 0.9, "patellar-tendon").donorLift).toBeGreaterThan(0.9);
   });
 
   it("graft-heals sweeps ligamentization 0 -> 1, pulses stability mid-step, and matches variant fixation", () => {

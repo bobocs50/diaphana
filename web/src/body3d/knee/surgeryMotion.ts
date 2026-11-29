@@ -55,11 +55,14 @@ export interface KneeSurgeryFrame {
   buttonFlip: number;
   loopCinch: number;
 
-  // Eccentric interference screw fixation
+  // Eccentric interference screw fixation. Each screw has its own wire, so one is never drawn on the other's path,
+  // and each screw turns with its own depth, so one already seated stays still while the other goes in.
+  /** The tibial screw's guide wire. */
   guidewireIn: number;
+  /** The femoral screw's guide wire (bone-tendon-bone only). */
+  femoralGuidewireIn: number;
   tibialScrewIn: number;
   femoralScrewIn: number;
-  screwTurns: number;
 
   // Healing & stability testing
   ligamentization: number;
@@ -137,6 +140,10 @@ export function femoralDrill(
   return out;
 }
 
+// The "tunnels" step copies these into its frame, so they are reused rather than made on every frame.
+const _tib: TibialDrill = { pinIn: 0, reamerIn: 0, tunnel: 0, spin: 0 };
+const _fem: FemoralDrill = { pinIn: 0, cutterIn: 0, channel: 0, socket: 0, spin: 0 };
+
 /** Both tunnels as they are once drilled, for every step after the drilling. */
 const DRILLED = { tibialTunnel: 1, femoralChannel: 1, femoralTunnel: 1 } as const;
 
@@ -165,9 +172,9 @@ function baseFrame(overrides: Partial<KneeSurgeryFrame> = {}): KneeSurgeryFrame 
     buttonFlip: 0,
     loopCinch: 0,
     guidewireIn: 0,
+    femoralGuidewireIn: 0,
     tibialScrewIn: 0,
     femoralScrewIn: 0,
-    screwTurns: 0,
     ligamentization: 0,
     stabilityPull: 0,
     ...overrides,
@@ -217,12 +224,10 @@ export function kneeSurgeryFrame(
     }
 
     case "harvest-patellar": {
-      // Beat 1: central patellar tendon & bone plugs illuminate; Beat 2: harvest guide passes;
-      // Beat 3: BTB strip elevates gently; Beat 4: guide retracts cleanly.
+      // The central strip of the patellar tendon lights up and lifts. No instrument: the stripper is the hamstring
+      // harvest's tool, a closed ring round a round tendon, and the script's sentence for this graft names none.
       return baseFrame({
         donorHighlight: range(t, 0.0, 0.22),
-        stripperIn: bell(t, 0.06, 0.22, 0.76, 0.95),
-        stripperSlide: range(t, 0.20, 0.70),
         donorLift: range(t, 0.38, 0.84),
         remnantRemain: 1,
       });
@@ -243,8 +248,8 @@ export function kneeSurgeryFrame(
 
     case "tunnels": {
       // The tibial tunnel first (0.00-0.48), then the femoral one (0.46-0.98), each from outside the bone inwards.
-      const tib = tibialDrill(t / 0.48);
-      const fem = femoralDrill((t - 0.46) / 0.52);
+      const tib = tibialDrill(t / 0.48, _tib);
+      const fem = femoralDrill((t - 0.46) / 0.52, _fem);
       return baseFrame({
         remnantRemain: 0,
         tibialPinIn: tib.pinIn,
@@ -284,27 +289,20 @@ export function kneeSurgeryFrame(
         loopCinch: range(t, 0.42, 0.58),
         guidewireIn: bell(t, 0.48, 0.58, 0.86, 0.96),
         tibialScrewIn: range(t, 0.54, 0.88),
-        screwTurns: linear(t, 0.54, 0.88),
       });
     }
 
     case "fix-patellar": {
       // Beat 1-2 (0.00-0.48): femoral guidewire + titanium interference screw drive alongside femoral bone block;
       // Beat 3-4 (0.48-0.96): tibial guidewire + titanium interference screw drive alongside tibial bone block; wire retracts.
-      const femWire = bell(t, 0.0, 0.10, 0.38, 0.48);
-      const tibWire = bell(t, 0.48, 0.58, 0.86, 0.96);
-      const femoralScrewIn = range(t, 0.08, 0.42);
-      const tibialScrewIn = range(t, 0.56, 0.88);
-      const screwTurns = 0.5 * linear(t, 0.08, 0.42) + 0.5 * linear(t, 0.56, 0.88);
-
       return baseFrame({
         remnantRemain: 0,
         ...DRILLED,
         graftSlide: 1,
-        guidewireIn: Math.max(femWire, tibWire),
-        femoralScrewIn,
-        tibialScrewIn,
-        screwTurns,
+        femoralGuidewireIn: bell(t, 0.0, 0.10, 0.38, 0.48),
+        femoralScrewIn: range(t, 0.08, 0.42),
+        guidewireIn: bell(t, 0.48, 0.58, 0.86, 0.96),
+        tibialScrewIn: range(t, 0.56, 0.88),
       });
     }
 

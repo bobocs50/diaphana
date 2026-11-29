@@ -134,7 +134,7 @@ export function createHardwareMaterials(): HardwareMaterials {
       color: "#ffffff",
       vertexColors: true,
       metalness: 0.04,
-      roughness: 0.5,
+      roughness: 0.6,
       emissive: new Color("#4a1e0c"),
       emissiveIntensity: 0.1,
       ...solid,
@@ -347,9 +347,10 @@ export function buildQuadrupledGraftGeometry(
   const normB = new Float32Array(vertCount);
   const isSuture = new Uint8Array(vertCount);
 
-  // Each strand a slightly different warm tendon shade; the valleys between them fall to a deep brown-red.
-  const strandTones = [new Color("#f1ad86"), new Color("#e89f78"), new Color("#f4b890"), new Color("#e3976f")];
-  const crevice = new Color("#94503a");
+  // Each strand a slightly different warm tendon shade; the valleys between them fall to a deep brown-red. Seen
+  // from outside and lit from the front, lighter tones read as pale rope, so these sit a step deeper.
+  const strandTones = [new Color("#eb9f78"), new Color("#e0926a"), new Color("#efa980"), new Color("#db8a62")];
+  const crevice = new Color("#86412e");
   const blueWhip = new Color("#1d4ed8");
   const whiteWhip = new Color("#f8fafc");
   const tmpColor = new Color();
@@ -409,9 +410,10 @@ export function buildQuadrupledGraftGeometry(
         normN[vIdx] = n.dot(N);
         normB[vIdx] = n.dot(B);
 
-        // 1 on the outside of the bundle, 0 deep in the valley where two strands meet.
+        // 1 on the outside of the bundle, 0 deep in the valley where two strands meet. The shade starts on the
+        // strand's flank, the part of a valley that is seen from outside.
         const outward = 0.5 + 0.5 * (Math.cos(phi) * cosT + Math.sin(phi) * sinT);
-        const valley = Math.pow(1 - outward, 1.6);
+        const valley = Math.pow(1 - outward, 1.1);
         // Fine fibres running along each strand.
         const fibre = 0.93 + 0.07 * Math.cos(theta * 3 + s * 1.7);
 
@@ -432,7 +434,9 @@ export function buildQuadrupledGraftGeometry(
     }
   }
 
-  // Ring-major index layout: slice 0..segments-1, 4 strands per slice, radialSides quads per strand.
+  // Ring-major index layout: slice 0..segments-1, 4 strands per slice, radialSides quads per strand. The angle
+  // turns from N towards B and the curve runs along T = N x B, so (a, d, b) winds outwards, as the normals point:
+  // with the faces the other way round the near walls were culled and the braid was lit from inside.
   const indices: number[] = [];
   for (let i = 0; i < segments; i++) {
     const rowA = i * vertsPerRing;
@@ -444,7 +448,7 @@ export function buildQuadrupledGraftGeometry(
         const b = rowB + sOff + j;
         const c = rowB + sOff + j + 1;
         const d = rowA + sOff + j + 1;
-        indices.push(a, b, d, b, c, d);
+        indices.push(a, d, b, b, d, c);
       }
     }
   }
@@ -580,6 +584,7 @@ export function buildBTBGraftGeometry(
     }
   }
 
+  // Wound outwards as the hamstring graft is, so the normals computed from the faces point out of the graft.
   const indices: number[] = [];
   for (let i = 0; i < segments; i++) {
     const rowA = i * vertsPerRing;
@@ -589,7 +594,7 @@ export function buildBTBGraftGeometry(
       const b = rowB + j;
       const c = rowB + j + 1;
       const d = rowA + j + 1;
-      indices.push(a, b, d, b, c, d);
+      indices.push(a, d, b, b, d, c);
     }
   }
 
@@ -864,6 +869,8 @@ export function buildInterferenceScrewGeometry(radius: number, length: number): 
   colors[noseCenterIdx * 3 + 1] = 0.38;
   colors[noseCenterIdx * 3 + 2] = 0.42;
 
+  // Every face wound outwards (the angle turns from +X towards +Z, so up the screw (a, b, d) faces away from the
+  // axis), and the two recesses face into their holes, so the normals computed from them point out of the metal.
   const indices: number[] = [];
   for (let iy = 0; iy < heightSegs; iy++) {
     const rowA = iy * (radialSegs + 1);
@@ -873,7 +880,7 @@ export function buildInterferenceScrewGeometry(radius: number, length: number): 
       const b = rowB + ix;
       const c = rowB + ix + 1;
       const d = rowA + ix + 1;
-      indices.push(a, d, b, b, d, c);
+      indices.push(a, b, d, b, c, d);
     }
   }
   // Base bevel ring -> hex socket -> recessed center.
@@ -882,13 +889,13 @@ export function buildInterferenceScrewGeometry(radius: number, length: number): 
     const outerB = ix + 1;
     const hexA = baseHexStart + ix;
     const hexB = baseHexStart + ix + 1;
-    indices.push(outerA, hexA, outerB, outerB, hexA, hexB);
-    indices.push(hexA, baseCenterIdx, hexB);
+    indices.push(outerA, outerB, hexA, outerB, hexB, hexA);
+    indices.push(hexA, hexB, baseCenterIdx);
   }
   // Nose tip cannulated cap.
   const topRow = heightSegs * (radialSegs + 1);
   for (let ix = 0; ix < radialSegs; ix++) {
-    indices.push(topRow + ix, topRow + ix + 1, noseCenterIdx);
+    indices.push(topRow + ix, noseCenterIdx, topRow + ix + 1);
   }
 
   const geometry = new BufferGeometry();
@@ -1174,30 +1181,43 @@ export interface SimpleToolRig {
   geometries: BufferGeometry[];
 }
 
-/** Slender surgical K-wire / Nitinol guidewire along +Y (y = 0 trocar tip -> y = -length tail). */
+export interface GuidePinRig extends SimpleToolRig {
+  /** The trocar point, from y = 0 down to y = -tipLength; scaling it in y shortens it towards the point. */
+  tip: Mesh;
+  /** The shaft below the point, as long as its scale.y. */
+  shaft: Mesh;
+  tipLength: number;
+}
+
+/**
+ * Slender surgical K-wire / Nitinol guidewire along +Y (y = 0 trocar tip -> y = -length tail). The shaft's length
+ * is its scale, so a wire that must stop at a boundary can be cut short there every frame.
+ */
 export function buildGuidePin(
   radius: number,
   length: number,
   steelMat: MeshStandardMaterial,
-): SimpleToolRig {
+): GuidePinRig {
   const group = new Group();
   const geometries: BufferGeometry[] = [];
-  const tipLen = radius * 4.5;
+  const tipLength = radius * 4.5;
 
-  const tipGeo = new ConeGeometry(radius, tipLen, 3);
-  tipGeo.translate(0, -tipLen * 0.5, 0);
+  const tipGeo = new ConeGeometry(radius, tipLength, 3);
+  tipGeo.translate(0, -tipLength * 0.5, 0);
   geometries.push(tipGeo);
   const tip = new Mesh(tipGeo, steelMat);
   tip.renderOrder = ORDER_HARDWARE;
 
-  const shaftGeo = new CylinderGeometry(radius, radius, length, 10);
-  shaftGeo.translate(0, -tipLen - length * 0.5, 0);
+  const shaftGeo = new CylinderGeometry(radius, radius, 1, 10);
+  shaftGeo.translate(0, -0.5, 0);
   geometries.push(shaftGeo);
   const shaft = new Mesh(shaftGeo, steelMat);
+  shaft.position.y = -tipLength;
+  shaft.scale.y = length;
   shaft.renderOrder = ORDER_HARDWARE;
 
   group.add(tip, shaft);
-  return { group, geometries };
+  return { group, geometries, tip, shaft, tipLength };
 }
 
 export interface ArthroscopeRig {

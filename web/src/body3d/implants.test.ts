@@ -1,11 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { DoubleSide, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Raycaster, Vector3, type Object3D } from "three";
+import { BufferGeometry, CatmullRomCurve3, DoubleSide, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Quaternion, Raycaster, Vector3, type Object3D } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { SCREW_OFFSET_RATIO, centreLine, ligamentAxis, planImplants, type BoneRaycast, type Vec3 } from "./implants";
 import { Implants } from "./implantMeshes";
 import type { GraftVariant, KneeSurgeryStep } from "./knee/surgeryMotion";
+import { buildBTBGraftGeometry, buildInterferenceScrewGeometry, buildQuadrupledGraftGeometry } from "./knee/tools";
 
 /** A slanted band of vertices from `tibial` up to `femoral`, `radius` thick: a stand-in for a ligament mesh. */
 function band(tibial: Vec3, femoral: Vec3, radius: number, rings = 30, sides = 12): number[] {
@@ -381,6 +382,223 @@ describe("Implants on the real knee", () => {
     implants.dispose();
   });
 
+  it("finishes what a surgery left part-way when the stage leaves it mid-step: nothing goes back, no tool returns", async () => {
+    const { root, implants } = await loadKnee();
+    const ON = { reduced: false, level: 1, hush: 0 };
+    const SHAPES = [["tunnel", "femur"], ["tunnel", "tibia"], ["graft", "femur"], ["button", "femur"], ["screw", "tibia"]] as const;
+    // Which shape each instrument puts in: once the surgery has started that shape, its instrument is done.
+    const TOOL_SHAPE: Record<string, string> = {
+      "tool-tibial-pin": "tunnel tibia",
+      "tool-tibial-reamer": "tunnel tibia",
+      "tool-femoral-pin": "tunnel femur",
+      "tool-femoral-cutter": "tunnel femur",
+      "tool-passing-suture": "graft femur",
+      "tool-tibial-guidewire": "screw tibia",
+    };
+    for (const step of ["tunnels", "pass-graft", "fix-hamstring"] as const) {
+      for (const progress of [0.3, 0.5, 0.77]) {
+        const key = `${step}@${progress}`;
+        implants.setSurgery({ step, variant: "hamstring", progress, key });
+        implants.advance(0.016, ON);
+        const before = new Map(SHAPES.map(([k, b]) => [`${k} ${b}`, implants.grown(k, b)]));
+
+        // A picture that asks for all of it: every started shape stands finished at once and stays so.
+        implants.setSurgery(null);
+        implants.set(ALL_FIVE);
+        const started = new Set<string>();
+        for (let i = 0; i < 12; i++) {
+          implants.advance(0.05, ON);
+          for (const [k, b] of SHAPES) {
+            const now = implants.grown(k, b);
+            expect(now, `${key} ${k} ${b} frame ${i}`).toBeGreaterThanOrEqual(before.get(`${k} ${b}`)!);
+            if (i === 0 && now === 1) started.add(`${k} ${b}`);
+            if (started.has(`${k} ${b}`)) expect(now, `${key} ${k} ${b} frame ${i}`).toBe(1);
+          }
+          for (const t of toolsShowing(root)) expect(started.has(TOOL_SHAPE[t]), `${key} frame ${i}: ${t}`).toBe(false);
+        }
+        // Mid-way through the button's flip and cinch, the button is flipped as soon as the surgery is left.
+        if (step === "fix-hamstring") expect(started.has("button femur"), key).toBe(true);
+
+        // A picture that asks for nothing: everything fades out as it stands, with no instrument on the way.
+        implants.setSurgery({ step, variant: "hamstring", progress, key: `${key}-again` });
+        implants.advance(0.016, ON);
+        implants.setSurgery(null);
+        implants.set([]);
+        for (let i = 0; i < 30; i++) {
+          implants.advance(0.016, ON);
+          expect(toolsShowing(root), `${key} fading frame ${i}`).toEqual([]);
+        }
+      }
+    }
+    implants.dispose();
+  });
+
+  it("fixes a bone-tendon-bone graft with one wire per screw, the femoral one inside the socket and never in the joint", async () => {
+    const { root, implants } = await loadKnee();
+    const plan = implants.plan;
+    const from = new Vector3(...plan.tunnel.femur.from);
+    const dir = new Vector3(...plan.tunnel.femur.to).sub(from).normalize();
+    const socketEnd = from.distanceTo(new Vector3(...plan.femoralSocket.to));
+    const toRoot = new Matrix4().copy(root.matrixWorld).invert();
+    const named: Record<string, Object3D> = {};
+    root.traverse((o) => { if (o.name.endsWith("-guidewire")) named[o.name] = o; });
+    const fem = named["tool-femoral-guidewire"], tib = named["tool-tibial-guidewire"];
+    const p = new Vector3();
+    let femFrames = 0, tibFrames = 0;
+    let deepest = { t: 0, tail: Infinity, tip: -Infinity };
+    for (let i = 0; i <= 50; i++) {
+      const t = i / 50;
+      implants.setSurgery({ step: "fix-patellar", variant: "patellar-tendon", progress: t, key: "fix-patellar" });
+      implants.advance(0.016, { reduced: false, level: 1, hush: 0 });
+      root.updateMatrixWorld(true);
+      expect(fem.visible && tib.visible, `t=${t}`).toBe(false);
+      // Each wire is there from the start of its own screw's turn: no gap while its channel rises.
+      if (t > 0.01 && t < 0.47) expect(fem.visible, `t=${t}`).toBe(true);
+      if (t > 0.49 && t < 0.95) expect(tib.visible, `t=${t}`).toBe(true);
+      if (tib.visible) tibFrames++;
+      if (!fem.visible) continue;
+      femFrames++;
+      // Every point of the femoral wire lies between the notch mouth and the socket's end.
+      let tail = Infinity, tip = -Infinity;
+      fem.traverse((o) => {
+        if (!(o instanceof Mesh) || !o.visible) return;
+        const pos = o.geometry.getAttribute("position");
+        for (let k = 0; k < pos.count; k++) {
+          const along = p.fromBufferAttribute(pos, k).applyMatrix4(o.matrixWorld).applyMatrix4(toRoot).sub(from).dot(dir);
+          expect(along, `t=${t} ${o.parent?.name}`).toBeGreaterThan(-1e-5);
+          expect(along, `t=${t} ${o.parent?.name}`).toBeLessThan(socketEnd);
+          tail = Math.min(tail, along);
+          tip = Math.max(tip, along);
+        }
+      });
+      if (tip - tail > deepest.tip - deepest.tail) deepest = { t, tail, tip };
+    }
+    expect(femFrames).toBeGreaterThan(15);
+    expect(tibFrames).toBeGreaterThan(15);
+
+    // All the way in, it runs inside the thigh bone (ray parity, as for the tunnels above) past the notch mouth,
+    // which lies on the bone's surface.
+    implants.setSurgery({ step: "fix-patellar", variant: "patellar-tendon", progress: deepest.t, key: "fix-patellar-deepest" });
+    implants.advance(0.016, { reduced: false, level: 1, hush: 0 });
+    root.updateMatrixWorld(true);
+    const femur = root.getObjectByName("femur") as Mesh;
+    femur.material = new MeshBasicMaterial({ side: DoubleSide });
+    const raycaster = new Raycaster();
+    const inFemur = (pt: Vector3) => {
+      const o = pt.clone().applyMatrix4(root.matrixWorld);
+      let votes = 0;
+      for (const d of [new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1)]) {
+        raycaster.set(o, d.transformDirection(root.matrixWorld));
+        const hits: number[] = [];
+        for (const h of raycaster.intersectObject(femur, false)) if (!hits.length || h.distance - hits[hits.length - 1] > 1e-4) hits.push(h.distance);
+        if (hits.length % 2 === 1) votes++;
+      }
+      return votes >= 2;
+    };
+    const tipAt = fem.getWorldPosition(new Vector3()).applyMatrix4(toRoot);
+    const tipAlong = tipAt.clone().sub(from).dot(dir);
+    for (let k = 0; k <= 20; k++) {
+      const along = deepest.tail + (deepest.tip - deepest.tail) * (0.1 + 0.9 * (k / 20));
+      const pt = tipAt.clone().addScaledVector(dir, along - tipAlong);
+      expect(inFemur(pt), `along ${along.toFixed(4)}`).toBe(true);
+    }
+    implants.dispose();
+  });
+
+  it("turns each screw with its own depth: a seated screw stays still, and its angle is the same in every step and mode", async () => {
+    const { root, implants } = await loadKnee();
+    const ON = { reduced: false, level: 1, hush: 0 };
+    const screws: Record<string, Mesh> = {};
+    root.traverse((o) => { if (o instanceof Mesh && o.name.startsWith("screw-")) screws[o.name] = o; });
+    const angle = (a: Quaternion, b: Quaternion) => 2 * Math.acos(Math.min(1, Math.abs(a.dot(b))));
+    const at = (step: KneeSurgeryStep, variant: GraftVariant, progress: number, name: string) => {
+      implants.setSurgery({ step, variant, progress, key: `${step}-${variant}-${progress}` });
+      implants.advance(0.016, ON);
+      return screws[name].quaternion.clone();
+    };
+
+    // Bone-tendon-bone: the femoral screw, seated at 0.42, does not turn while the tibial one goes in.
+    const femSeated = at("fix-patellar", "patellar-tendon", 0.42, "screw-femur");
+    for (const t of [0.5, 0.6, 0.72, 0.88, 1]) expect(angle(at("fix-patellar", "patellar-tendon", t, "screw-femur"), femSeated), `t=${t}`).toBeLessThan(1e-6);
+    expect(angle(at("graft-heals", "patellar-tendon", 0, "screw-femur"), femSeated)).toBeLessThan(1e-6);
+    const tibBtb = at("fix-patellar", "patellar-tendon", 1, "screw-tibia");
+    expect(angle(at("graft-heals", "patellar-tendon", 0.5, "screw-tibia"), tibBtb)).toBeLessThan(1e-6);
+
+    // Hamstring, the demo path: the tibial screw is where fix-hamstring left it, in graft-heals and in legacy mode.
+    const tibHam = at("fix-hamstring", "hamstring", 1, "screw-tibia");
+    expect(angle(at("graft-heals", "hamstring", 0, "screw-tibia"), tibHam)).toBeLessThan(1e-6);
+    expect(angle(at("graft-heals", "hamstring", 1, "screw-tibia"), tibHam)).toBeLessThan(1e-6);
+    implants.setSurgery(null);
+    implants.set(ALL_FIVE, { settled: true });
+    implants.advance(0.016, ON);
+    expect(angle(screws["screw-tibia"].quaternion, tibHam)).toBeLessThan(1e-6);
+    implants.dispose();
+  });
+
+  it("takes the patellar tendon graft with no instrument in the picture", async () => {
+    const { root, implants } = await loadKnee();
+    for (let i = 0; i <= 20; i++) {
+      implants.setSurgery({ step: "harvest-patellar", variant: "patellar-tendon", progress: i / 20, key: "harvest-patellar" });
+      implants.advance(0.016, { reduced: false, level: 1, hush: 0 });
+      expect(toolsShowing(root), `t=${i / 20}`).toEqual([]);
+    }
+    expect(implants.donorTaken()).toBe(1);
+    implants.dispose();
+  });
+
+  it("fades the instruments with the stage, as the tunnels they cut do", async () => {
+    const { root, implants } = await loadKnee();
+    for (const level of [1, 0.5, 0.01]) {
+      implants.setSurgery({ step: "tunnels", variant: "hamstring", progress: 0.2, key: "fade" });
+      implants.advance(0.016, { reduced: false, level, hush: 0 });
+      const shown = toolsShowing(root);
+      expect(shown.length, `level ${level}`).toBeGreaterThan(0);
+      for (const name of shown) {
+        root.getObjectByName(name)!.traverse((o) => {
+          if (!(o instanceof Mesh) || !o.visible) return;
+          expect((o.material as MeshStandardMaterial).opacity, `${name} at level ${level}`).toBeLessThanOrEqual(level + 1e-9);
+        });
+      }
+    }
+    implants.dispose();
+  });
+
+  it("leaves a graft held part-way in as it slid when the shin moves, and bends it once it is seated", async () => {
+    const { root, implants } = await loadKnee();
+    const ON = { reduced: false, level: 1, hush: 0 };
+    const meshes: Record<string, Mesh> = {};
+    root.traverse((o) => { if (o instanceof Mesh && o.name.startsWith("graft-")) meshes[o.name] = o; });
+    const positions = (name: string) => Float32Array.from(meshes[name].geometry.getAttribute("position").array as Float32Array);
+    const at = (step: KneeSurgeryStep, variant: GraftVariant, progress: number) => {
+      implants.setSurgery({ step, variant, progress, key: `${step}-${variant}-${progress}` });
+      implants.advance(0.016, ON);
+    };
+
+    // The stage puts the shin back at rest (moveShin with no movement) while the slide holds pass-graft at 0.5.
+    at("pass-graft", "hamstring", 0.5);
+    const slid = positions("graft-hamstring");
+    implants.moveShin(new Matrix4());
+    expect(positions("graft-hamstring")).toEqual(slid);
+    at("pass-graft", "hamstring", 0.5);
+    expect(positions("graft-hamstring")).toEqual(slid);
+
+    // Seated, it bends with the shin.
+    at("graft-heals", "hamstring", 1);
+    const seated = positions("graft-hamstring");
+    const shin = new Matrix4().makeTranslation(0, 0, 0.04);
+    implants.moveShin(shin);
+    expect(positions("graft-hamstring")).not.toEqual(seated);
+
+    // The other graft was not drawn, so it was not moved; shown, it takes the same shin.
+    const btbHidden = positions("graft-btb");
+    at("graft-heals", "patellar-tendon", 1);
+    const btbShown = positions("graft-btb");
+    expect(btbShown).not.toEqual(btbHidden);
+    implants.moveShin(shin);
+    expect(positions("graft-btb")).toEqual(btbShown);
+    implants.dispose();
+  });
+
   it("drills the femoral tunnel from outside: nothing it uses passes the notch into the joint", async () => {
     const { root, implants } = await loadKnee();
     const plan = implants.plan;
@@ -422,5 +640,63 @@ describe("Implants on the real knee", () => {
     implants.advance(0.016, { reduced: false, level: 1, hush: 0 });
     expect(implants.donorTaken()).toBe(0);
     implants.dispose();
+  });
+});
+
+describe("hardware geometry", () => {
+  /** Faces of `geo` for which `outward` holds, given the face's normal by its winding, its centre and its vertices. */
+  function facesWhere(geo: BufferGeometry, outward: (n: Vector3, centre: Vector3, v: [number, number, number]) => boolean) {
+    const pos = geo.getAttribute("position"), idx = geo.index!;
+    const a = new Vector3(), b = new Vector3(), c = new Vector3(), n = new Vector3(), e = new Vector3(), m = new Vector3();
+    let held = 0, total = 0;
+    for (let i = 0; i < idx.count; i += 3) {
+      const v: [number, number, number] = [idx.getX(i), idx.getX(i + 1), idx.getX(i + 2)];
+      a.fromBufferAttribute(pos, v[0]); b.fromBufferAttribute(pos, v[1]); c.fromBufferAttribute(pos, v[2]);
+      n.subVectors(b, a).cross(e.subVectors(c, a));
+      if (n.lengthSq() < 1e-24) continue;
+      total++;
+      if (outward(n, m.copy(a).add(b).add(c).divideScalar(3), v)) held++;
+    }
+    return { held, total };
+  }
+  /** A graft is built ring by ring, each ring a run of loops round an axis: the centre of the loops a face joins. */
+  function loopCentre(geo: BufferGeometry, size: number) {
+    const pos = geo.getAttribute("position");
+    const centres: Vector3[] = [];
+    const p = new Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      const k = Math.floor(i / size);
+      centres[k] ??= new Vector3();
+      centres[k].addScaledVector(p.fromBufferAttribute(pos, i), 1 / size);
+    }
+    return (v: [number, number, number]) => v.reduce((sum, i) => sum.add(centres[Math.floor(i / size)]), new Vector3()).divideScalar(3);
+  }
+  const curve = new CatmullRomCurve3([new Vector3(0, -0.4, 0.1), new Vector3(0.05, 0, 0), new Vector3(0.2, 0.35, -0.1)]);
+  const ringSize = (ringU: Float32Array) => ringU.filter((u) => u === ringU[0]).length;
+
+  // Every hardware material draws front faces only: a face wound inwards hides the near wall and shows the far
+  // one lit from behind, on the left knee one way and on a mirrored right knee the other.
+  it("winds every face of the braided graft, the bone-tendon-bone graft and the screw outwards, as their normals point", () => {
+    const ham = buildQuadrupledGraftGeometry(curve, 0.04, 60);
+    // Four strands to a ring, each its own loop.
+    const strand = loopCentre(ham.geometry, ringSize(ham.ringU) / 4);
+    const hamFaces = facesWhere(ham.geometry, (n, centre, v) => n.dot(centre.sub(strand(v))) > 0);
+    expect(hamFaces.held).toBe(hamFaces.total);
+    // Its normals are set by hand, so they must agree with the winding too.
+    const nor = ham.geometry.getAttribute("normal");
+    const agree = facesWhere(ham.geometry, (n, _c, v) => v.reduce((sum, i) => sum + n.dot(new Vector3().fromBufferAttribute(nor, i)), 0) > 0);
+    expect(agree.held).toBe(agree.total);
+
+    const btb = buildBTBGraftGeometry(curve, 0.04, 56);
+    const ring = loopCentre(btb.geometry, ringSize(btb.ringU));
+    const btbFaces = facesWhere(btb.geometry, (n, centre, v) => n.dot(centre.sub(ring(v))) > 0);
+    expect(btbFaces.held).toBe(btbFaces.total);
+
+    // The screw's body faces away from its axis; its two end recesses face along it, away from its middle.
+    const screw = buildInterferenceScrewGeometry(1, 1);
+    const middle = new Vector3(0, 0.5, 0);
+    const screwFaces = facesWhere(screw, (n, centre) =>
+      n.dot(new Vector3(centre.x, 0, centre.z)) > 0 || n.dot(centre.clone().sub(middle)) > 0);
+    expect(screwFaces.held).toBe(screwFaces.total);
   });
 });

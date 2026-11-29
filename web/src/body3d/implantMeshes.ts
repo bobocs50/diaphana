@@ -65,6 +65,7 @@ import {
   type CorticalButtonRig,
   type FlutedReamerRig,
   type GraftMeshData,
+  type GuidePinRig,
   type GraftSqueeze,
   type HardwareMaterials,
   type RetroCutterRig,
@@ -76,8 +77,14 @@ import {
 /** Seconds each shape takes to grow in legacy set() mode when not scrubbed; reduced motion snaps to 1. */
 const GROW: Record<ImplantKind, number> = { tunnel: 1.35, graft: 1.85, screw: 1.45, button: 1.25 };
 const FADE = 0.36;
+/**
+ * Turns a screw makes over its whole way in, in surgery and legacy mode alike: its angle follows its own depth, so
+ * a seated screw stays still and is at the same angle in every step and mode that shows it seated.
+ */
+const SCREW_TURNS = 4.5;
 
-// Pre-allocated scratch math: zero per-frame heap allocations inside advance() or placement helpers.
+// Scratch math shared by the placement helpers, so placing the hardware allocates nothing. What still allocates,
+// each frame: kneeSurgeryFrame's two small objects in surgery mode, and the Vector3 anchor() returns per label.
 const UP = new Vector3(0, 1, 0);
 const _v1 = new Vector3();
 const _v2 = new Vector3();
@@ -118,7 +125,6 @@ interface Landmarks {
   medialTarget: Vector3;
   lateralTarget: Vector3;
   hamstring: Track;
-  patellar: Track;
   scale: number;
 }
 
@@ -145,7 +151,6 @@ const smooth = (t: number) => {
   return c * c * (3 - 2 * c);
 };
 const range = (t: number, a: number, b: number) => smooth((t - a) / Math.max(1e-5, b - a));
-const linear = (t: number, a: number, b: number) => clamp01((t - a) / Math.max(1e-5, b - a));
 const bell = (t: number, a: number, peakA: number, peakB: number, b: number) => {
   if (t <= a || t >= b) return 0;
   if (t < peakA) return range(t, a, peakA);
@@ -308,8 +313,11 @@ export class Implants {
   private readonly tibReamer: FlutedReamerRig;
   private readonly femPin: SimpleToolRig;
   private readonly femCutter: RetroCutterRig;
-  private readonly femGuidewire: SimpleToolRig;
-  private readonly tibGuidewire: SimpleToolRig;
+  private readonly femGuidewire: GuidePinRig;
+  private readonly tibGuidewire: GuidePinRig;
+  /** Along the femoral screw's axis from its `from` end: where the notch mouth is, and how far in the wire's tip goes. */
+  private readonly femWireMouth: number;
+  private readonly femWireReach: number;
   private readonly passingSuture: Group;
   private readonly passingSutureMesh: Mesh;
   private readonly passingSutureIndices: number;
@@ -391,16 +399,12 @@ export class Implants {
       new Vector3(-scale * 0.55, -scale * 1.05, -scale * 0.15),
       new Vector3(-scale * 0.5, scale * 0.95, -scale * 0.58),
     ], scale * 0.06);
-    const patellar = donorTrack(rootPositions(mesh("patellar_ligament"), toRoot), [
-      new Vector3(scale * 0.28, -scale * 1.0, scale * 0.82),
-      new Vector3(scale * 0.28, scale * 0.38, scale * 0.92),
-    ], scale * 0.1);
 
     return new Implants(
       root,
       { femur, tibia },
       plan,
-      { aclCenter, aclTibial, aclFemoral, medialTarget, lateralTarget, hamstring, patellar, scale },
+      { aclCenter, aclTibial, aclFemoral, medialTarget, lateralTarget, hamstring, scale },
     );
   }
 
@@ -583,7 +587,10 @@ export class Implants {
     this.femCutterOpenMin = (pinR * 1.4) / cutterR;
     inFemur.add(this.femPin.group, this.femCutter.group);
 
-    this.femGuidewire = keep(tool(buildGuidePin(pinR * 0.8, this.femTunnelVec.length * 1.5, this.mats.steel), "femoral-guidewire"));
+    // The femoral wire is cut off at the notch mouth every frame (placeGuidewire), so it is never seen in the joint.
+    this.femWireMouth = _v1.copy(this.femTunnelVec.from).sub(this.femScrewVec.from).dot(this.femScrewVec.dir);
+    this.femWireReach = this.femScrewVec.length * 1.1 - this.femWireMouth;
+    this.femGuidewire = keep(tool(buildGuidePin(pinR * 0.8, this.femWireReach, this.mats.steel), "femoral-guidewire"));
     this.tibGuidewire = keep(tool(buildGuidePin(pinR * 0.8, this.tibTunnelVec.length * 1.5, this.mats.steel), "tibial-guidewire"));
     inFemur.add(this.femGuidewire.group);
     inTibia.add(this.tibGuidewire.group);
@@ -628,12 +635,23 @@ export class Implants {
     }
   }
 
-  /** Bends the active graft along with the shin bone during interactive Lachman / drawer dragging. */
+  /**
+   * Bends the active graft along with the shin bone during interactive Lachman / drawer dragging. Only a graft
+   * that is seated (or not yet placed) is bent: one held part-way in keeps the shape it slid to. The other
+   * variant's graft is not drawn, so it is not moved each frame; its cache is cleared instead, and placeGraft
+   * seats it and bends it to the last shin when it next shows.
+   */
   moveShin(matrix: Matrix4): void {
     this.lastShin = matrix;
     this.shinBent = true;
-    this.movingHamstring.move(matrix);
-    this.movingBTB.move(matrix);
+    const seatedOrUnset = (slide: number) => slide < 0 || slide >= 0.999;
+    if (this.variant === "hamstring") {
+      if (seatedOrUnset(this.lastSlideHam)) this.movingHamstring.move(matrix);
+      if (this.lastSlideBTB >= 0.999) this.lastSlideBTB = -1;
+    } else {
+      if (seatedOrUnset(this.lastSlideBTB)) this.movingBTB.move(matrix);
+      if (this.lastSlideHam >= 0.999) this.lastSlideHam = -1;
+    }
   }
 
   /** Switches between quadrupled braided hamstring (+ PEEK screw + cortical button) and BTB (+ dual titanium screws). */
@@ -661,18 +679,23 @@ export class Implants {
     }
   }
 
+  /**
+   * Whatever the surgery had started stands finished in legacy terms: the legacy shapes play their beats in
+   * another order, so carrying a part-way value over would turn a flipped button back or hide a half-drilled
+   * channel, and would bring instruments back for a shape the picture already showed.
+   */
   private keepSurgeryResult(s: KneeSurgeryPlayback): void {
     const f = kneeSurgeryFrame(s.step, s.progress ?? clamp01(this.surgeryTime / KNEE_SURGERY_SECONDS), s.variant);
-    const seed = (key: string, done: number) => {
+    const seed = (key: string, started: number) => {
       const item = this.items.get(key);
       if (!item) return;
-      item.grow = done >= 0.999 ? 1 : done;
-      item.level = done > 0.002 ? 1 : 0;
+      item.grow = started > 0.002 ? 1 : 0;
+      item.level = item.grow;
     };
     seed("tunnel:tibia", f.tibialTunnel);
-    seed("tunnel:femur", Math.min(f.femoralChannel, f.femoralTunnel));
+    seed("tunnel:femur", Math.max(f.femoralChannel, f.femoralTunnel));
     seed("graft", f.graftSlide);
-    seed("button:femur", s.variant === "hamstring" ? f.buttonProgress * f.buttonFlip * f.loopCinch : 0);
+    seed("button:femur", s.variant === "hamstring" ? f.buttonProgress : 0);
     seed("screw:tibia", f.tibialScrewIn);
     seed("screw:femur", s.variant === "hamstring" ? 0 : f.femoralScrewIn);
   }
@@ -746,6 +769,11 @@ export class Implants {
    */
   advance(dt: number, on: { reduced: boolean; level: number; hush: number; timeSec?: number }): void {
     const stageLevel = clamp01(on.level);
+    // These three are the instruments' own (every implant draws with a clone of its own), so they follow the stage
+    // as it fades instead of staying solid over a tunnel that is nearly gone.
+    setSolidOpacity(this.mats.steel, stageLevel);
+    setSolidOpacity(this.mats.dark, stageLevel);
+    setSolidOpacity(this.mats.titaniumScrew, stageLevel);
 
     if (this.surgery) {
       if (this.surgery.progress === null && !on.reduced) {
@@ -793,23 +821,21 @@ export class Implants {
     this.placeCorticalButton(f.buttonProgress, f.buttonFlip, f.loopCinch, isHamstring && f.buttonProgress > 0.002 ? vis : 0, activeTension);
 
     this.tibScrewMesh.material = isHamstring ? this.tibScrewPeekMat : this.tibScrewTiMat;
-    this.placeScrew("tibia", f.tibialScrewIn, f.screwTurns * (isHamstring ? 4.5 : 9.0), f.tibialScrewIn > 0.002 ? vis : 0, activeTension);
-    this.placeScrew("femur", f.femoralScrewIn, f.screwTurns * 9.0, !isHamstring && f.femoralScrewIn > 0.002 ? vis : 0, activeTension);
+    this.placeScrew("tibia", f.tibialScrewIn, f.tibialScrewIn > 0.002 ? vis : 0, activeTension);
+    this.placeScrew("femur", f.femoralScrewIn, !isHamstring && f.femoralScrewIn > 0.002 ? vis : 0, activeTension);
 
-    // The wire sits in whichever tunnel is receiving a screw.
-    const femWireIn = !isHamstring && f.femoralScrewIn > 0 && f.femoralScrewIn < 1 ? f.guidewireIn : 0;
-    const tibWireIn = (isHamstring || f.femoralScrewIn >= 0.98) ? f.guidewireIn : 0;
-    this.placeGuidewire("femur", femWireIn, vis);
-    this.placeGuidewire("tibia", tibWireIn, vis);
+    this.placeGuidewire("femur", isHamstring ? 0 : f.femoralGuidewireIn, vis);
+    this.placeGuidewire("tibia", f.guidewireIn, vis);
 
     this.placeArthroscope(f.scopeIn, f.scopeSweep, vis, timeSec);
     this.placeShaver(f.shaverIn, f.shaverSpin, vis);
-    this.placeStripper(f.stripperIn, f.stripperSlide, isHamstring, vis);
+    this.placeStripper(f.stripperIn, f.stripperSlide, vis);
   }
 
   /**
    * Plays each legacy shape's own short choreography from its `grow` (0..1), the same beats as the surgery
-   * steps: at grow = 1 every instrument is gone and only the result remains.
+   * steps: at grow = 1 every instrument is gone and only the result remains. A shape no longer asked for fades
+   * out as it stands, without its instruments: they belong to putting it in.
    */
   private applyLegacyItems(stageLevel: number): void {
     const tibT = this.items.get("tunnel:tibia")!;
@@ -824,36 +850,32 @@ export class Implants {
     this.stripperRig.group.visible = false;
 
     const isHamstring = this.variant === "hamstring";
+    const tools = (item: LegacyItem) => (item.want === 1 ? item.level * stageLevel : 0);
 
     const tib = tibialDrill(tibT.grow, _tibDrill);
-    const tLevel = tibT.level * stageLevel;
-    this.placeTibialTunnel(tib.tunnel, tLevel);
-    this.placeTibialDrilling(tib.pinIn, tib.reamerIn, tib.spin, tLevel);
+    this.placeTibialTunnel(tib.tunnel, tibT.level * stageLevel);
+    this.placeTibialDrilling(tib.pinIn, tib.reamerIn, tib.spin, tools(tibT));
 
     const fem = femoralDrill(femT.grow, _femDrill);
-    const fLevel = femT.level * stageLevel;
-    this.placeFemoralTunnel(fem.socket, fem.channel, fLevel);
-    this.placeFemoralDrilling(fem.pinIn, fem.cutterIn, fem.socket, fem.spin, fLevel);
+    this.placeFemoralTunnel(fem.socket, fem.channel, femT.level * stageLevel);
+    this.placeFemoralDrilling(fem.pinIn, fem.cutterIn, fem.socket, fem.spin, tools(femT));
 
     const gG = gr.grow;
-    const gLevel = gr.level * stageLevel;
     const gSlide = range(gG, 0.12, 0.88);
-    this.placePassingSuture(bell(gG, 0.0, 0.20, 0.78, 0.96), gSlide, gLevel);
-    this.placeGraft(gSlide, gLevel, this.healed, this.tension);
+    this.placePassingSuture(bell(gG, 0.0, 0.20, 0.78, 0.96), gSlide, tools(gr));
+    this.placeGraft(gSlide, gr.level * stageLevel, this.healed, this.tension);
 
     const bG = btn.grow;
     this.placeCorticalButton(range(bG, 0.0, 0.42), range(bG, 0.42, 0.74), range(bG, 0.74, 1.0), btn.level * stageLevel, this.tension);
 
     this.tibScrewMesh.material = isHamstring ? this.tibScrewPeekMat : this.tibScrewTiMat;
     const tsG = tibS.grow;
-    const tsLevel = tibS.level * stageLevel;
-    this.placeScrew("tibia", range(tsG, 0.18, 0.85), linear(tsG, 0.18, 0.85) * 4.5, tsLevel, this.tension);
-    this.placeGuidewire("tibia", bell(tsG, 0.0, 0.22, 0.82, 0.99), tsLevel);
+    this.placeScrew("tibia", range(tsG, 0.18, 0.85), tibS.level * stageLevel, this.tension);
+    this.placeGuidewire("tibia", bell(tsG, 0.0, 0.22, 0.82, 0.99), tools(tibS));
 
     const fsG = femS.grow;
-    const fsLevel = femS.level * stageLevel;
-    this.placeScrew("femur", range(fsG, 0.18, 0.85), linear(fsG, 0.18, 0.85) * 4.5, fsLevel, this.tension);
-    this.placeGuidewire("femur", bell(fsG, 0.0, 0.22, 0.82, 0.99), fsLevel);
+    this.placeScrew("femur", range(fsG, 0.18, 0.85), femS.level * stageLevel, this.tension);
+    this.placeGuidewire("femur", bell(fsG, 0.0, 0.22, 0.82, 0.99), tools(femS));
   }
 
   private placeTibialTunnel(progress: number, alpha: number): void {
@@ -1082,7 +1104,7 @@ export class Implants {
     this.buttonPlateMat.emissiveIntensity = 0.2 + 0.25 * tension;
   }
 
-  private placeScrew(bone: "femur" | "tibia", progress: number, turns: number, alpha: number, tension: number): void {
+  private placeScrew(bone: "femur" | "tibia", progress: number, alpha: number, tension: number): void {
     const mesh = bone === "femur" ? this.femScrewMesh : this.tibScrewMesh;
     const seg = bone === "femur" ? this.femScrewVec : this.tibScrewVec;
     const show = alpha > 0.004 && progress > 0.004;
@@ -1092,7 +1114,7 @@ export class Implants {
     // Beside the graft, off the tunnel's axis, turning as it goes in.
     mesh.position.copy(seg.from).add(seg.offset).addScaledVector(seg.dir, -seg.length * (1 - progress));
     _q1.setFromUnitVectors(UP, seg.dir);
-    _q2.setFromAxisAngle(UP, turns * Math.PI * 2);
+    _q2.setFromAxisAngle(UP, clamp01(progress) * SCREW_TURNS * Math.PI * 2);
     mesh.quaternion.copy(_q1).multiply(_q2);
 
     const mat = mesh.material as MeshStandardMaterial;
@@ -1103,6 +1125,10 @@ export class Implants {
     mat.emissiveIntensity = (peek ? 0.16 : 0.2) + 0.18 * tension;
   }
 
+  /**
+   * The tibial wire comes in from outside the shin bone along its screw's axis. The femoral one goes up its screw's
+   * axis into the socket but is drawn only from the notch mouth in: whole, it would reach back across the joint.
+   */
   private placeGuidewire(bone: "femur" | "tibia", wireIn: number, alpha: number): void {
     const rig = bone === "femur" ? this.femGuidewire : this.tibGuidewire;
     const seg = bone === "femur" ? this.femScrewVec : this.tibScrewVec;
@@ -1110,8 +1136,16 @@ export class Implants {
     rig.group.visible = show;
     if (!show) return;
 
-    rig.group.position.copy(seg.from).add(seg.offset).addScaledVector(seg.dir, -seg.length * 0.45 + seg.length * 1.55 * wireIn);
     rig.group.quaternion.setFromUnitVectors(UP, seg.dir);
+    if (bone === "tibia") {
+      rig.group.position.copy(seg.from).add(seg.offset).addScaledVector(seg.dir, -seg.length * 0.45 + seg.length * 1.55 * wireIn);
+      return;
+    }
+    const inside = this.femWireReach * clamp01(wireIn);
+    rig.group.position.copy(seg.from).add(seg.offset).addScaledVector(seg.dir, this.femWireMouth + inside);
+    rig.tip.scale.y = Math.max(1e-4, Math.min(1, inside / rig.tipLength));
+    rig.shaft.visible = inside > rig.tipLength;
+    rig.shaft.scale.y = Math.max(1e-4, inside - rig.tipLength);
   }
 
   private placeArthroscope(scopeIn: number, sweep: number, alpha: number, timeSec: number): void {
@@ -1162,15 +1196,15 @@ export class Implants {
   }
 
   /**
-   * The ring goes round the donor tendon on its own centre line and slides from the shin end upwards, its rod
+   * The ring goes round the hamstring tendon on its own centre line and slides from the shin end upwards, its rod
    * trailing back down the tendon; coming in and going out it travels along the same line, below the tendon.
    */
-  private placeStripper(stripperIn: number, slide: number, isHamstring: boolean, alpha: number): void {
+  private placeStripper(stripperIn: number, slide: number, alpha: number): void {
     const show = alpha > 0.004 && stripperIn > 0.004;
     this.stripperRig.group.visible = show;
     if (!show) return;
 
-    const t = isHamstring ? this.landmarks.hamstring : this.landmarks.patellar;
+    const t = this.landmarks.hamstring;
     const u = 0.18 + 0.52 * slide - 0.35 * (1 - stripperIn);
     along(t, u, _v1, _v2);
     this.stripperRig.group.position.copy(_v1);
