@@ -208,3 +208,40 @@
   .slip:hover .slipNumber { background: var(--accent); }
 }
 @media (prefers-reduced-motion: reduce) { .slip { transition: none; } .slip:hover { transform: none; } }
+
+/* The tall sheet of a phone held upright (EpicDeck.tsx, SHEET_TALL; captain, 2026-11-29): the same slide on a
+   paper as wide as the screen. It lies flat and still under the knee, so a finger meets what it sees; its
+   boxes stand under one another, the sketch under them, the sources over the way on. */
+.slot[data-tall] { aspect-ratio: 390 / 580; perspective: none; }
+.slot[data-tall] .float { animation: none; }
+.slot[data-tall] .tilt { transform: none; transition: none; }
+.slot[data-tall] .scaler { width: 390px; height: 580px; }
+.slot[data-tall] .paper { box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 16%, transparent), 0 2px 0 rgba(255, 255, 255, .9) inset, 0 18px 44px rgba(50, 36, 130, .26); }
+.sheet[data-tall] { padding: 16px 18px 14px; }
+.sheet[data-tall] .top { gap: 8px; }
+.sheet[data-tall] .tag { padding: 3px 10px 4px; font-size: 17px; }
+.sheet[data-tall] .meta { max-width: none; padding-top: 0; }
+.sheet[data-tall] .all { width: 36px; height: 36px; }
+.sheet[data-tall] .headline { margin-top: 6px; padding-bottom: 7px; font-size: 32px; }
+.sheet[data-tall] .columns { display: flex; flex-direction: column; align-items: stretch; gap: 8px; margin-top: 10px; }
+.sheet[data-tall] .steps { flex: none; justify-content: flex-start; }
+.sheet[data-tall] .arrow { margin: 1px 0 1px 22px; }
+.sheet[data-tall] .box { padding: 5px 12px 6px; font-size: 16px; }
+.sheet[data-tall] .box:not([data-current]) .written { -webkit-line-clamp: 1; line-clamp: 1; }
+.sheet[data-tall] .box[data-current] { padding: 8px 13px 10px; font-size: 22px; }
+.sheet[data-tall] .box[data-current][data-long="m"] { font-size: 19.5px; }
+.sheet[data-tall] .box[data-current][data-long="l"] { font-size: 17px; }
+.sheet[data-tall] .steps[data-many] .box, .sheet[data-tall] .steps[data-many] .box[data-current] { padding: 6px 12px 7px; font-size: 18px; }
+.sheet[data-tall] .steps[data-many][data-fit="m"] .box, .sheet[data-tall] .steps[data-many][data-fit="m"] .box[data-current] { font-size: 16.5px; }
+.sheet[data-tall] .steps[data-many][data-fit="l"] .box, .sheet[data-tall] .steps[data-many][data-fit="l"] .box[data-current] { font-size: 15.5px; }
+.sheet[data-tall] .steps[data-many] .box:not([data-current]) .written { display: inline; }
+/* The sketch takes the room the boxes leave, and never more than a small picture's worth */
+.sheet[data-tall] .knee { flex: 1 1 0; min-height: 0; justify-content: center; }
+.sheet[data-tall] .picture { height: 100%; max-height: 150px; }
+.sheet[data-tall] .foot { flex-direction: column; align-items: stretch; gap: 8px; min-height: 0; margin-top: 6px; }
+.sheet[data-tall] .read { flex: none; align-self: stretch; height: 26px; }
+.sheet[data-tall] .nav { align-self: flex-end; }
+.sheet[data-tall] .waiting { margin-top: 22px; font-size: 28px; }
+.sheet[data-tall] .scribble { width: 220px; }
+/* The overview's canvas reaches the phone's foot and no further: the take-home there has 12 px under it, not 56 */
+@media (max-width: 900px) and (orientation: portrait) { .canvas { bottom: -12px; } .zoom { bottom: 16px; } }

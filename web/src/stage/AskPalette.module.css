@@ -44,6 +44,9 @@
 .hints kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 5px; background: color-mix(in srgb, var(--on-solid) 9%, transparent); font-family: var(--font-mono); font-size: 10px; font-weight: var(--weight-medium); color: var(--soft-ink-80); }
 .hints .ai { height: 20px; padding: 0 8px 0 7px; border-radius: 999px; background: color-mix(in srgb, var(--on-solid) 7%, transparent); font-size: 11px; color: var(--soft-ink-80); }
 
+/* The keys are of no use on a screen that is typed on with a finger */
+@media (hover: none) and (pointer: coarse) { .hints { display: none; } }
+
 @media (prefers-reduced-motion: reduce) {
   .more { transition: none; }
 }

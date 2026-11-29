@@ -33,7 +33,13 @@
 :is(.via, .allVia) .icon { width: 12px; height: 12px; }
 /* A row too narrow for the word, two names, `+N` and the mark (a phone's slide) keeps the names whole and
    leaves the mark to the list `+N` opens, where it stands too. A row without `+N` has no list and keeps it. */
-@container (max-width: 430px) { .chips[data-more] .via { display: none; } }
+@container (max-width: 430px) {
+  .chips[data-more] .via { display: none; }
+  /* and stands a little closer, so two long names are whole on a phone's slide */
+  .chips { gap: 6px; }
+  .chip { gap: 5px; padding: 0 8px 0 6px; font-size: 12px; }
+  .more { padding: 0 8px; }
+}
 
 /* Every page of the row, opened from `+N`: a small white card in the page itself (SourceChips.tsx, AllSources),
    so it is one size on a slide, on a phone and over the overview's canvas */

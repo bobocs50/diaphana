@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { timelineOf, timelinesOf } from "./epic";
+import { SHEET, SHEET_TALL, TALL_STAGE, timelineOf, timelinesOf } from "./epic";
+
+describe("the sheet a slide is drawn on", () => {
+  it("is wide beside the knee and tall under it, as wide as a phone's screen", () => {
+    expect(SHEET.width).toBeGreaterThan(SHEET.height);
+    expect(SHEET_TALL.height).toBeGreaterThan(SHEET_TALL.width);
+    expect(SHEET_TALL.width).toBe(390);
+  });
+
+  it("is the tall one in the same window the style sheets lay the phone's take-home out for", () => {
+    expect(TALL_STAGE).toBe("(max-width: 900px) and (orientation: portrait)");
+  });
+});
 
 describe("when the pieces of a slide are drawn", () => {
   it("draws one box as it always was drawn", () => {

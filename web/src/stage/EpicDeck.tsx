@@ -3,7 +3,7 @@ import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/
 import { ArrowLeft, ArrowRight, LayoutGrid, Maximize, MessageCircleQuestion, Minus, Plus, Volume2, VolumeX } from "lucide-react";
 import { type Explainer } from "./board";
 import { SKETCHES, mirrors, sketchTopic, type SketchTopic } from "./whiteboard";
-import { SHEET, timelinesOf, type Timeline } from "./epic";
+import { SHEET, SHEET_TALL, TALL_STAGE, timelinesOf, type Timeline } from "./epic";
 import { MAX_ZOOM, MIN_ZOOM, bound, fitAll, opening, wheelFactor, zoomAt, type Cam } from "./canvasView";
 import { roughArrow, roughLine, roughRect } from "./rough";
 import { LIGHT, lightProps } from "../kit";
@@ -198,7 +198,7 @@ function useClock(root: RefObject<HTMLElement | null>, runs: readonly string[], 
   return skip;
 }
 
-type SheetProps = Omit<EpicDeckProps, "explainer" | "waitingFor" | "presentation" | "failed" | "onRetry"> & { explainer: Explainer; /** The explanation is new on the paper: the whole sheet is drawn, from the question down. */ intro: boolean; /** The paper itself has just come: the drawing waits for it. */ fresh: boolean; way: Way; /** A small still picture of the slide, for the overview. */ thumb?: boolean };
+type SheetProps = Omit<EpicDeckProps, "explainer" | "waitingFor" | "presentation" | "failed" | "onRetry"> & { explainer: Explainer; /** The tall sheet of a phone held upright: the same slide, its boxes under one another. */ tall?: boolean; /** The explanation is new on the paper: the whole sheet is drawn, from the question down. */ intro: boolean; /** The paper itself has just come: the drawing waits for it. */ fresh: boolean; way: Way; /** A small still picture of the slide, for the overview. */ thumb?: boolean };
 
 /** Which way the deck is going: 1 on, -1 back. A slide gone back to is not drawn again. */
 type Way = 1 | -1;
@@ -223,7 +223,8 @@ const fitOf = (letters: number) => (letters > 360 ? "l" : letters > 270 ? "m" : 
 // and its sentence, and last the red loop round what the sentence is about. With several it draws them one
 // after another, each in full, and says which one it has come to, so the knee can follow. A slide gone back
 // to is simply there, finished.
-function Sheet({ explainer, from, to, deck, sketches, mirrored, onGo, onBox, onEnd, onOverview, voice, way, sources, foundBy = null, ...came }: SheetProps) {
+function Sheet({ explainer, from, to, deck, sketches, mirrored, onGo, onBox, onEnd, onOverview, voice, way, sources, foundBy = null, tall = false, ...came }: SheetProps) {
+  const sheet = tall ? SHEET_TALL : SHEET;
   const reduce = useReducedMotion() ?? false;
   const present = useIsPresent();
   const root = useRef<HTMLElement>(null);
@@ -234,8 +235,9 @@ function Sheet({ explainer, from, to, deck, sketches, mirrored, onGo, onBox, onE
     return { first: Math.min(Math.max(0, from), end), last: end, intro: came.intro, still: way < 0, fresh: came.fresh };
   });
   const many = last > first;
-  // One box: the paper holds it and the three before it, so a long explanation does not run off it.
-  const shownFrom = many ? first : Math.max(0, last - 3);
+  // One box: the paper holds it and the three before it, so a long explanation does not run off it. The tall
+  // sheet is narrower and holds the two before it.
+  const shownFrom = many ? first : Math.max(0, last - (tall ? 2 : 3));
   const told = Array.from({ length: last - first + 1 }, (_, k) => first + k);
   // The sketch a box shows is the one its own words are about, and none when they are about none (captain,
   // 2026-11-29). Time is given to a box only where its picture changes.
@@ -277,7 +279,8 @@ function Sheet({ explainer, from, to, deck, sketches, mirrored, onGo, onBox, onE
       className={`${styles.sheet} ${LIGHT}`}
       data-light="tint"
       {...lightProps}
-      style={{ width: SHEET.width, height: SHEET.height }}
+      style={{ width: sheet.width, height: sheet.height }}
+      data-tall={tall || undefined}
       aria-label={`Slide: ${explainer.headline}`}
       onClick={() => !drawn && skip.current()}
     >
@@ -342,25 +345,41 @@ function Sheet({ explainer, from, to, deck, sketches, mirrored, onGo, onBox, onE
   );
 }
 
+/** Whether the stage is a phone's held upright (epic.ts, TALL_STAGE): the slide is then the tall sheet. */
+function useTallStage(): boolean {
+  const [narrow, setNarrow] = useState(() => window.matchMedia(TALL_STAGE).matches);
+  useEffect(() => {
+    const query = window.matchMedia(TALL_STAGE);
+    const on = () => setNarrow(query.matches);
+    on();
+    query.addEventListener("change", on);
+    return () => query.removeEventListener("change", on);
+  }, []);
+  return narrow;
+}
+
 // The take-home's deck as a presentation: one large sheet of dotted paper standing in the
 // scene beside the knee, turned a little towards it: one clean card, nothing under it (captain, 2026-11-28).
-// It turns a touch with the pointer and breathes.
+// It turns a touch with the pointer and breathes. On a phone held upright it is the tall sheet, flat, under
+// the knee (captain, 2026-11-29).
 export function EpicDeck({ explainer, waitingFor, presentation, failed, onRetry, ...p }: EpicDeckProps) {
   const reduce = useReducedMotion() ?? false;
+  const tall = useTallStage();
+  const sheet = tall ? SHEET_TALL : SHEET;
   const slot = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = slot.current;
     if (!el) return;
-    const fit = () => el.style.setProperty("--k", String(el.clientWidth / SHEET.width));
+    const fit = () => el.style.setProperty("--k", String(el.clientWidth / sheet.width));
     fit();
     const observer = new ResizeObserver(fit);
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
-  // The sheet turns a little after the pointer, as a thing in the room would.
+  }, [sheet]);
+  // The sheet turns a little after the pointer, as a thing in the room would. The tall sheet lies flat.
   useEffect(() => {
     const el = slot.current;
-    if (!el || reduce) return;
+    if (!el || reduce || tall) return;
     let raf = 0;
     const on = (e: PointerEvent) => {
       cancelAnimationFrame(raf);
@@ -374,7 +393,7 @@ export function EpicDeck({ explainer, waitingFor, presentation, failed, onRetry,
       window.removeEventListener("pointermove", on);
       cancelAnimationFrame(raf);
     };
-  }, [reduce]);
+  }, [reduce, tall]);
   // A presentation has one paper, and every slide of it is drawn on that paper. A question asked brings a
   // paper of its own, which its answer is then drawn on. Which way a paper comes from, and whether a slide's
   // explanation is new on it, is read from the slide that was up before.
@@ -389,16 +408,18 @@ export function EpicDeck({ explainer, waitingFor, presentation, failed, onRetry,
     setWas({ id, key: explainer?.key ?? "", n, of: presentation, paper, papers: was.papers + (stays ? 0 : 1) });
   }
   return (
-    <div ref={slot} className={styles.slot} data-keeps-clear>
+    // Beside the knee the paper keeps the knee's labels and framing clear of it (StageBody.tsx, freeMiddle);
+    // under the knee nothing stands beside it, so there is nothing to keep clear.
+    <div ref={slot} className={styles.slot} data-tall={tall || undefined} {...(tall ? {} : { "data-keeps-clear": true })}>
       <div className={styles.float}>
         <div className={styles.tilt}>
           <div className={styles.scaler}>
             <AnimatePresence initial={false} custom={turn.way}>
-              <motion.div key={was.paper} className={styles.paper} style={{ width: SHEET.width, height: SHEET.height }} custom={turn.way} variants={reduce ? FADE : TURN} initial="enter" animate="center" exit="exit">
+              <motion.div key={was.paper} className={styles.paper} style={{ width: sheet.width, height: sheet.height }} custom={turn.way} variants={reduce ? FADE : TURN} initial="enter" animate="center" exit="exit">
                 {explainer ? (
-                  <Sheet key={id} explainer={explainer} way={turn.way} intro={turn.intro} fresh={turn.fresh} {...p} />
+                  <Sheet key={`${id}${tall ? ":tall" : ""}`} explainer={explainer} way={turn.way} intro={turn.intro} fresh={turn.fresh} tall={tall} {...p} />
                 ) : waitingFor ? (
-                  <article className={styles.sheet} style={{ width: SHEET.width, height: SHEET.height }} aria-label="Slides" data-making={!failed || undefined}>
+                  <article className={styles.sheet} style={{ width: sheet.width, height: sheet.height }} aria-label="Slides" data-tall={tall || undefined} data-making={!failed || undefined}>
                     {/* The answer's own slide is up at once: the question as its title, and the boxes it will fill
                         breathing under a soft light, so it is plain the answer is being made right now (D-042) */}
                     <div className={styles.sketch}>
@@ -420,7 +441,7 @@ export function EpicDeck({ explainer, waitingFor, presentation, failed, onRetry,
                     </div>
                   </article>
                 ) : (
-                  <article className={styles.sheet} style={{ width: SHEET.width, height: SHEET.height }} aria-label="Slides"><div className={styles.sketch} /></article>
+                  <article className={styles.sheet} style={{ width: sheet.width, height: sheet.height }} aria-label="Slides"><div className={styles.sketch} /></article>
                 )}
               </motion.div>
             </AnimatePresence>

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { DURATION, EASE_ENTER } from "../kit";
 import { AskPalette, type Offer } from "./AskPalette";
@@ -45,12 +45,55 @@ export type ReportPhaseProps = {
   onClose: () => void;
 };
 
+/** Less than this is the browser's own bar coming and going, not a keyboard. */
+const KEYBOARD_MIN = 120;
+
+/**
+ * On a phone the take-home is pinned to what the screen shows (Stage.module.css, the phone's take-home):
+ * the on-screen keyboard covers the foot of the page without telling its layout, and the browser then pushes
+ * the whole page up to show the box being typed in, the top bar with it. So the stage is told three things
+ * as custom properties: the screen's height with no keyboard up (--full-h), how far the page was pushed
+ * (--vvt), and the room the keyboard takes (--kb), by which the ask box rides up.
+ */
+function useKeyboardRoom() {
+  useEffect(() => {
+    const view = window.visualViewport, root = document.documentElement;
+    if (!view) return;
+    let full = 0, wide = 0;
+    const sync = () => {
+      // Pinched in, the page is being looked at closely: nothing is laid out anew for that.
+      if (view.scale > 1.01) return;
+      // Turned or resized: what the full screen is has to be learned again.
+      if (view.width !== wide) full = 0;
+      wide = view.width;
+      full = Math.max(full, view.height);
+      let keyboard = full - view.height;
+      if (keyboard < KEYBOARD_MIN) {
+        full = view.height;
+        keyboard = 0;
+      }
+      root.style.setProperty("--full-h", `${full}px`);
+      root.style.setProperty("--kb", `${keyboard}px`);
+      root.style.setProperty("--vvt", `${keyboard ? view.offsetTop : 0}px`);
+    };
+    sync();
+    view.addEventListener("resize", sync);
+    view.addEventListener("scroll", sync);
+    return () => {
+      view.removeEventListener("resize", sync);
+      view.removeEventListener("scroll", sync);
+      for (const name of ["--full-h", "--kb", "--vvt"]) root.style.removeProperty(name);
+    };
+  }, []);
+}
+
 // The take-home is one screen (captain, 2026-11-28): the knee on the left, showing what the slide that is
 // up says; on the right one deck that tells the visit as slides, first the problem and then the treatment; at the
 // foot one ask box, whose questions add slides to the same deck. No pages, no transcript, no notes and no
 // boxes of facts on the screen (captain, 2026-11-28). Every sentence was said in the visit, is a step of the treatment script, or answers a question (R3).
 export function ReportPhase(p: ReportPhaseProps) {
   const reduce = useReducedMotion() ?? false;
+  useKeyboardRoom();
   const mirrored = p.patient.side === "left" && p.patient.region === "knee";
   const [listening, setListening] = useState(false);
   return (

@@ -252,3 +252,31 @@
 
 /* While the deck's overview is open the knee is out of the picture */
 .stage[data-overview] .body { opacity: 0; transition: opacity 500ms var(--ease-enter); }
+
+/* The take-home on a phone held upright (captain, 2026-11-29): one screen that never scrolls, so the bar
+   stays where it is and nothing is under the fold. From the top: the bar, the knee small in a band of its
+   own, the slide whole with its way on and back, the ask box (EpicReport.module.css lays out the last two).
+   The stage is pinned to what the phone shows: --full-h is the screen with no keyboard up, --vvt how far the
+   browser has pushed the page up for one, --kb the room the keyboard takes (ReportPhase.tsx sets all three).
+   The slide is as wide as the screen, or as its tall paper fits between the bar, a band for the knee and the
+   ask box; the knee's band is what that leaves. A phone on its side keeps the one-column page above: there is
+   no room for a slide under a knee there. The query is epic.ts's TALL_STAGE. */
+@media (max-width: 900px) and (orientation: portrait) {
+  .stage[data-phase="report"] {
+    --page-pad: 16px;
+    --full: var(--full-h, 100dvh);
+    --head: 84px; --ask: 82px; --knee-min: 124px;
+    --slide-w: min(100vw - 2 * var(--page-pad), (var(--full) - var(--head) - var(--ask) - var(--knee-min)) * 390 / 580);
+    --band: calc(var(--full) - var(--head) - var(--ask) - var(--slide-w) * 580 / 390);
+    position: fixed; top: var(--vvt, 0px); right: 0; left: 0; height: var(--full); min-height: 0; padding-bottom: 0; overflow: hidden;
+  }
+  .stage[data-phase="report"] .field { position: absolute; }
+  .stage[data-phase="report"] .body { inset: var(--head) 0 auto 0; height: var(--band); --body-fill: .92; }
+  .stage[data-phase="report"] .phase { position: absolute; inset: 0; grid-template-rows: auto minmax(0, 1fr); row-gap: 0; padding: 12px var(--page-pad); }
+  .stage[data-phase="report"] .top { row-gap: 6px; column-gap: var(--space-3); }
+  .stage[data-phase="report"] .heading { padding-top: 0; }
+  .stage[data-phase="report"] .title { font-size: 1.2rem; line-height: 22px; }
+  /* A tapped part is named over the knee's band, clear of the slide and the ask box */
+  .stage[data-phase="report"] .picked { position: absolute; top: calc(var(--head) + 4px); bottom: auto; }
+  .stage[data-phase="report"] .showAll { top: calc(var(--head) + var(--band) - 30px); }
+}

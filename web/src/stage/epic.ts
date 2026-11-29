@@ -3,6 +3,19 @@
 
 /** A slide's size in its own pixels; the deck scales it to its room. Wider than the flat deck's: it is a presentation slide. */
 export const SHEET = { width: 760, height: 540 };
+/**
+ * The slide on a phone held upright (captain, 2026-11-29): a tall sheet as wide as the screen, so its words
+ * are drawn at a size that can be read there. The same boxes in the same order, under one another.
+ */
+export const SHEET_TALL = { width: 390, height: 580 };
+/** Up to this width the stage is one column (Stage.module.css). */
+export const NARROW_STAGE = 900;
+/**
+ * The window the tall sheet is for: a one-column stage that is taller than wide. The same words stand in the
+ * style sheets that lay the phone's take-home out (Stage.module.css, EpicReport.module.css). A phone on its
+ * side keeps the wide sheet: the tall one would be a strip there.
+ */
+export const TALL_STAGE = `(max-width: ${NARROW_STAGE}px) and (orientation: portrait)`;
 
 /** When each piece of a slide is drawn, in seconds from the moment the slide comes up. */
 export interface Timeline {
