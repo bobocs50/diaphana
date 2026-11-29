@@ -26,7 +26,6 @@ function step(id: string, text: string, partIds: string[], claim: Claim, motion?
 
 const problemSteps = [
   step("hernia", "The MRI shows a herniation at L3-L4. The red fragment shows where disc material can extend.", [herniatedDisc], grading, "herniate"),
-  step("bulging", "The two discs below it, L4-L5 and L5-S1, are graded as bulging.", bulging, { ...grading, quote: "Disc bulging" }),
   step("bend-before-treatment", "As the model bends, the red fragment stays with the disc next to the nerve.", [herniatedDisc], flexion, "bend-with-fragment"),
 ];
 

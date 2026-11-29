@@ -169,6 +169,7 @@ The phone number and the patient's name are not stored in ClickHouse.
 - A sent-in knee is filed as `left-knee`: the file does not say which knee it is, and the visit it opens on the stage is the left knee's. The reader still orients the slices as a right knee (`--side right`), as before.
 - A sent-in spine scan that is byte for byte one of the demo scans uses the outline that came with it (`maskSource: "expert"`) and answers in about a second. Any other spine scan is outlined by the segmenter first (`"totalspineseg"`), which takes minutes and needs `mri/spine/setup.sh --segmenter`.
 - Before an answer is given, Gemini is shown the pictures and asked which part of the body they show. A clear other part (a shoulder, a brain) is refused with 422 `other_part` and a sentence saying so; `not-sure`, no Gemini key or a failed call lets the reading go ahead. The demo scans skip the check.
+- No login, so each address has a budget per ten minutes: 30 calls of `POST /api/mri`, 30 uploads, 60 of `POST /api/mri/read`; past it the answer is 429 `too_many_scans`. Two uploads are read at once; a third gets 429 `busy` (Aikido AI pentest 64455773).
 - Errors as above, and 415 `unsupported` for another kind of file, 413 over 150 MB. The file is deleted when the answer is sent. DICOM is not read.
 
 ## Transcript to the structures to point at (LLM, D-022)
