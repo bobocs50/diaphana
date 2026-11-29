@@ -7,13 +7,17 @@ export type KneeScrubProps = {
   onT: (t: number) => void;
   /** Seconds the whole timeline takes when played. */
   seconds: number;
+  /** Starts playing as soon as it is there: the treatment plays when its part opens (D-040). */
+  autoPlay?: boolean;
+  /** Which walk-through this is: a new one is a new slider, from its start. */
+  run?: number;
 };
 
 // The slider under the knee (captain, 2026-11-28): the timeline of the part that is up, the problem or the
 // treatment. Dragged, it moves slowly through its steps and the movements in them, so the doctor can stop
 // exactly where the shin starts to slide; played, it runs the part through. Nothing is written on it.
-export function KneeScrub({ t, onT, seconds }: KneeScrubProps) {
-  const [playing, setPlaying] = useState(false);
+export function KneeScrub({ t, onT, seconds, autoPlay = false }: KneeScrubProps) {
+  const [playing, setPlaying] = useState(autoPlay);
   const at = useRef(t ?? 0);
   const tell = useRef(onT);
   useEffect(() => {
