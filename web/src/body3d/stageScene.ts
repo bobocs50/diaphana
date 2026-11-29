@@ -299,6 +299,8 @@ export class StageScene {
     } else {
       const root = this.roots.knee, acl = this.pieces.knee.get("anterior_cruciate_ligament")?.mesh;
       if (!root || !acl || !this.zoomed || this.apartGoal > 0) return;
+      // A shin just built has no mode yet: it says "torn" but still wears the ligament's own, whole shape.
+      const built = !this.shin;
       if (!this.shin) {
         this.endMotion(false);
         this.implants ??= Implants.forKnee(root, id => this.pieces.knee.get(id)?.mesh);
@@ -312,7 +314,7 @@ export class StageScene {
           this.onShinPose?.(pose);
         });
       }
-      if (this.shin.mode !== mode) this.shin.setMode(mode);
+      if (built || this.shin.mode !== mode) this.shin.setMode(mode);
     }
     this.showImplants();
     this.applyRegion();
