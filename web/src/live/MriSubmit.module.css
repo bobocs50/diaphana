@@ -51,20 +51,20 @@
 .status:has(.retry) { display: flex; align-items: center; gap: 10px; padding-right: 6px; cursor: auto; }
 .retry { flex: none; }
 
-/* While a scan is read: one line of large calm type, a hairline under it that fills with the feed, and under that
-   the step the read is at, in the small mono of the MRI card's captions. No glass and no pill: the three stand
-   together at the foot of the page, under the floor's rings, so none of them crosses the body (captain,
-   2026-11-29). A soft wash of the field's own light behind the words keeps the outer rings from running into them. */
-.reading { position: fixed; z-index: 5; left: 0; right: 0; bottom: clamp(6px, 1vh, 18px); display: flex; flex-direction: column; align-items: center; pointer-events: none; animation: come var(--duration-slow) var(--ease-enter) 240ms backwards; }
-.reading::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 50%; width: min(560px, 92vw); height: 112px; translate: -50% -50%; background: radial-gradient(closest-side, rgba(244, 241, 255, .86), rgba(244, 241, 255, .5) 55%, rgba(244, 241, 255, 0)); }
+/* While a scan is read: one line of large calm type that says each step the read is at, and a hairline under it
+   that fills with the feed. No glass and no pill: the two stand together over the floor's
+   rings at the feet, with room under them, so neither crosses the shins (captain, 2026-11-29). A soft wash of the field's own light behind the words
+   keeps the outer rings from running into them. */
+.reading { position: fixed; z-index: 5; left: 0; right: 0; bottom: clamp(64px, 10.5vh, 120px); display: flex; flex-direction: column; align-items: center; pointer-events: none; animation: come var(--duration-slow) var(--ease-enter) 240ms backwards; }
+.reading::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 50%; width: min(720px, 96vw); height: 104px; translate: -50% -50%; background: radial-gradient(closest-side, rgba(244, 241, 255, .86), rgba(244, 241, 255, .5) 55%, rgba(244, 241, 255, 0)); }
 .reading p { margin: 0; }
-.title { font-size: clamp(24px, 2.1vw, 30px); line-height: 1.1; font-weight: var(--weight-medium); letter-spacing: -.025em; color: var(--ink); text-shadow: var(--text-lift); }
-.line { display: block; width: min(264px, 60vw); height: 1.5px; margin-top: 6px; border-radius: 1px; background: color-mix(in srgb, var(--ink) 12%, transparent); overflow: hidden; }
+/* One line at a time, in place: the one before fades out where the new one fades in. A line too long for a phone
+   wraps upwards, so the hairline stays where it is. */
+.title { position: relative; width: min(760px, calc(100vw - 32px)); height: 1.1em; font-size: clamp(24px, 2.5vw, 36px); line-height: 1.1; font-weight: var(--weight-medium); letter-spacing: -.025em; color: var(--ink); text-shadow: var(--text-lift); }
+.title span { position: absolute; left: 0; right: 0; bottom: 0; text-align: center; transition: opacity 520ms var(--ease); animation: stepIn 620ms var(--ease) 180ms backwards; }
+.title span[data-old] { opacity: 0; }
+.line { display: block; width: min(264px, 60vw); height: 1.5px; margin-top: 10px; border-radius: 1px; background: color-mix(in srgb, var(--ink) 12%, transparent); overflow: hidden; }
 .line i { display: block; width: 100%; height: 100%; border-radius: inherit; background: var(--accent); transform-origin: 0 50%; transition: scale 900ms var(--ease); }
-/* One step at a time, in place: the one before fades out where the new one fades in. */
-.step { position: relative; width: min(420px, calc(100vw - 40px)); height: 16px; margin-top: 5px; font-family: var(--font-mono); font-size: var(--text-mono); line-height: 16px; font-weight: var(--weight-medium); letter-spacing: var(--eyebrow-tracking); text-transform: uppercase; color: var(--ink-80); white-space: nowrap; }
-.step span { position: absolute; left: 0; right: 0; top: 0; text-align: center; transition: opacity 520ms var(--ease); animation: stepIn 620ms var(--ease) 180ms backwards; }
-.step span[data-old] { opacity: 0; }
 @keyframes stepIn { from { opacity: 0; } }
 
 /* The scan's pictures, once it is there: a box on the left, standing as the stage's own side panels do
@@ -118,7 +118,7 @@
   .slot, .glow { animation: none; }
   .recent, .badge { transition: none; }
   .status, .box, .report { animation: come var(--duration-slow) var(--ease) backwards; }
-  .reading, .step span { animation: none; }
+  .reading, .title span { animation: none; }
   .line i { transition: none; }
   .phrase { transition: none; }
 }

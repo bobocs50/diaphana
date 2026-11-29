@@ -15,7 +15,7 @@ import { SYSTEM_LOOK, partOf, regionFor, type PackId, type Region } from "../bod
 import { lumbarContext } from "../body3d/spine/entry";
 import { KNEE_SOFT } from "../stage/kneeLook";
 import type { ReportMark } from "./report";
-import { BUILD_MS, CLOUD, GIVE_UP_MS, MIN_MS, NOTHING_YET, READING, SETTLE_MS, SOLID_MS, buildUpAt, feedLines, feedShare, readAnswer, rebuildAt, scanKind, withStep, type Answer, type Loading, type ScanKind } from "./mriLoading";
+import { BUILD_MS, CLOUD, GIVE_UP_MS, MIN_MS, NOTHING_YET, SETTLE_MS, SOLID_MS, buildUpAt, headlines, feedShare, readAnswer, rebuildAt, scanKind, withStep, type Answer, type Loading, type ScanKind } from "./mriLoading";
 import { isScanFile, startConsultation, startExample, type Example } from "./sentScan";
 import styles from "./MriSubmit.module.css";
 
@@ -91,22 +91,21 @@ type State = "idle" | "over" | "error";
 const SLICE = { knee: "/samples/mri/knee-acl-left/slice-2.png", spine: "/samples/mri/spine-spider-4/slice-3.png" } as const;
 const ICON = { size: 22, strokeWidth: 1.7, "aria-hidden": true } as const;
 
-// What stands on the page while a scan is read: one calm line of type at the foot of the page, under the floor's
-// rings, a hairline under it that fills with the feed, and under that the one step the read is at, the next
-// taking its place (captain, 2026-11-29: no pill, nothing over the body). Reduced motion has the same, standing still.
+// What stands on the page while a scan is read: one big calm line at the foot of the page, under the floor's rings,
+// that opens on "Reading your scan" and then says each step the read is at, the next fading in where the last
+// fades out, and a hairline under it that fills with the feed (captain, 2026-11-29: no pill, nothing over the body). Reduced motion has the same, standing still.
 function Reading({ loading, since, kind }: { loading: Loading; since: number; kind: ScanKind }) {
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
     const id = window.setInterval(() => setSeconds((performance.now() - since) / 1000), 200);
     return () => window.clearInterval(id);
   }, [since]);
-  // The step shown and the one before it: the older fades out where the newer fades in.
-  const steps = feedLines(loading, seconds, kind).slice(-2);
+  // The line shown and the one before it: the older fades out where the newer fades in.
+  const lines = headlines(loading, seconds, kind);
   return (
     <div className={styles.reading} role="status">
-      <p className={styles.title}>{READING}</p>
+      <p className={styles.title}>{lines.map((line, i) => <span key={line} data-old={i < lines.length - 1 || undefined} aria-hidden={i < lines.length - 1 || undefined}>{line}</span>)}</p>
       <span className={styles.line} aria-hidden="true"><i style={{ scale: `${feedShare(loading, seconds, kind)} 1` }} /></span>
-      <p className={styles.step}>{steps.map((step, i) => <span key={step} data-old={i < steps.length - 1 || undefined} aria-hidden={i < steps.length - 1 || undefined}>{step}</span>)}</p>
     </div>
   );
 }

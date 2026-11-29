@@ -1,6 +1,6 @@
 import { pointProgress } from "../body3d/particles";
 import { describe, expect, it } from "vitest";
-import { AFTER_SECONDS, ALMOST, BUILD_MS, CLOUD, buildUpAt, DISSOLVE_SECONDS, NOTHING_YET, STEP_SECONDS, feedLines, feedShare, readAnswer, rebuildAt, scanKind, withStep } from "./mriLoading";
+import { AFTER_SECONDS, ALMOST, BUILD_MS, CLOUD, READING, READING_SECONDS, buildUpAt, headlines, DISSOLVE_SECONDS, NOTHING_YET, STEP_SECONDS, feedLines, feedShare, readAnswer, rebuildAt, scanKind, withStep } from "./mriLoading";
 
 describe("rebuildAt", () => {
   it("holds the cloud while the body falls back to it, then only ever builds up", () => {
@@ -126,5 +126,14 @@ describe("feedShare", () => {
     const back = { ...NOTHING_YET, back: 3 };
     expect(feedShare(back, 60, "knee")).toBeLessThan(1);
     expect(feedShare({ ...NOTHING_YET, back: 500 }, 560, "knee")).toBe(1);
+  });
+});
+
+describe("headlines", () => {
+  it("open on the message, then say each step in the big line, the one before fading out", () => {
+    expect(headlines(NOTHING_YET, 0, "knee")).toEqual([READING]);
+    expect(headlines(NOTHING_YET, READING_SECONDS, "knee")).toEqual([READING, "Sending the scan"]);
+    expect(headlines(NOTHING_YET, 500, "knee")).toEqual(["Checking it shows a knee", "Checking the anterior cruciate ligament"]);
+    expect(headlines({ ...NOTHING_YET, back: 3 }, 60, "knee")).toEqual(["Matching to the 3D body", "Opening the visit"]);
   });
 });

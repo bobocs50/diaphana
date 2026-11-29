@@ -82,8 +82,10 @@ export function buildUpAt(from: number, ms: number): number {
   const t = Math.min(1, Math.max(0, ms / BUILD_MS));
   return from + (1 - from) * t * t * (3 - 2 * t);
 }
-/** The message that stands over the feed for as long as a scan is read. */
+/** The message the load opens on, before the big line goes over to the feed's steps. */
 export const READING = "Reading your scan";
+/** How long READING stands before the first step takes its place. */
+export const READING_SECONDS = 1.8;
 
 /**
  * What the upload route does with a scan, in its own order (server/routes/mri_read.mjs uploadOne): it takes the
@@ -155,4 +157,14 @@ export async function readAnswer(res: Response, onStep: (step: unknown) => void)
     if (done) break;
   }
   return last ?? failed(null);
+}
+
+/**
+ * What the big line of a load says `seconds` in, and the line before it (oldest first, at most two): READING, then
+ * each step of the feed in its place, where people look (captain, 2026-11-29). The older one fades out as the newer
+ * fades in.
+ */
+export function headlines(loading: Loading, seconds: number, kind: ScanKind): string[] {
+  if (seconds < READING_SECONDS && loading.back === undefined) return [READING];
+  return [READING, ...feedLines(loading, seconds, kind)].slice(-2);
 }
