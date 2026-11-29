@@ -475,7 +475,7 @@ Set `STAGE_TAKEHOME_2FA=1` to enable live handovers and disable shared sample li
 
 ## Take-home record (the patient's page after the visit)
 
-`POST /api/record` when the doctor ends the visit. Everything the patient's page shows, in one record:
+The legacy `POST /api/record` accepts `Authorization: Bearer <writer token>`. Configure `RECORD_WRITE_TOKEN` on the server to enable writes from authorized tools. The Stage uses its separate take-home route. The legacy record contains:
 
 ```json
 {

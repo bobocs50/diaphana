@@ -3,6 +3,7 @@
 // POST /api/record          { visitId, doctor?, diagnosis, region, marks, facts?, summary?, diagrams?, sources?, cause?, discussedTreatments? }  ->  { saved: true }
 // GET  /api/record?visitId= ->  the record plus happened, once isUnlocked(visitId); the sample visit opens without a code.
 // Stored in memory with a JSON copy under data/records/ (git-ignored), so a server restart keeps the demo.
+import { timingSafeEqual } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { ROOT } from "../lib/env.mjs";
@@ -107,9 +108,17 @@ function load(visitId) {
 }
 
 async function saveRecord(req, res) {
+  const token = process.env.RECORD_WRITE_TOKEN;
+  if (!token) return send(res, 503, { error: { code: "record_writes_disabled", message: "Legacy record writes are disabled." } });
+  const expected = Buffer.from(token);
+  const provided = Buffer.from(req.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1] || "");
+  if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
+    res.setHeader("WWW-Authenticate", 'Bearer realm="Legacy record writes"');
+    return send(res, 401, { error: { code: "record_writer_required", message: "Record writes require authorization." } });
+  }
   let b;
   try { b = await readJson(req, 4_000_000); } catch (e) { return send(res, 400, { error: { code: "bad_request", message: e.message } }); }
-  if (!VISIT_ID.test(String(b.visitId || ""))) return send(res, 400, { error: { code: "bad_request", message: "visitId is missing." } });
+  if (typeof b?.visitId !== "string" || !VISIT_ID.test(b.visitId)) return send(res, 400, { error: { code: "bad_request", message: "visitId is missing." } });
   if (b.visitId === "sample") return send(res, 403, { error: { code: "read_only", message: "The sample visit cannot be changed." } });
   const record = clean(b);
   if (!record.diagnosis) return send(res, 400, { error: { code: "bad_request", message: "diagnosis is missing." } });

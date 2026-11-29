@@ -197,3 +197,9 @@ The F13 authentication change is staged in the blue worktree and was not pushed 
 The F13 relay authentication fix landed on main in 3ff5be2. New drawings are disabled unless a separate operator token is configured, and requests without that token cannot reach the paid service. The current stage uses bundled drawings. The gate passed all 173 tests, including the main server check and the authorized relay test with a stubbed provider.
 
 Aikido accepted a repository scan at 08:17 CET. The repository export listed four open AI Code Analysis findings and no other open findings for this repository. The F13 relay, malformed request and prototype SVG fixes need per-finding source retests to confirm closure. The disclosure record points to scripts/boundary_check.py. The gate already scans staged content, but the report evidence endpoint still returns HTTP 403, so the exact disclosure remains unverified. Browser access was unavailable.
+
+### Issue #15 follow-up
+
+The legacy record writer now requires a separate server-configured token. Reading a record with the existing patient access does not grant write access. The legacy patient page now limits stored SVGs to passive drawing markup and local references, including on the root. Docker installs Zen from the lockfile and starts the server through the Zen-enabled npm script. The gate passed 175 tests. A local Zen preload smoke verified health, the patient page, the sample record and disabled anonymous writes. Docker could not build because its daemon was unavailable.
+
+Artem's voice budget was on his review branch when checked. The legacy mounts still serve existing entry points and require owner confirmation before removal. These follow-up fixes do not establish closure of the four onboarding AI Code Analysis records. Aikido still needs individual retests and the disclosure evidence.

@@ -204,22 +204,49 @@ function focusPart(id, link) {
   }
 }
 
+function cleanSvg(text) {
+  const ns="http://www.w3.org/2000/svg", xlink="http://www.w3.org/1999/xlink";
+  const doc=new DOMParser().parseFromString(text,"image/svg+xml"), svg=doc.documentElement;
+  if(!svg || svg.namespaceURI!==ns || svg.localName!=="svg" || doc.doctype) return null;
+  const tags=new Set(("svg g defs symbol use title desc path rect circle ellipse line polyline polygon text tspan textPath " +
+    "clipPath mask pattern marker linearGradient radialGradient stop").split(" "));
+  const attrs=new Set(("id class role viewBox preserveAspectRatio width height x y x1 x2 y1 y2 cx cy r rx ry fx fy fr d points pathLength transform " +
+    "fill fill-opacity fill-rule stroke stroke-width stroke-opacity stroke-linecap stroke-linejoin stroke-dasharray stroke-dashoffset stroke-miterlimit " +
+    "color opacity display visibility vector-effect paint-order clip-path clip-rule clipPathUnits mask maskUnits maskContentUnits " +
+    "gradientUnits gradientTransform spreadMethod offset stop-color stop-opacity patternUnits patternContentUnits patternTransform " +
+    "marker-start marker-mid marker-end markerWidth markerHeight markerUnits orient refX refY " +
+    "dx dy rotate font-family font-size font-style font-weight text-anchor dominant-baseline alignment-baseline baseline-shift " +
+    "letter-spacing text-decoration textLength lengthAdjust startOffset").split(" "));
+  const fragment=/^#[\w.:-]+$/, localUrl=/^url\(\s*(['\"]?)#[\w.:-]+\1\s*\)$/i;
+  const paint=/^(fill|stroke|color|stop-color)$/, refs=/^(clip-path|mask|marker-(start|mid|end))$/;
+  const color=/^(#[\da-f]{3,8}|[a-z][a-z\d-]*|(?:rgb|hsl)a?\([\d.%+,\s/\-]+\))$/i;
+  // Stored drawings are imported into the page, including their root attributes.
+  [svg, ...svg.querySelectorAll("*")].forEach((el) => {
+    if(el.namespaceURI!==ns || !tags.has(el.localName)) { el.remove(); return; }
+    Array.from(el.attributes).forEach((a) => {
+      const name=a.localName, value=a.value.trim();
+      if(name==="href" && (!a.namespaceURI || a.namespaceURI===xlink) && fragment.test(value)) return;
+      if(!a.namespaceURI && (attrs.has(name) || /^(data|aria)-[\w-]+$/.test(name))){
+        if(paint.test(name) ? color.test(value)||localUrl.test(value) : !refs.test(name)||value==="none"||localUrl.test(value)) return;
+      }
+      el.removeAttributeNode(a);
+    });
+  });
+  return svg;
+}
+
 function showDiagram(d) {
-  const doc = new DOMParser().parseFromString(d.svg, "image/svg+xml"), svg = doc.documentElement;
-  if (!svg || svg.nodeName.toLowerCase() !== "svg" || doc.querySelector("parsererror")) return;
-  svg.querySelectorAll("script,foreignObject,iframe").forEach((n) => n.remove());
-  svg.querySelectorAll("*").forEach((n) => [...n.attributes].forEach((a) => {
-    if (/^on/i.test(a.name) || (/href$/i.test(a.name) && !a.value.startsWith("#"))) n.removeAttribute(a.name);
-  }));
+  const svg = cleanSvg(d.svg);
+  if (!svg) return;
   // The stored F13 reference is a front view of a right knee. Mirror its geometry and
   // move its labels separately when illustrating Lukas's left knee (D-028).
   if (visitId === "sample" && record.region === "left-knee" && d.request === "labelled front view of a right knee joint") {
-    const [x, , width] = svg.getAttribute("viewBox").split(/\s+/).map(Number);
+    const [x, , width] = (svg.getAttribute("viewBox") || "0 0 0 0").trim().split(/[\s,]+/).map(Number);
     const axis = 2 * x + width;
-    const shapes = doc.createElementNS("http://www.w3.org/2000/svg", "g");
+    const shapes = svg.ownerDocument.createElementNS("http://www.w3.org/2000/svg", "g");
     shapes.setAttribute("transform", `matrix(-1 0 0 1 ${axis} 0)`);
     for (const child of [...svg.children]) {
-      if (!child.matches("title, desc, defs, style, [data-role='background'], [data-labels]")) shapes.append(child);
+      if (!child.matches("title, desc, defs, [data-role='background'], [data-labels]")) shapes.append(child);
     }
     svg.insertBefore(shapes, svg.querySelector("[data-labels]"));
     for (const label of svg.querySelectorAll("[data-labels] line,[data-labels] circle,[data-labels] text")) {
