@@ -4,6 +4,7 @@ import { DoctorPanel, type DoctorPanelProps } from "./DoctorPanel";
 import { KneeScrub, type KneeScrubProps } from "./KneeScrub";
 import type { Patient } from "./profile";
 import { TopBar } from "./TopBar";
+import { AiTag } from "../static/AiTag";
 import type { Visit } from "./visit";
 import styles from "./Stage.module.css";
 
@@ -48,6 +49,7 @@ export function LivePhase(p: LivePhaseProps) {
         back={problem ? undefined : { label: "Back to the problem", onClick: p.onProblem }}
       >
         <p key={p.part} className={styles.partHeading}>{problem ? "The problem" : "The treatment"}</p>
+        <AiTag what="Gemini listens to the doctor and picks the anatomy the stage shows" />
       </TopBar>
       {/* No box beside the knee: each part named in the visit carries its own label on the knee (captain, 2026-11-28). */}
       {p.panel && (

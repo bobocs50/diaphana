@@ -12,6 +12,12 @@ import './styles/hud.css'
 import './styles/light.css'
 import './styles/base.css'
 import App from './App.tsx'
+import { STATIC_DEMO } from './static/flag'
+import { installDemoApi } from './static/demoApi'
+import { DemoNotice } from './static/DemoNotice'
+
+// The GitHub Pages build has no server: /api answers come from the browser, and the notice says no AI runs (static/).
+if (STATIC_DEMO) installDemoApi()
 
 // ?knee=drag opens the knee drag prototype on its own; without it the stage is exactly as before.
 const root = createRoot(document.getElementById('root')!)
@@ -36,6 +42,7 @@ if (window.location.pathname === '/waitlist' || window.location.pathname === '/w
   root.render(
     <StrictMode>
       <App />
+      {STATIC_DEMO && <DemoNotice />}
     </StrictMode>,
   )
 }

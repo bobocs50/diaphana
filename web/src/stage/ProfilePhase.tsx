@@ -4,6 +4,7 @@ import { MriCard, type MriCardProps } from "./MriCard";
 import type { MriCase } from "./mri";
 import type { Patient } from "./profile";
 import { TopBar } from "./TopBar";
+import { AiTag } from "../static/AiTag";
 import styles from "./Stage.module.css";
 
 export type ProfilePhaseProps = {
@@ -43,6 +44,7 @@ export function ProfilePhase({ patient, mri, card, onProblem, onPrev, onNext }: 
         </Enter>
       </section>
       <section className={`${styles.right} hud-right`} data-keeps-clear aria-label="MRI">
+        {mri && <AiTag className={styles.aiAbove} what="a trained model reads the MRI and flags the injury" />}
         {mri && (
           <Enter className={styles.fill} from="right" order={1}>
             <MriCard mri={mri} {...card} />

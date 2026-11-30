@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { ArrowDown, ArrowUp, CornerDownLeft, Mic, Sparkles, Square } from "lucide-react";
 import { LIGHT, lightProps } from "../kit";
 import styles from "./AskPalette.module.css";
+import { AiTag } from "../static/AiTag";
+import { STATIC_DEMO } from "../static/flag";
 import { micTap, useTakeHomeVoice } from "./useTakeHomeVoice";
 
 /** A question offered under the ask box: what it says there, and what is asked when it is taken. */
@@ -154,6 +156,7 @@ export function AskPalette({ draft, busy, offers, onDraft, onAsk, onAskVoice, on
         </button>
         <button type="submit" className={styles.send} disabled={busy || voiceBusy || (!draft.trim() && chosen < 0)} aria-label="Ask"><ArrowUp size={16} strokeWidth={2.2} aria-hidden="true" /></button>
       </div>
+      {STATIC_DEMO && <p className={styles.voiceNote}><AiTag what="Gemini answers your question from the visit, and Gradium can read it aloud" /></p>}
       {voice.note && <p className={styles.voiceNote} role="status">{voice.note}</p>}
     </form>
   );

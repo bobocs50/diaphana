@@ -4,6 +4,7 @@ import { DURATION, EASE_ENTER } from "../kit";
 import lockup from "../assets/diaphana-lockup.svg";
 import pill from "../kit/Pill.module.css";
 import styles from "./Home.module.css";
+import { STATIC_DEMO } from "../static/flag";
 
 // The team's own line, from the top of the README: nothing is said here that the README does not say.
 // One sentence a line, so each can arrive on its own. No other words on this screen (decided by Philipp).
@@ -31,7 +32,7 @@ export function VisitMenu({ quick = false }: VisitMenuProps) {
     <div className={styles.home} data-quick={quick}>
       <motion.div className={styles.wordmark} {...LEAVE}>
         <span {...arrive(0, 0)}><img className={styles.lockup} src={lockup} alt="diaphana" /></span>
-        <a className={`${pill.pill} ${pill.glass} ${styles.waitlistLink}`} href="/waitlist">Join the waitlist</a>
+        {!STATIC_DEMO && <a className={`${pill.pill} ${pill.glass} ${styles.waitlistLink}`} href="/waitlist">Join the waitlist</a>}
       </motion.div>
       <motion.section className={styles.hero} {...LEAVE}>
         <h1 className={styles.headline}>

@@ -82,6 +82,8 @@
 .right { grid-column: 3; }
 .fill { display: flex; flex: 1; min-height: 0; }
 .fill > * { flex: 1; min-height: 0; }
+/* The static demo's AI tag sits above the MRI card, never inside the stretched fill (static/AiTag.tsx) */
+.aiAbove { align-self: flex-end; margin-bottom: 8px; }
 .columnTitle { padding: 0 2px var(--space-1); font-size: var(--text-card); font-weight: var(--weight-regular); }
 
 .cardLabel { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); font-size: var(--text-label); color: var(--ink-80); }
